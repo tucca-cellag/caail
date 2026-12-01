@@ -28,6 +28,7 @@ Cellular agriculture and machine learning do not share a vocabulary. The same te
 - **Report results with their conditions.** Give the metric, the dataset or system it was measured on, and the regime in which it holds. The same standard applies when disputing a result.
 - **Separate findings from conjecture.** Hypotheses and preliminary observations are useful when identified as such.
 - **Share your own work directly.** Preprints, papers, and tools are appropriate to post. Sustained promotional posting is not.
+- **People post, not bots.** Everything posted in the Slack should come from a person. Please do not connect a bot or an AI assistant that posts there.
 
 Those are conventions. The [Code of Conduct](./CODE_OF_CONDUCT.md) sets the requirements: respect for differing viewpoints and experiences, willingness to accept constructive feedback, and good-faith interpretation of others. Harassment, personal attacks, trolling, sexualized language, and publication of others' private information are grounds for removal.
 
