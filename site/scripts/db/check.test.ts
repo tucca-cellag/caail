@@ -145,7 +145,7 @@ describe('checkTaxonomyAxes', () => {
       '',
       ...areas.map((a) => `### ${a}\nColumn scope for ${a}. Out of scope: everything else.\n`),
       ...(opts.extraAreaDupe ? [`### ${areas[0]}\nA second definition of the same column.\n`] : []),
-      '## AI/ML methods (rows)',
+      '## Methods (rows)',
       '',
       // The methods preamble is part of a real Taxonomy.md, not decoration: it
       // states the contribution principle and names which rows restate it, and

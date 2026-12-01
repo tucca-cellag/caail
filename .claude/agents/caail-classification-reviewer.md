@@ -68,7 +68,7 @@ and they are allowed to share a label:
 | `##` section | Vocabulary | What a definition there means |
 | --- | --- | --- |
 | `Research areas (columns)` | matrix **column** | full scope, with explicit in-scope / out-of-scope criteria |
-| `AI/ML methods (rows)` | matrix **row** | what the method is, and what it is distinct from |
+| `Methods (rows)` | matrix **row** | what the method is, and what it is distinct from |
 | `Subject themes (topic tags)` | topic tag | a one-line subject blurb, **no scope boundaries** |
 
 `Bioprocess & Scale-Up` exists as both a column and a theme. So a bare search

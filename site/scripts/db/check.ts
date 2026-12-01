@@ -1383,7 +1383,7 @@ const FM_CLAUSES: ReadonlyArray<readonly [string, RegExp]> = [
  * something about consuming or configuring rather than contributing". They cannot
  * tell an inverted sentence from an upheld one.
  */
-const METHODS_H2 = '## AI/ML methods (rows)';
+const METHODS_H2 = '## Methods (rows)';
 const CONTRIBUTION_SCOPE_MARKER = 'Rows that restate it:';
 const CONTRIBUTION_PRINCIPLE = /records what a paper contributed/i;
 const CONTRIBUTION_CLAUSE =
@@ -1432,7 +1432,7 @@ export function checkTaxonomyAxes(db: Db, repoRoot: string = REPO_ROOT): CheckRe
 
   const methods = (db.prepare('SELECT label FROM methods').all() as { label: string }[]).map((r) => r.label);
   const missingMethods = methods.filter((label) => !taxonomy.axes.method[label]?.trim());
-  out.push(ok('every DB method is defined under "## AI/ML methods (rows)"', missingMethods.length === 0,
+  out.push(ok('every DB method is defined under "## Methods (rows)"', missingMethods.length === 0,
     `missing: [${missingMethods.join(', ')}]`));
 
   const fmRows = methods.filter((label) => label.startsWith(FM_PREFIX));

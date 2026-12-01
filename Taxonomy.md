@@ -1,7 +1,7 @@
 # Matrix taxonomy, what each row and column means
 
-The [`Papers.md`](./Papers.md) matrix pairs an **AI/ML method** (row) with a **cellular-agriculture
-research area** (column). This page is the canonical definition of every row and column: what it
+The [`Papers.md`](./Papers.md) matrix pairs a **computational method** (row), from machine learning
+to mechanistic modeling and bioinformatics, with a **cellular-agriculture research area** (column). This page is the canonical definition of every row and column: what it
 covers, what falls **out of scope**, and (for categories that are easy to confuse) how to tell it
 apart from its neighbours. It serves two audiences: readers orienting themselves in the field, and
 the automated classification audit, which decides a paper's placement **from the paper's own methods
@@ -17,7 +17,7 @@ presence: a row records a paper's contribution, not every technique its methods 
 This file defines three vocabularies, and two of them are *subject* axes over different populations:
 
 - **Research areas** are the matrix's columns. They are a classification instrument: one axis of
-  *AI method x research area*, covering only work that applies a method to a problem.
+  *method x research area*, covering only work that applies a method to a problem.
 - **Subject themes** are the browse taxonomy behind `/topics/`. They tag papers, software, databases,
   datasets and field reports, so they reach databases, datasets, software and field reports that
   never enter the matrix.
@@ -136,21 +136,23 @@ Computationally assessing **the safety of the proteins and compounds an alternat
 introduces**: allergenicity and immunogenicity prediction, IgE-epitope mapping, cross-reactivity
 assessment, and toxicity prediction for novel or heterologously-expressed proteins. In scope: trained
 classifiers and learned representations that predict allergenic, immunogenic, or toxic potential from
-sequence, structure, or physicochemical descriptors, including protein-language-model approaches. Out
-of scope: the allergen reference databases such a method is trained or screened against, which are
-catalogued in [`Databases.md`](./Databases.md) rather than placed in the matrix; sensory or spoilage
+sequence, structure, or physicochemical descriptors, including protein-language-model approaches, and
+sequence-similarity screening against a reference set. Out of scope: the allergen reference
+databases such a method is trained or screened against, which are catalogued in [`Databases.md`](./Databases.md) rather than placed in the matrix; sensory or spoilage
 quality, which is a different kind of safety-adjacent question (→ *Sensory Prediction*); and a
 general-purpose predictor presented with no alternative-protein or cell-ag framing
 (→ *AI Tooling / Methodology*).
 
 **A boundary this column needs stated, because titles hide it.** Not every published allergenicity
-predictor applies an AI/ML method, and a tool that applies none has no row to sit on and is therefore
-not matrix-eligible at all, however well it fits this column's subject. Sequence-similarity screening
-against a reference set (a sliding-window identity threshold of the kind the FAO/WHO Codex
-Alimentarius prescribes) and fingerprint comparison by a similarity coefficient are retrieval
-procedures, not trained models. Judge this from the methods section rather than the name: several
-tools in this space are named like classifiers and are not. Where an existing placement is affected,
-raise it for re-audit rather than silently unseating it.
+predictor applies a learning method. Sequence-similarity screening against a reference set (a
+sliding-window identity threshold of the kind the FAO/WHO Codex Alimentarius prescribes) is a
+retrieval procedure, not a trained model, so a tool built on it is placed in this column on the
+*Bioinformatics* row rather than on an ML row. Fingerprint comparison by a similarity coefficient is
+a retrieval procedure too, and no row covers it, so a tool that applies nothing else has no row to
+sit on and is therefore not matrix-eligible at all, however well it fits this column's subject.
+Judge this from the methods section rather than the name: several tools in this space are named
+like classifiers and are not. Where an existing placement is affected, raise it for re-audit rather
+than silently unseating it.
 
 **How to apply the framing test above, because the words are usually absent.** Papers that belong in
 this column rarely say "alternative protein" or "cultivated" anywhere, so a keyword test for the
@@ -173,7 +175,7 @@ described in general form (a biomedical agent, an agent framework, a knowledge-g
 papers. Out of scope: a tool applied to a concrete cell-ag problem, which belongs in that problem's
 column (e.g. an agent used for media design → *Media Optimization*).
 
-## AI/ML methods (rows)
+## Methods (rows)
 
 **A row records what a paper contributed, not what appears in its methods section.** A paper earns a
 method row by *building or applying* that method as part of its reported result. It does not earn one
@@ -194,6 +196,14 @@ in its definition, or a clause deleted while the row stays named, is caught rath
 a *different* row (a CNN paper goes to *CNN* rather than *Deep Learning*; a data-driven model trained
 on simulation output is not *Hybrid Mechanistic-ML*). Those answer "which row"; this one answers "any
 row at all". Do not merge them.
+
+**The axis holds computational methods, not only AI/ML.** Besides the learning methods, it has rows
+for mechanistic modeling, pathway design, bioinformatics and simulation, and the contribution rule
+above applies to each of them unchanged: a paper earns one by building or applying the method as
+part of its reported result. Widening the axis does not admit the field's domain literature: work
+that reports cell-ag findings without a computational method of its own has no row, and stays
+handed off rather than indexed. Where one of these rows reaches a paper already in the matrix, raise
+it for re-audit rather than silently adding a cell.
 
 ### Bayesian Optimization
 Sequential, surrogate-model-based optimization: a probabilistic model (usually a Gaussian process)
@@ -412,6 +422,66 @@ reporting the one it uses, since the row records a paper's contribution and not 
 The **substrate that agents run on**: agent frameworks, knowledge graphs, tool/communication
 protocols (e.g. MCP), and orchestration ecosystems. The discriminator is that the contribution is
 plumbing/infrastructure, not an agent that itself solves a downstream task.
+
+### Constraint-Based Metabolic Modeling (GEM / FBA)
+Genome-scale metabolic models (GEMs) and the constraint-based methods that run on them:
+reconstruction and curation of a GEM, flux balance analysis and its variants (flux variability,
+parsimonious and dynamic FBA), and flux prediction under stated constraints. In cell-ag: species
+GEMs for cattle, chicken, pig, salmon and CHO cells, used to predict nutrient demand and by-product
+secretion. The row is earned when the paper builds, curates or simulates a constraint-based model
+as part of its result, **not** when it cites a model's prediction as background. **Distinct from**
+*Kinetic / ODE Models*, which integrate rate laws over time rather than constraining steady-state
+fluxes, and from *Pathway Design*, which searches for a route or an intervention: a strain-design
+search run on a GEM takes both rows.
+
+### Kinetic / ODE Models
+Mechanistic models written as rate laws and ordinary differential equations: enzyme and pathway
+kinetics, growth and substrate-consumption models (Monod and its relatives), and signalling or
+gene-regulatory ODEs, fitted to or simulated against time-course data. In cell-ag: growth and
+nutrient-depletion kinetics in culture, and kinetic models exchanged as SBML. The row is earned
+when the paper builds, fits or simulates such a model as part of its result. **Distinct from**
+*Hybrid Mechanistic-ML Models*, where a learned component supplies part of the model: a paper whose
+ODEs carry a network takes that row, and this one as well only where the kinetic model is itself
+part of what it contributes.
+
+### Pathway Design
+Computational search for a metabolic route, or for an intervention that changes one: pathway
+enumeration and retrobiosynthesis, enzyme selection for a heterologous route, and strain-design
+algorithms that choose knockouts, insertions or expression changes. In cell-ag: routes to amino
+acids or growth-factor precursors in host strains, and designs that cut by-product secretion in
+cultured cells. The row is earned when the route or intervention set the search returned is part
+of what the paper reports, decided against a network or route model. **Not** black-box
+optimization of an enzyme cascade's composition with no route or network modelled, which keeps its
+optimizer's row.
+
+### Bioinformatics
+Computational analysis of biological sequences and omics data: sequence search, alignment and
+similarity screening, genome and transcriptome assembly and annotation, variant calling,
+differential-expression and single-cell analysis, and machine learning trained on either.
+**This row is broad by decision:** a paper that applies machine learning to biological sequences or
+omics data takes this row as well as its ML or foundation-model row. The contribution rule still
+applies: an analysis run only to prepare data for a result about something else (read trimming, a
+default alignment) is a step in the pipeline, not a contribution. In cell-ag: transcriptomic
+characterisation of cell lines, sequence-similarity allergen screening, and omics pipelines for
+species with sparse references.
+
+### CFD & Transport Modeling
+Numerical solution of fluid flow and of heat and mass transport: computational fluid dynamics of
+bioreactors and perfusion systems, diffusion-reaction models of oxygen and nutrients in tissue, and
+shear-stress fields around cells. In cell-ag: mixing, oxygen transfer and shear in stirred-tank and
+airlift reactors at scale, and nutrient transport into thick constructs. The row is earned when the
+paper builds or runs such a model as part of its result. **Distinct from** a data-driven surrogate
+trained on CFD output, which takes its learner's row (and *Hybrid Mechanistic-ML Models* only where
+the deployed model keeps the physics).
+
+### Simulation
+Computational models run to explore a system's behaviour that are not constraint-based, kinetic/ODE,
+or CFD and transport models: agent-based and cellular-automaton models of cells and tissues, process
+flowsheet simulation behind techno-economic and life-cycle analysis, discrete-event models of a
+plant, and simulated control environments. In cell-ag: agent-based models of tissue growth, and
+flowsheet models of a cultivated-meat facility. The row is earned when the paper builds or runs a
+simulation as part of its result. **Not** a cost or emissions calculation with no simulated process
+behind it.
 
 ## Subject themes (topic tags)
 

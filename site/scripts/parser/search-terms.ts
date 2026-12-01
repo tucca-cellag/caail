@@ -3,7 +3,7 @@
  * method, and prove it covers exactly the axes Taxonomy.md defines.
  *
  * `search-terms.json` (committed beside this module) holds, per research area and per
- * AI/ML method, the short phrases a literature search or a relevance scorer should look
+ * method, the short phrases a literature search or a relevance scorer should look
  * for: CAAIL's research phrasing plus the plain-language synonyms general science writing
  * uses instead. It ships in the agent API as `taxonomy.json` → `searchTerms`, so a tool
  * that searches for work CAAIL might index reads its vocabulary from CAAIL at run time,
@@ -204,7 +204,7 @@ export function buildSearchTerms(
   if (coverage.length > 0) {
     sections.push(
       `does not match the live taxonomy:\n  - ${coverage.join('\n  - ')}\n` +
-        `Every research area and AI/ML method in Taxonomy.md needs exactly one entry, keyed by ` +
+        `Every research area and method in Taxonomy.md needs exactly one entry, keyed by ` +
         `its heading text. When a row or column is added or renamed, add or move its entry ` +
         `here in the same change. An area may hold an empty list, which says deliberately that ` +
         `term matching never assigns it.`,

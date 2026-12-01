@@ -80,7 +80,8 @@ The matrix rows use short labels: `GNN`, `CNN`, `SVM`, `GAN / VAE`, `Chemometric
 row by string equality. Read the `methods` array in the matrix endpoint, or the definitions in the
 taxonomy endpoint, and map the question onto a label before concluding anything is absent. Reporting
 "not found" because the label differs is a false negative, and it is worse than the absence problem
-below because the caveat never fires.
+below because the caveat never fires. A method the taxonomy defines may have no row in `matrix.json`;
+its absence there means no paper is classified under it, with the same caveat as an empty cell.
 
 ## The one thing to get right
 

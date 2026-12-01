@@ -40,7 +40,7 @@ function variant(mutate: (t: typeof committed) => void): string {
 describe('buildSearchTerms (committed file)', () => {
   const terms = buildSearchTerms(taxonomy);
 
-  it('has exactly one entry per live research area and AI/ML method', () => {
+  it('has exactly one entry per live research area and method', () => {
     expect(Object.keys(terms.areas).sort()).toEqual(Object.keys(taxonomy.axes.area).sort());
     expect(Object.keys(terms.methods).sort()).toEqual(Object.keys(taxonomy.axes.method).sort());
   });

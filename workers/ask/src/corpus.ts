@@ -428,7 +428,7 @@ function datasetEntries(datasets: ApiFiles['datasets']): CorpusEntry[] {
 
 function termEntries(taxonomy: ApiFiles['taxonomy']): CorpusEntry[] {
   return Object.entries(taxonomy.definitions).map(([label, definition]) => {
-    const axis = label in taxonomy.axes.area ? 'research area (a column of the papers matrix)' : 'method (a row of the papers matrix)';
+    const axis = label in taxonomy.axes.area ? 'research area (a column of the papers matrix)' : 'method (a row of CAAIL\'s method axis)';
     return {
       id: termItemId(label),
       kind: 'term' as const,

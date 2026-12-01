@@ -12,7 +12,7 @@
  * ## Why definitions are keyed by axis and not by heading text alone
  *
  * Taxonomy.md defines three *separate* vocabularies under three H2 sections:
- * research areas (matrix columns), AI/ML methods (matrix rows), and subject
+ * research areas (matrix columns), methods (matrix rows), and subject
  * themes (topic tags). Sharing a label across two of them is legal here, and
  * this keying is what makes it safe.
  *
@@ -74,7 +74,7 @@ export type TaxonomyAxis = 'area' | 'method' | 'theme';
  */
 const AXIS_BY_SECTION: ReadonlyMap<string, TaxonomyAxis> = new Map([
   ['Research areas (columns)', 'area'],
-  ['AI/ML methods (rows)', 'method'],
+  ['Methods (rows)', 'method'],
   ['Subject themes (topic tags)', 'theme'],
 ]);
 
@@ -167,7 +167,7 @@ export function buildTaxonomyModel(
   for (const [label, text] of Object.entries(axes.method)) {
     if (definitions[label] !== undefined) {
       throw new Error(
-        `taxonomy: "${label}" is both a research area and an AI/ML method. ` +
+        `taxonomy: "${label}" is both a research area and a method. ` +
           `The two share the flat matrix lookup, so a shared label makes it ` +
           `ambiguous. Rename one, or split the lookup by axis at every caller.`,
       );
