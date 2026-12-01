@@ -64,7 +64,7 @@ test('the roadmap link lands on the roadmap section, which carries the v2 item',
   await expect(page.locator(`[id="${anchor}"]`)).toBeVisible();
   // The MDX renderer turns the apostrophe typographic (’), so match either form.
   await expect(page.locator('main')).toContainText(
-    /v2: reorganized research areas\. The research areas are being reorganized for CAAIL['’]s next major version\./,
+    /v2: reorganized research areas\. The research areas are being reorganized for CAAIL['’]s next major version, targeting Winter\/Spring 2027\./,
   );
 });
 

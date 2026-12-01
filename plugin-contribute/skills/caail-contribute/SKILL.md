@@ -187,8 +187,8 @@ and where suggestions go in Slack without a GitHub account. Hand over the summar
 put in the issue, so the user has something to paste rather than starting again. Offer this without
 being asked if the user says they have no GitHub account, and never assume they have one.
 
-Say **Slack**, not email. The only addresses on that page are the Code of Conduct report contacts,
-and directing a resource suggestion to them is worse than giving no route at all.
+Say **Slack**, not email. Suggestions are taken in Slack and on GitHub, and the address on that
+page is not a route for one.
 
 **Not `/report/`.** That page is for an entry CAAIL already has that is wrong, its composer only
 renders for a supplied entry id, and its GitHub route opens the correction template. Sending

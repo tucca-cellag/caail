@@ -38,11 +38,11 @@ For CAAIL specifically, community spaces include the CAAIL Slack workspace (ever
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at benjamin.bromberg@tufts.edu or jim.plotts@tufts.edu. You may report to either one; if your report concerns one of them, send it to the other. All complaints will be reviewed and investigated promptly and fairly.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the community leaders responsible for enforcement at cellag@tufts.edu. That address is a shared mailbox read by staff of the Tufts University Center for Cellular Agriculture (TUCCA) and project maintainers. All complaints will be reviewed and investigated promptly and fairly.
 
-All community leaders are obligated to respect the privacy and security of the reporter of any incident.
+Community leaders, and anyone else who reads a report, are obligated to respect the privacy and security of the reporter of any incident.
 
-A community leader who is themselves the subject of a report will recuse themselves from handling it, will not have access to the report, and is subject to the same enforcement guidelines as anyone else.
+A community leader who is the subject of a report is held to the same enforcement guidelines as anyone else.
 
 ## Enforcement Guidelines
 
