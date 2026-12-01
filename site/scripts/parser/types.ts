@@ -891,11 +891,17 @@ export const SearchTermsFileSchema = z
     methods: z.record(z.string(), z.array(z.string()).min(1)),
     methodGeneric: z.array(z.string()).min(1),
     fieldCore: z.array(z.string()).min(1),
+    labelOnly: z.array(z.string()),
   })
   .strict();
 
 /** A served term list: every term in SEARCH_TERM_FORM, published as the OpenAPI `pattern`. */
 const ServedTermListSchema = z.array(z.string().regex(SEARCH_TERM_FORM));
+
+/** A placement-spec sub-area or whitespace record's words and its parent spec area. */
+const SpecRecordWordsSchema = z
+  .object({ terms: ServedTermListSchema.min(1), parent: z.string().min(1) })
+  .strict();
 
 /**
  * Schema for search-terms.json as SERVED: the curated search vocabulary per matrix area and
@@ -912,6 +918,12 @@ const ServedTermListSchema = z.array(z.string().regex(SEARCH_TERM_FORM));
  *   labels that method too; the rest label no row.
  * - `fieldCore` holds the terms that name cellular agriculture itself ("cultivated meat"). The
  *   contract says how it composes with the axes.
+ * - `labelOnly` names the methods, by their `methods` keys, whose lists only label a passage; the
+ *   contract says what that means for the other lists.
+ * - `subAreas` / `whitespace` are the placement spec's own words for its sub-areas and whitespace
+ *   records, keyed by the spec's bare key, each with the spec research area it belongs to. They
+ *   come from the pinned copy (placement-spec.ts), never from search-terms.json, and are always
+ *   served together and complete.
  * - `sha256` identifies the vocabulary, derived by buildSearchTerms from every other member, so
  *   a consumer can record which vocabulary produced each collection run. It is never stored in
  *   the file, which is why SearchTermsFileSchema has no such key.
@@ -923,6 +935,9 @@ export const SearchTermsSchema = z
     methods: z.record(z.string(), ServedTermListSchema.min(1)),
     methodGeneric: ServedTermListSchema.min(1),
     fieldCore: ServedTermListSchema.min(1),
+    labelOnly: z.array(z.string().min(1)),
+    subAreas: z.record(z.string(), SpecRecordWordsSchema),
+    whitespace: z.record(z.string(), SpecRecordWordsSchema),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   })
   .strict();

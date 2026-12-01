@@ -271,12 +271,18 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'Definitions are keyed by vocabulary under `axes` (`area`, `method`, `theme`) because the ' +
       'three are separate and may share a label: "Bioprocess & Scale-Up" is both a matrix column ' +
       'and a subject theme, and only the column text carries in-scope/out-of-scope criteria. ' +
-      '`definitions` is the flat matrix lookup and holds areas + methods ONLY — the eight theme ' +
+      '`definitions` is the flat lookup of every area and method, and a method with no cells has no row ' +
+      'in matrix.json. It holds areas + methods ONLY: the eight theme ' +
       'labels it used to carry now live under `axes.theme`, so resolve a theme there. ' +
       '`searchTerms` holds the curated search vocabulary: `areas` and `methods` keyed by the ' +
       'same labels as `axes`, `methodGeneric` for text that applies some AI method (a generic term ' +
       'also listed under a method labels that method too), `fieldCore` for terms that name ' +
-      'cellular agriculture itself, a `contract` saying how to match the terms and how the lists ' +
+      'cellular agriculture itself, `subAreas` and `whitespace` holding the placement spec\'s own ' +
+      'words for its sub-areas and whitespace records (each keyed by the spec\'s key, with its ' +
+      '`terms` and its `parent`, one of the spec\'s own area keys and not a label in `areas`, ' +
+      'copied from the spec at a pinned commit, and always ' +
+      'served together), `labelOnly` naming the methods whose lists only label a passage, ' +
+      'a `contract` saying how to match the terms and how the lists ' +
       'compose into a match, and `sha256`, which identifies the vocabulary for recording with each ' +
       'collection run (the `contract` says when it changes). An empty area list is deliberate: term ' +
       'matching never assigns that area, and a curator assigns it to work found through method terms.',

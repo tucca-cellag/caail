@@ -100,7 +100,7 @@
     }
   },
   "searchTerms": {
-    "contract": "Terms are lowercase ASCII words joined by single spaces or hyphens, stored in singular form. Irregular plurals are not derived, so any that matter (media, mycelia) are listed as their own terms, as are closed and hyphenated spellings of one word (pretrained, pre-trained). To match: NFKC-normalize the text, remove default-ignorable characters such as soft hyphens and zero-width spaces, fold case, fold every Unicode dash to a hyphen, treat a hyphen and any run of whitespace as the same, and match whole words, allowing each word its regular plural: +s, +es, y to ies, is to es, ix to ices. Terms produce labels, not counts: a passage labels an area or method once, however many of its terms match, and there is no longest-match rule. A term may appear under several areas or methods, and a match labels every one. An area with an empty list is never assigned by term matching: its work is found through method terms alone, and a curator assigns the area. methodGeneric marks text as applying some AI method; a generic term that is also in a method's list labels that method too. fieldCore holds terms that name cellular agriculture itself. A term labels nothing by being in fieldCore; the other lists label whatever their terms match, as usual. A passage qualifies, meaning a search should collect it, when it matches a fieldCore term, or an area term together with a method or methodGeneric term. A passage that matches method or methodGeneric terms alone does not qualify but is a candidate for a curator, which is how an area with an empty list gets its work; any other passage is neither. Matching never decides what CAAIL indexes: a curator does. sha256 identifies this vocabulary, this contract included: it changes whenever the contents of any list, a label or this contract change, and never for order alone, so record it with each collection run and compare it only for equality.",
+    "contract": "Terms are lowercase ASCII words joined by single spaces or hyphens, stored in singular form. Irregular plurals are not derived, so any that matter (media, mycelia) are listed as their own terms, as are closed and hyphenated spellings of one word (pretrained, pre-trained). To match: NFKC-normalize the text, remove default-ignorable characters such as soft hyphens and zero-width spaces, fold case, fold every Unicode dash to a hyphen, treat a hyphen and any run of whitespace as the same, and match whole words, allowing each word its regular plural: +s, +es, y to ies, is to es, ix to ices. Terms produce labels, not counts: a passage labels an area or method once, however many of its terms match, and there is no longest-match rule. A term may appear under several areas or methods, and a match labels every one. An area with an empty list is never assigned by term matching: its work is found through method terms alone, and a curator assigns the area. methodGeneric marks text as applying some AI method; a generic term that is also in a method's list labels that method too. fieldCore holds terms that name cellular agriculture itself. A term labels nothing by being in fieldCore; the other lists label whatever their terms match, as usual. A passage qualifies, meaning a search should collect it, when it matches a fieldCore term, or an area term together with a method or methodGeneric term. Sub-area and whitespace lists count as area lists in this rule, and each labels its own record. The lists of the methods named in labelOnly only label: whether a passage qualifies or is a candidate is decided as if they were empty. A passage that matches method or methodGeneric terms alone does not qualify but is a candidate for a curator, which is how an area with an empty list gets its work; any other passage is neither. subAreas and whitespace hold the placement spec's own words for its sub-areas and whitespace records, copied from the spec at a pinned commit rather than curated here: each record is keyed by the spec's key and names the spec research area it belongs to, and between them the two blocks cover every sub-area and whitespace record the spec defines, and no other. A record's parent names one of the spec's research areas, a different key space from areas's labels. Matching never decides what CAAIL indexes: a curator does. sha256 identifies this vocabulary, this contract included: it changes whenever the contents of any list, a label or this contract change, and never for order alone, so record it with each collection run and compare it only for equality.",
     "areas": {
       "Media Optimization": [
         "culture medium",
@@ -744,7 +744,708 @@
       "cultivated fat",
       "lab-grown meat"
     ],
-    "sha256": "3ab5518cec820752b7b7560bcf4bce9522a8cc351968ffad26311203c4d7b238"
+    "labelOnly": [
+      "Constraint-Based Metabolic Modeling (GEM / FBA)",
+      "Kinetic / ODE Models",
+      "Pathway Design",
+      "Bioinformatics",
+      "CFD & Transport Modeling",
+      "Simulation"
+    ],
+    "subAreas": {
+      "allergenicity-toxicity": {
+        "terms": [
+          "allergenicity",
+          "allergen prediction",
+          "food allergen",
+          "ige epitope",
+          "allergen epitope",
+          "ige cross-reactivity",
+          "immunogenicity prediction",
+          "protein immunogenicity",
+          "protein toxicity prediction",
+          "toxic protein",
+          "toxin prediction",
+          "food toxicology",
+          "novel food safety"
+        ],
+        "parent": "safety"
+      },
+      "bioprinting-biofabrication": {
+        "terms": [
+          "bioprinting",
+          "bioprinted",
+          "bioink",
+          "biofabrication",
+          "3d printed scaffold",
+          "3d food printing",
+          "food 3d printing",
+          "electrospun scaffold",
+          "microfluidic spinning",
+          "decellularization",
+          "decellularisation",
+          "decellularized",
+          "decellularised"
+        ],
+        "parent": "scaffolding"
+      },
+      "bioreactor-design-scale-up": {
+        "terms": [
+          "bioreactor design",
+          "bioreactor scale-up",
+          "bioprocess scale-up",
+          "stirred-tank bioreactor",
+          "airlift bioreactor",
+          "hollow fiber bioreactor",
+          "hollow fibre bioreactor",
+          "packed-bed bioreactor",
+          "fixed-bed bioreactor",
+          "single-use bioreactor",
+          "rocking-motion bioreactor",
+          "seed train",
+          "suspension culture",
+          "oxygen transfer rate",
+          "shear sensitivity",
+          "high cell density culture"
+        ],
+        "parent": "bioprocess"
+      },
+      "cell-line-authentication": {
+        "terms": [
+          "cell line authentication",
+          "cell line identity",
+          "cell line misidentification",
+          "misidentified cell line",
+          "cell line cross-contamination",
+          "cell line provenance",
+          "karyotypic stability",
+          "karyotype stability",
+          "iclac",
+          "cellosaurus"
+        ],
+        "parent": "safety"
+      },
+      "cell-line-engineering": {
+        "terms": [
+          "cell line engineering",
+          "genetically engineered cell line",
+          "genome editing",
+          "gene editing",
+          "crispr-cas9",
+          "epigenome editing",
+          "epigenetic engineering",
+          "stable cell line",
+          "stable transfection",
+          "reporter cell line",
+          "gene knockout",
+          "gene knock-in",
+          "safe harbor locus",
+          "safe harbour locus",
+          "mstn knockout",
+          "myostatin knockout"
+        ],
+        "parent": "cell-lines"
+      },
+      "cell-line-establishment-immortalization": {
+        "terms": [
+          "immortalization",
+          "immortalisation",
+          "spontaneous immortalization",
+          "immortalized cell line",
+          "immortalised cell line",
+          "continuous cell line",
+          "cell line establishment",
+          "cell line development",
+          "primary cell isolation",
+          "satellite cell isolation",
+          "htert",
+          "telomerase reverse transcriptase",
+          "tert immortalization",
+          "cdk4 overexpression",
+          "population doubling level",
+          "replicative senescence"
+        ],
+        "parent": "cell-lines"
+      },
+      "contamination-sterility": {
+        "terms": [
+          "microbial contamination",
+          "cell culture contamination",
+          "bacterial contamination",
+          "viral contamination",
+          "mycoplasma contamination",
+          "mycoplasma detection",
+          "mycoplasma testing",
+          "adventitious agent",
+          "bioburden",
+          "endotoxin testing",
+          "endotoxin detection",
+          "sterility testing",
+          "sterility assurance",
+          "aseptic processing",
+          "aseptic operation",
+          "viral safety",
+          "virus clearance"
+        ],
+        "parent": "safety"
+      },
+      "cryopreservation-banking": {
+        "terms": [
+          "cryopreservation",
+          "cryoprotectant",
+          "cryoprotective agent",
+          "freezing medium",
+          "freezing media",
+          "cryopreservation medium",
+          "dmso-free",
+          "master cell bank",
+          "working cell bank",
+          "cell banking",
+          "post-thaw viability",
+          "post-thaw recovery",
+          "controlled-rate freezing"
+        ],
+        "parent": "media"
+      },
+      "cultivated-fat": {
+        "terms": [
+          "cultivated fat",
+          "cultured fat",
+          "cell-cultured fat",
+          "cell-based fat",
+          "adipose tissue engineering",
+          "adipocyte",
+          "preadipocyte",
+          "fibro-adipogenic progenitor",
+          "adipogenic differentiation",
+          "adipogenesis",
+          "lipid accumulation",
+          "lipid droplet",
+          "fatty acid profile",
+          "intramuscular fat",
+          "marbling score"
+        ],
+        "parent": "cell-lines"
+      },
+      "differentiation-cell-state": {
+        "terms": [
+          "cell differentiation",
+          "stem cell differentiation",
+          "myogenic differentiation",
+          "adipogenic differentiation",
+          "myogenesis",
+          "adipogenesis",
+          "myotube formation",
+          "myoblast fusion",
+          "myoblast",
+          "myoblast proliferation",
+          "muscle satellite cell",
+          "muscle stem cell",
+          "satellite cell proliferation",
+          "cell fate",
+          "lineage commitment",
+          "pluripotency",
+          "muscle fiber type",
+          "muscle fibre type",
+          "cellular senescence",
+          "pseudotime",
+          "trajectory inference"
+        ],
+        "parent": "cell-lines"
+      },
+      "fermentation-hosts-strain-design": {
+        "terms": [
+          "precision fermentation",
+          "biomass fermentation",
+          "production host",
+          "host strain",
+          "microbial chassis",
+          "chassis organism",
+          "microbial cell factory",
+          "yeast cell factory",
+          "microbial strain engineering",
+          "yeast strain engineering",
+          "microbial strain design",
+          "metabolic engineering",
+          "metabolic pathway design",
+          "pichia pastoris",
+          "komagataella phaffii",
+          "yarrowia lipolytica",
+          "trichoderma reesei",
+          "aspergillus oryzae",
+          "aspergillus niger",
+          "fusarium venenatum",
+          "mycoprotein"
+        ],
+        "parent": "host-strains"
+      },
+      "field-directories-registries": {
+        "terms": [
+          "cultivated meat company",
+          "cultured meat company",
+          "cellular agriculture company",
+          "alternative protein company",
+          "alternative protein industry",
+          "alternative protein investment",
+          "cultivated meat investment",
+          "contract manufacturing database",
+          "research funding database",
+          "database of databases",
+          "fairsharing",
+          "re3data",
+          "registry of research data repository"
+        ],
+        "parent": "data-tooling"
+      },
+      "general-data-resources-tools": {
+        "terms": [
+          "protein sequence database",
+          "nucleotide sequence database",
+          "protein structure database",
+          "bioinformatics database",
+          "compound database",
+          "metabolite database",
+          "lipidomics database",
+          "glycomics database",
+          "glycan database",
+          "mass spectral library",
+          "mass spectrometry data processing",
+          "bioinformatics pipeline",
+          "bioinformatics workflow",
+          "nextflow",
+          "snakemake",
+          "ecoinvent",
+          "agri-footprint"
+        ],
+        "parent": "data-tooling"
+      },
+      "growth-factors-medium-proteins": {
+        "terms": [
+          "recombinant growth factor",
+          "growth factor supplementation",
+          "growth factor cost",
+          "growth factor replacement",
+          "growth factor stability",
+          "growth factor concentration",
+          "fgf2",
+          "fgf-2",
+          "basic fibroblast growth factor",
+          "recombinant albumin",
+          "recombinant transferrin",
+          "insulin-transferrin-selenium",
+          "recombinant medium protein",
+          "medium protein cost"
+        ],
+        "parent": "media"
+      },
+      "hybrid-products": {
+        "terms": [
+          "hybrid meat",
+          "hybrid food",
+          "hybrid cultivated meat",
+          "hybrid cultured meat",
+          "plant-cell hybrid",
+          "cultured cell inclusion",
+          "cultivated cell inclusion",
+          "blended meat product",
+          "mycoprotein blend"
+        ],
+        "parent": "end-products"
+      },
+      "microbial-fungal-cultivation-media": {
+        "terms": [
+          "fermentation medium",
+          "fermentation media",
+          "microbial cultivation medium",
+          "fungal cultivation medium",
+          "microbial growth medium",
+          "defined mineral medium",
+          "minimal medium",
+          "carbon and nitrogen source",
+          "yeast extract",
+          "peptone",
+          "corn steep liquor",
+          "trace element solution",
+          "methanol induction",
+          "inducer concentration"
+        ],
+        "parent": "media"
+      },
+      "nutrition": {
+        "terms": [
+          "nutritional equivalence",
+          "nutritional composition",
+          "nutritional profile",
+          "nutritional value",
+          "protein digestibility",
+          "in vitro digestion",
+          "diaas",
+          "pdcaas",
+          "dietary protein quality",
+          "amino acid profile",
+          "fatty acid profile",
+          "omega-3",
+          "nutrient bioavailability",
+          "heme iron"
+        ],
+        "parent": "end-products"
+      },
+      "ontologies-standards": {
+        "terms": [
+          "biological ontology",
+          "bio-ontology",
+          "biomedical ontology",
+          "obo foundry",
+          "cell ontology",
+          "cell line ontology",
+          "food ontology",
+          "foodon",
+          "uberon",
+          "vertebrate trait ontology",
+          "livestock product trait ontology",
+          "minimum information standard",
+          "systems biology markup language",
+          "sbml",
+          "cell culture metadata",
+          "biological data standard"
+        ],
+        "parent": "data-tooling"
+      },
+      "process-monitoring-control": {
+        "terms": [
+          "bioprocess monitoring",
+          "bioprocess control",
+          "fermentation monitoring",
+          "cell culture monitoring",
+          "process analytical technology",
+          "bioprocess soft sensor",
+          "biomass soft sensor",
+          "in-line raman",
+          "inline raman",
+          "biocapacitance",
+          "fed-batch",
+          "perfusion culture",
+          "perfusion bioreactor",
+          "pseudo-perfusion",
+          "cell bleed",
+          "bioprocess digital twin"
+        ],
+        "parent": "bioprocess"
+      },
+      "product-characterization-authentication": {
+        "terms": [
+          "food authentication",
+          "meat authentication",
+          "species authentication",
+          "meat species identification",
+          "food fraud",
+          "food adulteration",
+          "meat adulteration",
+          "food metabolomics",
+          "meat metabolomics",
+          "foodomics",
+          "proximate composition",
+          "cultivated meat characterization",
+          "cultured meat characterization",
+          "meat freshness",
+          "meat spoilage",
+          "fish freshness"
+        ],
+        "parent": "end-products"
+      },
+      "production-trait-genetics": {
+        "terms": [
+          "growth trait",
+          "carcass trait",
+          "meat quality trait",
+          "intramuscular fat",
+          "backfat thickness",
+          "double muscling",
+          "double muscled",
+          "quantitative trait loci",
+          "qtl mapping"
+        ],
+        "parent": "data-tooling"
+      },
+      "regulatory-approval-novel-food-science": {
+        "terms": [
+          "novel food",
+          "gras status",
+          "gras notice",
+          "generally recognized as safe",
+          "cultivated meat regulation",
+          "cultured meat regulation",
+          "cell-based meat regulation",
+          "meat labelling",
+          "meat labeling",
+          "food labelling regulation",
+          "food labeling regulation",
+          "regulatory dossier",
+          "food regulatory framework"
+        ],
+        "parent": "safety"
+      },
+      "scaffold-characterization": {
+        "terms": [
+          "scaffold characterization",
+          "scaffold characterisation",
+          "scaffold imaging",
+          "scaffold mechanical testing",
+          "scaffold degradation",
+          "scaffold rheology",
+          "edible scaffold",
+          "plant-based scaffold",
+          "mycelium scaffold",
+          "fungal scaffold",
+          "decellularization efficiency",
+          "cell seeding efficiency"
+        ],
+        "parent": "scaffolding"
+      },
+      "scaffold-design-properties": {
+        "terms": [
+          "scaffold design",
+          "scaffold architecture",
+          "scaffold geometry",
+          "scaffold porosity",
+          "scaffold pore size",
+          "scaffold microstructure",
+          "scaffold stiffness",
+          "scaffold mechanical property",
+          "scaffold material",
+          "porous scaffold",
+          "aligned scaffold",
+          "anisotropic scaffold",
+          "edible scaffold",
+          "hydrogel stiffness",
+          "high-moisture extrusion",
+          "protein texturization",
+          "textured vegetable protein"
+        ],
+        "parent": "scaffolding"
+      },
+      "sensory-flavor": {
+        "terms": [
+          "flavor compound",
+          "flavour compound",
+          "flavor prediction",
+          "flavour prediction",
+          "flavor profile",
+          "flavour profile",
+          "meat flavor",
+          "meat flavour",
+          "taste prediction",
+          "bitter taste",
+          "sweet taste",
+          "umami",
+          "taste receptor",
+          "aroma compound",
+          "aroma profile",
+          "odorant",
+          "volatile compound",
+          "maillard reaction",
+          "sensory panel",
+          "sensory evaluation",
+          "trained panel",
+          "electronic tongue",
+          "gas chromatography-olfactometry"
+        ],
+        "parent": "end-products"
+      },
+      "serum-free-defined-media": {
+        "terms": [
+          "serum-free",
+          "chemically defined medium",
+          "chemically defined media",
+          "animal-free medium",
+          "animal-free media",
+          "animal component-free",
+          "xeno-free medium",
+          "serum replacement",
+          "serum substitute",
+          "fetal bovine serum",
+          "basal medium",
+          "basal media",
+          "medium formulation",
+          "media formulation",
+          "beefy-9",
+          "b8 medium"
+        ],
+        "parent": "media"
+      },
+      "sidestream-hydrolysate-media": {
+        "terms": [
+          "protein hydrolysate",
+          "soy hydrolysate",
+          "yeast hydrolysate",
+          "fish hydrolysate",
+          "microalgae hydrolysate",
+          "insect hydrolysate",
+          "hydrolysate-based medium",
+          "sidestream valorization",
+          "side stream valorization",
+          "agricultural by-product",
+          "agri-food by-product",
+          "spent grain",
+          "media recycling",
+          "medium recycling",
+          "spent media recycling"
+        ],
+        "parent": "media"
+      },
+      "species-reference-resources": {
+        "terms": [
+          "livestock genome",
+          "farm animal genome",
+          "livestock reference genome",
+          "bovine genome",
+          "porcine genome",
+          "chicken genome",
+          "functional annotation of animal genome",
+          "farmgtex",
+          "cattlegtex",
+          "piggtex",
+          "chickengtex",
+          "sheepgtex",
+          "livestock transcriptome",
+          "livestock single-cell atlas",
+          "muscle cell atlas",
+          "gene expression atlas",
+          "tissue atlas",
+          "genome-scale metabolic model",
+          "metabolic model repository"
+        ],
+        "parent": "data-tooling"
+      },
+      "target-molecule-selection-protein-design": {
+        "terms": [
+          "target molecule selection",
+          "protein design",
+          "protein engineering",
+          "protein sequence design",
+          "directed evolution",
+          "enzyme engineering",
+          "protein thermostability",
+          "thermostability prediction",
+          "protein stability prediction",
+          "protein solubility prediction",
+          "recombinant protein",
+          "heterologous expression",
+          "recombinant casein",
+          "recombinant ovalbumin",
+          "recombinant whey protein",
+          "leghemoglobin",
+          "sweet protein",
+          "animal-free dairy protein",
+          "growth factor engineering"
+        ],
+        "parent": "host-strains"
+      },
+      "tea-lca": {
+        "terms": [
+          "techno-economic analysis",
+          "techno-economic assessment",
+          "technoeconomic analysis",
+          "technoeconomic assessment",
+          "life cycle assessment",
+          "life cycle inventory",
+          "life cycle impact assessment",
+          "cultivated meat cost",
+          "cultured meat cost",
+          "cost of cultivated meat",
+          "cost of cultured meat",
+          "environmental impact of cultivated meat",
+          "environmental impact of cultured meat"
+        ],
+        "parent": "bioprocess"
+      },
+      "texture-mouthfeel": {
+        "terms": [
+          "mouthfeel",
+          "food texture",
+          "meat texture",
+          "meat analogue texture",
+          "meat analog texture",
+          "meat-like texture",
+          "texture profile analysis",
+          "warner-bratzler shear force",
+          "meat tenderness",
+          "juiciness",
+          "chewiness",
+          "springiness",
+          "fibrousness",
+          "cooking loss",
+          "oral processing"
+        ],
+        "parent": "end-products"
+      }
+    },
+    "whitespace": {
+      "carbon-nitrogen-feedstocks": {
+        "terms": [
+          "fermentation feedstock",
+          "microbial feedstock",
+          "one-carbon feedstock",
+          "c1 feedstock",
+          "c1 substrate",
+          "one-carbon substrate",
+          "two-carbon substrate",
+          "gas fermentation",
+          "co2 fermentation",
+          "hydrogen-oxidizing bacteria",
+          "single-cell protein production",
+          "microbial protein production",
+          "lignocellulosic hydrolysate",
+          "methanol feedstock",
+          "acetate feedstock"
+        ],
+        "parent": "host-strains"
+      },
+      "downstream-processing": {
+        "terms": [
+          "downstream bioprocessing",
+          "downstream processing of cultivated meat",
+          "downstream processing of cultured meat",
+          "cell harvesting",
+          "cell harvest",
+          "cell detachment",
+          "tangential flow filtration",
+          "continuous centrifugation",
+          "biomass dewatering",
+          "shelf life of cultivated meat",
+          "shelf life of cultured meat"
+        ],
+        "parent": "bioprocess"
+      },
+      "microcarriers": {
+        "terms": [
+          "microcarrier",
+          "edible microcarrier",
+          "dissolvable microcarrier",
+          "hydrogel bead",
+          "alginate bead",
+          "cell-laden microsphere",
+          "bead-to-bead transfer"
+        ],
+        "parent": "scaffolding"
+      },
+      "thick-tissue-mass-transfer": {
+        "terms": [
+          "thick tissue engineering",
+          "thick engineered tissue",
+          "thick cultured tissue",
+          "prevascularization",
+          "prevascularized",
+          "vascularized tissue",
+          "engineered vasculature",
+          "perfusable channel",
+          "perfusable scaffold",
+          "perfusable vascular network"
+        ],
+        "parent": "scaffolding"
+      }
+    },
+    "sha256": "c79693114b9ea0976ac4e5d00d7825db053e59d9bf846228f91cf232ecc849a4"
   },
   "corpusDate": "2026-12-10"
 }

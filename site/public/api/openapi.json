@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "CAAIL agent API",
-    "version": "1.3",
+    "version": "1.4",
     "summary": "Static JSON endpoints describing the Cellular Agriculture AI Library.",
     "description": "Static JSON files, served by GET, with nothing to install or authenticate. Generated from the same schemas that validate the payloads, in the same build step that writes them. The paths below are absolute on the site's origin, https://caail.tufts.edu. The same files are mirrored per-filename at https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/, which some clients can reach when that origin is not allow-listed. Resolve that mirror by filename; do not join the paths below onto it. The version above is `<apiVersion>.<schemaVersion>`, two whole numbers as served in index.json, not a decimal: apiVersion changes only at a redesign of the whole API, and schemaVersion counts changes to the paths and components below, and to the OpenAPI version and JSON Schema dialect above (index.json's `versionNote` says exactly what it covers), so record it to tell a change of shape from a change of content. `x-corpus-date`, and each file's `corpusDate`, dates CAAIL's catalog records (the papers, software, databases, datasets and field reports, the studies whose data are shared only on request, and the topics and matrix axes they are filed under), not other served data, such as citation counts or the taxonomy definitions. Before schema version 1 (November 2026), `info.version` carried the corpus date; `x-corpus-date` carries it now.",
     "license": {
@@ -207,7 +207,7 @@
       "get": {
         "operationId": "getTaxonomy",
         "summary": "What each method, area and subject theme means in CAAIL",
-        "description": "CAAIL's own definition of every matrix row and column, plus every subject theme, with exclusion criteria. Read before trusting or disputing a placement. Definitions are keyed by vocabulary under `axes` (`area`, `method`, `theme`) because the three are separate and may share a label: \"Bioprocess & Scale-Up\" is both a matrix column and a subject theme, and only the column text carries in-scope/out-of-scope criteria. `definitions` is the flat matrix lookup and holds areas + methods ONLY — the eight theme labels it used to carry now live under `axes.theme`, so resolve a theme there. `searchTerms` holds the curated search vocabulary: `areas` and `methods` keyed by the same labels as `axes`, `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too), `fieldCore` for terms that name cellular agriculture itself, a `contract` saying how to match the terms and how the lists compose into a match, and `sha256`, which identifies the vocabulary for recording with each collection run (the `contract` says when it changes). An empty area list is deliberate: term matching never assigns that area, and a curator assigns it to work found through method terms.",
+        "description": "CAAIL's own definition of every matrix row and column, plus every subject theme, with exclusion criteria. Read before trusting or disputing a placement. Definitions are keyed by vocabulary under `axes` (`area`, `method`, `theme`) because the three are separate and may share a label: \"Bioprocess & Scale-Up\" is both a matrix column and a subject theme, and only the column text carries in-scope/out-of-scope criteria. `definitions` is the flat lookup of every area and method, and a method with no cells has no row in matrix.json. It holds areas + methods ONLY: the eight theme labels it used to carry now live under `axes.theme`, so resolve a theme there. `searchTerms` holds the curated search vocabulary: `areas` and `methods` keyed by the same labels as `axes`, `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too), `fieldCore` for terms that name cellular agriculture itself, `subAreas` and `whitespace` holding the placement spec's own words for its sub-areas and whitespace records (each keyed by the spec's key, with its `terms` and its `parent`, one of the spec's own area keys and not a label in `areas`, copied from the spec at a pinned commit, and always served together), `labelOnly` naming the methods whose lists only label a passage, a `contract` saying how to match the terms and how the lists compose into a match, and `sha256`, which identifies the vocabulary for recording with each collection run (the `contract` says when it changes). An empty area list is deliberate: term matching never assigns that area, and a curator assigns it to work found through method terms.",
         "responses": {
           "200": {
             "description": "What each method, area and subject theme means in CAAIL",
@@ -901,6 +901,69 @@
                   "pattern": "^[a-z0-9]+(?:[ -][a-z0-9]+)*$"
                 }
               },
+              "labelOnly": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "subAreas": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "terms": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]+(?:[ -][a-z0-9]+)*$"
+                      }
+                    },
+                    "parent": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "terms",
+                    "parent"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "whitespace": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "terms": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[a-z0-9]+(?:[ -][a-z0-9]+)*$"
+                      }
+                    },
+                    "parent": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "terms",
+                    "parent"
+                  ],
+                  "additionalProperties": false
+                }
+              },
               "sha256": {
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$"
@@ -912,6 +975,9 @@
               "methods",
               "methodGeneric",
               "fieldCore",
+              "labelOnly",
+              "subAreas",
+              "whitespace",
               "sha256"
             ],
             "additionalProperties": false

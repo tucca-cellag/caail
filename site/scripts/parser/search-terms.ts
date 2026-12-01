@@ -38,15 +38,23 @@
  * list has no coverage check: it gets the form and repeat checks every list gets, and the
  * schema refuses it empty.
  *
+ * ## The sub-area and whitespace blocks
+ *
+ * `subAreas` and `whitespace` are not curated here: they are the placement spec's own words for
+ * its sub-areas and whitespace records, read from the catalog's pinned copy of the spec
+ * (placement-spec.ts), which checks their coverage in both directions. They join the served block
+ * beside this file's lists, so the vocabulary consumers pin covers them too.
+ *
  * ## Why the vocabulary carries a hash
  *
  * Consumers pin the vocabulary they query with and record, per collection run, which one
  * produced it, because a term added to a query list later leaves a gap in everything collected
  * before it, and nothing shows where. `sha256` gives them one identifier to record. It is
- * computed over the whole loaded file rather than a list of member names, so a member added
- * later is covered without anyone remembering to add it, and over a canonical form with keys
- * and lists sorted, so reordering terms or schema fields never reads as a new vocabulary.
- * `corpusDate` cannot serve, since this file is not part of the corpus it dates.
+ * computed over the whole served block (this file and the spec's two blocks) rather than a list
+ * of member names, so a member added later is covered without anyone remembering to add it, and
+ * over a canonical form with keys and lists sorted, so reordering terms or schema fields never
+ * reads as a new vocabulary. `corpusDate` cannot serve, since this file is not part of the corpus
+ * it dates.
  *
  * No disk writes; generate-data.ts passes the result to the agent API.
  */
@@ -57,6 +65,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ZodError } from 'zod';
 
+import { PLACEMENT_SPEC_DIR, loadPlacementSpecVocabulary } from './placement-spec.js';
 import {
   SEARCH_TERM_FORM,
   SearchTermsFileSchema,
@@ -145,13 +154,16 @@ function sameToConsumer(a: string, b: string): boolean {
  * @param taxonomy  The model from buildTaxonomyModel; its `axes.area` and `axes.method`
  *                  keys are the labels the file must cover.
  * @param path      Path to the terms file (defaults to the committed one).
+ * @param specDir   The pinned copy of the placement spec (defaults to the committed one).
  * @throws          If the file fails its schema, if its area or method keys differ from
  *                  the live axes in either direction, or if a term appears twice in one list
- *                  as a consumer reads it. Every failure names the file.
+ *                  as a consumer reads it. Every failure names the file. The spec's copy
+ *                  throws on its own failures (see loadPlacementSpecVocabulary).
  */
 export function buildSearchTerms(
   taxonomy: TaxonomyData,
   path: string = SEARCH_TERMS_PATH,
+  specDir: string = PLACEMENT_SPEC_DIR,
 ): SearchTerms {
   let terms: ReturnType<typeof SearchTermsFileSchema.parse>;
   try {
@@ -165,8 +177,11 @@ export function buildSearchTerms(
         : String(err);
     throw new Error(`search-terms: ${path} failed to load:\n  - ${detail}`, { cause: err });
   }
+  // Both spec blocks at once, so neither is ever served without the other.
+  const { subAreas, whitespace } = loadPlacementSpecVocabulary(specDir);
   const coverage: string[] = [];
   const form: string[] = [];
+  const specForm: string[] = [];
 
   for (const [field, axis] of COVERED_AXES) {
     const live = new Set(Object.keys(taxonomy.axes[axis]));
@@ -183,21 +198,30 @@ export function buildSearchTerms(
     }
   }
 
+  // A label here that names no method would silently let the row it was meant for qualify passages.
+  const stray = terms.labelOnly.filter((l, i) => !Object.hasOwn(terms.methods, l) || terms.labelOnly.indexOf(l) !== i);
+
   const lists: Array<[where: string, list: string[]]> = [
     ['fieldCore', terms.fieldCore],
     ['methodGeneric', terms.methodGeneric],
     ...Object.entries(terms.areas).map(([l, v]) => [`areas["${l}"]`, v] as [string, string[]]),
     ...Object.entries(terms.methods).map(([l, v]) => [`methods["${l}"]`, v] as [string, string[]]),
   ];
-  for (const [where, list] of lists) {
+  // The spec's lists are served under the same contract, so they get the same checks, reported
+  // apart: their words are changed in the spec, never in this file.
+  const specLists: Array<[where: string, list: string[]]> = [
+    ...Object.entries(subAreas).map(([k, r]) => [`subAreas["${k}"]`, r.terms] as [string, string[]]),
+    ...Object.entries(whitespace).map(([k, r]) => [`whitespace["${k}"]`, r.terms] as [string, string[]]),
+  ];
+  for (const [where, list, report] of [...lists.map((l) => [...l, form] as const), ...specLists.map((l) => [...l, specForm] as const)]) {
     const bad = list.filter((t) => !SEARCH_TERM_FORM.test(t));
     if (bad.length > 0) {
-      form.push(`${where}: not lowercase ASCII words joined by single spaces or hyphens: ${bad.map(show).join(', ')}`);
+      report.push(`${where}: not lowercase ASCII words joined by single spaces or hyphens: ${bad.map(show).join(', ')}`);
     }
     // Repeats are judged as the consumer sees them, so "water-holding" and "water holding",
     // or "cell line" and "cell lines", count as one term listed twice.
     const dupes = list.filter((t, i) => list.slice(0, i).some((earlier) => sameToConsumer(earlier, t)));
-    if (dupes.length > 0) form.push(`${where}: repeated ${dupes.map(show).join(', ')}`);
+    if (dupes.length > 0) report.push(`${where}: repeated ${dupes.map(show).join(', ')}`);
   }
 
   const sections: string[] = [];
@@ -218,14 +242,25 @@ export function buildSearchTerms(
         `its regular plural, as the same term.`,
     );
   }
-  if (sections.length > 0) throw new Error(`search-terms: ${path} ${sections.join('\nIt also ')}`);
-  // The hash takes the whole parsed file, every member the block serves but itself, in
-  // canonical form, so it moves whenever the contents of any list, a label or the contract
-  // change, and never for order alone.
-  const sha256 = createHash('sha256').update(canonicalJson(terms)).digest('hex');
-  // Every term now passed SEARCH_TERM_FORM above, so this cannot fail; it types the result
-  // as the served shape, whose pattern openapi.json publishes.
-  return SearchTermsSchema.parse({ ...terms, sha256 });
+  if (stray.length > 0) {
+    sections.push(`has a labelOnly label that is listed twice or is no key of methods: ${stray.map(show).join(', ')}`);
+  }
+  const failures = sections.length > 0 ? [`search-terms: ${path} ${sections.join('\nIt also ')}`] : [];
+  if (specForm.length > 0) {
+    failures.push(
+      `placement-spec: the copy in ${specDir} has terms the matching contract cannot use:\n  - ${specForm.join('\n  - ')}\n` +
+        `Its words belong to the spec: change them there and run spec:vendor again.`,
+    );
+  }
+  if (failures.length > 0) throw new Error(failures.join('\n'));
+  const served = { ...terms, subAreas, whitespace };
+  // The hash takes every member the block serves but itself, in canonical form, so it moves
+  // whenever the contents of any list, a label, the contract or the spec's words change, and
+  // never for order alone.
+  const sha256 = createHash('sha256').update(canonicalJson(served)).digest('hex');
+  // Every term now passed SEARCH_TERM_FORM above or in the spec's loader, so this cannot fail;
+  // it types the result as the served shape, whose pattern openapi.json publishes.
+  return SearchTermsSchema.parse({ ...served, sha256 });
 }
 
 /**

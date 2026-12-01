@@ -55,6 +55,33 @@ describe('buildSearchTerms (committed file)', () => {
     expect(terms.fieldCore.length).toBeGreaterThan(0);
     expect(terms.contract).toContain('fieldCore');
   });
+
+  // A row left out would get passages collected by its everyday words, and nothing else would fail.
+  it('names every computational row in labelOnly', () => {
+    expect([...terms.labelOnly].sort()).toEqual([
+      'Bioinformatics',
+      'CFD & Transport Modeling',
+      'Constraint-Based Metabolic Modeling (GEM / FBA)',
+      'Kinetic / ODE Models',
+      'Pathway Design',
+      'Simulation',
+    ]);
+  });
+
+  it('states what labelOnly does, that spec lists count as area lists, and what a parent names', () => {
+    expect(terms.contract).toContain('The lists of the methods named in labelOnly only label: whether a passage qualifies or is a '
+      + 'candidate is decided as if they were empty.');
+    expect(terms.contract).toContain('Sub-area and whitespace lists count as area lists in this rule, and each labels its own record.');
+    expect(terms.contract).toMatch(/parent names one of the spec's research areas, a different key space from areas/);
+  });
+
+  it.each([
+    ['names no method', (t: typeof committed) => { t.labelOnly.push('No Such Row'); }],
+    ['is listed twice', (t: typeof committed) => { t.labelOnly.push(t.labelOnly[0]); }],
+  ])('refuses a labelOnly label that %s, and says only that', (_what, mutate) => {
+    const build = () => buildSearchTerms(taxonomy, variant(mutate));
+    expect(build).toThrow(/^search-terms: .+ has a labelOnly label that is listed twice or is no key of methods: ".+"$/);
+  });
 });
 
 describe('buildSearchTerms (sha256)', () => {
@@ -74,13 +101,18 @@ describe('buildSearchTerms (sha256)', () => {
   });
 
   it('moves when any member of the block changes, whichever member it is', () => {
-    // Every served member but sha256 comes from the file, so mutating each file member in
-    // turn covers the whole block, including any member added after this test was written.
-    expect(Object.keys(committed).sort()).toEqual(Object.keys(served).filter((k) => k !== 'sha256').sort());
+    // Every served member but sha256 and the placement spec's two blocks comes from the file, so
+    // mutating each file member in turn covers those, including any member added after this test
+    // was written. The spec's blocks are the only others, and placement-spec.test.ts moves the
+    // hash through them.
+    const fromFile = Object.keys(served).filter((k) => k !== 'sha256' && k in committed);
+    expect(Object.keys(committed).sort()).toEqual(fromFile.sort());
+    expect(Object.keys(served).filter((k) => k !== 'sha256' && !(k in committed)).sort()).toEqual(['subAreas', 'whitespace']);
     for (const key of Object.keys(committed)) {
       const path = variant((t) => {
         const member = t[key];
         if (typeof member === 'string') t[key] = `${member} Changed.`;
+        else if (key === 'labelOnly') member.pop(); // holds method labels, not terms
         else if (Array.isArray(member)) member.push('zzz unused term');
         else member[Object.keys(member)[0]].push('zzz unused term');
       });
@@ -100,6 +132,7 @@ describe('buildSearchTerms (sha256)', () => {
     const path = variant((t) => {
       t.fieldCore.reverse();
       t.methodGeneric.reverse();
+      t.labelOnly.reverse();
       t.areas = Object.fromEntries(Object.entries(t.areas).reverse().map(([k, v]) => [k, [...(v as string[])].reverse()]));
       t.methods = Object.fromEntries(Object.entries(t.methods).reverse().map(([k, v]) => [k, [...(v as string[])].reverse()]));
     });
