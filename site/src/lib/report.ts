@@ -61,7 +61,7 @@ export const CORRECTION_FIELDS = {
  * audience, and a bench scientist is meaningfully less likely to hold one than a
  * software reader. The cost is that a public `mailto:` is scrapable.
  */
-export const CORRECTION_EMAIL = 'benjamin.bromberg@tufts.edu';
+export const CORRECTION_EMAIL = 'cellag@tufts.edu';
 
 /**
  * The frozen-id grammar.

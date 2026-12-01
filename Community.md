@@ -31,7 +31,7 @@ Cellular agriculture and machine learning do not share a vocabulary. The same te
 
 Those are conventions. The [Code of Conduct](./CODE_OF_CONDUCT.md) sets the requirements: respect for differing viewpoints and experiences, willingness to accept constructive feedback, and good-faith interpretation of others. Harassment, personal attacks, trolling, sexualized language, and publication of others' private information are grounds for removal.
 
-It applies to the Slack workspace, the issue tracker, and code review, and to maintainers on the same terms as everyone else. Report a problem to <benjamin.bromberg@tufts.edu> or <jim.plotts@tufts.edu>. If a report concerns one of them, send it to the other; anyone who is the subject of a report is recused from handling it.
+It applies to the Slack workspace, the issue tracker, and code review, and to maintainers on the same terms as everyone else. Report a problem to <cellag@tufts.edu>, a shared mailbox read by center staff and project maintainers.
 
 ## Join the Slack
 

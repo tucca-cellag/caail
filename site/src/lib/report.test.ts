@@ -10,6 +10,7 @@ import {
   isItemId,
   reportHref,
 } from './report';
+import { ACCESSIBILITY_CONTACT } from './tufts-statements';
 
 /**
  * The grammar is only useful if it admits every id the DB actually holds. Reading the
@@ -210,5 +211,20 @@ describe('the issue template the URL points at', () => {
 
   it('is the correction template, not one of the suggestion forms', () => {
     expect(template).toMatch(/^name:\s*Report an issue with an entry\s*$/m);
+  });
+});
+
+// The address is typed by hand in the Markdown, which cannot import it, so a change of address is one edit here and
+// several there. The three pages that give it must give this one and no other; no other page is read.
+describe('the contact address', () => {
+  const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+  it('is the one the footer gives', () => {
+    expect(CORRECTION_EMAIL).toBe(ACCESSIBILITY_CONTACT);
+  });
+
+  it.each(['CODE_OF_CONDUCT.md', 'Community.md', 'site/src/content/docs/curation.mdx'])('is the one %s gives', (file) => {
+    const given = readFileSync(`${REPO_ROOT}${file}`, 'utf-8').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [];
+    expect([...new Set(given)]).toEqual([CORRECTION_EMAIL]);
   });
 });
