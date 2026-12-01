@@ -1,8 +1,8 @@
 # Benchmark & Evaluation Datasets
 
-Curated *eval* datasets — released to benchmark AI models rather than to train them. Collected here — separate from the per-species data pages — because their primary use is downstream model evaluation, and because they pair with the **Benchmarks & Evaluation Frameworks** method row in [Papers.md](../Papers.md) and [its method page](../Methods/BenchmarksEvaluation.md). Each entry is the canonical home of the *data* — the questions, scenarios, spectra, or sequences models are evaluated against — with the bundled scoring code (where present) noted inline. Live leaderboards / results trackers are catalogued separately in [`Databases.md`](../Databases.md).
+Curated *eval* datasets — released to benchmark AI models rather than to train them. Collected here — separate from the class pages — because their primary use is downstream model evaluation, and because they pair with the **Benchmarks & Evaluation Frameworks** method row in [Papers.md](../Papers.md) and [its method page](../Methods/BenchmarksEvaluation.md). Each entry is the canonical home of the *data* — the questions, scenarios, spectra, or sequences models are evaluated against — with the bundled scoring code (where present) noted inline. Live leaderboards / results trackers are catalogued separately in [`Databases.md`](../Databases.md).
 
-For fixed train-on data artifacts organized by species, see the per-species pages indexed in [`README.md`](./README.md).
+For fixed train-on data artifacts, see the class pages indexed in [`README.md`](./README.md).
 
 ## [BioML-bench](https://github.com/science-machine/biomlbench)
 

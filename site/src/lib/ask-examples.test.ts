@@ -9,16 +9,18 @@ import datasetsApi from '../../public/api/datasets.json';
 import {
   acc,
   col,
-  isCowRow,
+  cowRowMatcher,
   isSerumFreeComparison,
   SERUM_FREE_COMPARISON,
   type InventoryRow,
 } from './ask-examples';
 
-const cow = (datasetsApi.inventory as InventoryRow[]).filter(isCowRow);
+const cow = (datasetsApi.inventory as InventoryRow[]).filter(
+  cowRowMatcher(datasetsApi.species as Record<string, { page: string } | undefined>),
+);
 
 describe('AskExamples card 1 matchers, against api/datasets.json', () => {
-  it('the serum-free matcher finds exactly one Cow row, GSE173196', () => {
+  it('the serum-free matcher finds exactly one cow row, GSE173196', () => {
     expect(cow.filter(isSerumFreeComparison).map(acc)).toEqual(['GSE173196']);
   });
 

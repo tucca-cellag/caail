@@ -48,9 +48,9 @@ describe('absolute', () => {
 
 describe('routeSegments', () => {
   it('strips a base only at a segment boundary', () => {
-    expect(routeSegments('/sub/datasets/cow/', '/sub')).toEqual(['datasets', 'cow']);
+    expect(routeSegments('/sub/datasets/mammals/', '/sub')).toEqual(['datasets', 'mammals']);
     expect(routeSegments('/subx/foo/', '/sub')).toEqual(['subx', 'foo']);
-    expect(routeSegments(`${SITE_BASE}/datasets/cow/`)).toEqual(['datasets', 'cow']);
+    expect(routeSegments(`${SITE_BASE}/datasets/mammals/`)).toEqual(['datasets', 'mammals']);
   });
 });
 
@@ -74,7 +74,7 @@ describe('pageJsonLd — routing', () => {
       [`${SITE_BASE}/talks/`, 'Talks & Videos'],
       [`${SITE_BASE}/primers/cell-ag/`, 'Cellular Agriculture for AI Researchers'],
       [`${SITE_BASE}/primers/ai/`, 'AI for Cell-Ag Researchers'],
-      [`${SITE_BASE}/datasets/cow/`, 'Cow / Bos taurus'],
+      [`${SITE_BASE}/datasets/mammals/`, 'Mammals'],
       [`${SITE_BASE}/research-areas/bioprocess/`, 'Bioprocess & Scale-Up'],
       [`${SITE_BASE}/about/`, 'About'],
     ] as const) {
@@ -119,7 +119,7 @@ describe('pageJsonLd — catalog enumeration tracks the data', () => {
   });
 
   it('prose pages get a plain CollectionPage (no enumerated list)', () => {
-    const g = pageJsonLd(`${SITE_BASE}/datasets/cow/`, 'Cow / Bos taurus');
+    const g = pageJsonLd(`${SITE_BASE}/datasets/mammals/`, 'Mammals');
     expect(node(g, 'CollectionPage').mainEntity).toBeUndefined();
   });
 });
@@ -165,11 +165,11 @@ describe('breadcrumbList', () => {
   });
 
   it('two-level route with a landing section carries the section URL', () => {
-    const bc = breadcrumbList(`${SITE_BASE}/datasets/cow/`, 'Cow / Bos taurus') as any;
+    const bc = breadcrumbList(`${SITE_BASE}/datasets/mammals/`, 'Mammals') as any;
     expect(bc.itemListElement).toHaveLength(3);
     expect(bc.itemListElement[1].name).toBe('Datasets');
     expect(bc.itemListElement[1].item).toBe(`${SITE_URL}datasets/readme/`);
-    expect(bc.itemListElement[2].name).toBe('Cow / Bos taurus');
+    expect(bc.itemListElement[2].name).toBe('Mammals');
   });
 
   it('two-level route without a landing section omits the section URL', () => {

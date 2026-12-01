@@ -22,8 +22,9 @@ import { importNdjson, exportNdjson, exitOnRefusal, runsAsMain, RefusalError, ND
 import { extractInventory } from './extract.js';
 import { runChecks } from './check.js';
 import { emitAll } from './emit-files.js';
-import { addItem, type ItemAdd } from './mutate.js';
+import { addItem, removeItem, type ItemAdd } from './mutate.js';
 import { checkAndRegenerate } from './regenerate.js';
+import { DATASET_SPECIES_PATH } from './seed.js';
 import { inspectStamp, stampPathFor } from './corpus-stamp.js';
 import { dbAdd, NEW_ITEMS_PAUSED, NEW_ITEMS_PAUSED_MESSAGE } from './add-item.js';
 import { dbRemove } from './remove-item.js';
@@ -36,7 +37,7 @@ import { dbRemove } from './remove-item.js';
 const scratch: string[] = [];
 afterAll(() => { for (const d of scratch) rmSync(d, { recursive: true, force: true }); });
 
-function fixture(): { ndjsonDir: string; root: string } {
+function fixture(): { ndjsonDir: string; root: string; speciesFile: string } {
   const base = mkdtempSync(join(tmpdir(), 'caail-add-item-'));
   scratch.push(base);
   const ndjsonDir = join(base, 'ndjson');
@@ -47,7 +48,9 @@ function fixture(): { ndjsonDir: string; root: string } {
     if (f.endsWith('.md')) cpSync(join(REPO_ROOT, f), join(root, f));
   }
   for (const d of ['Datasets', 'ResearchAreas']) cpSync(join(REPO_ROOT, d), join(root, d), { recursive: true });
-  return { ndjsonDir, root };
+  const speciesFile = join(base, 'dataset-species.json');
+  cpSync(DATASET_SPECIES_PATH, speciesFile);
+  return { ndjsonDir, root, speciesFile };
 }
 
 /** Every file under `dirs`, keyed by path, so a before/after diff names what changed. */
@@ -111,7 +114,7 @@ function invalidDatasetRow(): ItemAdd {
   const db = live();
   const page = (db.prepare('SELECT page FROM dataset_rows LIMIT 1').get() as { page: string }).page;
   const header = extractInventory(join(REPO_ROOT, 'Datasets', `${page}.md`))!.header;
-  return { type: 'dataset', page, cells: header.map((_, i) => (i === 0 ? 'Paused test study GSE999998' : `c${i}`)) };
+  return { type: 'dataset', page, cells: header.map((_, i) => (i === 0 ? 'Paused test study GSE999998' : `c${i}`)), species: ['cow'] };
 }
 
 describe.runIf(NEW_ITEMS_PAUSED)('db:add refuses a new item while new items are paused', () => {
@@ -264,7 +267,7 @@ describe('the check-emit-export tail the pause will be lifted onto', () => {
     const db = importNdjson(paths.ndjsonDir);
     const id = addItem(db, spec);
 
-    const written = checkAndRegenerate(db, `adding ${id}`, paths);
+    const { written } = checkAndRegenerate(db, `adding ${id}`, paths);
 
     expect(written.length).toBeGreaterThan(0);
     expect(importNdjson(paths.ndjsonDir).prepare('SELECT 1 FROM items WHERE id = ?').get(id)).toBeDefined();
@@ -305,7 +308,7 @@ describe('changes to held items stay open while new items are paused', () => {
     const paths = fixture();
     const held = heldTool(importNdjson(paths.ndjsonDir));
 
-    const written = dbRemove(held.id, paths);
+    const { written } = dbRemove(held.id, paths);
 
     expect(written).toContain('Software.md');
     expect(importNdjson(paths.ndjsonDir).prepare('SELECT 1 FROM items WHERE id = ?').get(held.id)).toBeUndefined();
@@ -346,5 +349,145 @@ describe('the hand-written statements of the pause agree with NEW_ITEMS_PAUSED',
       const left = [...flat.matchAll(/.{0,40}(?:\bpause[ds]?\b|until CAAIL v2|wait for v2).{0,40}/gi)].map((m) => m[0]);
       expect(left, `${file} still states the pause after db:add stopped refusing`).toEqual([]);
     }
+  });
+});
+
+/**
+ * A dataset's `species` column is held to dataset-species.json by db:check, so a command that adds or removes a dataset
+ * moves its key in that file, and leaves the file as it was when it refuses (tucca-cellag/caail-planning#907).
+ */
+describe('a dataset and its key in dataset-species.json', () => {
+  const keys = (file: string) => (JSON.parse(readFileSync(file, 'utf-8')) as { datasets: Record<string, string[]> }).datasets;
+  /** A Fish row no curated input names but this file, as `heldTool` is for the catalog. */
+  const row = () => (live().prepare("SELECT item_id AS id, page, cells_json FROM dataset_rows WHERE page='Fish' AND subseries IS NULL ORDER BY item_id LIMIT 1")
+    .get() as { id: string; page: string; cells_json: string });
+
+  it('db:remove takes the key with the row', () => {
+    const paths = fixture();
+    const { id } = row();
+    expect(keys(paths.speciesFile)[id]).toBeDefined();
+    dbRemove(id, paths);
+    expect(keys(paths.speciesFile)[id]).toBeUndefined();
+    expect(importNdjson(paths.ndjsonDir).prepare('SELECT COUNT(*) n FROM dataset_rows WHERE item_id=?').get(id)).toEqual({ n: 0 });
+  });
+
+  it('a row added through the tail db:add uses passes every check with its key, and fails without it', () => {
+    const paths = fixture();
+    const { cells_json, page } = row();
+    const cells = JSON.parse(cells_json) as string[];
+    const at = extractInventory(join(paths.root, 'Datasets', 'Fish.md'))!.header;
+    cells[at.indexOf('Data')] = '[`PRJNA99999999`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA99999999)';
+    cells[at.indexOf('Paper')] = '[DOI](https://doi.org/10.9999/new-row)';
+    cells[at.indexOf('Species')] = '*Danio rerio*';
+    const spec: ItemAdd = { type: 'dataset', page, cells, species: ['fish', 'zebrafish'] };
+    const before = readFileSync(paths.speciesFile, 'utf-8');
+    const refused = importNdjson(paths.ndjsonDir);
+    addItem(refused, spec);
+    expect(() => checkAndRegenerate(refused, 'x', paths)).toThrow(/differ from dataset-species\.json/);
+    const db = importNdjson(paths.ndjsonDir);
+    const id = addItem(db, spec);
+    checkAndRegenerate(db, 'x', paths, { id, species: spec.species });
+    expect(keys(paths.speciesFile)[id]).toEqual(['fish', 'zebrafish']);
+    expect(readFileSync(paths.speciesFile, 'utf-8')).not.toBe(before);
+  });
+
+  it('leaves the file as it was, byte for byte, when a check refuses', () => {
+    const paths = fixture();
+    const before = readFileSync(paths.speciesFile, 'utf-8');
+    const db = importNdjson(paths.ndjsonDir);
+    const id = addItem(db, invalidDatasetRow());
+    expect(() => checkAndRegenerate(db, 'x', paths, { id, species: ['cow'] })).toThrow(/nothing written/);
+    expect(readFileSync(paths.speciesFile, 'utf-8')).toBe(before);
+  });
+
+  // Round 6 of the review: the file used to be written before the checks and put back when they refused, so a
+  // command stopped while they ran (Ctrl-C) left the key in the file and not in the NDJSON. The checks now read a
+  // copy in the temp directory, and the real file is written only as the export begins.
+  it('leaves the real file as it was while the checks run, so a command stopped then changes nothing', () => {
+    const paths = fixture();
+    const before = readFileSync(paths.speciesFile, 'utf-8');
+    const db = importNdjson(paths.ndjsonDir);
+    const id = addItem(db, invalidDatasetRow());
+    // The real file, read each time the checks prepare a statement.
+    const seen: string[] = [];
+    const watched = new Proxy(db, {
+      get(target, key) {
+        if (key === 'prepare') seen.push(readFileSync(paths.speciesFile, 'utf-8'));
+        const value = Reflect.get(target, key, target) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    expect(() => checkAndRegenerate(watched, 'x', paths, { id, species: ['cow'] })).toThrow(/nothing written/);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.filter((text) => text !== before).length, 'readings of the real file that differ from it before').toBe(0);
+  });
+
+  // The other half of round 6's fix: the file is written as the export begins, so an export that fails leaves the
+  // file ahead of the NDJSON, which db:check refuses, and never the NDJSON ahead of the file, which
+  // db:reseed-axes would settle by wiping the dataset's species.
+  it('writes the file just before the NDJSON, so a failed export leaves the file ahead of it', () => {
+    const paths = fixture();
+    const { id } = row();
+    const db = importNdjson(paths.ndjsonDir);
+    removeItem(db, id);
+    const table = join(paths.ndjsonDir, 'dataset_rows.ndjson');
+    rmSync(table);
+    mkdirSync(table);
+    expect(() => checkAndRegenerate(db, 'x', paths, { id, species: null })).toThrow(/EISDIR/);
+    expect(keys(paths.speciesFile)[id]).toBeUndefined();
+  });
+
+  // Round 2 of the review: the file used to be put back for any throw, so a stamp that failed after the
+  // NDJSON was written left the row's species in the NDJSON and not in the file, which db:reseed-axes
+  // would then have wiped. From the export on, the file has to stay with the NDJSON.
+  it('keeps the key when the throw comes after the NDJSON is written, so the two still agree', () => {
+    const paths = fixture();
+    const { id } = row();
+    mkdirSync(stampPathFor(paths.ndjsonDir));
+    expect(() => dbRemove(id, paths)).toThrow(/the NDJSON and dataset-species\.json were written, but the corpus stamp was not/);
+    expect(keys(paths.speciesFile)[id]).toBeUndefined();
+    expect(importNdjson(paths.ndjsonDir).prepare('SELECT COUNT(*) n FROM dataset_rows WHERE item_id=?').get(id)).toEqual({ n: 0 });
+  });
+
+  // Round 7 of the review: a file the command could not parse crashed it with the parser's own error, naming no file.
+  it.each([
+    ['a merge conflict left in it', (f: string) => writeFileSync(f, '<<<<<<< HEAD\n{}\n')],
+    ['no "datasets" object', (f: string) => writeFileSync(f, '{"rows": {}}\n')],
+    ['the file gone', (f: string) => rmSync(f)],
+  ] as [string, (f: string) => void][])('refuses, naming the file, with %s, and writes nothing', (_what, spoil) => {
+    const paths = fixture();
+    spoil(paths.speciesFile);
+    const { id } = row();
+    let thrown: unknown;
+    try { dbRemove(id, paths); } catch (err) { thrown = err; }
+    expect(thrown).toBeInstanceOf(RefusalError);
+    expect((thrown as Error).message).toContain(`${paths.speciesFile} `);
+    expect(importNdjson(paths.ndjsonDir).prepare('SELECT COUNT(*) n FROM dataset_rows WHERE item_id=?').get(id)).toEqual({ n: 1 });
+  });
+
+  it('writes the file as the committed one is written, so an untouched key moves nothing', () => {
+    const paths = fixture();
+    const before = readFileSync(paths.speciesFile, 'utf-8');
+    checkAndRegenerate(importNdjson(paths.ndjsonDir), 'x', paths, { id: 'ds:no-such-dataset', species: null });
+    expect(readFileSync(paths.speciesFile, 'utf-8')).toBe(before);
+  });
+
+  // Round 2 of the review: db:add and db:remove dropped every passing check's warning, so a dataset naming a
+  // species with no entry in species.json was never prompted for one, as db:check prompts.
+  it('returns the warnings db:check prints, such as a species with no entry', () => {
+    const paths = fixture();
+    const { id } = row();
+    const file = JSON.parse(readFileSync(paths.speciesFile, 'utf-8')) as { datasets: Record<string, string[]> };
+    file.datasets[id] = [...file.datasets[id]!, 'no such animal'];
+    writeFileSync(paths.speciesFile, `${JSON.stringify(file, null, 1)}\n`);
+    const db = importNdjson(paths.ndjsonDir);
+    db.prepare('UPDATE dataset_rows SET species = ? WHERE item_id = ?').run(JSON.stringify(file.datasets[id]), id);
+    const { warnings } = checkAndRegenerate(db, 'x', paths);
+    expect(warnings.some((w) => /no entry in species\.json for: .*no such animal \(1 dataset\(s\)\)/.test(w)), warnings.join('\n')).toBe(true);
+  });
+
+  it('refuses a dataset descriptor with no species', () => {
+    const spec = { type: 'dataset', page: 'Fish', cells: ['x'] } as unknown as ItemAdd;
+    expect(() => addItem(importNdjson(), spec)).toThrow(/needs a `species` list/);
   });
 });

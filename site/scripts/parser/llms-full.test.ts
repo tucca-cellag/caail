@@ -224,8 +224,8 @@ describe('llmsFullSources', () => {
     }
   });
 
-  it('includes per-species dataset and research-area pages', () => {
-    expect(sources()).toContain('Datasets/Cow.md');
+  it('includes dataset and research-area pages', () => {
+    expect(sources()).toContain('Datasets/Mammals.md');
     expect(sources()).toContain('ResearchAreas/Bioprocess.md');
   });
 
@@ -315,9 +315,9 @@ describe('llmsFullSection', () => {
   });
 
   it('resolves each link from its own page as the site resolves it, leaving the rest as written', () => {
-    expect(section('README.md', 'See [the matrix](./Papers.md) and [Pig data](./Datasets/Pig.md) here.\n'))
-      .toContain('See [the matrix](https://caail.tufts.edu/papers/explorer/) and [Pig data](https://caail.tufts.edu/datasets/pig/) here.');
-    expect(section('Datasets/Pig.md', '[Papers.md #193](../Papers.md#193)\n'))
+    expect(section('README.md', 'See [the matrix](./Papers.md) and [Birds data](./Datasets/Birds.md) here.\n'))
+      .toContain('See [the matrix](https://caail.tufts.edu/papers/explorer/) and [Birds data](https://caail.tufts.edu/datasets/birds/) here.');
+    expect(section('Datasets/Birds.md', '[Papers.md #193](../Papers.md#193)\n'))
       .toContain('[Papers.md #193](https://github.com/tucca-cellag/caail/blob/main/Papers.md#193)');
   });
 
@@ -343,7 +343,7 @@ describe('llmsFullSection', () => {
 
   it('refuses a link with no path, rather than serving its directory, in a page under a subdirectory', () => {
     for (const target of ['#', '?plain=1']) {
-      expect(() => section('Datasets/Pig.md', `[x](${target})\n`), target).toThrow(`llms-full: Datasets/Pig.md: link target "${target}"`);
+      expect(() => section('Datasets/Birds.md', `[x](${target})\n`), target).toThrow(`llms-full: Datasets/Birds.md: link target "${target}"`);
     }
   });
 

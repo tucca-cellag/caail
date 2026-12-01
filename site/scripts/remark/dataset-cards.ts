@@ -129,7 +129,7 @@ export function loadDatasetEntriesByPage(): Map<string, DatasetCardEntry[]> {
 }
 
 /**
- * The transform. `sourcePath` is the repo-relative path (e.g. "Datasets/Chicken.md");
+ * The transform. `sourcePath` is the repo-relative path (e.g. "Datasets/Birds.md");
  * `entriesByPage` is the grouped datasets.json. A non-Datasets page, or a page with no
  * curated entries, is left untouched.
  */

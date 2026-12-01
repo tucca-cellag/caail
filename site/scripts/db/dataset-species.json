@@ -7,13 +7,22 @@
    "cow"
   ],
   "ds:aqua-faang": [
-   "fish"
+   "fish",
+   "atlantic salmon",
+   "common carp",
+   "european seabass",
+   "gilthead seabream",
+   "rainbow trout",
+   "turbot"
   ],
   "ds:association-analysis-of": [
    "pig"
   ],
   "ds:authentication-of-nine": [
-   "chicken"
+   "chicken",
+   "turkey",
+   "duck",
+   "goose"
   ],
   "ds:bovreg": [
    "cow"
@@ -33,6 +42,26 @@
   ],
   "ds:chickengtex-portal": [
    "chicken"
+  ],
+  "ds:cho-antibody-producer-multi-omic-dataset-gopalakrishnan-et-al-2024": [
+   "cho"
+  ],
+  "ds:cho-clone-selection-productivity-biomarkers-barberi-et-al-2025": [
+   "cho"
+  ],
+  "ds:cho-gs-media-component-critical-quality-attributes-gangwar-et-al-2024": [
+   "cho"
+  ],
+  "ds:cho-multi-omic-culture-ph-profiling-dataset-lee-et-al-2021": [
+   "cho"
+  ],
+  "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026": [
+   "cho"
+  ],
+  "ds:comparative-chromatin-accessibility-in-cattle-pig-and-mouse": [
+   "cow",
+   "pig",
+   "murine-model"
   ],
   "ds:comparative-proteomic-profiling": [
    "pig"
@@ -101,6 +130,12 @@
   "ds:electronic-nose-homogeneous": [
    "cow"
   ],
+  "ds:fr-agencode-multi-species-farm-animal-regulatory-atlas": [
+   "cow",
+   "goat",
+   "chicken",
+   "pig"
+  ],
   "ds:gene-expression-of": [
    "cow"
   ],
@@ -109,6 +144,12 @@
   ],
   "ds:gene-switch-2": [
    "pig"
+  ],
+  "ds:genecorpus-104m": [
+   "human"
+  ],
+  "ds:genecorpus-30m": [
+   "human"
   ],
   "ds:genome-scale-metabolic-network": [
    "fish",
@@ -246,6 +287,16 @@
    "fish",
    "mandarin fish"
   ],
+  "ds:human-and-mouse-white-adipose-tissue-single-cell-atlas-emont-et-al-2022": [
+   "human",
+   "murine-model"
+  ],
+  "ds:human-skeletal-muscle-single-cell-atlas-de-micheli-et-al-2020": [
+   "human"
+  ],
+  "ds:icho1766-icho2048-chompact-chinese-hamster-ovary-biopharma-adjacent-reference": [
+   "cho"
+  ],
   "ds:identification-of-eriocheir": [
    "crustacean",
    "chinese mitten crab"
@@ -285,8 +336,14 @@
   "ds:oxidative-stress-and": [
    "chicken"
   ],
+  "ds:parse-biosciences-10m-pbmc-atlas": [
+   "human"
+  ],
   "ds:pcpigmnet2025-sus-scrofa-porcine": [
    "pig"
+  ],
+  "ds:perturb-sapiens": [
+   "human"
   ],
   "ds:pigbiobank": [
    "pig"
@@ -370,7 +427,8 @@
    "green mud crab"
   ],
   "ds:prjna508885": [
-   "mollusk"
+   "mollusk",
+   "queen scallop"
   ],
   "ds:prjna527944": [
    "pig"
@@ -439,7 +497,8 @@
    "fish"
   ],
   "ds:prjna848289": [
-   "fish"
+   "fish",
+   "phoenix barb"
   ],
   "ds:prjna906172": [
    "mollusk",
@@ -490,14 +549,27 @@
    "rohu"
   ],
   "ds:rapid-lc-msms-method": [
-   "cow"
+   "cow",
+   "pig",
+   "sheep",
+   "deer",
+   "chicken",
+   "duck",
+   "turkey"
+  ],
+  "ds:recon3d-human1-hmr-homo-sapiens-template-upstream-reference": [
+   "human"
   ],
   "ds:rna-seq-analysis-of": [
    "fish",
    "fine flounder"
   ],
   "ds:salarecon-salmo-salar-atlantic-salmon": [
-   "fish"
+   "fish",
+   "atlantic salmon"
+  ],
+  "ds:sasp-atlas": [
+   "human"
   ],
   "ds:serum-and-muscle": [
    "chicken"
@@ -533,7 +605,8 @@
    "pig"
   ],
   "ds:srp074282": [
-   "fish"
+   "fish",
+   "prenant schizothoracin"
   ],
   "ds:srp095377": [
    "crustacean",

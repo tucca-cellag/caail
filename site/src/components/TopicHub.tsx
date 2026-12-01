@@ -229,8 +229,8 @@ function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
 
       {inventoryRows > 0 && (
         <p class="th-datasets">
-          {inventoryRows} more tagged dataset row{inventoryRows === 1 ? '' : 's'} in the species inventories. Browse them under{' '}
-          <a href={`${BASE.replace(/\/$/, '')}/datasets/`}>Datasets</a>.
+          {inventoryRows} more tagged dataset row{inventoryRows === 1 ? '' : 's'} in the data inventories of the class pages. Browse them from{' '}
+          <a href={`${BASE.replace(/\/$/, '')}/datasets/readme/`}>Datasets</a>.
         </p>
       )}
     </div>

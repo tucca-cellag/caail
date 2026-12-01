@@ -10,9 +10,9 @@
  *
  * ## What an entry may be
  *
- * A species, or a group a record may name in its place (fish, crustacean, mollusk). A group's
+ * A species, or a group a record may name in its place (`SPECIES_GROUPS`). A group's
  * taxa are the taxa that hold it, since a group need not be one taxon: fish is ray-finned and
- * cartilaginous fishes. A key is a value a dataset's `species` list carries; no query word is ever
+ * cartilaginous fishes. The groups are `SPECIES_GROUPS`. A key is a value a dataset's `species` list carries; no query word is ever
  * derived from it, since keys such as `murine-model` are not words a deposit uses.
  *
  * ## What is checked here
@@ -29,6 +29,8 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
+import { SPECIES_PAGES } from './datasets.js';
+import { speciesLabel } from '../../src/lib/species-filter.js';
 import { SEARCH_TERM_FORM, SpeciesVocabularySchema, type SpeciesVocabulary } from './types.js';
 
 /**
@@ -46,6 +48,41 @@ export function parseSpeciesColumn(id: string, raw: string | null | undefined): 
   return list as string[];
 }
 
+/**
+ * The groups a record may name in place of a species, each with the class page it is the whole of. A group has taxa
+ * and words and no scientific name; `loadSpeciesVocabulary` holds both directions, so an entry written without its
+ * scientific names is refused rather than read as a group.
+ */
+export const SPECIES_GROUPS: Readonly<Record<string, string>> = {
+  crustacean: 'Crustaceans', fish: 'Fish', insect: 'Insects', mollusk: 'Molluscs',
+};
+export const isSpeciesGroup = (key: string): boolean => Object.prototype.hasOwnProperty.call(SPECIES_GROUPS, key);
+
+/** One bar of the dashboard's dataset chart. */
+export interface SpeciesBar {
+  /** the vocabulary key its datasets are counted by */
+  species: string;
+  label: string;
+  page: string;
+  /** whether the bar is a whole page's group, so its link needs no filter */
+  group: boolean;
+}
+
+/**
+ * The bars of the dashboard's dataset chart, in page order: a page whose vocabulary has a group (Fish)
+ * gets one bar for it, named after the page, and any other page one bar per species (cow, pig, ...),
+ * so a class page does not hide which of its species has few datasets.
+ */
+export function speciesBars(vocabulary: SpeciesVocabulary): SpeciesBar[] {
+  return SPECIES_PAGES.flatMap((page) => {
+    const on = Object.entries(vocabulary).filter(([, e]) => e.page === page);
+    const group = on.filter(([key]) => isSpeciesGroup(key));
+    return (group.length > 0 ? group : on).map(([species]) => ({
+      species, page, label: group.length > 0 ? page : speciesLabel(species), group: group.length > 0,
+    }));
+  });
+}
+
 /** Absolute path to the committed vocabulary, stable regardless of cwd. */
 export const SPECIES_PATH: string = fileURLToPath(new URL('../db/species.json', import.meta.url));
 
@@ -54,7 +91,8 @@ const FileSchema = z.object({ species: SpeciesVocabularySchema }).strict();
 /**
  * Load the vocabulary and check it.
  *
- * @throws If the file does not parse, an entry fails its schema, or a name or Taxonomy ID repeats.
+ * @throws If the file does not parse, an entry fails its schema, a name or Taxonomy ID repeats, or a key is another
+ *         entry's name.
  *         Every failure names the file and every problem.
  */
 export function loadSpeciesVocabulary(path: string = SPECIES_PATH): SpeciesVocabulary {
@@ -70,6 +108,9 @@ export function loadSpeciesVocabulary(path: string = SPECIES_PATH): SpeciesVocab
   for (const [key, entry] of Object.entries(species)) {
     if (!SEARCH_TERM_FORM.test(key)) problems.push(`"${key}" is not in the contract's form: lowercase ASCII words, spaces or hyphens`);
     if (entry.scientific.length + entry.common.length === 0) problems.push(`"${key}" has no scientific or common name`);
+    if (isSpeciesGroup(key) && entry.page !== SPECIES_GROUPS[key]) problems.push(`"${key}" is the group of ${SPECIES_GROUPS[key]}, and its page is ${entry.page}`);
+    if (isSpeciesGroup(key) && entry.scientific.length > 0) problems.push(`"${key}" is a group, and lists a scientific name`);
+    if (!isSpeciesGroup(key) && entry.scientific.length === 0) problems.push(`"${key}" has no scientific name, and is not a group (SPECIES_GROUPS)`);
     const own = new Set<string>();
     for (const name of [...entry.scientific, ...entry.common]) {
       if (own.has(name)) problems.push(`"${key}" lists "${name}" twice`);
@@ -83,6 +124,12 @@ export function loadSpeciesVocabulary(path: string = SPECIES_PATH): SpeciesVocab
       if (other && other !== key) problems.push(`Taxonomy ID ${id} is in both "${other}" and "${key}"`);
       idOf.set(id, key);
     }
+  }
+  // A key is read as a name too (checkSpeciesPlace's word list), so one that is another entry's name would credit
+  // that word to whichever entry came last. Most keys are also their own names, and so meet the check above.
+  for (const key of Object.keys(species)) {
+    const holder = nameOf.get(key);
+    if (holder && holder !== key) problems.push(`"${key}" is a key, and a name of "${holder}"`);
   }
   if (problems.length > 0) throw new Error(`species: ${path} is not a servable vocabulary:\n  - ${problems.join('\n  - ')}`);
   return species;

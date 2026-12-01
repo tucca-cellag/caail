@@ -62,7 +62,7 @@
       ]
     },
     "australian red claw crayfish": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 27406,
@@ -94,7 +94,7 @@
       ]
     },
     "bay scallop": {
-      "page": "Mollusk",
+      "page": "Molluscs",
       "taxa": [
         {
           "id": 31199,
@@ -109,7 +109,7 @@
       ]
     },
     "chicken": {
-      "page": "Chicken",
+      "page": "Birds",
       "taxa": [
         {
           "id": 9031,
@@ -125,7 +125,7 @@
       ]
     },
     "chinese mitten crab": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 95602,
@@ -138,6 +138,22 @@
       "common": [
         "chinese hairy crab",
         "chinese mitten crab"
+      ]
+    },
+    "cho": {
+      "page": "CHOReference",
+      "taxa": [
+        {
+          "id": 10029,
+          "name": "Cricetulus griseus"
+        }
+      ],
+      "scientific": [
+        "cricetulus griseus"
+      ],
+      "common": [
+        "chinese hamster",
+        "chinese hamster ovary"
       ]
     },
     "coho salmon": {
@@ -155,15 +171,39 @@
         "coho salmon"
       ]
     },
+    "common carp": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 7962,
+          "name": "Cyprinus carpio"
+        }
+      ],
+      "scientific": [
+        "cyprinus carpio"
+      ],
+      "common": [
+        "carp",
+        "common carp",
+        "fancy carp",
+        "koi",
+        "mirror carp"
+      ]
+    },
     "cow": {
-      "page": "Cow",
+      "page": "Mammals",
       "taxa": [
         {
           "id": 9913,
           "name": "Bos taurus"
+        },
+        {
+          "id": 9915,
+          "name": "Bos indicus"
         }
       ],
       "scientific": [
+        "bos indicus",
         "bos taurus"
       ],
       "common": [
@@ -173,11 +213,14 @@
         "dairy cow",
         "domestic cattle",
         "domestic cow",
-        "ox"
+        "indicine cattle",
+        "ox",
+        "zebu",
+        "zebu cattle"
       ]
     },
     "crustacean": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 6681,
@@ -195,7 +238,7 @@
       ]
     },
     "duck": {
-      "page": "Duck",
+      "page": "Birds",
       "taxa": [
         {
           "id": 8839,
@@ -209,6 +252,22 @@
         "duck",
         "mallard",
         "mallard duck"
+      ]
+    },
+    "european seabass": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 13489,
+          "name": "Dicentrarchus labrax"
+        }
+      ],
+      "scientific": [
+        "dicentrarchus labrax"
+      ],
+      "common": [
+        "european sea bass",
+        "european seabass"
       ]
     },
     "fine flounder": {
@@ -245,7 +304,7 @@
       ]
     },
     "giant freshwater prawn": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 79674,
@@ -260,7 +319,7 @@
       ]
     },
     "giant triton snail": {
-      "page": "Mollusk",
+      "page": "Molluscs",
       "taxa": [
         {
           "id": 1960912,
@@ -292,7 +351,7 @@
       ]
     },
     "goat": {
-      "page": "Goat",
+      "page": "Mammals",
       "taxa": [
         {
           "id": 9925,
@@ -308,7 +367,7 @@
       ]
     },
     "green mud crab": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 85552,
@@ -320,6 +379,34 @@
       ],
       "common": [
         "green mud crab"
+      ]
+    },
+    "human": {
+      "page": "HumanReference",
+      "taxa": [
+        {
+          "id": 9606,
+          "name": "Homo sapiens"
+        }
+      ],
+      "scientific": [
+        "homo sapiens"
+      ],
+      "common": [
+        "human"
+      ]
+    },
+    "insect": {
+      "page": "Insects",
+      "taxa": [
+        {
+          "id": 50557,
+          "name": "Insecta"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "insect"
       ]
     },
     "korean rockfish": {
@@ -340,7 +427,7 @@
       ]
     },
     "kuruma prawn": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 27405,
@@ -390,7 +477,7 @@
       ]
     },
     "mediterranean mussel": {
-      "page": "Mollusk",
+      "page": "Molluscs",
       "taxa": [
         {
           "id": 29158,
@@ -405,7 +492,7 @@
       ]
     },
     "mollusk": {
-      "page": "Mollusk",
+      "page": "Molluscs",
       "taxa": [
         {
           "id": 6447,
@@ -425,7 +512,7 @@
       ]
     },
     "murine-model": {
-      "page": "HumanReference",
+      "page": "MurineReference",
       "taxa": [
         {
           "id": 10090,
@@ -458,7 +545,7 @@
       ]
     },
     "oriental river prawn": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 159736,
@@ -473,7 +560,7 @@
       ]
     },
     "pacific oyster": {
-      "page": "Mollusk",
+      "page": "Molluscs",
       "taxa": [
         {
           "id": 29159,
@@ -489,7 +576,7 @@
       ]
     },
     "pacific white shrimp": {
-      "page": "Crustacean",
+      "page": "Crustaceans",
       "taxa": [
         {
           "id": 6689,
@@ -506,8 +593,24 @@
         "white shrimp"
       ]
     },
+    "phoenix barb": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 75369,
+          "name": "Spinibarbichthys denticulatus"
+        }
+      ],
+      "scientific": [
+        "spinibarbichthys denticulatus",
+        "spinibarbus denticulatus"
+      ],
+      "common": [
+        "phoenix barb"
+      ]
+    },
     "pig": {
-      "page": "Pig",
+      "page": "Mammals",
       "taxa": [
         {
           "id": 9823,
@@ -522,6 +625,36 @@
         "porcine",
         "swine",
         "wild boar"
+      ]
+    },
+    "prenant schizothoracin": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 75362,
+          "name": "Schizothorax prenanti"
+        }
+      ],
+      "scientific": [
+        "schizothorax prenanti"
+      ],
+      "common": [
+        "prenant schizothoracin"
+      ]
+    },
+    "queen scallop": {
+      "page": "Molluscs",
+      "taxa": [
+        {
+          "id": 100776,
+          "name": "Aequipecten opercularis"
+        }
+      ],
+      "scientific": [
+        "aequipecten opercularis"
+      ],
+      "common": [
+        "queen scallop"
       ]
     },
     "rainbow trout": {
@@ -556,7 +689,7 @@
       ]
     },
     "sheep": {
-      "page": "Sheep",
+      "page": "Mammals",
       "taxa": [
         {
           "id": 9940,
@@ -573,8 +706,23 @@
         "wild sheep"
       ]
     },
+    "turbot": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 52904,
+          "name": "Scophthalmus maximus"
+        }
+      ],
+      "scientific": [
+        "scophthalmus maximus"
+      ],
+      "common": [
+        "turbot"
+      ]
+    },
     "turkey": {
-      "page": "Turkey",
+      "page": "Birds",
       "taxa": [
         {
           "id": 9103,
@@ -606,7 +754,7 @@
       ]
     },
     "yesso scallop": {
-      "page": "Mollusk",
+      "page": "Molluscs",
       "taxa": [
         {
           "id": 6573,

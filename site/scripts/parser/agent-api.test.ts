@@ -530,12 +530,19 @@ describe('reports.json (field reports)', () => {
 // datasets.json — the endpoint must carry what its own manifest advertises
 // ---------------------------------------------------------------------------
 
+/** An inventory table's rows whose Species cell is `cell`, the page's own record of which animal a row is about. */
+const rowsOfSpecies = (table: { header: string[]; rows: string[][] }, cell: string): string[][] => {
+  const at = table.header.indexOf('Species');
+  expect(at).toBeGreaterThanOrEqual(0);
+  return table.rows.filter((r) => r[at] === cell);
+};
+
 /**
  * The manifest calls this endpoint "Curated dataset entries AND per-species inventory",
  * and the inventory rows are the per-study deposits — accession, tissue, assay, size —
  * i.e. the only things in the corpus a researcher could actually combine their own run
  * with. Shipping the 45 curated entries alone left an agent seeing 3 bovine datasets
- * where a reader of Datasets/Cow.md sees 34, and the count-only treatment of inventory
+ * where a reader of the bovine inventory saw 34, and the count-only treatment of inventory
  * rows in the /topics/ hub is no precedent: that is a browsing-UI choice about
  * unlinkable rows, this is an endpoint naming them in its own manifest.
  *
@@ -543,10 +550,15 @@ describe('reports.json (field reports)', () => {
  * corpus grows.
  */
 describe('datasets.json inventory', () => {
-  const cowTable = extractInventory(join(REPO_ROOT, 'Datasets', 'Cow.md'))!;
+  const mammals = extractInventory(join(REPO_ROOT, 'Datasets', 'Mammals.md'))!;
+  const cowRows = rowsOfSpecies(mammals, '*Bos taurus*');
   const files = buildAgentApi({ graph: fixtureGraph, papers, catalog, datasets, inventory, topics, taxonomy, reports, corpusDate: DATE });
   const body = files.find((f) => f.name === 'datasets.json')!.body as any;
   const manifest = files.find((f) => f.name === 'index.json')!.body as any;
+
+  /** Everything the endpoint offers for one species, however it is partitioned. */
+  const itemsForSpecies = (b: any, species: string): any[] =>
+    [...(b.entries ?? []), ...(b.inventory ?? [])].filter((e: any) => e.species.includes(species));
 
   /** Everything the endpoint offers for one dataset page, however it is partitioned. */
   const itemsForPage = (b: any, page: string): any[] =>
@@ -556,17 +568,18 @@ describe('datasets.json inventory', () => {
     // If this ever fails, the fix is to carry the rows — NOT to soften the manifest.
     const promise = manifest.endpoints.find((e: any) => e.path === 'datasets.json').use;
     expect(promise).toMatch(/inventory/i);
-    expect(itemsForPage(body, 'Cow').length).toBeGreaterThanOrEqual(cowTable.rows.length);
+    expect(cowRows.length).toBeGreaterThan(0);
+    expect(itemsForSpecies(body, 'cow').length).toBeGreaterThanOrEqual(cowRows.length);
   });
 
   it('reaches the deposits an agent would integrate against, not just the curated three', () => {
     // The behavioural check from the issue: "which bovine datasets could I combine my own
     // run with". Answering it needs accessions/repository links, which only the inventory
-    // rows carry — every curated Cow entry is a portal or a model file.
-    const deposits = cowTable.rows.filter((r) => /\]\(https?:\/\//.test(r.join(' ')));
+    // rows carry — every curated bovine entry is a portal or a model file.
+    const deposits = cowRows.filter((r) => /\]\(https?:\/\//.test(r.join(' ')));
     expect(deposits.length).toBeGreaterThan(10); // sanity: the ground truth is not empty
 
-    const reachable = itemsForPage(body, 'Cow').flatMap((e: any) => e.links ?? []);
+    const reachable = itemsForSpecies(body, 'cow').flatMap((e: any) => e.links ?? []);
     expect(new Set(reachable).size).toBeGreaterThanOrEqual(deposits.length);
   });
 
@@ -606,11 +619,10 @@ describe('datasets.json inventory', () => {
   });
 
   it('names its columns, since they differ per page', () => {
-    // Cow/Chicken tables are 8 columns, Fish/Crustacean/Mollusk 9 (an extra Species), so
-    // positional cells would be unreadable without headers.
-    const cow = (body.inventory ?? []).filter((r: any) => r.page === 'Cow');
-    expect(cow.length).toBe(cowTable.rows.length);
-    for (const r of cow) expect(Object.keys(r.columns)).toEqual(cowTable.header);
+    // The header is each page's own, so positional cells would be unreadable without it.
+    const onMammals = (body.inventory ?? []).filter((r: any) => r.page === 'Mammals');
+    expect(onMammals.length).toBe(mammals.rows.length);
+    for (const r of onMammals) expect(Object.keys(r.columns)).toEqual(mammals.header);
   });
 });
 
@@ -649,7 +661,7 @@ describe('site-relative hrefs in the API', () => {
     const retired = RETIRED_BASES.filter((b) => b !== SITE_BASE);
     expect(retired.length).toBeGreaterThan(0);
     for (const b of retired) {
-      expect(() => absolutizeSiteHrefs(`<a href="${b}/datasets/cow/">C</a>`)).toThrow(/retired base/);
+      expect(() => absolutizeSiteHrefs(`<a href="${b}/datasets/mammals/">C</a>`)).toThrow(/retired base/);
       expect(() => absolutizeSiteHrefs(`<a href="${b}">C</a>`)).toThrow(/retired base/);
       expect(() => absolutizeSiteHrefs(`<a href="${b}?t=x">C</a>`)).toThrow(/retired base/);
       expect(() => absolutizeSiteHrefs(`<a href="${b}#matrix">C</a>`)).toThrow(/retired base/);
@@ -681,40 +693,40 @@ describe('site-relative hrefs in the API', () => {
   });
 
   it("resolves a dataset cell's relative links: a .md target as the site does, a fragment to the page's GitHub source (tucca-cellag/caail-planning#348)", () => {
-    const rewrite = (md: string): string => absolutizeCellLinks(md, 'Datasets/Pig.md').md;
+    const rewrite = (md: string): string => absolutizeCellLinks(md, 'Datasets/Birds.md').md;
     // A card or island route takes no unknown anchor, so Papers.md#193 keeps its GitHub blob.
     expect(rewrite('companion to [Papers.md #193](../Papers.md#193)'))
       .toBe('companion to [Papers.md #193](https://github.com/tucca-cellag/caail/blob/main/Papers.md#193)');
     // A root-relative target is read from the repo root, as GitHub reads it.
     expect(rewrite('[r](/Papers.md#193)')).toBe('[r](https://github.com/tucca-cellag/caail/blob/main/Papers.md#193)');
     // A rendered prose page becomes its site route.
-    expect(rewrite('see [Cow.md](./Cow.md)')).toBe(`see [Cow.md](${SITE_URL}datasets/cow/)`);
+    expect(rewrite('see [Mammals.md](./Mammals.md)')).toBe(`see [Mammals.md](${SITE_URL}datasets/mammals/)`);
     // A fragment resolves against the cell's own page, where it was written to resolve.
     expect(rewrite('[above](#featured-atlases)'))
-      .toBe('[above](https://github.com/tucca-cellag/caail/blob/main/Datasets/Pig.md#featured-atlases)');
+      .toBe('[above](https://github.com/tucca-cellag/caail/blob/main/Datasets/Birds.md#featured-atlases)');
     // Every title and destination form remark reads is rewritten, and only the destination changes.
     for (const [md, want] of [
-      ['[c](./Cow.md "Cow page")', `[c](${SITE_URL}datasets/cow/ "Cow page")`],
-      ["[c](./Cow.md 'Cow')", `[c](${SITE_URL}datasets/cow/ 'Cow')`],
-      ['[c](./Cow.md (Cow))', `[c](${SITE_URL}datasets/cow/ (Cow))`],
-      ['[c](<./Cow.md>)', `[c](<${SITE_URL}datasets/cow/>)`],
+      ['[c](./Mammals.md "Mammals page")', `[c](${SITE_URL}datasets/mammals/ "Mammals page")`],
+      ["[c](./Mammals.md 'Mammals')", `[c](${SITE_URL}datasets/mammals/ 'Mammals')`],
+      ['[c](./Mammals.md (Mammals))', `[c](${SITE_URL}datasets/mammals/ (Mammals))`],
+      ['[c](<./Mammals.md>)', `[c](<${SITE_URL}datasets/mammals/>)`],
     ] as const) {
       expect(rewrite(md), md).toBe(want);
     }
     const absolute = '[`GSE1`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE1) and [m](mailto:a@b.c)';
     expect(rewrite(absolute)).toBe(absolute);
     // Link syntax quoted in a code span is not a link, so it is left as written.
-    expect(rewrite('write `[x](./Cow.md)` to link')).toBe('write `[x](./Cow.md)` to link');
+    expect(rewrite('write `[x](./Mammals.md)` to link')).toBe('write `[x](./Mammals.md)` to link');
     // A title holding the destination's own text is not mistaken for the destination.
-    expect(rewrite('[Cow](./Cow.md "see ](./Cow.md")'))
-      .toBe(`[Cow](${SITE_URL}datasets/cow/ "see ](./Cow.md")`);
+    expect(rewrite('[Mammals](./Mammals.md "see ](./Mammals.md")'))
+      .toBe(`[Mammals](${SITE_URL}datasets/mammals/ "see ](./Mammals.md")`);
     // A cell is inline content, as in its table: HTML at its start cannot hide its links,
     // and text shaped like a definition is text.
     for (const [md, want] of [
-      ['<div>[x](./Cow.md)</div>', `<div>[x](${SITE_URL}datasets/cow/)</div>`],
-      ['<!-- note --> [x](./Cow.md)', `<!-- note --> [x](${SITE_URL}datasets/cow/)`],
-      ['<details><summary>s</summary>[x](./Cow.md)</details>', `<details><summary>s</summary>[x](${SITE_URL}datasets/cow/)</details>`],
-      ['[a]: ./Cow.md', '[a]: ./Cow.md'],
+      ['<div>[x](./Mammals.md)</div>', `<div>[x](${SITE_URL}datasets/mammals/)</div>`],
+      ['<!-- note --> [x](./Mammals.md)', `<!-- note --> [x](${SITE_URL}datasets/mammals/)`],
+      ['<details><summary>s</summary>[x](./Mammals.md)</details>', `<details><summary>s</summary>[x](${SITE_URL}datasets/mammals/)</details>`],
+      ['[a]: ./Mammals.md', '[a]: ./Mammals.md'],
     ] as const) {
       expect(rewrite(md), md).toBe(want);
     }
@@ -725,7 +737,7 @@ describe('site-relative hrefs in the API', () => {
       '[s](./site/db/schema.sql)', '[s](<../a b.csv>)', "[x](../a.csv 't')", '[x](../a.csv (t))',
       '[x](../wiki_(a).csv)', '![f](fig.png)', '<a href="../x.csv">x</a>', '[x](#)',
       '[x](https://github.com/tucca-cellag/caail/blob/main/../outside.md)',
-      '[x](https://github.com/tucca-cellag/caail/blob/main/Datasets/Pig.md#)',
+      '[x](https://github.com/tucca-cellag/caail/blob/main/Datasets/Birds.md#)',
       // An unquoted value: remark reads one holding '/' as text, but CommonMark reads it as a tag.
       '<a href=data.csv>x</a>', '<a href=../data/x.csv>x</a>', "<img src='fig.png'>", '<img alt="a > b" src="../fig.png">',
       '<a title="<!--" href="../x.csv">x</a> <!-- note -->',
@@ -752,7 +764,7 @@ describe('site-relative hrefs in the API', () => {
   });
 
   it('holds the catalog HTML check to the same rule as the dataset Markdown check', () => {
-    for (const url of ['https://github.com/tucca-cellag/caail/blob/main/../x.md', `${SITE_URL}datasets/cow/#`]) {
+    for (const url of ['https://github.com/tucca-cellag/caail/blob/main/../x.md', `${SITE_URL}datasets/mammals/#`]) {
       expect(() => assertAbsoluteLinks(`<a href="${url}">x</a>`), url).toThrow(/not an absolute URL/);
     }
     // A third-party link with a dot segment or an empty fragment is that site's own URL.
@@ -785,21 +797,21 @@ describe('site-relative hrefs in the API', () => {
     const bad: typeof inventory = {
       ...inventory,
       inventory: [...inventory.inventory, {
-        ...inventory.inventory[0]!, id: 'ds:fixture-bad-link', page: 'Pig', columns: { Description: '[s](./site/db/schema.sql)' },
+        ...inventory.inventory[0]!, id: 'ds:fixture-bad-link', page: 'Birds', columns: { Description: '[s](./site/db/schema.sql)' },
       }],
     };
     expect(() => buildAgentApi({ graph: fixtureGraph, papers, catalog, datasets, inventory: bad, topics, taxonomy, reports, corpusDate: DATE }))
-      .toThrow(/^agent-api: inventory row ds:fixture-bad-link: Datasets\/Pig\.md: Markdown link target "\.\/site\/db\/schema\.sql" is not an absolute URL\.$/);
+      .toThrow(/^agent-api: inventory row ds:fixture-bad-link: Datasets\/Birds\.md: Markdown link target "\.\/site\/db\/schema\.sql" is not an absolute URL\.$/);
     const empty: typeof inventory = {
       ...inventory,
       inventory: [...inventory.inventory, {
-        ...inventory.inventory[0]!, id: 'ds:fixture-empty-link', page: 'Pig', columns: { Description: 'see [GEO]()' },
+        ...inventory.inventory[0]!, id: 'ds:fixture-empty-link', page: 'Birds', columns: { Description: 'see [GEO]()' },
       }],
     };
     expect(() => buildAgentApi({ graph: fixtureGraph, papers, catalog, datasets, inventory: empty, topics, taxonomy, reports, corpusDate: DATE }))
-      .toThrow(/Datasets\/Pig\.md: a link has an empty target/);
+      .toThrow(/Datasets\/Birds\.md: a link has an empty target/);
     // An empty fragment is not rewritten to a URL ending in a bare '#'; it is reported instead.
-    expect(absolutizeCellLinks('[x](#)', 'Datasets/Pig.md')).toEqual({ md: '[x](#)', notAbsolute: ['#'] });
+    expect(absolutizeCellLinks('[x](#)', 'Datasets/Birds.md')).toEqual({ md: '[x](#)', notAbsolute: ['#'] });
   });
 
   it('ships no relative Markdown link target in any emitted endpoint', () => {
@@ -808,15 +820,15 @@ describe('site-relative hrefs in the API', () => {
     const fixture: typeof inventory = {
       ...inventory,
       inventory: [...inventory.inventory, {
-        ...inventory.inventory[0]!, id: 'ds:fixture-relative-links', page: 'Pig',
-        columns: { Description: 'see [Cow.md](./Cow.md) and [Papers.md #193](../Papers.md#193)' },
+        ...inventory.inventory[0]!, id: 'ds:fixture-relative-links', page: 'Birds',
+        columns: { Description: 'see [Mammals.md](./Mammals.md) and [Papers.md #193](../Papers.md#193)' },
       }],
     };
     const files = buildAgentApi({ graph: fixtureGraph, papers, catalog, datasets, inventory: fixture, topics, taxonomy, reports, corpusDate: DATE });
     const row = (files.find((f) => f.name === 'datasets.json')!.body as any).inventory
       .find((r: any) => r.id === 'ds:fixture-relative-links');
     expect(row.columns.Description).toBe(
-      `see [Cow.md](${SITE_URL}datasets/cow/) and [Papers.md #193](https://github.com/tucca-cellag/caail/blob/main/Papers.md#193)`);
+      `see [Mammals.md](${SITE_URL}datasets/mammals/) and [Papers.md #193](https://github.com/tucca-cellag/caail/blob/main/Papers.md#193)`);
     const strings = (v: unknown): string[] =>
       typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(strings) : [];
     for (const f of files.filter((f) => f.name !== 'openapi.json')) {
@@ -845,7 +857,7 @@ describe('site/public/api/datasets.json (the shipped file)', () => {
   const shipped = JSON.parse(
     readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'datasets.json'), 'utf-8'),
   );
-  const cowTable = extractInventory(join(REPO_ROOT, 'Datasets', 'Cow.md'))!;
+  const cowRows = rowsOfSpecies(extractInventory(join(REPO_ROOT, 'Datasets', 'Mammals.md'))!, '*Bos taurus*');
 
   it('carries no relative Markdown link in any inventory cell (tucca-cellag/caail-planning#348)', () => {
     const relative = (shipped.inventory ?? []).flatMap((r: any) =>
@@ -854,11 +866,12 @@ describe('site/public/api/datasets.json (the shipped file)', () => {
     expect(relative).toEqual([]);
   });
 
-  it('shows an agent as many bovine datasets as a reader of Datasets/Cow.md sees', () => {
+  it('shows an agent as many bovine datasets as a reader of Datasets/Mammals.md sees', () => {
     const cow = [...(shipped.entries ?? []), ...(shipped.inventory ?? [])].filter(
-      (e: any) => e.page === 'Cow',
+      (e: any) => e.species.includes('cow'),
     );
-    expect(cow.length).toBeGreaterThanOrEqual(cowTable.rows.length);
+    expect(cowRows.length).toBeGreaterThan(0);
+    expect(cow.length).toBeGreaterThanOrEqual(cowRows.length);
   });
 
   it('shows an agent every benchmark a reader of Datasets/Benchmarks.md sees', () => {

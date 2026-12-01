@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
+import { SPECIES_GROUPS } from './species.js';
 
 import {
   ApiCatalogIndexRowSchema,
@@ -204,11 +205,11 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
     file: 'datasets.json',
     id: 'Datasets',
     schema: ApiDatasetsSchema,
-    summary: 'Curated dataset entries and per-species inventory',
+    summary: 'Curated dataset entries and the per-study data inventory',
     description:
       'Two arrays of datasets, and one of studies that are not. `entries` are the curated portals, atlases and GEMs. `inventory` are the ' +
       'per-study deposits — accession, assay type, tissue, size — keyed by the source page\'s ' +
-      'own column labels, since the tables differ per page. Filter either by `page`. Use ' +
+      'own column labels, since the tables differ per page. Use ' +
       '`inventory` for "what could I combine my own run with". Each `columns` value is the ' +
       'cell\'s Markdown. A link the page writes relative is served absolute: one to another ' +
       'CAAIL page points at that page on the CAAIL site or at its Markdown on GitHub, and one ' +
@@ -222,11 +223,14 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'exists, and null where it is recorded here only. ' +
       'The third array, `onRequest`, lists studies whose own data availability statement says their data are ' +
       'shared only on request: not datasets, so they carry no id and are not in the manifest\'s ' +
-      '`datasetsTotal`, listed so the work stays findable. ' +
-      'Every entry and row carries `species`, a list of keys of the `species` block: one entry per species value, ' +
-      'holding the page it belongs to, its NCBI Taxonomy taxa, and the scientific and common names a search for it uses. ' +
-      'Filter datasets by `species`, and take query words from its names, never from a key. A group value (fish, ' +
-      'crustacean, mollusk) stands for a group a record names and may hold several taxa.',
+      '`datasetsTotal`, listed so the work stays findable. They record no species: their `page` is a whole class of ' +
+      'animal or a reference page, so read the study\'s title for which animal it concerns. ' +
+      'Every entry and row carries `species`, a list of species values. The `species` block has an entry for most ' +
+      'values, holding the page it belongs to, its NCBI Taxonomy taxa, and the scientific and common names a search for it uses; ' +
+      'a value may have no entry yet, and then only the value itself names it. ' +
+      'Filter datasets by `species` (an empty list is none recorded, not no animal), not by `page`, which is a whole class of animal ("Mammals"), a reference page or a ' +
+      `topical one. Take query words from its names, never from a key. A group value (${Object.keys(SPECIES_GROUPS).join(', ')}) ` +
+      'stands for a group a record names and may hold several taxa.',
   },
   {
     file: 'reports.json',

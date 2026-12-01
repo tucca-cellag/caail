@@ -100,7 +100,7 @@ describe('computeCounts — real corpus (ground-truth contract)', () => {
       papers: 348,
       software: 143,
       databases: 150,
-      species: 17,
+      species: 14,
       datasets: 217,
       // 8: derived from the `ResearchAreas/` file count and labelled "Research
       // Areas" on the homepage. It went 8 -> 7 when `AIEvaluation.md` moved to

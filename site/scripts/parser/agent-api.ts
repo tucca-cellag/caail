@@ -1021,10 +1021,13 @@ export function buildManifest(
         use:
           'Two arrays of datasets, together the whole dataset corpus, and one of studies that are not. `entries` = curated dataset entries ' +
           '(portals, atlases, GEMs, reference corpora, and the AI/ML benchmark and evaluation ' +
-          'datasets on page "Benchmarks"; kind atlas/gem/other). `inventory` = the per-species ' +
+          'datasets on page "Benchmarks"; kind atlas/gem/other). `inventory` = the ' +
           'inventory rows (kind "inventory") — the per-study deposits with accession, tissue, ' +
           'assay type and size, keyed by the source page\'s own column labels. Filter either by ' +
-          '`page` (e.g. "Cow", "Benchmarks"). Use the inventory rows for "what could I combine ' +
+          '`species`, a list of species values ("cow", "atlantic salmon"; a group such as "fish" is on ' +
+          'every dataset of it), each a key of the `species` block where it has an entry, which a value may not have yet. ' +
+          'An empty list is none recorded, not no animal, so read the reference and topical pages too. A `page` is a whole class of animal ("Mammals"), a reference page or a topical one, ' +
+          'so it does not say which species a dataset is about. Use the inventory rows for "what could I combine ' +
           'my own run with", and page "Benchmarks" for "what could I evaluate a model against". ' +
           'To tell whether a dataset find is already held, match the find\'s own identifier ' +
           'against the inventory rows\' `accession`, `dataDoi`, `dataUrl` and `links` (the http(s) URLs the row ' +
@@ -1057,6 +1060,7 @@ export function buildManifest(
           'says their data are shared only on request, each with its `paperDoi` and a one-line ' +
           '`statement` in CAAIL\'s own words. They are not datasets: they carry no id, are not in `datasetsTotal`, ' +
           'and a match on one means CAAIL lists the study, not that it holds any data from it. ' +
+          'They record no species, and their `page` is a class or a reference page, so read the study\'s title for its animal. ' +
           DATASETS_HUBS_NOTE,
       },
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },

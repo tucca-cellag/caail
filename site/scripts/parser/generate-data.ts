@@ -263,7 +263,8 @@ export function generateData(
   // Metrics runs LAST of the model builders: its topic / license / citation panels are
   // rolled up from the catalog, topic and dataset-entry models above, so that a
   // dashboard figure and the hub it links to are literally the same object.
-  const metrics = buildMetricsModel({ papers: model, catalog, topics, datasets });
+  const speciesVocabulary = loadSpeciesVocabulary();
+  const metrics = buildMetricsModel({ papers: model, catalog, topics, datasets, inventory, species: speciesVocabulary });
 
   // Belt-and-suspenders: re-validate all before writing.
   PapersDataSchema.parse(model);
@@ -546,7 +547,7 @@ export function generateData(
     datasets,
     inventory,
     onRequest,
-    species: loadSpeciesVocabulary(),
+    species: speciesVocabulary,
     topics,
     taxonomy: apiTaxonomy,
     reports,
