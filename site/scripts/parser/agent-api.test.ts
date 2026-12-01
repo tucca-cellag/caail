@@ -368,6 +368,7 @@ describe('buildAgentApi', () => {
       'Taxonomy.axes.theme': 'taxonomy.json',
       'Taxonomy.searchTerms.areas': 'taxonomy.json',
       'Taxonomy.searchTerms.methods': 'taxonomy.json',
+      'Datasets.species': 'datasets.json',
       // Keyed by the placement spec's slug-like keys, which "keyed by label or slug" covers.
       'Taxonomy.searchTerms.subAreas': 'taxonomy.json',
       'Taxonomy.searchTerms.whitespace': 'taxonomy.json',

@@ -222,7 +222,11 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'exists, and null where it is recorded here only. ' +
       'The third array, `onRequest`, lists studies whose own data availability statement says their data are ' +
       'shared only on request: not datasets, so they carry no id and are not in the manifest\'s ' +
-      '`datasetsTotal`, listed so the work stays findable.',
+      '`datasetsTotal`, listed so the work stays findable. ' +
+      'Every entry and row carries `species`, a list of keys of the `species` block: one entry per species value, ' +
+      'holding the page it belongs to, its NCBI Taxonomy taxa, and the scientific and common names a search for it uses. ' +
+      'Filter datasets by `species`, and take query words from its names, never from a key. A group value (fish, ' +
+      'crustacean, mollusk) stands for a group a record names and may hold several taxa.',
   },
   {
     file: 'reports.json',

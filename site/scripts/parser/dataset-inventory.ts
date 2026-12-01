@@ -40,6 +40,7 @@ import {
   type DatasetInventory,
   type DatasetInventoryRow,
 } from './types.js';
+import { parseSpeciesColumn } from './species.js';
 
 const NDJSON_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'db', 'ndjson');
 
@@ -51,6 +52,7 @@ interface RowNdjson {
   page: string;
   cells_json: string;
   subseries: string | null;
+  species?: string | null;
   ordinal: number;
 }
 
@@ -482,6 +484,7 @@ export function buildDatasetInventory(
         columns,
         links: rowLinks(cells),
         ...rowIdentity(columns),
+        species: parseSpeciesColumn(r.item_id, r.species),
         topics: byId.get(r.item_id) ?? [],
         // Filled in below: resolution needs every page's rows to exist first.
         subseries: [],

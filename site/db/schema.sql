@@ -116,6 +116,7 @@ CREATE TABLE dataset_rows (
   page       TEXT NOT NULL,            -- species page ('Cow')
   cells_json TEXT NOT NULL,            -- inventory-table row cells (ordered), JSON array of markdown strings
   subseries  TEXT,                     -- JSON array of member accessions (bare, uppercase); NULL = not a SuperSeries (tucca-cellag/caail-planning#226)
+  species    TEXT,                     -- JSON array of species values, the species vocabulary's keys (tucca-cellag/caail-planning#907)
   ordinal    INTEGER NOT NULL
 );
 
@@ -143,6 +144,7 @@ CREATE TABLE dataset_entries (
   related_dois   TEXT,                 -- JSON array of sibling version DOIs (bare) summed into the badge; NULL = none (#102)
   accessions     TEXT,                 -- JSON array of the entry's own repository accessions (bare, primary first); NULL = none (tucca-cellag/caail-planning#752)
   data_links     TEXT,                 -- JSON array of the entry's own deposit links (http(s), primary first); NULL = none (tucca-cellag/caail-planning#752)
+  species        TEXT,                 -- JSON array of species values, the species vocabulary's keys (tucca-cellag/caail-planning#907); NULL = none recorded
   ordinal    INTEGER NOT NULL          -- document order across all dataset pages
 );
 

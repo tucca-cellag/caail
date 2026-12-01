@@ -35,6 +35,7 @@ import { buildTopicsModel, unresolvedTopicItems, catalogJoinKey } from './topics
 import { buildDatasetsModel } from './datasets-entries.js';
 import { buildReportsModel } from './reports.js';
 import { buildDatasetInventory } from './dataset-inventory.js';
+import { loadSpeciesVocabulary } from './species.js';
 import { buildOnRequestStudies, onRequestDrift, readOnRequestRows } from './datasets-on-request.js';
 import { readPagesOnRequest } from '../db/extract.js';
 import { REPO_ROOT } from '../db/lib.js';
@@ -545,6 +546,7 @@ export function generateData(
     datasets,
     inventory,
     onRequest,
+    species: loadSpeciesVocabulary(),
     topics,
     taxonomy: apiTaxonomy,
     reports,

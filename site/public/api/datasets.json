@@ -27,7 +27,8 @@
         "10.1093/bib/bbaa294"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:chickengtex-portal",
@@ -71,7 +72,10 @@
         "10.1038/s41588-025-02155-9"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "chicken"
+      ]
     },
     {
       "id": "ds:sinke-et-al-2023-cultivated-meat-ex-ante-lci",
@@ -100,7 +104,8 @@
         "10.1007/s11367-022-02128-8"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:gene-switch",
@@ -132,7 +137,10 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "chicken"
+      ]
     },
     {
       "id": "ds:ies1300-gallus-gallus-chicken",
@@ -191,7 +199,10 @@
         "10.1371/journal.pone.0254270"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "chicken"
+      ]
     },
     {
       "id": "ds:cattlegtex",
@@ -222,6 +233,9 @@
       "accessions": [],
       "dataLinks": [
         "https://cgtex.roslin.ed.ac.uk/"
+      ],
+      "species": [
+        "cow"
       ]
     },
     {
@@ -258,7 +272,10 @@
       "accessions": [
         "PRJNA1119173"
       ],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "cow"
+      ]
     },
     {
       "id": "ds:bovreg",
@@ -295,7 +312,10 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "cow"
+      ]
     },
     {
       "id": "ds:aqua-faang",
@@ -332,7 +352,10 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "fish"
+      ]
     },
     {
       "id": "ds:salarecon-salmo-salar-atlantic-salmon",
@@ -381,7 +404,10 @@
         "10.1371/journal.pcbi.1010194"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "fish"
+      ]
     },
     {
       "id": "ds:piggtex-portal",
@@ -415,7 +441,10 @@
         "10.1038/s41588-023-01585-7"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "pig"
+      ]
     },
     {
       "id": "ds:gene-switch-2",
@@ -447,7 +476,10 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "pig"
+      ]
     },
     {
       "id": "ds:pigbiobank",
@@ -481,7 +513,10 @@
         "10.1093/nar/gkad1080"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "pig"
+      ]
     },
     {
       "id": "ds:pcpigmnet2025-sus-scrofa-porcine",
@@ -535,7 +570,10 @@
         "10.1016/j.ymben.2026.01.001"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "pig"
+      ]
     },
     {
       "id": "ds:issus3744-sus-scrofa-porcine",
@@ -599,7 +637,10 @@
         "10.64898/2026.05.28.728221"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "pig"
+      ]
     },
     {
       "id": "ds:sheepgtex-portal",
@@ -638,7 +679,10 @@
         "10.1101/2025.11.03.686346"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "sheep"
+      ]
     },
     {
       "id": "ds:growth-factor-thermostability-dataset",
@@ -685,7 +729,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:nmr-metabolomics-of-plant-and-yeast-based-hydrolysates",
@@ -741,7 +786,8 @@
       "accessions": [],
       "dataLinks": [
         "https://doi.org/10.5281/zenodo.11357327"
-      ]
+      ],
+      "species": []
     },
     {
       "id": "ds:plant-based-meat-textural-properties-training-table-kircali-ata-et-al-2023",
@@ -797,7 +843,8 @@
       "accessions": [],
       "dataLinks": [
         "https://github.com/sezinata/FoodML"
-      ]
+      ],
+      "species": []
     },
     {
       "id": "ds:fr-agencode-multi-species-farm-animal-regulatory-atlas",
@@ -830,7 +877,8 @@
         "PRJEB27111",
         "PRJEB27364"
       ],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:comparative-chromatin-accessibility-in-cattle-pig-and-mouse",
@@ -855,7 +903,8 @@
       "accessions": [
         "PRJEB14330"
       ],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:mycelium-mechanics-taste-of-fungi-steak",
@@ -901,7 +950,8 @@
       "accessions": [],
       "dataLinks": [
         "https://github.com/LivingMatterLab/CANN/tree/main/ARTMEAT/FungiSteak"
-      ]
+      ],
+      "species": []
     },
     {
       "id": "ds:lions-mane-mushroom-steak-characterization",
@@ -947,7 +997,8 @@
       "accessions": [],
       "dataLinks": [
         "https://github.com/LivingMatterLab/CANN/tree/main/ARTMEAT/LionsManeMushroomSteak"
-      ]
+      ],
+      "species": []
     },
     {
       "id": "ds:genecorpus-30m",
@@ -996,7 +1047,8 @@
         "10.1038/s41586-023-06139-9"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:genecorpus-104m",
@@ -1033,7 +1085,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:mouse-genecorpus-20m",
@@ -1072,7 +1125,10 @@
         "10.1371/journal.pgen.1011420"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": [
+        "murine-model"
+      ]
     },
     {
       "id": "ds:perturb-sapiens",
@@ -1129,7 +1185,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:scperturb",
@@ -1183,7 +1240,8 @@
         "10.1038/s41592-023-02144-y"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:arc-virtual-cell-atlas",
@@ -1245,7 +1303,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:parse-biosciences-10m-pbmc-atlas",
@@ -1302,7 +1361,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:human-skeletal-muscle-single-cell-atlas-de-micheli-et-al-2020",
@@ -1341,7 +1401,8 @@
         "10.1186/s13395-020-00236-3"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:human-and-mouse-white-adipose-tissue-single-cell-atlas-emont-et-al-2022",
@@ -1380,7 +1441,8 @@
         "10.1038/s41586-022-04518-2"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:sasp-atlas",
@@ -1409,7 +1471,8 @@
         "10.1371/journal.pbio.3000599"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:recon3d-human1-hmr-homo-sapiens-template-upstream-reference",
@@ -1456,7 +1519,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:icho1766-icho2048-chompact-chinese-hamster-ovary-biopharma-adjacent-reference",
@@ -1508,7 +1572,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:cho-gs-media-component-critical-quality-attributes-gangwar-et-al-2024",
@@ -1547,7 +1612,8 @@
         "10.1007/s00253-024-13147-w"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:cho-multi-omic-culture-ph-profiling-dataset-lee-et-al-2021",
@@ -1601,7 +1667,8 @@
         "10.1002/bit.27899"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:cho-antibody-producer-multi-omic-dataset-gopalakrishnan-et-al-2024",
@@ -1660,7 +1727,8 @@
         "10.1016/j.ymben.2024.07.009"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:cho-clone-selection-productivity-biomarkers-barberi-et-al-2025",
@@ -1719,7 +1787,8 @@
         "10.1002/aic.18602"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026",
@@ -1768,7 +1837,8 @@
         "10.1016/j.ymben.2026.102552"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
@@ -1837,7 +1907,8 @@
         "10.1038/s44320-024-00060-7"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:imt1026-imt1026-v30-komagataella-phaffii-pichia-pastoris",
@@ -1896,7 +1967,8 @@
         "10.1371/journal.pone.0148031"
       ],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:bioml-bench",
@@ -1938,7 +2010,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:biomysterybench",
@@ -1975,7 +2048,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:bixbench",
@@ -2012,7 +2086,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:blade",
@@ -2049,7 +2124,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:compbiobench-v1",
@@ -2096,7 +2172,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:flip-fitness-landscape-inference-for-proteins",
@@ -2153,7 +2230,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:frontierscience",
@@ -2185,7 +2263,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:genebench-pro",
@@ -2227,7 +2306,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:gpqa",
@@ -2264,7 +2344,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:humanitys-last-exam",
@@ -2296,7 +2377,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:iumami-scm",
@@ -2338,7 +2420,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:lab-bench",
@@ -2375,7 +2458,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:massspecgym",
@@ -2422,7 +2506,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:mmlu-pro",
@@ -2454,7 +2539,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:proteingym",
@@ -2511,7 +2597,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:scihorizon-gene",
@@ -2548,7 +2635,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     },
     {
       "id": "ds:swe-bench",
@@ -2585,7 +2673,8 @@
       "citationSources": 0,
       "citationDois": [],
       "accessions": [],
-      "dataLinks": []
+      "dataLinks": [],
+      "species": []
     }
   ],
   "inventory": [
@@ -2613,6 +2702,9 @@
       "accession": "GSE169291",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE169291",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -2661,6 +2753,9 @@
       "accession": "PRJNA1331774",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1331774",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "bioprocess-scale-up",
@@ -2704,6 +2799,9 @@
       "accession": "CRA006598",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006598",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -2737,6 +2835,9 @@
       "accession": "SRP374834",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP374834",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -2770,6 +2871,9 @@
       "accession": "PRJNA729271",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA729271",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -2803,6 +2907,9 @@
       "accession": "GSE241619",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE241619",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -2836,6 +2943,9 @@
       "accession": "GSE114452",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE114452",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -2869,6 +2979,9 @@
       "accession": "PRJNA563347",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/PRJNA563347",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -2907,6 +3020,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -2970,6 +3086,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -3017,6 +3136,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -3085,6 +3207,9 @@
       "accession": null,
       "dataUrl": "https://data.mendeley.com/datasets/cp2hdhkys3/6",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3128,6 +3253,9 @@
       "accession": "PRJNA1017808",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1017808",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3172,6 +3300,9 @@
       "accession": "PRJEB55656",
       "dataUrl": "https://www.ebi.ac.uk/ena/browser/view/PRJEB55656",
       "dataDoi": null,
+      "species": [
+        "chicken"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3205,6 +3336,9 @@
       "accession": "GSE184128",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE184128",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3243,6 +3377,9 @@
       "accession": "GSE211428",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE211428",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3281,6 +3418,9 @@
       "accession": "GSE240556",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE240556",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3331,6 +3471,9 @@
       "accession": "GSE173199",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173199",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3387,6 +3530,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -3435,6 +3581,9 @@
       "accession": "GSE330550",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE330550",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -3478,6 +3627,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3516,6 +3668,9 @@
       "accession": "GSE158430",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE158430",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3582,6 +3737,9 @@
       "accession": "PRJNA790762",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA790762",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3615,6 +3773,9 @@
       "accession": "GSE182909",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE182909",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3648,6 +3809,9 @@
       "accession": "GSE205347",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE205347",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3686,6 +3850,9 @@
       "accession": "GSE161967",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE161967",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3718,6 +3885,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3755,6 +3925,9 @@
       "accession": "GSE262758",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE262758",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3816,6 +3989,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3849,6 +4025,9 @@
       "accession": "PRJNA1056565",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/PRJNA1056565",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3881,6 +4060,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3935,6 +4117,9 @@
       "accession": "PXD017535",
       "dataUrl": "https://www.ebi.ac.uk/pride/archive/projects/PXD017535",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -3968,6 +4153,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4006,6 +4194,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4044,6 +4235,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4081,6 +4275,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4128,6 +4325,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4185,6 +4385,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4242,6 +4445,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4299,6 +4505,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -4337,6 +4546,9 @@
       "accession": null,
       "dataUrl": "https://zenodo.org/records/16764338",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4370,6 +4582,9 @@
       "accession": null,
       "dataUrl": "https://data.mendeley.com/datasets/mwmhh766fc/3",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4408,6 +4623,9 @@
       "accession": null,
       "dataUrl": "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/XNFVTS",
       "dataDoi": "10.7910/dvn/xnfvts",
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4446,6 +4664,9 @@
       "accession": "GSE179821",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE179821",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4479,6 +4700,9 @@
       "accession": "GSE253395",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE253395",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4513,6 +4737,9 @@
       "accession": null,
       "dataUrl": "https://doi.org/10.5281/zenodo.12216791",
       "dataDoi": "10.5281/zenodo.12216791",
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4547,6 +4774,9 @@
       "accession": "GSE173198",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173198",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4596,6 +4826,9 @@
       "accession": "GSE173196",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173196",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4645,6 +4878,9 @@
       "accession": "GSE262675",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE262675",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4689,6 +4925,9 @@
       "accession": "GSE262757",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE262757",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4738,6 +4977,9 @@
       "accession": "GSE290556",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE290556",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4776,6 +5018,9 @@
       "accession": "GSE189296",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE189296",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4809,6 +5054,9 @@
       "accession": "GSE289644",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE289644",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4842,6 +5090,9 @@
       "accession": "GSE305686",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE305686",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4880,6 +5131,9 @@
       "accession": "GSE173477",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173477",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4913,6 +5167,9 @@
       "accession": "GSE186730",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE186730",
       "dataDoi": null,
+      "species": [
+        "cow"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4947,6 +5204,10 @@
       "accession": "PRJNA987844",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA987844",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -4980,6 +5241,10 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5024,6 +5289,10 @@
       "accession": "GSE306674",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE306674",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5073,6 +5342,10 @@
       "accession": "PRJNA1302321",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1302321",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5112,6 +5385,10 @@
       "accession": "CRA022393",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA022393",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "giant freshwater prawn"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5152,6 +5429,10 @@
       "accession": "SRR5134062",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRR5134062",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5187,6 +5468,10 @@
       "accession": "SRP128934",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP128934",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5225,6 +5510,10 @@
       "accession": "SRR1460493",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRR1460493",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5260,6 +5549,10 @@
       "accession": "SRX1098368",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRX1098368",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5294,6 +5587,10 @@
       "accession": "PRJNA664224",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA664224",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [],
       "subseries": []
     },
@@ -5322,6 +5619,10 @@
       "accession": "SRP304278",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP304278",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "kuruma prawn"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5356,6 +5657,10 @@
       "accession": "PRJNA389966",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA389966",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "green mud crab"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5391,6 +5696,10 @@
       "accession": "SRR7990528",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRR7990528",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "chinese mitten crab"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5425,6 +5734,10 @@
       "accession": "PRJNA577772",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA577772",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "australian red claw crayfish"
+      ],
       "topics": [],
       "subseries": []
     },
@@ -5453,6 +5766,10 @@
       "accession": "SRP095377",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP095377",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5487,6 +5804,10 @@
       "accession": "SRP056408",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP056408",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "oriental river prawn"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5524,6 +5845,10 @@
       "accession": "PRJNA737102",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA737102",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "chinese mitten crab"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5558,6 +5883,10 @@
       "accession": "PRJNA780617",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA780617",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "australian red claw crayfish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5602,6 +5931,10 @@
       "accession": "CRA030323",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA030323",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "kuruma prawn"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5641,6 +5974,10 @@
       "accession": "PRJNA1307069",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1307069",
       "dataDoi": null,
+      "species": [
+        "crustacean",
+        "pacific white shrimp"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -5686,6 +6023,9 @@
       "accession": "PRJNA726590",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA726590",
       "dataDoi": null,
+      "species": [
+        "duck"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5719,6 +6059,9 @@
       "accession": "PRJNA1254901",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1254901",
       "dataDoi": null,
+      "species": [
+        "duck"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5752,6 +6095,9 @@
       "accession": "CRA037446",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA037446",
       "dataDoi": null,
+      "species": [
+        "duck"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5795,6 +6141,9 @@
       "accession": "GSE152947",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE152947",
       "dataDoi": null,
+      "species": [
+        "duck"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5829,6 +6178,10 @@
       "accession": "PRJNA564810",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA564810",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "zebrafish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5868,6 +6221,10 @@
       "accession": "SRA051669.1",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRA051669.1",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "rainbow trout"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5902,6 +6259,10 @@
       "accession": "SRX1674471",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRX1674471",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic cutlassfish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5936,6 +6297,10 @@
       "accession": "PRJEB7712",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJEB7712",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "coho salmon"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -5970,6 +6335,10 @@
       "accession": "PRJNA970983",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA970983",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic salmon"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6003,6 +6372,10 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "fish",
+        "gilthead seabream"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6038,6 +6411,10 @@
       "accession": "SRR955389",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRR955389",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic cod"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6073,6 +6450,10 @@
       "accession": "PRJNA661185",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA661185",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "korean rockfish"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -6113,6 +6494,10 @@
       "accession": "SRS643409",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRS643409",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "fine flounder"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6147,6 +6532,10 @@
       "accession": "GSE90058",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE90058",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "rainbow trout"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6181,6 +6570,10 @@
       "accession": "GSE18389",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE18389",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic salmon"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6215,6 +6608,9 @@
       "accession": "SRP074282",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP074282",
       "dataDoi": null,
+      "species": [
+        "fish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6249,6 +6645,10 @@
       "accession": "GSE97173",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE97173",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "mandarin fish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6283,6 +6683,9 @@
       "accession": "PRJNA848289",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA848289",
       "dataDoi": null,
+      "species": [
+        "fish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6317,6 +6720,9 @@
       "accession": "PRJNA843454",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA843454",
       "dataDoi": null,
+      "species": [
+        "fish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6356,6 +6762,10 @@
       "accession": null,
       "dataUrl": "https://data.mendeley.com/datasets/k4dyxzzptj/1",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "rainbow trout"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6411,6 +6821,10 @@
       "accession": "PXD026377",
       "dataUrl": "https://www.ebi.ac.uk/pride/archive/projects/PXD026377",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "rohu"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6455,6 +6869,10 @@
       "accession": "PRJNA706530",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA706530",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic salmon"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6490,6 +6908,10 @@
       "accession": "SRP321375",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP321375",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "orange-spotted grouper"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6529,6 +6951,10 @@
       "accession": "PRJNA1124228",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1124228",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "large yellow croaker"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6563,6 +6989,10 @@
       "accession": "GSE252828",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE252828",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic salmon"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6601,6 +7031,10 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "fish",
+        "barramundi perch"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -6640,6 +7074,10 @@
       "accession": "Zebrafish-GEM",
       "dataUrl": "https://github.com/SysBioChalmers/Zebrafish-GEM",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "zebrafish"
+      ],
       "topics": [
         {
           "slug": "bioprocess-scale-up",
@@ -6689,6 +7127,10 @@
       "accession": "GSE223922",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE223922",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "zebrafish"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6730,6 +7172,10 @@
       "accession": "PRJNA940501",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA940501",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "zebrafish"
+      ],
       "topics": [
         {
           "slug": "bioprocess-scale-up",
@@ -6775,6 +7221,10 @@
       "accession": "PRJNA1121101",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1121101",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "yangtze sturgeon"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6815,6 +7265,10 @@
       "accession": "GSE276580",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "rainbow trout"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6854,6 +7308,10 @@
       "accession": null,
       "dataUrl": "https://osf.io/t742a/",
       "dataDoi": null,
+      "species": [
+        "fish",
+        "atlantic mackerel"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -6887,6 +7345,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "goat"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6925,6 +7386,9 @@
       "accession": "SRP531789",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP531789",
       "dataDoi": null,
+      "species": [
+        "goat"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6959,6 +7423,10 @@
       "accession": "SRP033481",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP033481",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "mediterranean mussel"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -6992,6 +7460,10 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "yesso scallop"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7031,6 +7503,10 @@
       "accession": "PRJNA906172",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA906172",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "pacific oyster"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7071,6 +7547,10 @@
       "accession": "PXD005166",
       "dataUrl": "https://www.ebi.ac.uk/pride/archive/projects/PXD005166",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "yesso scallop"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7117,6 +7597,9 @@
       "accession": "SRP009061",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP009061",
       "dataDoi": null,
+      "species": [
+        "mollusk"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7151,6 +7634,9 @@
       "accession": "PRJNA508885",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA508885",
       "dataDoi": null,
+      "species": [
+        "mollusk"
+      ],
       "topics": [],
       "subseries": []
     },
@@ -7179,6 +7665,10 @@
       "accession": "PRJNA695322",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA695322",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "giant triton snail"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7213,6 +7703,10 @@
       "accession": "PRJNA822005",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA822005",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "yesso scallop"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7247,6 +7741,10 @@
       "accession": "PRJNA1187280",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1187280",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "bay scallop"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7286,6 +7784,10 @@
       "accession": "PRJEB74031",
       "dataUrl": "https://www.ebi.ac.uk/ena/browser/view/PRJEB74031",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "pacific oyster"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7325,6 +7827,10 @@
       "accession": "PRJNA983861",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA983861",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "pacific oyster"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7366,6 +7872,10 @@
       "accession": "PRJNA1244049",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1244049",
       "dataDoi": null,
+      "species": [
+        "mollusk",
+        "pacific oyster"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7416,6 +7926,9 @@
       "accession": "GSE206914",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE206914",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7463,6 +7976,9 @@
       "accession": "GSE247753",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE247753",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7501,6 +8017,9 @@
       "accession": "CRA011788",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA011788",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7540,6 +8059,9 @@
       "accession": "CRA011059",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA011059",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "metabolic-modeling",
@@ -7583,6 +8105,9 @@
       "accession": "GSE180840",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE180840",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7617,6 +8142,9 @@
       "accession": "SRP180031",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP180031",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7650,6 +8178,9 @@
       "accession": "CRA003275",
       "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA003275",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7683,6 +8214,9 @@
       "accession": "SRP066398",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/sra/?term=SRP066398",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7716,6 +8250,9 @@
       "accession": "PRJNA668562",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA668562",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7749,6 +8286,9 @@
       "accession": "PRJNA527944",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA527944",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7787,6 +8327,9 @@
       "accession": "GSE86441",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE86441",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7820,6 +8363,9 @@
       "accession": "PRJNA820138",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA820138",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7852,6 +8398,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -7890,6 +8439,9 @@
       "accession": "GSE158430",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE158430",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7955,6 +8507,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -7994,6 +8549,9 @@
       "accession": "GSE223433",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE223433",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8049,6 +8607,9 @@
       "accession": "GVM001420",
       "dataUrl": "https://ngdc.cncb.ac.cn/gvm/search?searchTerm=GVM001420",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8083,6 +8644,9 @@
       "accession": "GSE271977",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE271977",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8125,6 +8689,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8198,6 +8765,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8235,6 +8805,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8272,6 +8845,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "benchmarks-evaluation",
@@ -8332,6 +8908,9 @@
       "accession": "GSE158430",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE158430",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8399,6 +8978,9 @@
       "accession": "PRJEB41485",
       "dataUrl": "https://www.ebi.ac.uk/ena/browser/view/PRJEB41485",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8431,6 +9013,9 @@
       "accession": "OpenML-505",
       "dataUrl": "https://www.openml.org/d/505",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8485,6 +9070,9 @@
       "accession": "GSE206911",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE206911",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8525,6 +9113,9 @@
       "accession": "GSE206913",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE206913",
       "dataDoi": null,
+      "species": [
+        "pig"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8565,6 +9156,9 @@
       "accession": "PRJNA1001505",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1001505",
       "dataDoi": null,
+      "species": [
+        "sheep"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8602,6 +9196,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "sheep"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8639,6 +9236,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "sheep"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8686,6 +9286,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "sheep"
+      ],
       "topics": [
         {
           "slug": "ai-methods-tooling",
@@ -8744,6 +9347,9 @@
       "accession": null,
       "dataUrl": "https://doi.org/10.6084/m9.figshare.29551862",
       "dataDoi": "10.6084/m9.figshare.29551862",
+      "species": [
+        "sheep"
+      ],
       "topics": [
         {
           "slug": "benchmarks-evaluation",
@@ -8803,6 +9409,9 @@
       "accession": null,
       "dataUrl": null,
       "dataDoi": null,
+      "species": [
+        "sheep"
+      ],
       "topics": [
         {
           "slug": "cell-line-engineering",
@@ -8841,6 +9450,9 @@
       "accession": "PRJNA1280141",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1280141",
       "dataDoi": null,
+      "species": [
+        "turkey"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8874,6 +9486,9 @@
       "accession": "PRJNA1196520",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1196520",
       "dataDoi": null,
+      "species": [
+        "turkey"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8917,6 +9532,9 @@
       "accession": "PRJNA842679",
       "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA842679",
       "dataDoi": null,
+      "species": [
+        "turkey"
+      ],
       "topics": [
         {
           "slug": "cell-lines-engineering",
@@ -8957,5 +9575,647 @@
       "dataStatus": "on-request"
     }
   ],
-  "corpusDate": "2026-12-10"
+  "species": {
+    "atlantic cod": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8049,
+          "name": "Gadus morhua"
+        }
+      ],
+      "scientific": [
+        "gadus morhua"
+      ],
+      "common": [
+        "atlantic cod"
+      ]
+    },
+    "atlantic cutlassfish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 13733,
+          "name": "Trichiurus lepturus"
+        }
+      ],
+      "scientific": [
+        "trichiurus lepturus"
+      ],
+      "common": [
+        "atlantic cutlassfish",
+        "largehead hairtail"
+      ]
+    },
+    "atlantic mackerel": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 13677,
+          "name": "Scomber scombrus"
+        }
+      ],
+      "scientific": [
+        "scomber scombrus"
+      ],
+      "common": [
+        "atlantic mackerel"
+      ]
+    },
+    "atlantic salmon": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8030,
+          "name": "Salmo salar"
+        }
+      ],
+      "scientific": [
+        "salmo salar"
+      ],
+      "common": [
+        "atlantic salmon"
+      ]
+    },
+    "australian red claw crayfish": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 27406,
+          "name": "Cherax quadricarinatus"
+        }
+      ],
+      "scientific": [
+        "cherax quadricarinatus"
+      ],
+      "common": [
+        "australian red claw crayfish"
+      ]
+    },
+    "barramundi perch": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8187,
+          "name": "Lates calcarifer"
+        }
+      ],
+      "scientific": [
+        "lates calcarifer"
+      ],
+      "common": [
+        "asian seabass",
+        "barramundi",
+        "barramundi perch"
+      ]
+    },
+    "bay scallop": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 31199,
+          "name": "Argopecten irradians"
+        }
+      ],
+      "scientific": [
+        "argopecten irradians"
+      ],
+      "common": [
+        "bay scallop"
+      ]
+    },
+    "chicken": {
+      "page": "Chicken",
+      "taxa": [
+        {
+          "id": 9031,
+          "name": "Gallus gallus"
+        }
+      ],
+      "scientific": [
+        "gallus gallus"
+      ],
+      "common": [
+        "bantam",
+        "chicken"
+      ]
+    },
+    "chinese mitten crab": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 95602,
+          "name": "Eriocheir sinensis"
+        }
+      ],
+      "scientific": [
+        "eriocheir sinensis"
+      ],
+      "common": [
+        "chinese hairy crab",
+        "chinese mitten crab"
+      ]
+    },
+    "coho salmon": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8019,
+          "name": "Oncorhynchus kisutch"
+        }
+      ],
+      "scientific": [
+        "oncorhynchus kisutch"
+      ],
+      "common": [
+        "coho salmon"
+      ]
+    },
+    "cow": {
+      "page": "Cow",
+      "taxa": [
+        {
+          "id": 9913,
+          "name": "Bos taurus"
+        }
+      ],
+      "scientific": [
+        "bos taurus"
+      ],
+      "common": [
+        "bovine",
+        "cattle",
+        "cow",
+        "dairy cow",
+        "domestic cattle",
+        "domestic cow",
+        "ox"
+      ]
+    },
+    "crustacean": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 6681,
+          "name": "Malacostraca"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "crab",
+        "crayfish",
+        "crustacean",
+        "lobster",
+        "prawn",
+        "shrimp"
+      ]
+    },
+    "duck": {
+      "page": "Duck",
+      "taxa": [
+        {
+          "id": 8839,
+          "name": "Anas platyrhynchos"
+        }
+      ],
+      "scientific": [
+        "anas platyrhynchos"
+      ],
+      "common": [
+        "duck",
+        "mallard",
+        "mallard duck"
+      ]
+    },
+    "fine flounder": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 455156,
+          "name": "Paralichthys adspersus"
+        }
+      ],
+      "scientific": [
+        "paralichthys adspersus"
+      ],
+      "common": [
+        "chilean flounder",
+        "fine flounder"
+      ]
+    },
+    "fish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 7898,
+          "name": "Actinopterygii"
+        },
+        {
+          "id": 7777,
+          "name": "Chondrichthyes"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "fish"
+      ]
+    },
+    "giant freshwater prawn": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 79674,
+          "name": "Macrobrachium rosenbergii"
+        }
+      ],
+      "scientific": [
+        "macrobrachium rosenbergii"
+      ],
+      "common": [
+        "giant freshwater prawn"
+      ]
+    },
+    "giant triton snail": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 1960912,
+          "name": "Charonia tritonis"
+        }
+      ],
+      "scientific": [
+        "charonia tritonis"
+      ],
+      "common": [
+        "giant triton snail"
+      ]
+    },
+    "gilthead seabream": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8175,
+          "name": "Sparus aurata"
+        }
+      ],
+      "scientific": [
+        "sparus aurata"
+      ],
+      "common": [
+        "gilthead bream",
+        "gilthead seabream",
+        "silver seabream"
+      ]
+    },
+    "goat": {
+      "page": "Goat",
+      "taxa": [
+        {
+          "id": 9925,
+          "name": "Capra hircus"
+        }
+      ],
+      "scientific": [
+        "capra hircus"
+      ],
+      "common": [
+        "domestic goat",
+        "goat"
+      ]
+    },
+    "green mud crab": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 85552,
+          "name": "Scylla paramamosain"
+        }
+      ],
+      "scientific": [
+        "scylla paramamosain"
+      ],
+      "common": [
+        "green mud crab"
+      ]
+    },
+    "korean rockfish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 214486,
+          "name": "Sebastes schlegelii"
+        }
+      ],
+      "scientific": [
+        "sebastes schlegelii"
+      ],
+      "common": [
+        "black rockfish",
+        "korean black rockfish",
+        "korean rockfish"
+      ]
+    },
+    "kuruma prawn": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 27405,
+          "name": "Penaeus japonicus"
+        }
+      ],
+      "scientific": [
+        "marsupenaeus japonicus",
+        "penaeus japonicus"
+      ],
+      "common": [
+        "kuruma prawn"
+      ]
+    },
+    "large yellow croaker": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 215358,
+          "name": "Larimichthys crocea"
+        }
+      ],
+      "scientific": [
+        "larimichthys crocea"
+      ],
+      "common": [
+        "croceine croaker",
+        "large yellow croaker"
+      ]
+    },
+    "mandarin fish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 119488,
+          "name": "Siniperca chuatsi"
+        }
+      ],
+      "scientific": [
+        "siniperca chuatsi"
+      ],
+      "common": [
+        "chautsi bass",
+        "chinese bass",
+        "chinese perch",
+        "mandarin fish"
+      ]
+    },
+    "mediterranean mussel": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 29158,
+          "name": "Mytilus galloprovincialis"
+        }
+      ],
+      "scientific": [
+        "mytilus galloprovincialis"
+      ],
+      "common": [
+        "mediterranean mussel"
+      ]
+    },
+    "mollusk": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 6447,
+          "name": "Mollusca"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "clam",
+        "mollusc",
+        "mollusk",
+        "mussel",
+        "octopus",
+        "oyster",
+        "scallop",
+        "squid"
+      ]
+    },
+    "murine-model": {
+      "page": "HumanReference",
+      "taxa": [
+        {
+          "id": 10090,
+          "name": "Mus musculus"
+        }
+      ],
+      "scientific": [
+        "mus musculus"
+      ],
+      "common": [
+        "house mouse",
+        "mouse"
+      ]
+    },
+    "orange-spotted grouper": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 94232,
+          "name": "Epinephelus coioides"
+        }
+      ],
+      "scientific": [
+        "epinephelus coioides"
+      ],
+      "common": [
+        "estuary cod",
+        "estuary rock cod",
+        "orange-spotted grouper"
+      ]
+    },
+    "oriental river prawn": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 159736,
+          "name": "Macrobrachium nipponense"
+        }
+      ],
+      "scientific": [
+        "macrobrachium nipponense"
+      ],
+      "common": [
+        "oriental river prawn"
+      ]
+    },
+    "pacific oyster": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 29159,
+          "name": "Magallana gigas"
+        }
+      ],
+      "scientific": [
+        "crassostrea gigas",
+        "magallana gigas"
+      ],
+      "common": [
+        "pacific oyster"
+      ]
+    },
+    "pacific white shrimp": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 6689,
+          "name": "Penaeus vannamei"
+        }
+      ],
+      "scientific": [
+        "litopenaeus vannamei",
+        "penaeus vannamei"
+      ],
+      "common": [
+        "pacific white shrimp",
+        "white pacific shrimp",
+        "white shrimp"
+      ]
+    },
+    "pig": {
+      "page": "Pig",
+      "taxa": [
+        {
+          "id": 9823,
+          "name": "Sus scrofa"
+        }
+      ],
+      "scientific": [
+        "sus scrofa"
+      ],
+      "common": [
+        "pig",
+        "porcine",
+        "swine",
+        "wild boar"
+      ]
+    },
+    "rainbow trout": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8022,
+          "name": "Oncorhynchus mykiss"
+        }
+      ],
+      "scientific": [
+        "oncorhynchus mykiss"
+      ],
+      "common": [
+        "rainbow trout"
+      ]
+    },
+    "rohu": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 84645,
+          "name": "Labeo rohita"
+        }
+      ],
+      "scientific": [
+        "labeo rohita"
+      ],
+      "common": [
+        "jayanti rohu",
+        "rohu"
+      ]
+    },
+    "sheep": {
+      "page": "Sheep",
+      "taxa": [
+        {
+          "id": 9940,
+          "name": "Ovis aries"
+        }
+      ],
+      "scientific": [
+        "ovis aries"
+      ],
+      "common": [
+        "domestic sheep",
+        "lamb",
+        "sheep",
+        "wild sheep"
+      ]
+    },
+    "turkey": {
+      "page": "Turkey",
+      "taxa": [
+        {
+          "id": 9103,
+          "name": "Meleagris gallopavo"
+        }
+      ],
+      "scientific": [
+        "meleagris gallopavo"
+      ],
+      "common": [
+        "common turkey",
+        "turkey",
+        "wild turkey"
+      ]
+    },
+    "yangtze sturgeon": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 62061,
+          "name": "Acipenser dabryanus"
+        }
+      ],
+      "scientific": [
+        "acipenser dabryanus"
+      ],
+      "common": [
+        "yangtze sturgeon"
+      ]
+    },
+    "yesso scallop": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 6573,
+          "name": "Mizuhopecten yessoensis"
+        }
+      ],
+      "scientific": [
+        "mizuhopecten yessoensis",
+        "patinopecten yessoensis"
+      ],
+      "common": [
+        "ezo giant scallop",
+        "yesso scallop"
+      ]
+    },
+    "zebrafish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 7955,
+          "name": "Danio rerio"
+        }
+      ],
+      "scientific": [
+        "danio rerio"
+      ],
+      "common": [
+        "leopard danio",
+        "zebra danio",
+        "zebra fish",
+        "zebrafish"
+      ]
+    }
+  },
+  "corpusDate": "2026-12-14"
 }

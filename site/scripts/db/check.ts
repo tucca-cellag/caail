@@ -40,8 +40,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
-import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
-import { ON_REQUEST_PAGES } from '../parser/datasets.js';
+import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH, DATASET_SPECIES_PATH } from './seed.js';
+import { loadSpeciesVocabulary } from '../parser/species.js';
+import { BENCHMARKS_PAGE, INVENTORY_PAGES, ON_REQUEST_PAGES, REFERENCE_PAGES, SPECIES_PAGES } from '../parser/datasets.js';
 import { strayInventoryTables } from './extract.js';
 import { buildTaxonomyModel } from '../parser/taxonomy.js';
 import { AREAS } from '../parser/areas.js';
@@ -64,7 +65,7 @@ const MANUAL_DOIS_PATH = join(SITE_ROOT, 'scripts', 'db', 'dois-manual.json');
 const RELATED_DOIS_PATH = join(SITE_ROOT, 'scripts', 'db', 'dois-related.json');
 const SUBSERIES_PATH = join(SITE_ROOT, 'scripts', 'db', 'subseries.json');
 
-export interface CheckResult { label: string; ok: boolean; detail: string; }
+export interface CheckResult { label: string; ok: boolean; detail: string; /** printed beside a passing check, never a failure */ warn?: string; }
 const ok = (label: string, cond: boolean, detail = ''): CheckResult => ({ label, ok: cond, detail });
 
 const PREFIX: Record<string, string> = { paper: 'paper', software: 'sw', database: 'db', dataset: 'ds', report: 'report', topic: 'topic' };
@@ -656,6 +657,64 @@ export function accessionNamedIn(link: string, accession: string): boolean {
   const path = pathOf(link);
   return new RegExp(`(?<=/)${escaped}${SEGMENT_END}`).test(path)
     || new RegExp(`(?<==)${escaped}${SEGMENT_END}`, 'i').test(path);
+}
+
+export const SPECIES_LABEL =
+  'dataset species: every dataset-species.json key is a dataset, every value a non-empty list of distinct names, every ' +
+  'inventory row and species-page entry has one, and the stored column on both tables matches the file';
+
+export const SPECIES_VOCABULARY_LABEL = 'dataset species: species.json loads, and the pages its entries name exist';
+
+/**
+ * Guard for the `species` column (tucca-cellag/caail-planning#907), which `seedSpecies` folds onto
+ * dataset_rows and dataset_entries from `scripts/db/dataset-species.json`. Every inventory row, and every curated
+ * entry on a species page, records its species: when the pages merge into class pages, the page no longer says it,
+ * so nothing else would. A name the vocabulary (`parser/species.ts`) does not hold is a warning and never refused,
+ * since `facts.species` is an open list (tucca-cellag/caail-planning#894): the warning is the prompt to add the
+ * species' entry. A vocabulary that fails to load, or names a page that is not a dataset page, does fail.
+ */
+export function checkSpecies(db: Db, path: string = DATASET_SPECIES_PATH, loadVocabulary: typeof loadSpeciesVocabulary = loadSpeciesVocabulary): CheckResult[] {
+  const problems: string[] = [];
+  const manual = readEntryListFile(path, 'dataset-species.json', problems);
+  const tables = ['dataset_rows', 'dataset_entries'] as const;
+  const stored = new Map<string, { page: string; species: string | null }>();
+  for (const t of tables) {
+    for (const r of db.prepare(`SELECT item_id, page, species FROM ${t}`).all() as { item_id: string; page: string; species: string | null }[]) {
+      stored.set(r.item_id, { page: r.page, species: r.species });
+    }
+  }
+  const expected = new Map<string, string>();
+  for (const [id, list] of Object.entries(manual)) {
+    if (!stored.has(id)) { problems.push(`${id}: not a dataset`); continue; }
+    if (!Array.isArray(list) || list.length === 0 || !list.every((v) => typeof v === 'string' && v.trim() === v && v !== '')) {
+      problems.push(`${id}: needs a non-empty list of species names`); continue;
+    }
+    if (new Set(list).size !== list.length) problems.push(`${id}: lists a name twice`);
+    expected.set(id, JSON.stringify(list));
+  }
+  const known = new Map<string, string[]>();
+  let names: ReadonlySet<string> = new Set();
+  const vocabulary: string[] = [];
+  try {
+    const v = loadVocabulary();
+    names = new Set(Object.keys(v));
+    const pages = new Set([...INVENTORY_PAGES, ...REFERENCE_PAGES, BENCHMARKS_PAGE]);
+    vocabulary.push(...Object.entries(v).filter(([, e]) => !pages.has(e.page)).map(([k, e]) => `${k}: page "${e.page}" is no dataset page`));
+  } catch (err) {
+    vocabulary.push(err instanceof Error ? err.message : String(err));
+  }
+  for (const [id, r] of stored) {
+    const want = expected.get(id) ?? null;
+    if (r.species !== want) problems.push(`${id}: stored species ${r.species ?? 'NULL'} differ from dataset-species.json (${want ?? 'none'}); run db:reseed-axes`);
+    if (r.species === null && (SPECIES_PAGES.includes(r.page))) problems.push(`${id}: no species recorded, and it is on the species page ${r.page}`);
+    for (const v of expected.has(id) ? (JSON.parse(expected.get(id)!) as string[]) : []) if (!names.has(v)) known.set(v, [...(known.get(v) ?? []), id]);
+  }
+  const strangers = [...known].map(([v, ids]) => `${v} (${ids.length} dataset(s))`);
+  return [
+    ok(SPECIES_LABEL, problems.length === 0, `${problems.length} problem(s): ${problems.slice(0, 10).join('; ')}`),
+    { ...ok(SPECIES_VOCABULARY_LABEL, vocabulary.length === 0, vocabulary.slice(0, 5).join('; ')),
+      ...(strangers.length > 0 ? { warn: `no entry in species.json for: ${strangers.join(', ')}; add one so a search can ask for it` } : {}) },
+  ];
 }
 
 /**
@@ -1548,7 +1607,7 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
     ...checkTopicTiers(db), ...checkAxisBijection(db, repoRoot),
     ...checkCatalogHeadings(db), ...checkLicenses(db), ...checkManualLicenseKeys(db),
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
-    ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db),
+    ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db), ...checkSpecies(db),
     ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db)];
 }
 
@@ -1580,7 +1639,7 @@ export function runDbCheck(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] 
 function main(): void {
   console.log('CAAIL DB integrity + drift check');
   const results = runDbCheck(importNdjson());
-  for (const r of results) console.log(`  ${r.ok ? '✓' : '✗'} ${r.label}${r.detail && !r.ok ? `\n      ${r.detail}` : ''}`);
+  for (const r of results) console.log(`  ${r.ok ? '✓' : '✗'} ${r.label}${r.detail && !r.ok ? `\n      ${r.detail}` : ''}${r.warn ? `\n      warning: ${r.warn}` : ''}`);
   const failures = results.filter((r) => !r.ok).length;
   console.log(`\n${failures === 0 ? '✓ all checks passed' : `✗ ${failures} check(s) FAILED`}`);
   if (failures) process.exitCode = 1;

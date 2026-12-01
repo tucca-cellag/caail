@@ -34,7 +34,7 @@ import { API_VERSION, assertValid, buildOpenApiDocument, OPENAPI_FILE } from './
 import { readStampedSchemaVersion } from './schema-stamp.js';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 import { MATRIX_SECTION } from './types.js';
-import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiRelation, Graph, OnRequestStudy, PapersData } from './types.js';
+import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiRelation, Graph, OnRequestStudy, PapersData, SpeciesVocabulary } from './types.js';
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
@@ -102,8 +102,8 @@ export const VERSION_NOTE =
   'info.version is the string apiVersion.schemaVersion, two whole numbers joined by a dot and not a ' +
   'decimal (1.10 follows 1.9), so compare schemaVersion itself. It does not count the keys of open ' +
   'maps, which the content names: an inventory row\'s `columns` (each page\'s own table headers), ' +
-  '`counts.papersBySection` (the section names), and the maps in taxonomy.json and topics.json keyed ' +
-  'by label or slug. Record schemaVersion with what you ' +
+  '`counts.papersBySection` (the section names), the maps in taxonomy.json and topics.json keyed ' +
+  'by label or slug, and the `species` block in datasets.json, keyed by species. Record schemaVersion with what you ' +
   'build against: if it differs on a later fetch, check openapi.json before trusting a field.';
 export const PLACEMENT_NOTE =
   "Placements are proposed by a language-model agent reading the paper's methods section, " +
@@ -491,6 +491,8 @@ export interface AgentApiInputs {
   inventory?: DatasetInventory;
   /** Studies whose data are shared only on request (tucca-cellag/caail-planning#750): served, never counted as datasets. */
   onRequest?: OnRequestStudy[];
+  /** The species vocabulary served as the `species` block (species.ts). */
+  species?: SpeciesVocabulary;
   topics: unknown;
   taxonomy: unknown;
   /** The field-report records (buildReportsModel): `{ reports: Report[] }` with derived recency. */
@@ -1118,6 +1120,7 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
         ...(inputs.datasets as object),
         inventory: inventoryForApi(inputs.inventory?.inventory ?? []),
         onRequest: inputs.onRequest ?? [],
+        species: inputs.species ?? {},
         corpusDate,
       },
     },

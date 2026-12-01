@@ -1,0 +1,644 @@
+{
+  "species": {
+    "atlantic cod": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8049,
+          "name": "Gadus morhua"
+        }
+      ],
+      "scientific": [
+        "gadus morhua"
+      ],
+      "common": [
+        "atlantic cod"
+      ]
+    },
+    "atlantic cutlassfish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 13733,
+          "name": "Trichiurus lepturus"
+        }
+      ],
+      "scientific": [
+        "trichiurus lepturus"
+      ],
+      "common": [
+        "atlantic cutlassfish",
+        "largehead hairtail"
+      ]
+    },
+    "atlantic mackerel": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 13677,
+          "name": "Scomber scombrus"
+        }
+      ],
+      "scientific": [
+        "scomber scombrus"
+      ],
+      "common": [
+        "atlantic mackerel"
+      ]
+    },
+    "atlantic salmon": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8030,
+          "name": "Salmo salar"
+        }
+      ],
+      "scientific": [
+        "salmo salar"
+      ],
+      "common": [
+        "atlantic salmon"
+      ]
+    },
+    "australian red claw crayfish": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 27406,
+          "name": "Cherax quadricarinatus"
+        }
+      ],
+      "scientific": [
+        "cherax quadricarinatus"
+      ],
+      "common": [
+        "australian red claw crayfish"
+      ]
+    },
+    "barramundi perch": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8187,
+          "name": "Lates calcarifer"
+        }
+      ],
+      "scientific": [
+        "lates calcarifer"
+      ],
+      "common": [
+        "asian seabass",
+        "barramundi",
+        "barramundi perch"
+      ]
+    },
+    "bay scallop": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 31199,
+          "name": "Argopecten irradians"
+        }
+      ],
+      "scientific": [
+        "argopecten irradians"
+      ],
+      "common": [
+        "bay scallop"
+      ]
+    },
+    "chicken": {
+      "page": "Chicken",
+      "taxa": [
+        {
+          "id": 9031,
+          "name": "Gallus gallus"
+        }
+      ],
+      "scientific": [
+        "gallus gallus"
+      ],
+      "common": [
+        "bantam",
+        "chicken"
+      ]
+    },
+    "chinese mitten crab": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 95602,
+          "name": "Eriocheir sinensis"
+        }
+      ],
+      "scientific": [
+        "eriocheir sinensis"
+      ],
+      "common": [
+        "chinese hairy crab",
+        "chinese mitten crab"
+      ]
+    },
+    "coho salmon": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8019,
+          "name": "Oncorhynchus kisutch"
+        }
+      ],
+      "scientific": [
+        "oncorhynchus kisutch"
+      ],
+      "common": [
+        "coho salmon"
+      ]
+    },
+    "cow": {
+      "page": "Cow",
+      "taxa": [
+        {
+          "id": 9913,
+          "name": "Bos taurus"
+        }
+      ],
+      "scientific": [
+        "bos taurus"
+      ],
+      "common": [
+        "bovine",
+        "cattle",
+        "cow",
+        "dairy cow",
+        "domestic cattle",
+        "domestic cow",
+        "ox"
+      ]
+    },
+    "crustacean": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 6681,
+          "name": "Malacostraca"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "crab",
+        "crayfish",
+        "crustacean",
+        "lobster",
+        "prawn",
+        "shrimp"
+      ]
+    },
+    "duck": {
+      "page": "Duck",
+      "taxa": [
+        {
+          "id": 8839,
+          "name": "Anas platyrhynchos"
+        }
+      ],
+      "scientific": [
+        "anas platyrhynchos"
+      ],
+      "common": [
+        "duck",
+        "mallard",
+        "mallard duck"
+      ]
+    },
+    "fine flounder": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 455156,
+          "name": "Paralichthys adspersus"
+        }
+      ],
+      "scientific": [
+        "paralichthys adspersus"
+      ],
+      "common": [
+        "chilean flounder",
+        "fine flounder"
+      ]
+    },
+    "fish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 7898,
+          "name": "Actinopterygii"
+        },
+        {
+          "id": 7777,
+          "name": "Chondrichthyes"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "fish"
+      ]
+    },
+    "giant freshwater prawn": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 79674,
+          "name": "Macrobrachium rosenbergii"
+        }
+      ],
+      "scientific": [
+        "macrobrachium rosenbergii"
+      ],
+      "common": [
+        "giant freshwater prawn"
+      ]
+    },
+    "giant triton snail": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 1960912,
+          "name": "Charonia tritonis"
+        }
+      ],
+      "scientific": [
+        "charonia tritonis"
+      ],
+      "common": [
+        "giant triton snail"
+      ]
+    },
+    "gilthead seabream": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8175,
+          "name": "Sparus aurata"
+        }
+      ],
+      "scientific": [
+        "sparus aurata"
+      ],
+      "common": [
+        "gilthead bream",
+        "gilthead seabream",
+        "silver seabream"
+      ]
+    },
+    "goat": {
+      "page": "Goat",
+      "taxa": [
+        {
+          "id": 9925,
+          "name": "Capra hircus"
+        }
+      ],
+      "scientific": [
+        "capra hircus"
+      ],
+      "common": [
+        "domestic goat",
+        "goat"
+      ]
+    },
+    "green mud crab": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 85552,
+          "name": "Scylla paramamosain"
+        }
+      ],
+      "scientific": [
+        "scylla paramamosain"
+      ],
+      "common": [
+        "green mud crab"
+      ]
+    },
+    "korean rockfish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 214486,
+          "name": "Sebastes schlegelii"
+        }
+      ],
+      "scientific": [
+        "sebastes schlegelii"
+      ],
+      "common": [
+        "black rockfish",
+        "korean black rockfish",
+        "korean rockfish"
+      ]
+    },
+    "kuruma prawn": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 27405,
+          "name": "Penaeus japonicus"
+        }
+      ],
+      "scientific": [
+        "marsupenaeus japonicus",
+        "penaeus japonicus"
+      ],
+      "common": [
+        "kuruma prawn"
+      ]
+    },
+    "large yellow croaker": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 215358,
+          "name": "Larimichthys crocea"
+        }
+      ],
+      "scientific": [
+        "larimichthys crocea"
+      ],
+      "common": [
+        "croceine croaker",
+        "large yellow croaker"
+      ]
+    },
+    "mandarin fish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 119488,
+          "name": "Siniperca chuatsi"
+        }
+      ],
+      "scientific": [
+        "siniperca chuatsi"
+      ],
+      "common": [
+        "chautsi bass",
+        "chinese bass",
+        "chinese perch",
+        "mandarin fish"
+      ]
+    },
+    "mediterranean mussel": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 29158,
+          "name": "Mytilus galloprovincialis"
+        }
+      ],
+      "scientific": [
+        "mytilus galloprovincialis"
+      ],
+      "common": [
+        "mediterranean mussel"
+      ]
+    },
+    "mollusk": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 6447,
+          "name": "Mollusca"
+        }
+      ],
+      "scientific": [],
+      "common": [
+        "clam",
+        "mollusc",
+        "mollusk",
+        "mussel",
+        "octopus",
+        "oyster",
+        "scallop",
+        "squid"
+      ]
+    },
+    "murine-model": {
+      "page": "HumanReference",
+      "taxa": [
+        {
+          "id": 10090,
+          "name": "Mus musculus"
+        }
+      ],
+      "scientific": [
+        "mus musculus"
+      ],
+      "common": [
+        "house mouse",
+        "mouse"
+      ]
+    },
+    "orange-spotted grouper": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 94232,
+          "name": "Epinephelus coioides"
+        }
+      ],
+      "scientific": [
+        "epinephelus coioides"
+      ],
+      "common": [
+        "estuary cod",
+        "estuary rock cod",
+        "orange-spotted grouper"
+      ]
+    },
+    "oriental river prawn": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 159736,
+          "name": "Macrobrachium nipponense"
+        }
+      ],
+      "scientific": [
+        "macrobrachium nipponense"
+      ],
+      "common": [
+        "oriental river prawn"
+      ]
+    },
+    "pacific oyster": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 29159,
+          "name": "Magallana gigas"
+        }
+      ],
+      "scientific": [
+        "crassostrea gigas",
+        "magallana gigas"
+      ],
+      "common": [
+        "pacific oyster"
+      ]
+    },
+    "pacific white shrimp": {
+      "page": "Crustacean",
+      "taxa": [
+        {
+          "id": 6689,
+          "name": "Penaeus vannamei"
+        }
+      ],
+      "scientific": [
+        "litopenaeus vannamei",
+        "penaeus vannamei"
+      ],
+      "common": [
+        "pacific white shrimp",
+        "white pacific shrimp",
+        "white shrimp"
+      ]
+    },
+    "pig": {
+      "page": "Pig",
+      "taxa": [
+        {
+          "id": 9823,
+          "name": "Sus scrofa"
+        }
+      ],
+      "scientific": [
+        "sus scrofa"
+      ],
+      "common": [
+        "pig",
+        "porcine",
+        "swine",
+        "wild boar"
+      ]
+    },
+    "rainbow trout": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 8022,
+          "name": "Oncorhynchus mykiss"
+        }
+      ],
+      "scientific": [
+        "oncorhynchus mykiss"
+      ],
+      "common": [
+        "rainbow trout"
+      ]
+    },
+    "rohu": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 84645,
+          "name": "Labeo rohita"
+        }
+      ],
+      "scientific": [
+        "labeo rohita"
+      ],
+      "common": [
+        "jayanti rohu",
+        "rohu"
+      ]
+    },
+    "sheep": {
+      "page": "Sheep",
+      "taxa": [
+        {
+          "id": 9940,
+          "name": "Ovis aries"
+        }
+      ],
+      "scientific": [
+        "ovis aries"
+      ],
+      "common": [
+        "domestic sheep",
+        "lamb",
+        "sheep",
+        "wild sheep"
+      ]
+    },
+    "turkey": {
+      "page": "Turkey",
+      "taxa": [
+        {
+          "id": 9103,
+          "name": "Meleagris gallopavo"
+        }
+      ],
+      "scientific": [
+        "meleagris gallopavo"
+      ],
+      "common": [
+        "common turkey",
+        "turkey",
+        "wild turkey"
+      ]
+    },
+    "yangtze sturgeon": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 62061,
+          "name": "Acipenser dabryanus"
+        }
+      ],
+      "scientific": [
+        "acipenser dabryanus"
+      ],
+      "common": [
+        "yangtze sturgeon"
+      ]
+    },
+    "yesso scallop": {
+      "page": "Mollusk",
+      "taxa": [
+        {
+          "id": 6573,
+          "name": "Mizuhopecten yessoensis"
+        }
+      ],
+      "scientific": [
+        "mizuhopecten yessoensis",
+        "patinopecten yessoensis"
+      ],
+      "common": [
+        "ezo giant scallop",
+        "yesso scallop"
+      ]
+    },
+    "zebrafish": {
+      "page": "Fish",
+      "taxa": [
+        {
+          "id": 7955,
+          "name": "Danio rerio"
+        }
+      ],
+      "scientific": [
+        "danio rerio"
+      ],
+      "common": [
+        "leopard danio",
+        "zebra danio",
+        "zebra fish",
+        "zebrafish"
+      ]
+    }
+  }
+}

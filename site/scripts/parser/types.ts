@@ -274,6 +274,9 @@ export const DatasetEntrySchema = z.object({
    *  `[]` when none is recorded. Curated in `scripts/db/dataset-data-links.json`
    *  (tucca-cellag/caail-planning#752). Never the entry's paper, never data it reuses. */
   dataLinks: z.array(z.string()).default([]),
+  /** the species the entry concerns, as keys of the `species` block (`["fish", "atlantic salmon"]`), group first where a group is recorded;
+   *  `[]` when none is recorded (tucca-cellag/caail-planning#907) */
+  species: z.array(z.string()).default([]),
 });
 
 /** Schema for datasets.json — the curated dataset entries across the Datasets/ pages. */
@@ -369,6 +372,9 @@ export const DatasetInventoryRowSchema = z.object({
   dataUrl: z.string().nullable().default(null),
   /** the deposit's DOI where its link states one (a doi.org link or `doi:` parameter); null otherwise */
   dataDoi: z.string().nullable().default(null),
+  /** the row's species, as keys of the `species` block (`["fish", "atlantic salmon"]`), group first where a group is
+   *  recorded; `[]` when none is recorded (tucca-cellag/caail-planning#907) */
+  species: z.array(z.string()).default([]),
   /** two-tier subject tags, folded in from the committed topic NDJSON */
   topics: z.array(TopicRefSchema).default([]),
   /**
@@ -1259,10 +1265,26 @@ export const OnRequestStudySchema = z.strictObject({
 });
 export type OnRequestStudy = z.infer<typeof OnRequestStudySchema>;
 
+/** One species: the taxa that hold it (a group may have several), and the names a search uses for it. */
+export const SpeciesEntrySchema = z.strictObject({
+  /** the dataset page the species belongs to, e.g. "Cow" */
+  page: z.string().min(1),
+  /** NCBI Taxonomy taxa; a group that is no single taxon has several */
+  taxa: z.array(z.strictObject({ id: z.number().int().positive(), name: z.string().min(1) })).min(1),
+  /** scientific names in use, current and older, in the matching contract's form */
+  scientific: ServedTermListSchema,
+  /** common names in use, in the matching contract's form */
+  common: ServedTermListSchema,
+});
+export const SpeciesVocabularySchema = z.record(z.string(), SpeciesEntrySchema);
+export type SpeciesVocabulary = z.infer<typeof SpeciesVocabularySchema>;
+
 export const ApiDatasetsSchema = DatasetsDataSchema.extend({
   inventory: z.array(DatasetInventoryRowSchema),
   /** studies whose data are shared only on request; not datasets, and not in `datasetsTotal` */
   onRequest: z.array(OnRequestStudySchema),
+  /** one entry per species value the datasets carry: its page, taxa and names (species.ts) */
+  species: SpeciesVocabularySchema,
   corpusDate: CorpusDateSchema,
 }).strict();
 
