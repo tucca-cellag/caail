@@ -55,13 +55,20 @@ export const CORRECTION_FIELDS = {
 } as const;
 
 /**
+ * CAAIL's contact address, the center's mailbox: what the pages that give an address give (`report.test.ts`), and where
+ * an offer to lead a theme goes. Corrections go here too, through `CORRECTION_EMAIL`, which is kept as its own name so
+ * that rerouting corrections moves nothing else.
+ */
+export const CONTACT_EMAIL = 'cellag@tufts.edu';
+
+/**
  * Where an email correction goes when the reader has no GitHub account.
  *
  * Published deliberately: the account requirement is the real exclusion for CAAIL's
  * audience, and a bench scientist is meaningfully less likely to hold one than a
  * software reader. The cost is that a public `mailto:` is scrapable.
  */
-export const CORRECTION_EMAIL = 'cellag@tufts.edu';
+export const CORRECTION_EMAIL = CONTACT_EMAIL;
 
 /**
  * The frozen-id grammar.

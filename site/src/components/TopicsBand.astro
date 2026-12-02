@@ -47,10 +47,10 @@ import topics from '../content/data/topics.json';
 import { chipStyle } from '../lib/theme-colors';
 import { COMMUNITY_PATH } from '../lib/community';
 // "Telling us a theme looks wrong" is a correction, so it goes to the entry-anchored
-// report page rather than the Slack invite. The lead ask below stays on /community/:
-// volunteering to curate a theme is a conversation, not a correction.
-import { REPORT_PATH } from '../lib/report';
-import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, leadCoverageLine } from '../lib/topic-curators';
+// report page rather than the Slack invite. The lead ask below is not a correction: it
+// offers /community/ to say hello, and CAAIL's contact address for a CV.
+import { CONTACT_EMAIL, REPORT_PATH } from '../lib/report';
+import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, LEAD_CV_ASK, leadCoverageLine } from '../lib/topic-curators';
 /* The `?t=` deep-link shape is a contract with `hub-filters.readSecondary`, and it is
    already written down once, unit-tested, and used by TopicHub. Building the URL inline
    here would be a third copy: change the hub's param and this band would quietly point at
@@ -173,6 +173,7 @@ for (const t of themes) {
     <p class="recruit-lede">{leadCoverageLine()}</p>
     <p class="recruit-body">
       {LEAD_GUARANTEE} {LEAD_ASK} <a href={`${base}${COMMUNITY_PATH}`}>get in touch</a>.
+      {LEAD_CV_ASK} <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
     </p>
   </aside>
 

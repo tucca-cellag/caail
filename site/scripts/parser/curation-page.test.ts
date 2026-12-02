@@ -36,7 +36,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, it, expect } from 'vitest';
 
-import { curatorCoverage, LEAD_ASK, LEAD_GUARANTEE } from '../../src/lib/topic-curators.js';
+import { CONTACT_EMAIL } from '../../src/lib/report.js';
+import { curatorCoverage, LEAD_ASK, LEAD_CV_ASK, LEAD_GUARANTEE } from '../../src/lib/topic-curators.js';
 import { SITE_URL } from '../../src/content/site-config.ts';
 import { MATRIX_SECTION, PLACEMENT_NOTE, SCOPE_NOTE } from './agent-api.js';
 import { buildLlmsFullText, splitFrontmatter } from './llms-full.js';
@@ -196,6 +197,21 @@ describe('curation page: the topic-lead wording the homepage and Topics hub shar
     const ask = 'still being worked out with the people who might take it on';
     expect(LEAD_ASK).toContain(ask);
     expect(page).toContain(ask);
+  });
+
+  it('asks for a CV in the words the Topic leads panels use', () => {
+    // Section 3 restates LEAD_CV_ASK mid-sentence ("If you work in one of them, send your CV, ..."), so its first
+    // letter is lowered; the address that follows it is held by report.test.ts.
+    expect(page).toContain(`${LEAD_CV_ASK.charAt(0).toLowerCase()}${LEAD_CV_ASK.slice(1)} [${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL})`);
+  });
+
+  it('asks for the same CV, theme and address in section 7', () => {
+    // Section 7 words the ask its own way, beside the Slack route, so it is held to what the ask asks for (a CV, the
+    // theme, the contact address) rather than to LEAD_CV_ASK's words.
+    const bullet = grab(page, /^- \*\*Becoming a topic lead\.\*\*(.*)$/m, 'section 7 topic-lead bullet');
+    expect(bullet).toContain('your CV');
+    expect(bullet).toContain('the theme you work in');
+    expect(bullet).toContain(`[${CONTACT_EMAIL}](mailto:${CONTACT_EMAIL})`);
   });
 });
 
