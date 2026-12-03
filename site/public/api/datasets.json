@@ -3460,10 +3460,10 @@
       "columns": {
         "Study": "Transcriptional and open chromatin analysis of bovine skeletal muscle development by single-cell sequencing",
         "Paper": "[DOI](https://doi.org/10.1111/cpr.13430)",
-        "Data": "[`CRA006626`](https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626)",
+        "Data": "unavailable",
         "Type": "scRNA-seq + scATAC-seq",
         "Tissue": "Muscle",
-        "Description": "Developing bovine skeletal muscle across gestational, lactational, and adult stages",
+        "Description": "Developing bovine skeletal muscle across gestational, lactational, and adult stages; deposited at NGDC/GSA as [`CRA006626`](https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626), which GSA will release on 2028-04-04",
         "Size": "—",
         "Area of research": "Developmental biology"
       },
@@ -3472,9 +3472,9 @@
         "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626"
       ],
       "paperDoi": "10.1111/cpr.13430",
-      "dataStatus": "deposit",
-      "accession": "CRA006626",
-      "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626",
+      "dataStatus": "unavailable",
+      "accession": null,
+      "dataUrl": null,
       "dataDoi": null,
       "topics": [
         {
@@ -3798,10 +3798,10 @@
       "columns": {
         "Study": "Bovine Muscle Satellite Cell-Derived Exosomes Modulate Preadipocyte Adipogenesis via bta-miR-2904",
         "Paper": "[DOI](https://doi.org/10.3390/ani16020218)",
-        "Data": "[`PRJCA054990`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990)",
+        "Data": "unavailable",
         "Type": "microRNA-seq",
         "Tissue": "Muscle, Fat",
-        "Description": "Exosomes isolated from bovine muscle satellite cells; bta-miR-2904 identified as a regulator of preadipocyte adipogenesis",
+        "Description": "Exosomes isolated from bovine muscle satellite cells; bta-miR-2904 identified as a regulator of preadipocyte adipogenesis. The microRNA-seq data are deposited at NGDC as BioProject [`PRJCA054990`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990), which NGDC lists as not released (checked 2026-12-03); neither NGDC nor the paper's data statement gives a release date or condition",
         "Size": "—",
         "Area of research": "Adipogenesis regulation"
       },
@@ -3810,9 +3810,9 @@
         "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990"
       ],
       "paperDoi": "10.3390/ani16020218",
-      "dataStatus": "deposit",
-      "accession": "PRJCA054990",
-      "dataUrl": "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990",
+      "dataStatus": "unavailable",
+      "accession": null,
+      "dataUrl": null,
       "dataDoi": null,
       "topics": [
         {
@@ -6865,10 +6865,10 @@
       "columns": {
         "Study": "Single-cell atlas of goat longissimus dorsi across muscle development (MuSCs & FAPs)",
         "Paper": "[DOI](https://doi.org/10.3390/cells15020206)",
-        "Data": "[`PRJCA049754`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754)",
+        "Data": "unavailable",
         "Type": "scRNA-seq",
         "Tissue": "Longissimus dorsi",
-        "Description": "First scRNA-seq atlas of the goat longissimus dorsi across 14 developmental stages (E30 to Y11), 120,944 cells; resolves muscle satellite-cell (MuSC) and fibro-adipogenic progenitor (FAP) subpopulations and DLK1-NOTCH3 FAP-to-MuSC crosstalk that maintains MuSC quiescence (Chen et al. 2026, *Cells*; Chengdu gray goat); the paper says the data would be released on publication, but NGDC still lists `PRJCA049754` as unreleased (checked 2026-10-30)",
+        "Description": "First scRNA-seq atlas of the goat longissimus dorsi across 14 developmental stages (E30 to Y11), 120,944 cells; resolves muscle satellite-cell (MuSC) and fibro-adipogenic progenitor (FAP) subpopulations and DLK1-NOTCH3 FAP-to-MuSC crosstalk that maintains MuSC quiescence (Chen et al. 2026, *Cells*; Chengdu gray goat). The data are deposited at NGDC as BioProject [`PRJCA049754`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754); the paper says the data would be released on publication, but NGDC still lists it as not released (checked 2026-12-03) and gives no release date",
         "Size": "120,944 cells; 14 stages",
         "Area of research": "Goat muscle development / seed-cell biology"
       },
@@ -6877,9 +6877,9 @@
         "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754"
       ],
       "paperDoi": "10.3390/cells15020206",
-      "dataStatus": "deposit",
-      "accession": "PRJCA049754",
-      "dataUrl": "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754",
+      "dataStatus": "unavailable",
+      "accession": null,
+      "dataUrl": null,
       "dataDoi": null,
       "topics": [
         {
@@ -8987,5 +8987,5 @@
       "dataStatus": "on-request"
     }
   ],
-  "corpusDate": "2026-11-25"
+  "corpusDate": "2026-12-03"
 }
