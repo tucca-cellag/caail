@@ -18,7 +18,14 @@
 
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveSink, normalizeQuery as siteNormalizeQuery } from '../../../site/src/lib/analytics.ts';
+import {
+  MAX_LINK_DOMAIN_CHARS as CLIENT_MAX_LINK_DOMAIN_CHARS,
+  MAX_LINK_URL_CHARS as CLIENT_MAX_LINK_URL_CHARS,
+  outboundClickProps,
+  outboundEvent,
+  resolveSink,
+  normalizeQuery as siteNormalizeQuery,
+} from '../../../site/src/lib/analytics.ts';
 import * as mainModule from './index.ts';
 import worker, { type Env, normalizeQuery } from './index.ts';
 import {
@@ -69,6 +76,22 @@ function post(body: unknown, headers: Record<string, string> = {}): Request {
 }
 
 const SEARCH = { name: 'search', props: { search_term: 'scaffolding', result_count: 12 } };
+
+/**
+ * `promise`'s value, or `late` if it has not settled within `ms` of real time.
+ * The timer is cleared either way, so it never outlives the test that set it.
+ */
+async function within<T>(promise: Promise<T>, ms: number, late: string): Promise<T | string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const lateBy = new Promise<string>((resolve) => {
+    timer = setTimeout(() => resolve(late), ms);
+  });
+  try {
+    return await Promise.race([promise, lateBy]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 describe('rate limiting', () => {
   it('writes the event when the limiter allows the request', async () => {
@@ -403,28 +426,35 @@ describe('request body size', () => {
   it('cuts off a stream of empty chunks at the chunk cap, promptly', async () => {
     const spy = recorder();
     let pulls = 0;
+    let stopped = false;
     const body = new ReadableStream<Uint8Array>({
       pull(controller) {
         return new Promise<void>((resolve) =>
           setImmediate(() => {
-            pulls++;
-            // Bounded, so a handler that never stops leaves no stream behind.
-            if (pulls > MAX_BODY_CHUNKS * 50) controller.close();
-            else controller.enqueue(new Uint8Array(0));
+            // Closed once the test is over, so a handler that never stops
+            // leaves no stream running after it.
+            if (stopped) controller.close();
+            else {
+              pulls++;
+              controller.enqueue(new Uint8Array(0));
+            }
             resolve();
           }),
         );
       },
     });
     const init = { method: 'POST', headers: { Origin: ORIGIN }, body, duplex: 'half' };
-    const answered = worker
-      .fetch(new Request('https://events.example/', init as RequestInit), spy.env)
-      .then((res) => res.status);
-    const stalled = new Promise<string>((resolve) => setTimeout(() => resolve('still reading'), 1000));
+    try {
+      const answered = worker
+        .fetch(new Request('https://events.example/', init as RequestInit), spy.env)
+        .then((res) => res.status);
 
-    expect(await Promise.race([answered, stalled])).toBe(413);
-    // The cap's worth of chunks, plus one the stream may queue ahead.
-    expect(pulls).toBeLessThanOrEqual(MAX_BODY_CHUNKS + 2);
+      expect(await within(answered, 1000, 'still reading')).toBe(413);
+      // The cap's worth of chunks, plus one the stream may queue ahead.
+      expect(pulls).toBeLessThanOrEqual(MAX_BODY_CHUNKS + 2);
+    } finally {
+      stopped = true;
+    }
   });
 
   // The cap counts chunks, not empty ones only: a body in exactly the cap's
@@ -464,36 +494,116 @@ describe('request body size', () => {
     expect(MAX_BODY_BYTES).toBeGreaterThanOrEqual(3 * byteLength(sent));
   });
 
-  /** A body of endless 1 KB chunks whose source answers a cancel with `onCancel`. */
-  function endless(onCancel: () => Promise<void>): Request {
+  /**
+   * A body of endless 1 KB chunks whose source answers a cancel with
+   * `onCancel`. `stop()` closes it at its next pull, for the test's `finally`,
+   * so a handler that never stops reading leaves no stream running.
+   */
+  function endless(onCancel: () => Promise<void>): { request: Request; stop: () => void } {
     const chunk = new TextEncoder().encode('x'.repeat(1024));
+    let stopped = false;
     const body = new ReadableStream<Uint8Array>({
       pull(controller) {
-        controller.enqueue(chunk);
+        if (stopped) controller.close();
+        else controller.enqueue(chunk);
       },
       cancel: onCancel,
     });
     const init = { method: 'POST', headers: { Origin: ORIGIN }, body, duplex: 'half' };
-    return new Request('https://events.example/', init as RequestInit);
+    return {
+      request: new Request('https://events.example/', init as RequestInit),
+      stop: () => {
+        stopped = true;
+      },
+    };
   }
 
   // Cancelling the rest of an oversized body is housekeeping: a cancel that
   // fails must not turn the 413 into a body-read failure.
   it('still refuses an oversized body with 413 when cancelling the rest of it fails', async () => {
     const spy = recorder();
-    const res = await worker.fetch(endless(() => Promise.reject(new Error('cancel failed'))), spy.env);
+    const { request, stop } = endless(() => Promise.reject(new Error('cancel failed')));
+    try {
+      const res = await worker.fetch(request, spy.env);
 
-    expect(res.status).toBe(413);
-    expect(spy.written).toEqual([]);
+      expect(res.status).toBe(413);
+      expect(spy.written).toEqual([]);
+    } finally {
+      stop();
+    }
   });
 
   // Nor may a cancel that never settles hold the 413 back.
   it('answers 413 without waiting for a cancel that never settles', async () => {
     const spy = recorder();
-    const answered = worker.fetch(endless(() => new Promise<void>(() => {})), spy.env).then((res) => res.status);
-    const stalled = new Promise<string>((resolve) => setTimeout(() => resolve('still waiting'), 200));
+    const { request, stop } = endless(() => new Promise<void>(() => {}));
+    try {
+      const answered = worker.fetch(request, spy.env).then((res) => res.status);
 
-    expect(await Promise.race([answered, stalled])).toBe(413);
+      expect(await within(answered, 200, 'still waiting')).toBe(413);
+    } finally {
+      stop();
+    }
+  });
+
+  // A client that goes away mid-upload errors the body, and the read rejects.
+  // That is still the caller's failure, a 400, and the reader still cancels the
+  // rest rather than leaving the body held.
+  it('answers 400 and cancels the rest when the body errors mid-read', async () => {
+    const spy = recorder();
+    const cancel = vi.spyOn(ReadableStreamDefaultReader.prototype, 'cancel');
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls++;
+        if (pulls === 1) controller.enqueue(new TextEncoder().encode('{"name":"sea'));
+        else controller.error(new Error('client went away'));
+      },
+    });
+    const init = { method: 'POST', headers: { Origin: ORIGIN }, body, duplex: 'half' };
+    try {
+      const res = await worker.fetch(new Request('https://events.example/', init as RequestInit), spy.env);
+
+      expect(res.status).toBe(400);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(spy.written).toEqual([]);
+    } finally {
+      cancel.mockRestore();
+    }
+  });
+
+  // The client cuts a click's URL short before sending, so a real click on a
+  // long link (a prefilled issue link) fits under the ceiling and is recorded,
+  // rather than refused. Built with the site's own helpers end to end.
+  it("accepts the client's beacon for an over-long link, its URL cut short", async () => {
+    let sent = '';
+    const sink = resolveSink(
+      { navigator: { sendBeacon: (_url, data) => ((sent = data ?? ''), true) } },
+      'https://events.example/',
+    );
+    const ev = outboundEvent(`https://github.com/tucca-cellag/caail/issues/new?body=${'x'.repeat(9000)}`, ORIGIN)!;
+    sink?.('outbound_click', outboundClickProps(ev));
+
+    expect(byteLength(sent)).toBeLessThan(MAX_BODY_BYTES);
+    const spy = recorder();
+    const res = await worker.fetch(post(sent), spy.env);
+    expect(res.status).toBe(204);
+    expect(spy.written[0].blobs?.[3]).toBe(ev.url.slice(0, MAX_LINK_URL_CHARS));
+  });
+});
+
+/**
+ * The client cuts a click's URL and domain to its own pair of lengths, which
+ * it cannot import from here without pulling Worker code into the site bundle.
+ * The ceiling is sized for the Worker's pair, so the two pairs have to agree.
+ */
+describe('link lengths parity with the client', () => {
+  it('cuts URLs and domains at the same lengths as the Worker stores them', () => {
+    expect({ url: CLIENT_MAX_LINK_URL_CHARS, domain: CLIENT_MAX_LINK_DOMAIN_CHARS }).toEqual({
+      url: MAX_LINK_URL_CHARS,
+      domain: MAX_LINK_DOMAIN_CHARS,
+    });
   });
 });
 
@@ -550,7 +660,7 @@ describe('request body deadline', () => {
     return { pending, settled: () => settled };
   }
 
-  it('cuts off a body that never finishes at the deadline, with 408 and CORS, and cancels it', async () => {
+  it('cuts off a body that never finishes at the deadline, with a 400 naming the timeout, and cancels it', async () => {
     vi.useFakeTimers();
     const spy = recorder();
     const { request, cancelled } = trickled(['{"name":"search","props":{"search_te'], { delayMs: 10, close: false });
@@ -562,7 +672,9 @@ describe('request body deadline', () => {
     expect(run.settled(), 'still waiting at the deadline').toBe(true);
 
     const res = await run.pending;
-    expect(res.status).toBe(408);
+    // Not 408, which Chromium may resend on a reused connection, and not a 5xx.
+    expect(res.status).toBe(400);
+    expect(await res.text()).toMatch(/timed out/);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
     expect(cancelled()).toBe(true);
     expect(spy.written).toEqual([]);
@@ -579,7 +691,7 @@ describe('request body deadline', () => {
 
     await vi.advanceTimersByTimeAsync(BODY_READ_DEADLINE_MS);
     expect(run.settled(), 'still waiting at the deadline').toBe(true);
-    expect((await run.pending).status).toBe(408);
+    expect((await run.pending).status).toBe(400);
   });
 
   it('still records a slow body that finishes inside the deadline', async () => {

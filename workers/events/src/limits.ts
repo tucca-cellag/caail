@@ -19,9 +19,9 @@ export const MAX_LINK_DOMAIN_CHARS = 253;
 /**
  * Largest request body read, in bytes: over three times the largest event
  * stored whole (an outbound click at both lengths above), which index.test.ts
- * checks against the client's own envelope. A click whose URL pushes its body
- * past this is refused with 413 rather than stored truncated; the outbound
- * links the site publishes come from the curated Markdown and are far shorter.
+ * checks against the client's own envelope. The site cuts a click's URL and
+ * domain to those lengths before sending, so a real click always fits; only a
+ * post built by hand can pass this, and it is refused with 413.
  */
 export const MAX_BODY_BYTES = 8 * 1024;
 

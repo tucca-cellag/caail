@@ -98,9 +98,9 @@ function nextChunk(
  * The deadline covers the whole read, not each chunk, so a caller trickling a
  * byte at a time cannot hold the request open by staying just inside it.
  *
- * Every refusal cancels the rest of the body without awaiting the cancel: the
- * rest is unwanted, and a cancel that stalls or rejects must not hold back or
- * change the answer.
+ * Every refusal, and a read that fails, cancels the rest of the body without
+ * awaiting the cancel: the rest is unwanted, and a cancel that stalls or
+ * rejects must not hold back or change the answer.
  */
 async function readBodyCapped(request: Request): Promise<BodyRead> {
   if (!request.body) return { text: '' };
@@ -126,6 +126,12 @@ async function readBodyCapped(request: Request): Promise<BodyRead> {
       }
       text += decoder.decode(next.value, { stream: true });
     }
+  } catch (error) {
+    // The read itself failed: the client went away mid-upload, or sent a
+    // broken one. Release the rest as a refusal does, then let the caller
+    // answer it.
+    cancelRest();
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -277,11 +283,13 @@ export default {
     try {
       const read = await readBodyCapped(request);
       if ('refused' in read) {
-        // 408 rather than a 5xx: a body that never finished is the caller's
-        // failure, and should not read in metrics as the collector failing.
+        // A body that never finished is the caller's failure, so not a 5xx,
+        // which would read in metrics as the collector failing. Nor a 408:
+        // Chromium may resend a request answered 408 on a reused keep-alive
+        // connection, which would charge a slow beacon twice.
         return read.refused === 'too_large'
           ? new Response('payload too large', { status: 413, headers: cors })
-          : new Response('request timeout', { status: 408, headers: cors });
+          : new Response('request body timed out', { status: 400, headers: cors });
       }
       const parsed: unknown = JSON.parse(read.text);
       // `JSON.parse` accepts bare literals, so a body of `null` parses fine and
