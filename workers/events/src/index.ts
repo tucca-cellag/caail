@@ -19,7 +19,7 @@
  * undisclosed collection.
  */
 
-import { MAX_BODY_BYTES } from './limits.ts';
+import { BODY_READ_DEADLINE_MS, MAX_BODY_BYTES, MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from './limits.ts';
 
 export interface Env {
   /** Workers Analytics Engine dataset binding. */
@@ -49,8 +49,12 @@ const ALLOWED_EVENTS = new Set(['search', 'outbound_click']);
 const MAX_QUERY_LEN = 80;
 const MIN_BARE_ID_DIGITS = 7;
 
+/** A body read to the end, or why it was not. */
+type BodyRead = { text: string } | { refused: 'too_large' | 'timed_out' };
+
 /**
- * The request body as text, or null once it passes `limit` bytes.
+ * The request body as text, refused once it passes `limit` bytes or has not
+ * finished arriving within `deadlineMs`.
  *
  * Counted as it arrives rather than buffered and measured afterwards, because
  * buffering it is the cost the limit exists to bound. The caller has already
@@ -58,22 +62,44 @@ const MIN_BARE_ID_DIGITS = 7;
  * on a chunked request and nothing obliges a caller to state it truthfully, so
  * this count is the bound that holds; the header check only saves reading a
  * body that admits up front it is too large.
+ *
+ * The deadline covers the whole read, not each chunk, so a caller trickling a
+ * byte at a time cannot hold the request open by staying just inside it.
+ *
+ * Either way out cancels the rest of the body without awaiting the cancel: the
+ * rest is unwanted, and a cancel that stalls or rejects must not hold back or
+ * change the answer.
  */
-async function readBodyCapped(request: Request, limit: number): Promise<string | null> {
-  if (!request.body) return '';
+async function readBodyCapped(request: Request, limit: number, deadlineMs: number): Promise<BodyRead> {
+  if (!request.body) return { text: '' };
   const reader = request.body.getReader();
-  const decoder = new TextDecoder();
-  let text = '';
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return text + decoder.decode();
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel().catch(() => {});
-      return null;
+  const cancelRest = () => void reader.cancel().catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Promise.race subscribes to every read it is given, so a read that settles
+  // after losing to the deadline is still handled.
+  const deadline = new Promise<'timed_out'>((resolve) => {
+    timer = setTimeout(() => resolve('timed_out'), deadlineMs);
+  });
+  try {
+    const decoder = new TextDecoder();
+    let text = '';
+    let size = 0;
+    for (;;) {
+      const next = await Promise.race([reader.read(), deadline]);
+      if (next === 'timed_out') {
+        cancelRest();
+        return { refused: 'timed_out' };
+      }
+      if (next.done) return { text: text + decoder.decode() };
+      size += next.value.byteLength;
+      if (size > limit) {
+        cancelRest();
+        return { refused: 'too_large' };
+      }
+      text += decoder.decode(next.value, { stream: true });
     }
-    text += decoder.decode(value, { stream: true });
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -219,9 +245,15 @@ export default {
 
     let body: { name?: unknown; props?: unknown };
     try {
-      const text = await readBodyCapped(request, MAX_BODY_BYTES);
-      if (text === null) return new Response('payload too large', { status: 413, headers: cors });
-      const parsed: unknown = JSON.parse(text);
+      const read = await readBodyCapped(request, MAX_BODY_BYTES, BODY_READ_DEADLINE_MS);
+      if ('refused' in read) {
+        // A body cut off at the deadline is answered 503, as the ask Worker
+        // answers a request cut off at its own.
+        return read.refused === 'too_large'
+          ? new Response('payload too large', { status: 413, headers: cors })
+          : new Response('service unavailable', { status: 503, headers: cors });
+      }
+      const parsed: unknown = JSON.parse(read.text);
       // `JSON.parse` accepts bare literals, so a body of `null` parses fine and
       // then throws on the first property access — outside this catch. Reject
       // anything that is not an object here rather than downstream.
@@ -257,8 +289,8 @@ export default {
       // would let a caller write arbitrary values into the dataset.
       const raw = props.resource_kind;
       const kind = raw === 'doi' || raw === 'repo' ? raw : 'external';
-      const domain = typeof props.link_domain === 'string' ? props.link_domain.slice(0, 253) : '';
-      const url = typeof props.link_url === 'string' ? props.link_url.slice(0, 2048) : '';
+      const domain = typeof props.link_domain === 'string' ? props.link_domain.slice(0, MAX_LINK_DOMAIN_CHARS) : '';
+      const url = typeof props.link_url === 'string' ? props.link_url.slice(0, MAX_LINK_URL_CHARS) : '';
       env.EVENTS.writeDataPoint({
         indexes: ['outbound_click'],
         blobs: ['outbound_click', kind, domain, url],
