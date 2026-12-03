@@ -12,7 +12,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { normalizeQuery as siteNormalizeQuery } from '../../../site/src/lib/analytics.ts';
+import * as mainModule from './index.ts';
 import worker, { type Env, normalizeQuery } from './index.ts';
+import { MAX_BODY_BYTES } from './limits.ts';
 
 const ORIGIN = 'https://caail.tufts.edu';
 
@@ -276,6 +278,102 @@ describe('accepted events', () => {
 });
 
 /**
+ * The body size ceiling.
+ *
+ * Every oversize body below is a *valid* event, padded in a key the handler
+ * ignores, so the only reason left to refuse it is its size. A malformed one
+ * would be refused with a 400 by the old code too, and the test would pass for
+ * the wrong reason.
+ */
+describe('request body size', () => {
+  const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
+
+  /** A valid search event serialised to exactly `bytes` bytes. */
+  function eventOfSize(bytes: number): string {
+    const bare = JSON.stringify({ ...SEARCH, pad: '' });
+    const body = JSON.stringify({ ...SEARCH, pad: 'x'.repeat(bytes - byteLength(bare)) });
+    expect(byteLength(body)).toBe(bytes);
+    return body;
+  }
+
+  /**
+   * A post whose body arrives as a stream of `chunk`-byte pieces with no
+   * Content-Length, as a chunked upload does. Counts the chunks the handler
+   * pulled, so a test can tell stopping at the ceiling from reading it all.
+   */
+  function streamed(body: string, chunk = 1024): { request: Request; pulled: () => number } {
+    const bytes = new TextEncoder().encode(body);
+    let offset = 0;
+    let pulls = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (offset >= bytes.byteLength) return controller.close();
+        pulls++;
+        controller.enqueue(bytes.slice(offset, offset + chunk));
+        offset += chunk;
+      },
+    });
+    // `duplex` is required by Node for a stream body and absent from the DOM types.
+    const init = { method: 'POST', headers: { Origin: ORIGIN }, body: stream, duplex: 'half' };
+    return { request: new Request('https://events.example/', init as RequestInit), pulled: () => pulls };
+  }
+
+  // Each way a body can arrive, so the ceiling is held on every path to it: the
+  // header check, and the count that does not depend on the header.
+  const transports: [string, (body: string) => Request][] = [
+    ['declared Content-Length', (body) => post(body, { 'Content-Length': String(byteLength(body)) })],
+    ['no Content-Length', (body) => post(body)],
+    ['chunked stream', (body) => streamed(body).request],
+  ];
+
+  it.each(transports)('accepts a body exactly at the ceiling (%s)', async (_name, make) => {
+    const spy = recorder();
+    const res = await worker.fetch(make(eventOfSize(MAX_BODY_BYTES)), spy.env);
+
+    expect(res.status).toBe(204);
+    expect(spy.written).toHaveLength(1);
+  });
+
+  it.each(transports)('refuses a body one byte over the ceiling with 413 (%s)', async (_name, make) => {
+    const spy = recorder();
+    const res = await worker.fetch(make(eventOfSize(MAX_BODY_BYTES + 1)), spy.env);
+
+    expect(res.status).toBe(413);
+    expect(spy.written).toEqual([]);
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
+  });
+
+  it('refuses a declared oversize body without reading it, and still charges the caller', async () => {
+    const spy = recorder();
+    const body = eventOfSize(MAX_BODY_BYTES * 4);
+    const req = post(body, { 'Content-Length': String(byteLength(body)) });
+    const res = await worker.fetch(req, spy.env);
+
+    expect(res.status).toBe(413);
+    expect(req.bodyUsed).toBe(false);
+    expect(spy.limitKeys).toHaveLength(1);
+  });
+
+  it('stops reading a chunked body at the ceiling rather than buffering the rest', async () => {
+    const spy = recorder();
+    const { request, pulled } = streamed(eventOfSize(MAX_BODY_BYTES * 8), 1024);
+    const res = await worker.fetch(request, spy.env);
+
+    expect(res.status).toBe(413);
+    // Enough chunks to pass the ceiling, plus one the stream may queue ahead.
+    expect(pulled()).toBeLessThanOrEqual(MAX_BODY_BYTES / 1024 + 2);
+  });
+
+  it('does not trust a Content-Length that understates the body', async () => {
+    const spy = recorder();
+    const res = await worker.fetch(post(eventOfSize(MAX_BODY_BYTES + 1), { 'Content-Length': '100' }), spy.env);
+
+    expect(res.status).toBe(413);
+    expect(spy.written).toEqual([]);
+  });
+});
+
+/**
  * The Worker re-applies the client's search redaction because the client is not
  * a trust boundary. That only holds while the two implementations agree, so this
  * is the check that fails when they stop agreeing. A comment on each copy asking
@@ -366,5 +464,24 @@ describe('wrangler.toml declares what the handler reads', () => {
   it('keeps observability on, so refusals are visible at all', () => {
     expect(config).toMatch(/^\s*\[observability\]\s*$/m);
     expect(config).toMatch(/^\s*enabled\s*=\s*true\s*$/m);
+  });
+});
+
+/**
+ * workerd reads every named export of a Worker's main module as a handler or an
+ * entrypoint class, and refuses to load the Worker over any other value
+ * ("Incorrect type for map entry ... not of type 'function or ExportedHandler'",
+ * seen by loading this module with a numeric export in a local workerd). The
+ * rest of this suite runs the module in Node, which has no such rule, so a
+ * constant exported from index.ts for a test would pass here and fail where the
+ * Worker is loaded. Shared constants go in limits.ts instead.
+ */
+describe('the main module loads in workerd', () => {
+  it('exports only functions and handler objects', () => {
+    const refused = Object.entries(mainModule)
+      .filter(([, value]) => typeof value !== 'function' && (typeof value !== 'object' || value === null))
+      .map(([name]) => name);
+
+    expect(refused).toEqual([]);
   });
 });

@@ -19,6 +19,8 @@
  * undisclosed collection.
  */
 
+import { MAX_BODY_BYTES } from './limits.ts';
+
 export interface Env {
   /** Workers Analytics Engine dataset binding. */
   EVENTS: { writeDataPoint: (point: AnalyticsEnginePoint) => void };
@@ -46,6 +48,34 @@ const ALLOWED_EVENTS = new Set(['search', 'outbound_click']);
 /** Mirrors MAX_QUERY_LEN in site/src/lib/analytics.ts. */
 const MAX_QUERY_LEN = 80;
 const MIN_BARE_ID_DIGITS = 7;
+
+/**
+ * The request body as text, or null once it passes `limit` bytes.
+ *
+ * Counted as it arrives rather than buffered and measured afterwards, because
+ * buffering it is the cost the limit exists to bound. The caller has already
+ * refused a declared `Content-Length` over the limit, but that header is absent
+ * on a chunked request and nothing obliges a caller to state it truthfully, so
+ * this count is the bound that holds; the header check only saves reading a
+ * body that admits up front it is too large.
+ */
+async function readBodyCapped(request: Request, limit: number): Promise<string | null> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
 
 /**
  * The first four groups of an IPv6 address: its /64, the unit a rate limit
@@ -178,9 +208,20 @@ export default {
       return new Response('forbidden', { status: 403, headers: cors });
     }
 
+    // Bound what one request can make this isolate hold. The rate limit above
+    // admits a caller's first requests whatever their size, so without this a
+    // single large post is read whole into memory before anything looks at it.
+    // A malformed header compares false here and falls through to the count in
+    // readBodyCapped, which does not depend on it.
+    if (Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) {
+      return new Response('payload too large', { status: 413, headers: cors });
+    }
+
     let body: { name?: unknown; props?: unknown };
     try {
-      const parsed: unknown = JSON.parse(await request.text());
+      const text = await readBodyCapped(request, MAX_BODY_BYTES);
+      if (text === null) return new Response('payload too large', { status: 413, headers: cors });
+      const parsed: unknown = JSON.parse(text);
       // `JSON.parse` accepts bare literals, so a body of `null` parses fine and
       // then throws on the first property access — outside this catch. Reject
       // anything that is not an object here rather than downstream.
