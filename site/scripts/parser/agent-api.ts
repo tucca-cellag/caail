@@ -18,8 +18,8 @@
  *
  *   topics.json  — an INVERTED index (topic → item ids across every content type). A
  *                  design question ("untargeted metabolomics on cultured bovine muscle")
- *                  does not arrive typed, so the useful answer spans papers, software,
- *                  databases and datasets at once.
+ *                  does not arrive typed, so the useful answer spans every content type
+ *                  on the topic axis at once (TOPIC_CONTENT_TYPES, topic-types.ts).
  *
  * Everything else is copied verbatim from the models the build already validated, so
  * the API cannot drift from what the site itself renders.
@@ -38,6 +38,7 @@ import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiR
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
+import { TOPIC_CONTENT_TYPES, type TopicIndexKey } from '../../src/lib/topic-types.ts';
 import { isUnderBase, RETIRED_BASES, SITE_BASE, SITE_URL } from '../../src/content/site-config.ts';
 import { CATALOG_SOURCES } from './catalog.js';
 import { ndjsonDirOf, readStampedDate } from '../db/corpus-stamp.js';
@@ -627,44 +628,63 @@ export function buildMatrix(papers: PapersData, corpusDate: string): {
 
 interface TopicRefLike { slug: string }
 interface ItemWithTopics { topics?: TopicRefLike[] }
+/** An item as the index lists it: the id it is served by, and its topic tags. */
+interface IndexedItem { id: string | number; topics: TopicRefLike[] }
 
 /**
  * Invert the per-item topic tags into `topic slug -> { papers, software, databases,
- * datasets }`, so one lookup answers "what does CAAIL have on this subject" across
- * content types instead of requiring four separate scans.
+ * datasets, reports }` (one list per entry of TOPIC_CONTENT_TYPES), so one lookup answers
+ * "what does CAAIL have on this subject" across content types instead of requiring a
+ * separate scan of each.
  */
 export function buildTopicIndex(
   papers: PapersData,
   catalog: unknown,
   datasets: unknown,
   topics: unknown,
+  reports: unknown,
 ): { tree: unknown; index: Record<string, Record<string, (string | number)[]>> } {
-  const index: Record<string, Record<string, (string | number)[]>> = {};
-  const add = (slug: string, kind: string, id: string | number) => {
-    index[slug] ??= { papers: [], software: [], databases: [], datasets: [] };
-    index[slug][kind]!.push(id);
-  };
-
-  for (const r of papers.references) {
-    for (const t of r.topics ?? []) add(t.slug, 'papers', r.id);
-  }
-
   const cat = catalog as { software?: ItemWithTopics[]; databases?: ItemWithTopics[] } | null;
-  for (const [kind, list] of [
-    ['software', cat?.software ?? []],
-    ['databases', cat?.databases ?? []],
-  ] as const) {
-    for (const e of list) {
-      const slug = (e as { slug?: string }).slug;
-      if (!slug) continue;
-      for (const t of e.topics ?? []) add(t.slug, kind, slug);
-    }
+  // A malformed input degrades to no items rather than throwing here, so the file's own
+  // schema check (assertValid) is what reports it, naming the file.
+  const tagsOf = (e: ItemWithTopics | null | undefined): TopicRefLike[] =>
+    Array.isArray(e?.topics) ? e.topics : [];
+  const bySlug = (list: unknown): IndexedItem[] =>
+    (Array.isArray(list) ? (list as ItemWithTopics[]) : []).flatMap((e) => {
+      const slug = (e as { slug?: string } | null)?.slug;
+      return slug ? [{ id: slug, topics: tagsOf(e) }] : [];
+    });
+  const byFrozenId = (list: unknown): IndexedItem[] =>
+    (Array.isArray(list) ? (list as (ItemWithTopics & { id?: string })[]) : []).flatMap((e) =>
+      e?.id ? [{ id: e.id, topics: tagsOf(e) }] : [],
+    );
+
+  // The items of each content type, keyed by the list they are indexed under.
+  const sources: Record<TopicIndexKey, IndexedItem[]> = {
+    papers: papers.references.map((r) => ({ id: r.id, topics: tagsOf(r) })),
+    software: bySlug(cat?.software),
+    databases: bySlug(cat?.databases),
+    datasets: byFrozenId((datasets as { entries?: (ItemWithTopics & { id?: string })[] } | null)?.entries),
+    reports: byFrozenId((reports as { reports?: (ItemWithTopics & { id?: string })[] } | null)?.reports),
+  };
+  // A type on the topic axis with no source here would be counted in the tree and listed
+  // nowhere in the index, the gap field reports fell into before they had one.
+  const unsourced = TOPIC_CONTENT_TYPES.filter((t) => !Array.isArray(sources[t.indexKey]));
+  if (unsourced.length > 0) {
+    throw new Error(
+      `agent-api: buildTopicIndex has no items for ${unsourced.map((t) => t.indexKey).join(', ')}. ` +
+        'Add a source for each content type in TOPIC_CONTENT_TYPES (src/lib/topic-types.ts).',
+    );
   }
 
-  const ds = datasets as { entries?: (ItemWithTopics & { id?: string })[] } | null;
-  for (const e of ds?.entries ?? []) {
-    if (!e.id) continue;
-    for (const t of e.topics ?? []) add(t.slug, 'datasets', e.id);
+  const index: Record<string, Record<string, (string | number)[]>> = {};
+  for (const t of TOPIC_CONTENT_TYPES) {
+    for (const item of sources[t.indexKey]) {
+      for (const ref of item.topics) {
+        index[ref.slug] ??= Object.fromEntries(TOPIC_CONTENT_TYPES.map((u) => [u.indexKey, []]));
+        index[ref.slug][t.indexKey]!.push(item.id);
+      }
+    }
   }
 
   return { tree: topics, index };
@@ -1105,7 +1125,7 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
     {
       name: 'topics.json',
       body: {
-        ...buildTopicIndex(inputs.papers, inputs.catalog, inputs.datasets, inputs.topics),
+        ...buildTopicIndex(inputs.papers, inputs.catalog, inputs.datasets, inputs.topics, inputs.reports),
         corpusDate,
       },
     },

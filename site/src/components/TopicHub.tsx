@@ -5,7 +5,10 @@ import topicsData from '../content/data/topics.json';
 import catalog from '../content/data/catalog.json';
 import papers from '../content/data/papers.json';
 import datasets from '../content/data/datasets.json';
+import reports from '../content/data/reports.json';
 import { topicHref } from '../lib/topic-chips';
+import { editionAnchor } from '../lib/report-groups';
+import { TOPIC_CONTENT_TYPES, type TopicCounts, type TopicType } from '../lib/topic-types';
 import HubFilterBar from './HubFilterBar';
 import { readSecondary, matchesTier, matchesBand, type Secondary } from '../lib/hub-filters';
 import { chipStyle } from '../lib/theme-colors';
@@ -14,10 +17,9 @@ import { COMMUNITY_PATH } from '../lib/community';
 import { CONTACT_EMAIL } from '../lib/report';
 
 type TopicRef = { slug: string; label: string; theme: string };
-type Counts = { paper: number; software: number; database: number; dataset: number; total: number };
 type Node = {
   slug: string; label: string; tier: 'theme' | 'tag';
-  theme: string | null; areaKey: string | null; counts: Counts; tags: string[];
+  theme: string | null; areaKey: string | null; counts: TopicCounts; tags: string[];
 };
 
 const themes = topicsData.themes as Node[];
@@ -28,37 +30,57 @@ const BASE = import.meta.env.BASE_URL;
 // Unified, clickable content items. Curated dataset ENTRIES (atlases/GEMs/reference)
 // are linkable — an external home if it has one, else its in-page card anchor on the
 // species page. Dataset INVENTORY rows have no site JSON and stay count-only (below).
+// Field reports always link to their own card on /field-reports/, never straight to the
+// publisher: the card badges the edition current or superseded and links forward to the
+// current one, and recommending a superseded edition is the mistake that page exists to
+// prevent. The ask Worker links a report the same way (workers/ask/src/corpus.ts).
 type Item = {
-  kind: 'paper' | 'software' | 'database' | 'dataset';
+  kind: TopicType;
   label: string;
   url: string;
   topics: TopicRef[];
-  /** null for papers, which carry no license by design */
+  /** null for papers and field reports, which carry no license */
   tier: string | null;
   citationCount: number | null;
 };
-const items: Item[] = [
-  ...(papers.references as any[]).filter((r) => r.topics?.length).map((r) => ({
-    kind: 'paper' as const,
+type Listed = Omit<Item, 'kind'>;
+
+// One builder per content type on the topic axis (TOPIC_CONTENT_TYPES). Checked against
+// that list just below, so a type added there with nothing listed here fails the build
+// instead of being counted on the theme card and missing from the list beneath it.
+const LISTED: Record<TopicType, () => Listed[]> = {
+  paper: () => (papers.references as any[]).filter((r) => r.topics?.length).map((r) => ({
     label: `${r.authorsText}${r.year != null ? ` (${r.year})` : ''}${r.title ? `. ${r.title}` : ''}`,
     url: r.doi ? `https://doi.org/${r.doi}` : `${BASE}papers/explorer/`,
     topics: r.topics as TopicRef[],
     tier: null,
     citationCount: (r.citedByOpenAlex as number | null) ?? null,
   })),
-  ...(catalog.software as any[]).map((e) => ({ kind: 'software' as const, label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
-  ...(catalog.databases as any[]).map((e) => ({ kind: 'database' as const, label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
-  ...(datasets.entries as any[]).map((e) => ({
-    kind: 'dataset' as const,
+  software: () => (catalog.software as any[]).map((e) => ({ label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
+  database: () => (catalog.databases as any[]).map((e) => ({ label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
+  dataset: () => (datasets.entries as any[]).map((e) => ({
     label: e.name,
     url: e.url ?? `${BASE}datasets/${String(e.page).toLowerCase()}/#${e.anchor}`,
     topics: e.topics as TopicRef[],
     tier: (e.tier as string) ?? null,
     citationCount: e.citationCount ?? null,
   })),
-];
-
-const KIND_LABEL: Record<Item['kind'], string> = { paper: 'Papers', software: 'Software', database: 'Databases', dataset: 'Datasets' };
+  report: () => (reports.reports as any[]).map((r) => ({
+    label: r.title,
+    url: `${BASE}field-reports/#${editionAnchor(r.id)}`,
+    topics: r.topics as TopicRef[],
+    tier: null,
+    citationCount: null,
+  })),
+};
+const unlisted = TOPIC_CONTENT_TYPES.filter((t) => typeof LISTED[t.type] !== 'function');
+if (unlisted.length > 0) {
+  throw new Error(
+    `TopicHub: no item list for ${unlisted.map((t) => t.type).join(', ')}. Add one to LISTED ` +
+      'for each content type in TOPIC_CONTENT_TYPES (src/lib/topic-types.ts).',
+  );
+}
+const items: Item[] = TOPIC_CONTENT_TYPES.flatMap((t) => LISTED[t.type]().map((it) => ({ kind: t.type, ...it })));
 
 /**
  * Per-type counts, INCLUDING the zeros.
@@ -72,13 +94,8 @@ const KIND_LABEL: Record<Item['kind'], string> = { paper: 'Papers', software: 'S
  * A zero is muted rather than dropped, which is the same treatment the band gives it: an
  * answer, not a score.
  */
-function CountPills({ c }: { c: Counts }) {
-  const pills: { n: number; label: string }[] = [
-    { n: c.paper, label: 'papers' },
-    { n: c.software, label: 'software' },
-    { n: c.database, label: 'databases' },
-    { n: c.dataset, label: 'datasets' },
-  ];
+function CountPills({ c }: { c: TopicCounts }) {
+  const pills = TOPIC_CONTENT_TYPES.map((t) => ({ n: c[t.type], label: t.plural }));
   return (
     <span class="th-pills">
       {pills.map((p) => (
@@ -181,7 +198,6 @@ function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
   const scoped = items.filter(
     (it) => inScope(it) && matchesTier(it.tier, sec.tier) && matchesBand(it.citationCount, sec.band),
   );
-  const kinds: Item['kind'][] = ['paper', 'software', 'database', 'dataset'];
   const parentTheme = node.tier === 'tag' && node.theme ? bySlug.get(node.theme) : null;
   // Inventory rows = the tagged datasets NOT shown as linkable curated entries. This
   // subtraction is only valid against the UNFILTERED scope: with a secondary filter on,
@@ -218,12 +234,12 @@ function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
         </ul>
       )}
 
-      {kinds.map((kind) => {
-        const group = scoped.filter((it) => it.kind === kind);
+      {TOPIC_CONTENT_TYPES.map(({ type, heading }) => {
+        const group = scoped.filter((it) => it.kind === type);
         if (group.length === 0) return null;
         return (
           <section class="th-group">
-            <h3 class="th-group-h">{KIND_LABEL[kind]} <span class="th-group-n">{group.length}</span></h3>
+            <h3 class="th-group-h">{heading} <span class="th-group-n">{group.length}</span></h3>
             <ul class="th-items">
               {group.map((it) => (
                 <li><a class="th-item" href={it.url} target={it.url.startsWith('http') ? '_blank' : undefined} rel={it.url.startsWith('http') ? 'noopener noreferrer' : undefined}>{it.label}</a></li>

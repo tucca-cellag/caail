@@ -59,6 +59,7 @@ import {
 } from './types.js';
 import { buildApiTaxonomy } from './search-terms.js';
 import { buildReportsModel } from './reports.js';
+import { FX, writeTopicAxisFixture } from './topic-axis-fixture.js';
 import { extractInventory } from '../db/extract.js';
 import { ndjsonDirOf, readStampedDate, stampCorpus } from '../db/corpus-stamp.js';
 import { latestStampDate } from '../db/check-stamp-order.js';
@@ -212,7 +213,7 @@ describe('index.json manifest', () => {
 });
 
 describe('topics.json inverted index', () => {
-  const built = buildTopicIndex(papers, catalog, datasets, topics) as any;
+  const built = buildTopicIndex(papers, catalog, datasets, topics, reports) as any;
 
   it('maps a subject to items across content types, not just papers', () => {
     const slugs = Object.keys(built.index);
@@ -234,6 +235,41 @@ describe('topics.json inverted index', () => {
         expect(built.index[t.slug]?.papers, `topic ${t.slug} missing`).toContain(r.id);
       }
     }
+  });
+});
+
+describe('a tagged field report, from item_topics to both API files (fixture corpus)', () => {
+  it('reaches the report record, reports.json, the theme and tag counts, and topics.json', () => {
+    // The fixture tags the current edition with the fine tag and the superseded one at
+    // theme level. Every other input is the real corpus, so the files are built and
+    // schema-checked (assertValid) exactly as `pnpm parse` builds them.
+    const dir = writeTopicAxisFixture();
+    const fxReports = buildReportsModel(dir);
+    const fxTopics = buildTopicsModel(dir);
+    const tagRef = { slug: FX.tag, label: FX.tagLabel, theme: FX.theme };
+
+    // 1. The report record.
+    expect(fxReports.reports.find((r) => r.id === FX.current)!.topics).toEqual([tagRef]);
+
+    const files = buildAgentApi({
+      graph: fixtureGraph, papers, catalog, datasets, inventory, topics: fxTopics, taxonomy, reports: fxReports, corpusDate: DATE,
+    });
+    const body = (name: string) => files.find((f) => f.name === name)!.body as any;
+
+    // 2. api/reports.json carries the same topics on the same record.
+    expect(body('reports.json').reports.find((r: { id: string }) => r.id === FX.current).topics).toEqual([tagRef]);
+
+    // 3. The tree counts it: the tag once, the theme for both editions (the union over the
+    //    theme and its tag), beside the fixture's one paper.
+    const { tree, index } = body('topics.json');
+    expect(tree.tags.find((t: { slug: string }) => t.slug === FX.tag).counts)
+      .toEqual({ paper: 0, software: 0, database: 0, dataset: 0, report: 1, total: 1 });
+    expect(tree.themes.find((t: { slug: string }) => t.slug === FX.theme).counts)
+      .toEqual({ paper: 1, software: 0, database: 0, dataset: 0, report: 2, total: 3 });
+
+    // 4. The inverted index lists each edition under the slug it is tagged with.
+    expect(index[FX.tag].reports).toEqual([FX.current]);
+    expect(index[FX.theme].reports).toEqual([FX.superseded]);
   });
 });
 

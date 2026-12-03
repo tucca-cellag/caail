@@ -12,7 +12,8 @@
           "software": 55,
           "database": 58,
           "dataset": 60,
-          "total": 270
+          "report": 1,
+          "total": 271
         },
         "tags": [
           "ai-agents",
@@ -31,6 +32,7 @@
           "software": 18,
           "database": 7,
           "dataset": 20,
+          "report": 0,
           "total": 113
         },
         "tags": [
@@ -49,6 +51,7 @@
           "software": 14,
           "database": 38,
           "dataset": 189,
+          "report": 0,
           "total": 292
         },
         "tags": [
@@ -67,6 +70,7 @@
           "software": 10,
           "database": 7,
           "dataset": 1,
+          "report": 0,
           "total": 23
         },
         "tags": [
@@ -84,6 +88,7 @@
           "software": 17,
           "database": 4,
           "dataset": 31,
+          "report": 0,
           "total": 83
         },
         "tags": [
@@ -104,6 +109,7 @@
           "software": 22,
           "database": 18,
           "dataset": 32,
+          "report": 0,
           "total": 100
         },
         "tags": [
@@ -121,6 +127,7 @@
           "software": 0,
           "database": 0,
           "dataset": 6,
+          "report": 0,
           "total": 22
         },
         "tags": [
@@ -138,6 +145,7 @@
           "software": 27,
           "database": 25,
           "dataset": 30,
+          "report": 0,
           "total": 156
         },
         "tags": [
@@ -158,6 +166,7 @@
           "software": 33,
           "database": 1,
           "dataset": 13,
+          "report": 0,
           "total": 97
         },
         "tags": []
@@ -173,6 +182,7 @@
           "software": 10,
           "database": 7,
           "dataset": 1,
+          "report": 0,
           "total": 23
         },
         "tags": []
@@ -188,6 +198,7 @@
           "software": 0,
           "database": 6,
           "dataset": 24,
+          "report": 0,
           "total": 50
         },
         "tags": []
@@ -203,6 +214,7 @@
           "software": 8,
           "database": 0,
           "dataset": 13,
+          "report": 0,
           "total": 58
         },
         "tags": []
@@ -218,6 +230,7 @@
           "software": 14,
           "database": 5,
           "dataset": 27,
+          "report": 0,
           "total": 53
         },
         "tags": []
@@ -233,6 +246,7 @@
           "software": 0,
           "database": 0,
           "dataset": 0,
+          "report": 0,
           "total": 4
         },
         "tags": []
@@ -248,6 +262,7 @@
           "software": 0,
           "database": 0,
           "dataset": 0,
+          "report": 0,
           "total": 3
         },
         "tags": []
@@ -263,6 +278,7 @@
           "software": 5,
           "database": 13,
           "dataset": 9,
+          "report": 0,
           "total": 78
         },
         "tags": []
@@ -278,6 +294,7 @@
           "software": 0,
           "database": 4,
           "dataset": 7,
+          "report": 0,
           "total": 12
         },
         "tags": []
@@ -293,6 +310,7 @@
           "software": 22,
           "database": 11,
           "dataset": 22,
+          "report": 0,
           "total": 74
         },
         "tags": []
@@ -308,6 +326,7 @@
           "software": 17,
           "database": 0,
           "dataset": 9,
+          "report": 0,
           "total": 36
         },
         "tags": []
@@ -323,6 +342,7 @@
           "software": 22,
           "database": 18,
           "dataset": 29,
+          "report": 0,
           "total": 97
         },
         "tags": []
@@ -338,6 +358,7 @@
           "software": 0,
           "database": 0,
           "dataset": 4,
+          "report": 0,
           "total": 17
         },
         "tags": []
@@ -353,6 +374,7 @@
           "software": 0,
           "database": 0,
           "dataset": 9,
+          "report": 0,
           "total": 13
         },
         "tags": []
@@ -368,6 +390,7 @@
           "software": 0,
           "database": 9,
           "dataset": 51,
+          "report": 0,
           "total": 86
         },
         "tags": []
@@ -383,6 +406,7 @@
           "software": 8,
           "database": 7,
           "dataset": 1,
+          "report": 0,
           "total": 32
         },
         "tags": []
@@ -453,7 +477,8 @@
         "ds:flip-fitness-landscape-inference-for-proteins",
         "ds:genebench-pro",
         "ds:proteingym"
-      ]
+      ],
+      "reports": []
     },
     "media-optimization": {
       "papers": [
@@ -492,7 +517,8 @@
         "ds:issus3744-sus-scrofa-porcine",
         "ds:plant-based-meat-textural-properties-training-table-kircali-ata-et-al-2023",
         "ds:cho-gs-media-component-critical-quality-attributes-gangwar-et-al-2024"
-      ]
+      ],
+      "reports": []
     },
     "serum-free-media": {
       "papers": [
@@ -505,7 +531,8 @@
       "databases": [],
       "datasets": [
         "ds:nmr-metabolomics-of-plant-and-yeast-based-hydrolysates"
-      ]
+      ],
+      "reports": []
     },
     "ai-methods-tooling": {
       "papers": [
@@ -728,6 +755,9 @@
         "ds:proteingym",
         "ds:scihorizon-gene",
         "ds:swe-bench"
+      ],
+      "reports": [
+        "report:rethink-priorities-ai-and-cultivated-meat-2026"
       ]
     },
     "cell-lines-engineering": {
@@ -844,7 +874,8 @@
         "ds:compbiobench-v1",
         "ds:flip-fitness-landscape-inference-for-proteins",
         "ds:proteingym"
-      ]
+      ],
+      "reports": []
     },
     "single-cell-atlases": {
       "papers": [
@@ -899,7 +930,8 @@
         "ds:parse-biosciences-10m-pbmc-atlas",
         "ds:human-skeletal-muscle-single-cell-atlas-de-micheli-et-al-2020",
         "ds:human-and-mouse-white-adipose-tissue-single-cell-atlas-emont-et-al-2022"
-      ]
+      ],
+      "reports": []
     },
     "bioprocess-scale-up": {
       "papers": [
@@ -961,7 +993,8 @@
         "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026",
         "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
         "ds:imt1026-imt1026-v30-komagataella-phaffii-pichia-pastoris"
-      ]
+      ],
+      "reports": []
     },
     "benchmarks-evaluation": {
       "papers": [
@@ -1016,7 +1049,8 @@
         "ds:proteingym",
         "ds:scihorizon-gene",
         "ds:swe-bench"
-      ]
+      ],
+      "reports": []
     },
     "flavor-sensory": {
       "papers": [
@@ -1101,7 +1135,8 @@
         "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
         "ds:iumami-scm",
         "ds:massspecgym"
-      ]
+      ],
+      "reports": []
     },
     "mass-spectrometry": {
       "papers": [
@@ -1168,7 +1203,8 @@
         "ds:cho-antibody-producer-multi-omic-dataset-gopalakrishnan-et-al-2024",
         "ds:cho-clone-selection-productivity-biomarkers-barberi-et-al-2025",
         "ds:massspecgym"
-      ]
+      ],
+      "reports": []
     },
     "sensory-flavor": {
       "papers": [
@@ -1290,7 +1326,8 @@
         "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
         "ds:iumami-scm",
         "ds:massspecgym"
-      ]
+      ],
+      "reports": []
     },
     "scaffolding-biomaterials": {
       "papers": [
@@ -1312,7 +1349,8 @@
         "ds:lions-mane-mushroom-steak-characterization",
         "ds:flip-fitness-landscape-inference-for-proteins",
         "ds:proteingym"
-      ]
+      ],
+      "reports": []
     },
     "scaffolds-biomaterials": {
       "papers": [
@@ -1337,7 +1375,8 @@
         "ds:lions-mane-mushroom-steak-characterization",
         "ds:flip-fitness-landscape-inference-for-proteins",
         "ds:proteingym"
-      ]
+      ],
+      "reports": []
     },
     "comparative-study": {
       "papers": [
@@ -1348,7 +1387,8 @@
       ],
       "software": [],
       "databases": [],
-      "datasets": []
+      "datasets": [],
+      "reports": []
     },
     "bioreactor-scale-up": {
       "papers": [
@@ -1414,7 +1454,8 @@
         "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026",
         "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
         "ds:imt1026-imt1026-v30-komagataella-phaffii-pichia-pastoris"
-      ]
+      ],
+      "reports": []
     },
     "metabolic-modeling": {
       "papers": [
@@ -1505,7 +1546,8 @@
         "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026",
         "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
         "ds:imt1026-imt1026-v30-komagataella-phaffii-pichia-pastoris"
-      ]
+      ],
+      "reports": []
     },
     "ai-agents": {
       "papers": [
@@ -1612,7 +1654,8 @@
         "ds:lab-bench",
         "ds:scihorizon-gene",
         "ds:swe-bench"
-      ]
+      ],
+      "reports": []
     },
     "cell-line-engineering": {
       "papers": [
@@ -1665,7 +1708,8 @@
         "ds:icho1766-icho2048-chompact-chinese-hamster-ovary-biopharma-adjacent-reference",
         "ds:cho-antibody-producer-multi-omic-dataset-gopalakrishnan-et-al-2024",
         "ds:cho-clone-selection-productivity-biomarkers-barberi-et-al-2025"
-      ]
+      ],
+      "reports": []
     },
     "cryopreservation": {
       "papers": [
@@ -1675,7 +1719,8 @@
       ],
       "software": [],
       "databases": [],
-      "datasets": []
+      "datasets": [],
+      "reports": []
     },
     "allergenicity": {
       "papers": [
@@ -1708,7 +1753,8 @@
       ],
       "datasets": [
         "ds:algpred-20-allergen-dataset"
-      ]
+      ],
+      "reports": []
     },
     "techno-economic-lca": {
       "papers": [
@@ -1750,7 +1796,8 @@
       ],
       "datasets": [
         "ds:sinke-et-al-2023-cultivated-meat-ex-ante-lci"
-      ]
+      ],
+      "reports": []
     },
     "growth-factors": {
       "papers": [
@@ -1769,7 +1816,8 @@
         "ds:imt1026-imt1026-v30-komagataella-phaffii-pichia-pastoris",
         "ds:flip-fitness-landscape-inference-for-proteins",
         "ds:proteingym"
-      ]
+      ],
+      "reports": []
     },
     "metabolism-modeling": {
       "papers": [],
@@ -1825,7 +1873,8 @@
         "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026",
         "ds:yeast9-saccharomyces-cerevisiae-precision-fermentation-host-reference",
         "ds:imt1026-imt1026-v30-komagataella-phaffii-pichia-pastoris"
-      ]
+      ],
+      "reports": []
     },
     "food-safety": {
       "papers": [],
@@ -1833,7 +1882,8 @@
       "databases": [
         "biopep-uwm"
       ],
-      "datasets": []
+      "datasets": [],
+      "reports": []
     }
   },
   "corpusDate": "2026-11-25"

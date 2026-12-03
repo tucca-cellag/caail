@@ -3,7 +3,47 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { buildTopicsModel, topicsByItemId, catalogNameKey, catalogJoinKey } from './topics.js';
+import { buildTopicsModel, topicsByItemId, catalogNameKey, catalogJoinKey, unresolvedTopicItems } from './topics.js';
+import { FX, writeTopicAxisFixture } from './topic-axis-fixture.js';
+
+describe('field reports on the topic axis (fixture corpus)', () => {
+  const none = { paperIds: new Set([FX.paper]), catalogKeys: new Set<string>(), datasetEntryIds: new Set<string>() };
+
+  it('the orphan guard flags a tag on a report the site does not hold, and passes the ones it does', () => {
+    // A `report:` tag used to fall through every branch of the guard: neither resolved nor
+    // flagged, so a tag on a renamed or removed report shipped silently.
+    const dir = writeTopicAxisFixture({
+      extraItemTopics: [{ item_id: 'report:fx-survey-2099', topic_id: `topic:${FX.theme}` }],
+    });
+    const reportIds = new Set([FX.superseded, FX.current]);
+    expect(unresolvedTopicItems({ ...none, reportIds }, dir)).toEqual(['report:fx-survey-2099']);
+    // The other direction: with every tagged report held, nothing is flagged.
+    expect(unresolvedTopicItems({ ...none, reportIds }, writeTopicAxisFixture())).toEqual([]);
+    // And a held report that drops out of the site is flagged, not skipped.
+    expect(unresolvedTopicItems({ ...none, reportIds: new Set([FX.superseded]) }, writeTopicAxisFixture()))
+      .toEqual([FX.current]);
+  });
+
+  it('the orphan guard flags a tag whose id names no content type, rather than skipping it', () => {
+    const dir = writeTopicAxisFixture({
+      extraItemTopics: [{ item_id: 'talk:some-lecture', topic_id: `topic:${FX.theme}` }],
+    });
+    const reportIds = new Set([FX.superseded, FX.current]);
+    expect(unresolvedTopicItems({ ...none, reportIds }, dir)).toEqual(['talk:some-lecture']);
+  });
+
+  it('refuses a corpus holding an item type the topic axis does not name', () => {
+    // The guard that would have caught field reports when they landed: their items were in
+    // items.ndjson, tagged, and counted by nothing.
+    const dir = writeTopicAxisFixture({ extraItems: [{ id: 'talk:some-lecture', type: 'talk', slug: 'some-lecture' }] });
+    expect(() => buildTopicsModel(dir)).toThrow(/talk/);
+  });
+
+  it('refuses an item whose id does not carry its type\'s prefix', () => {
+    const dir = writeTopicAxisFixture({ extraItems: [{ id: 'rep:odd-one', type: 'report', slug: 'odd-one' }] });
+    expect(() => buildTopicsModel(dir)).toThrow(/rep:odd-one/);
+  });
+});
 
 describe('catalogJoinKey collision (what the generate-data uniqueness guard catches)', () => {
   it('two names differing only in a leading block-marker collapse to the SAME key', () => {

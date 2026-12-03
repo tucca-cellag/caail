@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { topics, type TopicCounts } from './data';
 import { CONTACT_EMAIL } from '../src/lib/report';
+import { TOPIC_CONTENT_TYPES } from '../src/lib/topic-types';
 
 // ---------------------------------------------------------------------------
 // TopicsBand — the homepage subject band (tucca-cellag/caail-planning#199).
@@ -18,13 +19,15 @@ import { CONTACT_EMAIL } from '../src/lib/report';
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
-/** The four types the cards render, in card order — the labels the band prints. */
-const TYPES: { key: keyof TopicCounts; label: string }[] = [
-  { key: 'paper', label: 'papers' },
-  { key: 'software', label: 'software' },
-  { key: 'database', label: 'databases' },
-  { key: 'dataset', label: 'datasets' },
-];
+/**
+ * The types the cards render, in card order, and the labels the band prints: the shared
+ * list the band itself reads. Whether that list leaves out a type the parser counts is the
+ * band's own build-time guard (parts against `total`); this checks the page against it.
+ */
+const TYPES: { key: keyof TopicCounts; label: string }[] = TOPIC_CONTENT_TYPES.map((t) => ({
+  key: t.type,
+  label: t.plural,
+}));
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
@@ -41,7 +44,7 @@ test('the band renders one card per theme, each deep-linking to its own topic vi
   }
 });
 
-test('each card reports the parser\'s per-type counts, and only those four', async ({ page }) => {
+test('each card reports the parser\'s per-type counts, and only those types', async ({ page }) => {
   for (const theme of topics.themes) {
     const card = page.locator(`#topics .card[href$="?t=${theme.slug}"]`);
     const pairs = await card.locator('.cell').evaluateAll((els) =>

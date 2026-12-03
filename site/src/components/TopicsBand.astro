@@ -13,7 +13,7 @@
  * THE PER-TYPE COUNTS ARE THE POINT, AND NO TOTAL IS RENDERED.
  * Scaffolding & Biomaterials is tagged across papers and dataset entries and holds zero
  * software and zero databases. Rolled into a single total that theme reads as merely
- * small; split into four columns, the two empty ones are legible on the card face. That is
+ * small; split into one figure per type, the empty ones are legible on the card face. That is
  * the same argument the `#why` band makes one section below — a model cannot tell you it
  * does not know, and CAAIL can, so an empty column is the product working rather than a
  * gap to paper over. A total would also invite precisely the reading this band must not
@@ -56,26 +56,24 @@ import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, LEAD_CV_ASK, leadCoverageLine } f
    here would be a third copy: change the hub's param and this band would quietly point at
    a URL the hub no longer honours, falling back to the theme index with no error. */
 import { topicHref } from '../lib/topic-chips';
+import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../lib/topic-types';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const themes = topics.themes;
 const tags = topics.tags;
 
-/* The content types the subject axis spans, in card order. Named rather than counted, for
-   the reason WhyCaail names them: "all four content types" is a typed numeral sitting
-   beside a rendered one, and it drifts the day a fifth type is catalogued. */
-const TYPES = [
-  { key: 'paper', label: 'papers' },
-  { key: 'software', label: 'software' },
-  { key: 'database', label: 'databases' },
-  { key: 'dataset', label: 'datasets' },
-] as const;
+/* The content types the subject axis spans, in card order, read from the one list every
+   surface of the axis shares (topic-types.ts). This band used to keep its own copy of four,
+   and it stayed at four after field reports were tagged. The guard below could not catch
+   that, because the parser's total counted the same four, so the parts and the total still
+   agreed. */
+const TYPES = TOPIC_CONTENT_TYPES.map((t) => ({ key: t.type, label: t.plural }));
 
 const countOf = (t: (typeof themes)[number], key: string): number =>
   (t.counts as unknown as Record<string, number>)[key] ?? 0;
 
-/* A card renders the four types above and deliberately no total, which means an omission
+/* A card renders the types above and deliberately no total, which means an omission
    is invisible by construction: drop a content type and every card still looks complete.
    Checking the parts against the total the data already carries is what makes that
    impossible, and it is the reason the total is computed here even though none is shown. */
@@ -125,9 +123,9 @@ for (const t of themes) {
     <p class="eyebrow"><span class="bar" aria-hidden="true"></span>Topics</p>
     <h2 class="caail-display">Is your own area in here, and how thinly?</h2>
     <p class="lede">
-      {themes.length} subject themes cut across papers, software, databases and dataset
-      entries. The counts are uneven, and they count what CAAIL holds, not how much work each
-      area has produced. Tags were set by rule or by hand, and they have not been audited end
+      {themes.length} subject themes cut across {TOPIC_TYPES_PHRASE}. The counts are uneven,
+      and they count what CAAIL holds, not how much work each area has produced. Tags were
+      set by rule or by hand, and they have not been audited end
       to end. Some known errors are not yet fixed, so if your own area looks wrong
       here, please <a href={`${base}${REPORT_PATH}`}>tell us</a>.
     </p>

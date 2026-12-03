@@ -24,6 +24,7 @@ import type { ValidateFunction } from 'ajv';
 import { z } from 'zod';
 
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
+import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 
 import {
@@ -234,10 +235,18 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
     id: 'Topics',
     schema: ApiTopicsSchema,
     summary: 'Subject tree and inverted index',
+    // The content types are read from TOPIC_CONTENT_TYPES, so the description names every
+    // key the schema serves and cannot fall a type behind it, as it once fell behind
+    // field reports.
     description:
-      'The theme→tag tree is under `tree`; the inverted index (topic slug → item ids across ' +
-      'papers, software, databases and datasets) is under `index`. There is no top-level ' +
-      '`themes` or `tags`. Start here for "what should I use for X".',
+      'The theme→tag tree is under `tree`; the inverted index is under `index`. There is no ' +
+      `top-level \`themes\` or \`tags\`. The subject axis spans ${TOPIC_TYPES_PHRASE}. ` +
+      'In `tree`, each node\'s `counts` holds one count per content type (' +
+      `${TOPIC_CONTENT_TYPES.map((t) => `\`${t.type}\``).join(', ')}) and their \`total\`; ` +
+      'a theme counts the items tagged with it or with any of its finer tags. In `index`, ' +
+      'each topic slug maps to the items tagged with exactly that slug, one list per content ' +
+      `type: ${TOPIC_CONTENT_TYPES.map((t) => `\`${t.indexKey}\` (${t.indexId})`).join(', ')}. ` +
+      'Start here for "what should I use for X".',
   },
   {
     file: 'taxonomy.json',

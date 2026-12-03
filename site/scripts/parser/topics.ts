@@ -8,6 +8,9 @@
  * A theme's count is over the UNION of items tagging the theme directly OR any of its
  * fine tags — deduped by item id, so an item tagging both a fine tag and its theme
  * counts once.
+ *
+ * Which content types the axis spans is TOPIC_CONTENT_TYPES (src/lib/topic-types.ts),
+ * read by the counts and the orphan guard here and by every other surface of the axis.
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -16,6 +19,13 @@ import { fileURLToPath } from 'node:url';
 import { toString as mdastToString } from 'mdast-util-to-string';
 import { parseMarkdown } from './markdown.js';
 import { TopicsDataSchema, type TopicRef, type TopicNode, type TopicsData } from './types.js';
+import {
+  TOPIC_CONTENT_TYPES,
+  TOPIC_TYPE_KEYS,
+  topicTypeOfId,
+  type TopicCounts,
+  type TopicType,
+} from '../../src/lib/topic-types.ts';
 
 const NDJSON_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'db', 'ndjson');
 
@@ -123,23 +133,84 @@ export function catalogItemIdLookup(): (
  * catalog. (Checking the full key, not just the url, means a name that diverges between
  * the parser and the NDJSON fails the build loudly instead of silently losing its topics.)
  * A curated dataset entry (`ds:`) resolves by appearing in datasets.json; dataset
- * INVENTORY rows are exempt — they have no site JSON. Drives the build guard.
+ * INVENTORY rows are exempt — they have no site JSON. A field report (`report:`) resolves
+ * by appearing in reports.json. Drives the build guard.
+ *
+ * An id whose prefix names no content type on the axis is flagged, not skipped. Skipping
+ * is how a `report:` tag once passed this guard unchecked: the guard's branches were typed
+ * out per prefix, and an id matching none of them fell through every one.
  */
 export function unresolvedTopicItems(
-  resolved: { paperIds: Set<string>; catalogKeys: Set<string>; datasetEntryIds: Set<string> },
+  resolved: {
+    paperIds: Set<string>;
+    catalogKeys: Set<string>;
+    datasetEntryIds: Set<string>;
+    reportIds: Set<string>;
+  },
   ndjsonDir: string = NDJSON_DIR,
 ): string[] {
-  const { paperIds, catalogKeys, datasetEntryIds } = resolved;
+  const { paperIds, catalogKeys, datasetEntryIds, reportIds } = resolved;
   const idToKey = new Map([...catalogIdByJoinKey(ndjsonDir)].map(([k, id]) => [id, k]));
   const inventoryIds = new Set(readNdjson<{ item_id: string }>('dataset_rows', ndjsonDir).map((r) => r.item_id));
+  const inCatalog = (id: string) => {
+    const k = idToKey.get(id);
+    return k !== undefined && catalogKeys.has(k);
+  };
+  const resolves: Record<TopicType, (id: string) => boolean> = {
+    paper: (id) => paperIds.has(id),
+    software: inCatalog,
+    database: inCatalog,
+    // A ds: tag resolves iff it is an inventory row (exempt) OR a datasets.json entry.
+    dataset: (id) => inventoryIds.has(id) || datasetEntryIds.has(id),
+    report: (id) => reportIds.has(id),
+  };
+  // A type added to TOPIC_CONTENT_TYPES with no resolver here would otherwise never be
+  // checked, which is the gap this function exists to close.
+  const unhandled = TOPIC_TYPE_KEYS.filter((t) => typeof resolves[t] !== 'function');
+  if (unhandled.length > 0) {
+    throw new Error(
+      `topics: unresolvedTopicItems has no resolver for ${unhandled.join(', ')}. Add one for ` +
+        'each content type in TOPIC_CONTENT_TYPES (src/lib/topic-types.ts).',
+    );
+  }
   const bad: string[] = [];
   for (const id of new Set(readNdjson<ItemTopicRow>('item_topics', ndjsonDir).map((r) => r.item_id))) {
-    if (id.startsWith('paper:')) { if (!paperIds.has(id)) bad.push(id); }
-    else if (id.startsWith('sw:') || id.startsWith('db:')) { const k = idToKey.get(id); if (!k || !catalogKeys.has(k)) bad.push(id); }
-    // A ds: tag resolves iff it is an inventory row (exempt) OR a datasets.json entry.
-    else if (id.startsWith('ds:')) { if (!inventoryIds.has(id) && !datasetEntryIds.has(id)) bad.push(id); }
+    const type = topicTypeOfId(id);
+    if (type === null || !resolves[type](id)) bad.push(id);
   }
   return bad;
+}
+
+/** Item types that are not content: a `topic:` row in items.ndjson is a topic itself. */
+const NON_CONTENT_ITEM_TYPES = new Set(['topic']);
+
+/**
+ * Refuse a corpus holding an item the topic axis cannot place: a content type that
+ * TOPIC_CONTENT_TYPES does not name, or an id without its type's prefix.
+ *
+ * The first is how field reports went uncounted. Their items and their tags were in the
+ * NDJSON, and every count read past them, because each enumerated the types it knew and
+ * dropped the rest without a word. The second keeps the list's prefixes honest: the orphan
+ * guard reads an item's type off its prefix, so a wrong one there would misfile every id.
+ */
+function assertItemsOnAxis(items: ItemRow[]): void {
+  const prefixOf = new Map<string, string>(TOPIC_CONTENT_TYPES.map((t) => [t.type, t.idPrefix]));
+  const problems: string[] = [];
+  for (const it of items) {
+    if (NON_CONTENT_ITEM_TYPES.has(it.type)) continue;
+    const prefix = prefixOf.get(it.type);
+    if (prefix === undefined) problems.push(`${it.id}: type "${it.type}" is not on the topic axis`);
+    else if (!it.id.startsWith(prefix)) problems.push(`${it.id}: a ${it.type} id should start "${prefix}"`);
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `topics: ${problems.length} item(s) in items.ndjson that the topic axis cannot place:\n` +
+        problems.slice(0, 8).map((p) => `  - ${p}`).join('\n') +
+        (problems.length > 8 ? `\n  …and ${problems.length - 8} more` : '') +
+        '\nThe content types the axis spans, and their id prefixes, are TOPIC_CONTENT_TYPES in ' +
+        'site/src/lib/topic-types.ts: add a new type there, or fix the id.',
+    );
+  }
 }
 
 /**
@@ -173,7 +244,9 @@ export function topicAssignmentStats(ndjsonDir: string = NDJSON_DIR): {
 export function buildTopicsModel(ndjsonDir: string = NDJSON_DIR): TopicsData {
   const rows = topicRows(ndjsonDir);
   const byId = new Map(rows.map((t) => [t.item_id, t]));
-  const itemType = new Map(readNdjson<ItemRow>('items', ndjsonDir).map((i) => [i.id, i.type]));
+  const items = readNdjson<ItemRow>('items', ndjsonDir);
+  assertItemsOnAxis(items);
+  const itemType = new Map(items.map((i) => [i.id, i.type]));
 
   const direct = new Map<string, Set<string>>(); // topic slug → directly-tagged item ids
   for (const t of rows) direct.set(t.slug, new Set());
@@ -185,11 +258,12 @@ export function buildTopicsModel(ndjsonDir: string = NDJSON_DIR): TopicsData {
   for (const t of rows) if (t.tier === 'theme') childTags.set(t.slug, []);
   for (const t of rows) if (t.tier === 'tag' && t.theme_slug) childTags.get(t.theme_slug)?.push(t.slug);
 
-  const countOf = (members: Set<string>) => {
-    const c = { paper: 0, software: 0, database: 0, dataset: 0, total: 0 };
+  const onAxis = new Set<string>(TOPIC_TYPE_KEYS);
+  const countOf = (members: Set<string>): TopicCounts => {
+    const c = Object.fromEntries([...TOPIC_TYPE_KEYS, 'total'].map((k) => [k, 0])) as TopicCounts;
     for (const id of members) {
       const ty = itemType.get(id);
-      if (ty === 'paper' || ty === 'software' || ty === 'database' || ty === 'dataset') { c[ty]++; c.total++; }
+      if (ty !== undefined && onAxis.has(ty)) { c[ty as TopicType]++; c.total++; }
     }
     return c;
   };

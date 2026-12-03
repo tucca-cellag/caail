@@ -29,7 +29,7 @@ https://caail.tufts.edu/api/ if you want to read one in a browser.
 
 | Question | Fetch |
 |---|---|
-| "What should I use for <cell-ag task>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/topics.json — the inverted index maps a subject to papers, software, databases **and** datasets at once |
+| "What should I use for <cell-ag task>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/topics.json — the inverted index maps a subject to papers, software, databases, datasets **and** field reports at once |
 | "What AI methods have been applied to <area>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/matrix.json |
 | "Has anyone applied <method> to <area>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/matrix.json — then read the caveat below |
 | "Find me papers on X" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/papers-index.json — one compact row per reference across every section. Then fetch `papers.json` for the full records you picked |
@@ -118,8 +118,8 @@ So before reporting that CAAIL contains no work on something, do one of these:
 
 - search `papers-index.json`, which covers every section and shows `methods: []` and `areas: []` on
   exactly the references no cell can reach; or
-- use the subject index in `topics.json`, which spans papers, software, databases and datasets and is
-  not organised by the matrix at all.
+- use the subject index in `topics.json`, which spans papers, software, databases, datasets and
+  field reports and is not organised by the matrix at all.
 
 The matrix answers "what has been placed where". It does not answer "what is indexed".
 

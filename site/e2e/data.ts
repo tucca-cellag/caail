@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { TopicCounts } from '../src/lib/topic-types';
 
 /**
  * Ground truths for the e2e suite, read from the parser's generated JSON rather
@@ -51,7 +52,8 @@ type Metrics = {
 };
 type PrimerItem = { kind: string; internal: boolean };
 type Primers = { primers: { slug: string; sections: { items: PrimerItem[] }[] }[] };
-export type TopicCounts = { paper: number; software: number; database: number; dataset: number; total: number };
+/** A topic node's per-type counts, typed from the list the parser counts by. */
+export type { TopicCounts };
 type TopicNode = { slug: string; label: string; counts: TopicCounts };
 type Topics = { themes: TopicNode[]; tags: TopicNode[] };
 

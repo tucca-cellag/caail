@@ -17,6 +17,7 @@ import {
   citationBandHref,
 } from '../lib/axis-links';
 import { chipStyle } from '../lib/theme-colors';
+import { TOPIC_TYPES_PHRASE } from '../lib/topic-types';
 import MetricsSubjectGrid from './MetricsSubjectGrid.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -136,7 +137,7 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
       )}
       Pairing is not equivalence: the two axes count different populations, so never add or
       compare the numbers. The matrix classifies <em>what a paper did</em>; themes tag
-      <em>what a resource is about</em>, across papers, software, databases and datasets alike.
+      <em>what a resource is about</em>, across {TOPIC_TYPES_PHRASE} alike.
     </p>
     <div class="md-bars">
       {themesSorted.map((t) => (
