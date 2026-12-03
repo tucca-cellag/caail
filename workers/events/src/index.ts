@@ -19,7 +19,13 @@
  * undisclosed collection.
  */
 
-import { BODY_READ_DEADLINE_MS, MAX_BODY_BYTES, MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from './limits.ts';
+import {
+  BODY_READ_DEADLINE_MS,
+  MAX_BODY_BYTES,
+  MAX_BODY_CHUNKS,
+  MAX_LINK_DOMAIN_CHARS,
+  MAX_LINK_URL_CHARS,
+} from './limits.ts';
 
 export interface Env {
   /** Workers Analytics Engine dataset binding. */
@@ -53,8 +59,31 @@ const MIN_BARE_ID_DIGITS = 7;
 type BodyRead = { text: string } | { refused: 'too_large' | 'timed_out' };
 
 /**
- * The request body as text, refused once it passes `limit` bytes or has not
- * finished arriving within `deadlineMs`.
+ * The reader's next chunk, or 'timed_out' if `signal` aborts first.
+ *
+ * The abort listener is removed as soon as the read settles, so a read loop
+ * holds one listener at a time however many chunks it takes. A read still
+ * pending when the signal aborts is left to the caller to cancel; whatever it
+ * settles to afterwards is ignored.
+ */
+function nextChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array> | 'timed_out'> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return resolve('timed_out');
+    const onAbort = () => resolve('timed_out');
+    signal.addEventListener('abort', onAbort, { once: true });
+    reader
+      .read()
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+/**
+ * The request body as text, or why it was refused: past MAX_BODY_BYTES, past
+ * MAX_BODY_CHUNKS, or not finished within BODY_READ_DEADLINE_MS.
  *
  * Counted as it arrives rather than buffered and measured afterwards, because
  * buffering it is the cost the limit exists to bound. The caller has already
@@ -63,36 +92,35 @@ type BodyRead = { text: string } | { refused: 'too_large' | 'timed_out' };
  * this count is the bound that holds; the header check only saves reading a
  * body that admits up front it is too large.
  *
+ * Bytes alone do not bound the loop: an empty chunk adds none, so a stream of
+ * them would be read until the deadline. The chunk count bounds that.
+ *
  * The deadline covers the whole read, not each chunk, so a caller trickling a
  * byte at a time cannot hold the request open by staying just inside it.
  *
- * Either way out cancels the rest of the body without awaiting the cancel: the
+ * Every refusal cancels the rest of the body without awaiting the cancel: the
  * rest is unwanted, and a cancel that stalls or rejects must not hold back or
  * change the answer.
  */
-async function readBodyCapped(request: Request, limit: number, deadlineMs: number): Promise<BodyRead> {
+async function readBodyCapped(request: Request): Promise<BodyRead> {
   if (!request.body) return { text: '' };
   const reader = request.body.getReader();
   const cancelRest = () => void reader.cancel().catch(() => {});
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Promise.race subscribes to every read it is given, so a read that settles
-  // after losing to the deadline is still handled.
-  const deadline = new Promise<'timed_out'>((resolve) => {
-    timer = setTimeout(() => resolve('timed_out'), deadlineMs);
-  });
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), BODY_READ_DEADLINE_MS);
   try {
     const decoder = new TextDecoder();
     let text = '';
-    let size = 0;
-    for (;;) {
-      const next = await Promise.race([reader.read(), deadline]);
+    let bytes = 0;
+    for (let chunks = 1; ; chunks++) {
+      const next = await nextChunk(reader, deadline.signal);
       if (next === 'timed_out') {
         cancelRest();
         return { refused: 'timed_out' };
       }
       if (next.done) return { text: text + decoder.decode() };
-      size += next.value.byteLength;
-      if (size > limit) {
+      bytes += next.value.byteLength;
+      if (bytes > MAX_BODY_BYTES || chunks > MAX_BODY_CHUNKS) {
         cancelRest();
         return { refused: 'too_large' };
       }
@@ -237,21 +265,23 @@ export default {
     // Bound what one request can make this isolate hold. The rate limit above
     // admits a caller's first requests whatever their size, so without this a
     // single large post is read whole into memory before anything looks at it.
-    // A malformed header compares false here and falls through to the count in
-    // readBodyCapped, which does not depend on it.
-    if (Number(request.headers.get('Content-Length')) > MAX_BODY_BYTES) {
+    // Only a plain run of digits counts as a declared length: `Number` would
+    // also read '1e5', '0x3000' and 'Infinity'. Anything else is ignored and
+    // the count in readBodyCapped, which does not depend on it, applies.
+    const declared = request.headers.get('Content-Length');
+    if (declared !== null && /^\d+$/.test(declared) && Number(declared) > MAX_BODY_BYTES) {
       return new Response('payload too large', { status: 413, headers: cors });
     }
 
     let body: { name?: unknown; props?: unknown };
     try {
-      const read = await readBodyCapped(request, MAX_BODY_BYTES, BODY_READ_DEADLINE_MS);
+      const read = await readBodyCapped(request);
       if ('refused' in read) {
-        // A body cut off at the deadline is answered 503, as the ask Worker
-        // answers a request cut off at its own.
+        // 408 rather than a 5xx: a body that never finished is the caller's
+        // failure, and should not read in metrics as the collector failing.
         return read.refused === 'too_large'
           ? new Response('payload too large', { status: 413, headers: cors })
-          : new Response('service unavailable', { status: 503, headers: cors });
+          : new Response('request timeout', { status: 408, headers: cors });
       }
       const parsed: unknown = JSON.parse(read.text);
       // `JSON.parse` accepts bare literals, so a body of `null` parses fine and

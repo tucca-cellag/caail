@@ -25,5 +25,15 @@ export const MAX_LINK_DOMAIN_CHARS = 253;
  */
 export const MAX_BODY_BYTES = 8 * 1024;
 
-/** Taken from the ask Worker's request deadline, which bounds its body read the same way. */
-export const BODY_READ_DEADLINE_MS = 25_000;
+/**
+ * Most chunks a body may arrive in. A body inside MAX_BODY_BYTES reaches it
+ * only by averaging 8 bytes a chunk or less; a beacon is sent in one write, so
+ * only a caller padding with empty or tiny chunks gets near it.
+ */
+export const MAX_BODY_CHUNKS = MAX_BODY_BYTES / 8;
+
+/**
+ * How long a body may take to arrive in full. A beacon body is a few kilobytes
+ * sent in one write, so 10 s is ample even on a slow mobile link.
+ */
+export const BODY_READ_DEADLINE_MS = 10_000;

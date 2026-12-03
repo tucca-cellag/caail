@@ -2,11 +2,18 @@
  * Tests for the events collector Worker.
  *
  * These run inside the site's vitest project (see site/vitest.config.ts) rather
- * than a second npm project of their own. The Worker is a single dependency-free
- * module whose only platform contact is `Request`/`Response`, both native in
- * Node 22, so a workerd pool would buy fidelity this handler cannot use, at the
- * price of a second test runner and a second CI job, which is how a suite ends
- * up not running at all.
+ * than a second npm project of their own, because a second test runner and a
+ * second CI job is how a suite ends up not running at all.
+ *
+ * The Worker is index.ts plus the constants in limits.ts, with no package
+ * dependencies. What it uses of the platform, and so what this suite depends
+ * on, is `Request`/`Response`, a body's `ReadableStream` reader and its
+ * `cancel`, `TextDecoder` in streaming mode, `AbortController`, and timers, all
+ * native in Node 22. The stream, cancel and deadline behaviour below is
+ * therefore verified on Node's implementations of `Request` and streams, not
+ * on workerd's. The checks against workerd itself (that the bundled Worker
+ * loads, and how it answers a normal, an oversized and a never-finishing body)
+ * are run by hand outside this suite, which has no workerd in it.
  */
 
 import { readFileSync } from 'node:fs';
@@ -14,7 +21,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveSink, normalizeQuery as siteNormalizeQuery } from '../../../site/src/lib/analytics.ts';
 import * as mainModule from './index.ts';
 import worker, { type Env, normalizeQuery } from './index.ts';
-import { BODY_READ_DEADLINE_MS, MAX_BODY_BYTES, MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from './limits.ts';
+import {
+  BODY_READ_DEADLINE_MS,
+  MAX_BODY_BYTES,
+  MAX_BODY_CHUNKS,
+  MAX_LINK_DOMAIN_CHARS,
+  MAX_LINK_URL_CHARS,
+} from './limits.ts';
 
 const ORIGIN = 'https://caail.tufts.edu';
 
@@ -372,6 +385,66 @@ describe('request body size', () => {
     expect(spy.written).toEqual([]);
   });
 
+  // `Number` reads each of these as a length over the ceiling. Only a plain run
+  // of digits is a declared length; anything else is ignored, and a small body
+  // behind it is read and recorded like any other.
+  it.each(['1e5', '0x3000', 'Infinity'])('ignores a Content-Length of %s and reads the body', async (header) => {
+    const spy = recorder();
+    const res = await worker.fetch(post(SEARCH, { 'Content-Length': header }), spy.env);
+
+    expect(res.status).toBe(204);
+    expect(spy.written).toHaveLength(1);
+  });
+
+  // Bytes alone never stop a stream of empty chunks, since each adds none.
+  // Paced one chunk per macrotask, as a network would deliver them, so a
+  // handler without the chunk cap is seen still reading rather than hanging
+  // the run in a microtask loop.
+  it('cuts off a stream of empty chunks at the chunk cap, promptly', async () => {
+    const spy = recorder();
+    let pulls = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        return new Promise<void>((resolve) =>
+          setImmediate(() => {
+            pulls++;
+            // Bounded, so a handler that never stops leaves no stream behind.
+            if (pulls > MAX_BODY_CHUNKS * 50) controller.close();
+            else controller.enqueue(new Uint8Array(0));
+            resolve();
+          }),
+        );
+      },
+    });
+    const init = { method: 'POST', headers: { Origin: ORIGIN }, body, duplex: 'half' };
+    const answered = worker
+      .fetch(new Request('https://events.example/', init as RequestInit), spy.env)
+      .then((res) => res.status);
+    const stalled = new Promise<string>((resolve) => setTimeout(() => resolve('still reading'), 1000));
+
+    expect(await Promise.race([answered, stalled])).toBe(413);
+    // The cap's worth of chunks, plus one the stream may queue ahead.
+    expect(pulls).toBeLessThanOrEqual(MAX_BODY_CHUNKS + 2);
+  });
+
+  // The cap counts chunks, not empty ones only: a body in exactly the cap's
+  // worth of one-byte chunks is read, and one chunk more is refused.
+  it('accepts a body in exactly the chunk cap, one byte a chunk', async () => {
+    const spy = recorder();
+    const res = await worker.fetch(streamed(eventOfSize(MAX_BODY_CHUNKS), 1).request, spy.env);
+
+    expect(res.status).toBe(204);
+    expect(spy.written).toHaveLength(1);
+  });
+
+  it('refuses a body one chunk over the chunk cap with 413', async () => {
+    const spy = recorder();
+    const res = await worker.fetch(streamed(eventOfSize(MAX_BODY_CHUNKS + 1), 1).request, spy.env);
+
+    expect(res.status).toBe(413);
+    expect(spy.written).toEqual([]);
+  });
+
   // The headroom limits.ts claims, computed from the stored lengths and the
   // envelope the site's own beacon builds, so neither can grow past the ceiling
   // without this failing.
@@ -405,8 +478,7 @@ describe('request body size', () => {
   }
 
   // Cancelling the rest of an oversized body is housekeeping: a cancel that
-  // fails must not turn the 413 into a body-read failure. Ported from the ask
-  // Worker's test of the same name.
+  // fails must not turn the 413 into a body-read failure.
   it('still refuses an oversized body with 413 when cancelling the rest of it fails', async () => {
     const spy = recorder();
     const res = await worker.fetch(endless(() => Promise.reject(new Error('cancel failed'))), spy.env);
@@ -436,8 +508,7 @@ describe('request body deadline', () => {
 
   /**
    * A POST whose body arrives as `chunks`, each after `delayMs`, closed only if
-   * `close`. Records whether the handler cancelled it. Shaped on the ask
-   * Worker's `trickled`.
+   * `close`. Records whether the handler cancelled it.
    */
   function trickled(chunks: string[], { delayMs, close }: { delayMs: number; close: boolean }) {
     const encoder = new TextEncoder();
@@ -479,7 +550,7 @@ describe('request body deadline', () => {
     return { pending, settled: () => settled };
   }
 
-  it('cuts off a body that never finishes at the deadline, with 503 and CORS, and cancels it', async () => {
+  it('cuts off a body that never finishes at the deadline, with 408 and CORS, and cancels it', async () => {
     vi.useFakeTimers();
     const spy = recorder();
     const { request, cancelled } = trickled(['{"name":"search","props":{"search_te'], { delayMs: 10, close: false });
@@ -491,7 +562,7 @@ describe('request body deadline', () => {
     expect(run.settled(), 'still waiting at the deadline').toBe(true);
 
     const res = await run.pending;
-    expect(res.status).toBe(503);
+    expect(res.status).toBe(408);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
     expect(cancelled()).toBe(true);
     expect(spy.written).toEqual([]);
@@ -508,7 +579,7 @@ describe('request body deadline', () => {
 
     await vi.advanceTimersByTimeAsync(BODY_READ_DEADLINE_MS);
     expect(run.settled(), 'still waiting at the deadline').toBe(true);
-    expect((await run.pending).status).toBe(503);
+    expect((await run.pending).status).toBe(408);
   });
 
   it('still records a slow body that finishes inside the deadline', async () => {
