@@ -30,14 +30,17 @@ function readNdjson<T>(name: string, dir: string = NDJSON_DIR): T[] {
   return text ? text.split('\n').map((l) => JSON.parse(l) as T) : [];
 }
 
-const topicRows = (): TopicRow[] => readNdjson<TopicRow>('topics');
-const topicById = () => new Map(topicRows().map((t) => [t.item_id, t]));
+const topicRows = (dir: string): TopicRow[] => readNdjson<TopicRow>('topics', dir);
+const topicById = (dir: string) => new Map(topicRows(dir).map((t) => [t.item_id, t]));
 
-/** Map every content item id → its topic refs (fine tag or theme + parent theme slug). */
-export function topicsByItemId(): Map<string, TopicRef[]> {
-  const byId = topicById();
+/**
+ * Map every content item id → its topic refs (fine tag or theme + parent theme slug).
+ * `ndjsonDir` defaults to the committed NDJSON; tests pass a fixture directory.
+ */
+export function topicsByItemId(ndjsonDir: string = NDJSON_DIR): Map<string, TopicRef[]> {
+  const byId = topicById(ndjsonDir);
   const out = new Map<string, TopicRef[]>();
-  for (const it of readNdjson<ItemTopicRow>('item_topics')) {
+  for (const it of readNdjson<ItemTopicRow>('item_topics', ndjsonDir)) {
     const t = byId.get(it.topic_id);
     if (!t) continue;
     const ref: TopicRef = { slug: t.slug, label: t.label, theme: t.tier === 'tag' ? (t.theme_slug as string) : t.slug };
@@ -85,9 +88,9 @@ export function catalogJoinKey(type: 'software' | 'database', url: string, name:
  * place the `item_id` prefix is turned back into a content type, so the topic lookup,
  * the orphan check and the id lookup below can't drift apart on it.
  */
-function catalogIdByJoinKey(): Map<string, string> {
+function catalogIdByJoinKey(ndjsonDir: string = NDJSON_DIR): Map<string, string> {
   const out = new Map<string, string>();
-  for (const r of readNdjson<{ item_id: string; url: string; name: string }>('catalog')) {
+  for (const r of readNdjson<{ item_id: string; url: string; name: string }>('catalog', ndjsonDir)) {
     const type = r.item_id.startsWith('sw:') ? 'software' : r.item_id.startsWith('db:') ? 'database' : null;
     if (type) out.set(catalogJoinKey(type, r.url, r.name), r.item_id);
   }
@@ -123,14 +126,14 @@ export function catalogItemIdLookup(): (
  * INVENTORY rows are exempt — they have no site JSON. Drives the build guard.
  */
 export function unresolvedTopicItems(
-  paperIds: Set<string>,
-  catalogKeys: Set<string>,
-  datasetEntryIds: Set<string>,
+  resolved: { paperIds: Set<string>; catalogKeys: Set<string>; datasetEntryIds: Set<string> },
+  ndjsonDir: string = NDJSON_DIR,
 ): string[] {
-  const idToKey = new Map([...catalogIdByJoinKey()].map(([k, id]) => [id, k]));
-  const inventoryIds = new Set(readNdjson<{ item_id: string }>('dataset_rows').map((r) => r.item_id));
+  const { paperIds, catalogKeys, datasetEntryIds } = resolved;
+  const idToKey = new Map([...catalogIdByJoinKey(ndjsonDir)].map(([k, id]) => [id, k]));
+  const inventoryIds = new Set(readNdjson<{ item_id: string }>('dataset_rows', ndjsonDir).map((r) => r.item_id));
   const bad: string[] = [];
-  for (const id of new Set(readNdjson<ItemTopicRow>('item_topics').map((r) => r.item_id))) {
+  for (const id of new Set(readNdjson<ItemTopicRow>('item_topics', ndjsonDir).map((r) => r.item_id))) {
     if (id.startsWith('paper:')) { if (!paperIds.has(id)) bad.push(id); }
     else if (id.startsWith('sw:') || id.startsWith('db:')) { const k = idToKey.get(id); if (!k || !catalogKeys.has(k)) bad.push(id); }
     // A ds: tag resolves iff it is an inventory row (exempt) OR a datasets.json entry.
@@ -167,14 +170,14 @@ export function topicAssignmentStats(ndjsonDir: string = NDJSON_DIR): {
 }
 
 /** Build the theme→tag tree with per-content-type counts. */
-export function buildTopicsModel(): TopicsData {
-  const rows = topicRows();
+export function buildTopicsModel(ndjsonDir: string = NDJSON_DIR): TopicsData {
+  const rows = topicRows(ndjsonDir);
   const byId = new Map(rows.map((t) => [t.item_id, t]));
-  const itemType = new Map(readNdjson<ItemRow>('items').map((i) => [i.id, i.type]));
+  const itemType = new Map(readNdjson<ItemRow>('items', ndjsonDir).map((i) => [i.id, i.type]));
 
   const direct = new Map<string, Set<string>>(); // topic slug → directly-tagged item ids
   for (const t of rows) direct.set(t.slug, new Set());
-  for (const it of readNdjson<ItemTopicRow>('item_topics')) {
+  for (const it of readNdjson<ItemTopicRow>('item_topics', ndjsonDir)) {
     const t = byId.get(it.topic_id);
     if (t) direct.get(t.slug)!.add(it.item_id);
   }

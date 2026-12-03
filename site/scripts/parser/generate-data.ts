@@ -413,7 +413,7 @@ export function generateData(
   }
 
   const datasetEntryIds = new Set(datasets.entries.map((e) => e.id));
-  const orphanTopics = unresolvedTopicItems(paperIds, catalogKeys, datasetEntryIds);
+  const orphanTopics = unresolvedTopicItems({ paperIds, catalogKeys, datasetEntryIds });
   if (orphanTopics.length > 0) {
     throw new Error(
       `generate-data: ${orphanTopics.length} topic tag(s) point at items absent from the site ` +
