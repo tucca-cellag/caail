@@ -217,25 +217,30 @@ function assertItemsOnAxis(items: ItemRow[]): void {
  * Library-wide topic-assignment stats for the dashboard panel.
  *
  * Three deliberately distinct numbers — conflating them overstates coverage:
- *   - `assignments`   raw `item_topics` rows (an item tagged with 3 topics counts 3×)
- *   - `taggedItems`   DISTINCT content items carrying at least one topic
- *   - `taggableItems` all content items, i.e. everything that *could* be tagged
+ *   - `assignments`   `item_topics` rows on those items (an item tagged with 3 topics counts 3×)
+ *   - `taggedItems`   DISTINCT items carrying at least one topic
+ *   - `taggableItems` every item that *could* be tagged
  *
- * `topic:` rows in items.ndjson are the topics themselves, not content, so they are
- * excluded from the denominator.
+ * All three count ONE population: every item, as the DB holds it, of a content type on
+ * the topic axis (TOPIC_CONTENT_TYPES). That is papers in every section, software,
+ * databases, datasets with their inventory rows as well as their curated entries, and
+ * field reports, which is also what each theme's `counts.total` counts, so the dashboard's
+ * "X of Y items" and the theme bars beneath it measure the same things. `topic:` rows in
+ * items.ndjson are the topics themselves and fall outside it.
  */
 export function topicAssignmentStats(ndjsonDir: string = NDJSON_DIR): {
   assignments: number;
   taggedItems: number;
   taggableItems: number;
 } {
-  const rows = readNdjson<ItemTopicRow>('item_topics', ndjsonDir);
-  const items = readNdjson<ItemRow>('items', ndjsonDir).filter((i) => i.type !== 'topic');
-  const contentIds = new Set(items.map((i) => i.id));
-  const tagged = new Set(rows.map((r) => r.item_id).filter((id) => contentIds.has(id)));
+  const onAxis = new Set<string>(TOPIC_TYPE_KEYS);
+  const contentIds = new Set(
+    readNdjson<ItemRow>('items', ndjsonDir).filter((i) => onAxis.has(i.type)).map((i) => i.id),
+  );
+  const rows = readNdjson<ItemTopicRow>('item_topics', ndjsonDir).filter((r) => contentIds.has(r.item_id));
   return {
     assignments: rows.length,
-    taggedItems: tagged.size,
+    taggedItems: new Set(rows.map((r) => r.item_id)).size,
     taggableItems: contentIds.size,
   };
 }

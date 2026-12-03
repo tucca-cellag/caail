@@ -3,7 +3,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { buildTopicsModel, topicsByItemId, catalogNameKey, catalogJoinKey, unresolvedTopicItems } from './topics.js';
+import {
+  buildTopicsModel, topicsByItemId, catalogNameKey, catalogJoinKey, unresolvedTopicItems, topicAssignmentStats,
+} from './topics.js';
 import { FX, writeTopicAxisFixture } from './topic-axis-fixture.js';
 
 describe('field reports on the topic axis (fixture corpus)', () => {
@@ -37,6 +39,17 @@ describe('field reports on the topic axis (fixture corpus)', () => {
     // items.ndjson, tagged, and counted by nothing.
     const dir = writeTopicAxisFixture({ extraItems: [{ id: 'talk:some-lecture', type: 'talk', slug: 'some-lecture' }] });
     expect(() => buildTopicsModel(dir)).toThrow(/talk/);
+  });
+
+  it('counts the By the Numbers coverage over one population: the items of the axis\'s types', () => {
+    // The fixture holds one paper and two reports, all tagged, and one untagged report;
+    // a fifth tag row names an item the corpus does not hold. That row is not a tag on any
+    // counted item, so it must not swell the tag count beside "X of Y items".
+    const dir = writeTopicAxisFixture({
+      extraItems: [{ id: 'report:fx-untagged-2026', type: 'report', slug: 'fx-untagged-2026' }],
+      extraItemTopics: [{ item_id: 'report:fx-not-held', topic_id: `topic:${FX.theme}` }],
+    });
+    expect(topicAssignmentStats(dir)).toEqual({ assignments: 3, taggedItems: 3, taggableItems: 4 });
   });
 
   it('refuses an item whose id does not carry its type\'s prefix', () => {
