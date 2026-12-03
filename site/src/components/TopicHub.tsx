@@ -9,8 +9,9 @@ import { topicHref } from '../lib/topic-chips';
 import HubFilterBar from './HubFilterBar';
 import { readSecondary, matchesTier, matchesBand, type Secondary } from '../lib/hub-filters';
 import { chipStyle } from '../lib/theme-colors';
-import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, leadCoverageLine } from '../lib/topic-curators';
+import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, LEAD_CV_ASK, leadCoverageLine } from '../lib/topic-curators';
 import { COMMUNITY_PATH } from '../lib/community';
+import { CONTACT_EMAIL } from '../lib/report';
 
 type TopicRef = { slug: string; label: string; theme: string };
 type Counts = { paper: number; software: number; database: number; dataset: number; total: number };
@@ -164,7 +165,8 @@ function ThemeIndex() {
         <p class="th-recruit-lede">{leadCoverageLine()}</p>
         <p class="th-recruit-body">
           {LEAD_GUARANTEE} {LEAD_ASK}{' '}
-          <a href={`${BASE.replace(/\/$/, '')}${COMMUNITY_PATH}`}>get in touch</a>.
+          <a href={`${BASE.replace(/\/$/, '')}${COMMUNITY_PATH}`}>get in touch</a>.{' '}
+          {LEAD_CV_ASK} <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
         </p>
       </aside>
     </div>

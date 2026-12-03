@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { CONTACT_EMAIL } from '../src/lib/report';
 
 // ---------------------------------------------------------------------------
 // Talks.md → grouped inline embeds on /talks
@@ -285,8 +286,8 @@ test('curation asks for topic leads and for feedback on the method itself', asyn
   // describing the process.
   await expect(main).toContainText('Becoming a topic lead');
   await expect(main).toContainText('Feedback on this methodology');
-  // The lead ask is reachable from the section that explains the role, not only
-  // from the bottom of the page.
+  // "Get in touch" is reachable from the body, not only from the table of contents:
+  // the roadmap's items link to it. The lead ask's own reach is checked after this.
   const contact = main.locator('h2[id$="get-in-touch"]');
   await expect(contact).toHaveCount(1);
   const id = await contact.getAttribute('id');
@@ -295,6 +296,11 @@ test('curation asks for topic leads and for feedback on the method itself', asyn
   // so a bare count is >= 1 even with every body cross-link deleted — the assertion
   // passed while proving nothing. Excluding it counts only real body references.
   expect(await main.locator(`a[href="#${id}"]:not(.sl-anchor-link)`).count()).toBeGreaterThanOrEqual(1);
+  // The lead ask is reachable from the section that explains the role, not only from the bottom of the page: section
+  // 3's tip carries it, the contact address as a mailto link.
+  await expect(
+    main.locator(`aside.starlight-aside--tip[aria-label="Most themes are still open"] a[href="mailto:${CONTACT_EMAIL}"]`),
+  ).toHaveCount(1);
 });
 
 test('curation quotes no accuracy figure, only the process', async ({ page }) => {

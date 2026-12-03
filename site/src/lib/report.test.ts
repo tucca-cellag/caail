@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
   CAAIL_REPO,
+  CONTACT_EMAIL,
   CORRECTION_EMAIL,
   CORRECTION_TEMPLATE,
   correctionIssueUrl,
@@ -220,11 +221,11 @@ describe('the contact address', () => {
   const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
   it('is the one the footer gives', () => {
-    expect(CORRECTION_EMAIL).toBe(ACCESSIBILITY_CONTACT);
+    expect(CONTACT_EMAIL).toBe(ACCESSIBILITY_CONTACT);
   });
 
   it.each(['CODE_OF_CONDUCT.md', 'Community.md', 'site/src/content/docs/curation.mdx'])('is the one %s gives', (file) => {
     const given = readFileSync(`${REPO_ROOT}${file}`, 'utf-8').match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g) ?? [];
-    expect([...new Set(given)]).toEqual([CORRECTION_EMAIL]);
+    expect([...new Set(given)]).toEqual([CONTACT_EMAIL]);
   });
 });

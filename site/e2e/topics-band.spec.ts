@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { topics, type TopicCounts } from './data';
+import { CONTACT_EMAIL } from '../src/lib/report';
 
 // ---------------------------------------------------------------------------
 // TopicsBand — the homepage subject band (tucca-cellag/caail-planning#199).
@@ -134,6 +135,19 @@ test('the recruitment banner agrees with the cards about how many themes are ope
   // its theme, while those placements are still being re-verified. Trim this copy and the
   // guarantee disappears silently, so it is pinned.
   await expect(banner).toContainText('not a guarantee that every entry in it is right');
+});
+
+// The homepage band and the Topics hub render the same Topic leads panel wording (LEAD_CV_ASK in topic-curators.ts),
+// so both are checked here: each asks for a CV and gives CAAIL's contact address as a working mailto link. The ask is
+// pinned as text, like the guarantee above, since topic-curators.ts imports topics.json, which a spec cannot import.
+test('both Topic leads panels ask for a CV by email', async ({ page }) => {
+  for (const [route, selector] of [['./', '#topics .recruit'], ['./topics/', '.th-recruit']] as const) {
+    if (route !== './') await page.goto(route);
+    const panel = page.locator(selector);
+    await expect(panel, `${route} has its Topic leads panel`).toBeVisible();
+    await expect(panel).toContainText(`Send your CV, and the theme you work in, to ${CONTACT_EMAIL}.`);
+    await expect(panel.locator(`a[href="mailto:${CONTACT_EMAIL}"]`)).toHaveText(CONTACT_EMAIL);
+  }
 });
 
 test('the band stays out of the search index', async ({ page }) => {

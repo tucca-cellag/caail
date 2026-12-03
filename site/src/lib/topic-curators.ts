@@ -95,6 +95,13 @@ export const LEAD_ASK =
   'What a lead commits to is still being worked out with the people who might take it on. ' +
   'If you work in one of these areas,';
 
+/**
+ * How to offer to lead a theme: a CV, and the theme, by email. Both panels follow it with CAAIL's contact address
+ * (`CONTACT_EMAIL` in `report.ts`) as a mailto link, and the Curation page restates it, which
+ * `curation-page.test.ts` holds to this wording.
+ */
+export const LEAD_CV_ASK = 'Send your CV, and the theme you work in, to';
+
 /** The headline figure, phrased once so both surfaces cannot disagree about it. */
 export function leadCoverageLine(): string {
   const { open, total } = curatorCoverage();
