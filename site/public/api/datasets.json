@@ -6795,21 +6795,23 @@
       "columns": {
         "Study": "Distinct muscle stem cell fates correlated with hyperplasia and hypertrophy during skeletal muscle growth in rainbow trout",
         "Paper": "[preprint](https://doi.org/10.64898/2026.01.28.702282)",
-        "Data": "supplementary",
+        "Data": "[`GSE276580`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580)",
         "Type": "scRNA-seq",
         "Species": "*Oncorhynchus mykiss*",
         "Tissue": "Muscle",
-        "Description": "Single-cell atlas of muscle-derived cells across five growth stages; 15 resident populations including eight myogenic subtypes; RNA-velocity reveals distinct hyperplasia vs hypertrophy trajectories and a pax7+/pdgfrα+ subpopulation; bioRxiv preprint naming no data deposit, whose additional files include the top-100 marker genes of the myogenic and mesenchymal clusters (Tables S3–S4) and SAMap mapping scores against human muscle atlases (Tables S5–S9)",
-        "Size": "—",
+        "Description": "Single-cell atlas of muscle-derived cells across five growth stages; 15 resident populations including eight myogenic subtypes; RNA-velocity reveals distinct hyperplasia vs hypertrophy trajectories and a pax7+/pdgfrα+ subpopulation. The bioRxiv preprint names no data deposit; GEO `GSE276580` holds 12 white-muscle samples at the preprint's five body weights (10 g to 1.5 kg), and its BioProject, [`PRJNA1147780`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1147780), submitted by INRAE's LPGP, describes this atlas. The preprint's additional files include the top-100 marker genes of the myogenic and mesenchymal clusters (Tables S3–S4) and SAMap mapping scores against human muscle atlases (Tables S5–S9)",
+        "Size": "12 samples",
         "Area of research": "Muscle stem-cell biology"
       },
       "links": [
-        "https://doi.org/10.64898/2026.01.28.702282"
+        "https://doi.org/10.64898/2026.01.28.702282",
+        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580",
+        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1147780"
       ],
       "paperDoi": "10.64898/2026.01.28.702282",
-      "dataStatus": "supplementary",
-      "accession": null,
-      "dataUrl": null,
+      "dataStatus": "deposit",
+      "accession": "GSE276580",
+      "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580",
       "dataDoi": null,
       "topics": [
         {
