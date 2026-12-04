@@ -285,10 +285,11 @@ absence of a stale `./X.md` link — so you confirm the *content* shipped, not j
 **Check where you are first: `git branch --show-current`.** Step 5 changed nothing local: you are still
 on the branch you ran it from, and the shipped branch and any worktree holding it are still here.
 **This step removes nothing.** It stops this work's preview servers, leaves the managed worktree in
-place, gathers evidence while changing nothing, and prints a cleanup list for the maintainer. The
-session runs none of the list's commands; each is the maintainer's to run or skip. A removal takes files
-git cannot see, and whether git refuses one depends on state that is easy to misread, so the commands go
-to the person who can see the whole machine.
+place, gathers evidence while changing nothing, and prints a cleanup list for the maintainer. The list
+covers only what this session provably made, plus the shipped branch, and carries a command only where
+the evidence for it is clean. The session runs none of the list's commands; each is the maintainer's to
+run or skip. A removal takes files git cannot see, and whether git refuses one depends on state that is
+easy to misread, so the commands go to the person who can see the whole machine.
 
 - **Stop this work's preview servers.** Stopping a process is not a removal. Naming one port is not
   enough: `pnpm preview` is given a free port per run, so real leaks sit on 4370, 4399, 4402-4406 and
@@ -303,19 +304,23 @@ to the person who can see the whole machine.
   or one with no managed worktree, skips this.
 - **Gather evidence, changing nothing.** Run `git fetch origin main` first. Find the worktrees from git
   rather than from memory, so a compacted session cannot lose one: `git worktree list --porcelain`
-  prints every worktree's path, and each `detached` entry under `.claude/worktrees/` or in a temporary
-  directory is a scratch candidate, such as the worktree for testing the combined tree
-  (`reference/gotchas.md`). The items are this session's managed worktree, every scratch candidate, any
-  worktree made by hand that holds the shipped branch, any stale or superseded predecessor worktree or
-  branch of this work, and the shipped local branch.
+  prints every worktree's path. This PR's scratch worktrees are the entries whose path ends in
+  `caail-pr-<n>-combined` or `caail-pr-<n>-stale`, with `<n>` this PR's number, the names the
+  combined-tree test gives them (`reference/gotchas.md`). Any other `detached` entry was not made by
+  this session: name it in the report as "not made by this session", with no command. An entry marked
+  `prunable` has lost its directory, wholly or in part (a purged temporary directory, say): give it no
+  `cd` or status evidence, and list it on its own with `git worktree prune` as its command, which prunes
+  every such entry, not only this one. The items are this session's managed worktree, this PR's scratch
+  worktrees, any worktree made by hand that holds the shipped branch, any stale or superseded
+  predecessor worktree or branch of this work, and the shipped local branch.
 
   For each worktree, run `git status --porcelain` and `git status --porcelain --ignored=matching` in it.
   The first shows tracked changes and untracked files; on a scratch worktree, tracked changes usually
-  mean a gate run rewrote generated outputs, and they make a plain `git worktree remove` refuse. The
-  second lists the ignored entries, but a directory that matches an ignore pattern comes back as one
-  line (`!! internal-docs/`), not its contents. So for each such directory other than `node_modules/`
-  and build output, list its files with `git ls-files --others --ignored --exclude-standard -- <dir>`,
-  so a spec under `internal-docs/` shows up by name; a `*.local.md` copy already does.
+  mean a gate run rewrote generated outputs. The second lists the ignored entries, but a directory that
+  matches an ignore pattern comes back as one line (`!! internal-docs/`), not its contents. So for each
+  such directory other than `node_modules/` and build output, list its files with
+  `git ls-files --others --ignored --exclude-standard -- <dir>`, so a spec under `internal-docs/` shows
+  up by name; a `*.local.md` copy already does.
 
   For each checkout that holds the shipped branch, the primary one included, run
   `git status --porcelain --untracked-files=no` in it.
@@ -324,24 +329,35 @@ to the person who can see the whole machine.
   `git cherry -v origin/main <branch>` when that lists anything. In `git cherry` output a `-` line is a
   commit whose change is already in `main`, and a `+` line is one with no equivalent there; a squash of
   several commits shows every one of them as `+`, since no single commit in `main` matches any of them.
+  For the branch just shipped, a `+` line means work the PR did not carry, unless the PR was
+  squash-merged, so check the PR's merge method with the maintainer. Never print `-D` for it.
 - **Print the cleanup list for the maintainer**, each item named by its path or branch with its
-  evidence beside it, as commands in an order that works:
+  evidence beside it. An item gets a command only when its evidence is clean; any other item is named
+  with its evidence and no command. In an order that works:
   1. Fast-forward `main` in the checkout that `git worktree list` shows on `[main]`:
      `cd <that checkout> && git merge --ff-only origin/main`. When no checkout holds `main`,
      `git fetch origin main:main` instead.
-  2. For each checkout that still holds the shipped branch, since `git branch -d` refuses a branch that
-     is checked out: when its `git status --porcelain --untracked-files=no` printed nothing,
+  2. For each checkout that still holds the shipped branch, when that branch's `-d` is printed (item 4),
+     since `git branch -d` refuses a branch that is checked out: when its
+     `git status --porcelain --untracked-files=no` printed nothing,
      `cd <that checkout> && git switch main`, or `git switch --detach origin/main` when another worktree
      holds `main`. When it printed anything, drop that checkout's switch, its worktree removal and its
-     branch's `-d` from the list, and show the status as the reason.
-  3. `git worktree remove <path>`, without `--force`, for each worktree item, beside the tracked changes
-     and the ignored files by name from the evidence. Tracked changes mean it will refuse.
-  4. `git branch -d <branch>` for each branch item, run in the checkout holding the updated `main`. When
-     item 1 used `git fetch origin main:main` and no checkout ends up on `main`, give this its own line
-     instead: run it from any checkout after the fetch. `-d` then checks the branch against its upstream
-     while that remote-tracking ref exists, and otherwise against that checkout's `HEAD`, so a refusal
-     from a checkout on an unrelated branch says nothing about the shipped branch.
+     branch's `-d`, and show the status as the reason.
+  3. `git worktree remove <path>`, without `--force`, for each worktree item whose
+     `git status --porcelain` printed nothing, beside the ignored files by name from the evidence, which
+     the removal deletes. A worktree with tracked changes or untracked files is named with its status and
+     no command.
+  4. `git branch -d <branch>` for each branch item whose `git log --oneline origin/main..<branch>`
+     printed nothing, run in the checkout holding the updated `main`. A branch whose log lists commits is
+     named with its `git log` and `git cherry -v` output and no command: while a stale `origin/<branch>`
+     ref exists, `-d` compares the branch with that ref and may not stop the deletion. When item 1 used
+     `git fetch origin main:main` and no checkout ends up on `main`, give `-d` its own line instead: run
+     it from any checkout after the fetch. `-d` then checks the branch against its upstream while that
+     remote-tracking ref exists, and otherwise against that checkout's `HEAD`, so a refusal from a
+     checkout on an unrelated branch says nothing about the shipped branch.
+  5. `git worktree prune`, on its own, when any entry was `prunable`.
 
+  Beside these, name with no command every detached worktree not made by this session.
   **Mark "run only after this session has exited"** on any item that removes or switches a worktree the
   session still occupies: a worktree-isolated session's own worktree, an inherited worktree it cannot
   exit, or the primary checkout it returned to. Put those items last, each switch or removal still
@@ -355,9 +371,10 @@ to the person who can see the whole machine.
   `cd <path> && git status --porcelain` and `cd <path> && git status --porcelain --ignored=matching`
   (then the `git ls-files` listing above for a matched directory) for a worktree,
   `cd <path> && git status --porcelain --untracked-files=no` for a checkout holding the shipped branch,
-  whose output decides item 2 as above, and `git log --oneline origin/main..<branch>` with
-  `git cherry -v origin/main <branch>` for a branch. Its own worktree and its branch are items like any
-  other, marked to run only after this session has exited.
+  and `git log --oneline origin/main..<branch>` with `git cherry -v origin/main <branch>` for a branch.
+  After them it prints the item's command with the rule above that decides it (the status printed
+  nothing, or the log printed nothing), for the maintainer to run only when that rule holds. Its own
+  worktree and its branch are items like any other, marked to run only after this session has exited.
 
 ### 9. Close the trackers
 Do this **last**, not at merge. CAAIL only counts as shipped once the deploy is green, so a ticket closed
