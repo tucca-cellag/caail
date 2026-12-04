@@ -46,6 +46,7 @@ import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SC
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
 import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
+import { escapeRegExp } from '../../src/lib/escape-regexp.ts';
 import { GITHUB_BLOB_BASE } from '../dedicated-links.ts';
 import { RETIRED_BASES, SITE_BASE, SITE_ORIGIN, SITE_URL } from '../../src/content/site-config.ts';
 import { buildPapersModel } from './papers.js';
@@ -195,7 +196,9 @@ describe('index.json manifest', () => {
     for (const [where, m] of [['buildManifest', manifest], ['site/public/api/index.json', committed]] as const) {
       const use = (m.endpoints as { path: string; use: string }[]).find((e) => e.path === 'topics.json')!.use;
       expect(use, `${where}: the topics.json entry says "all content types"`).not.toMatch(/\ball content types\b/i);
-      const missing = TOPIC_CONTENT_TYPES.filter((t) => !new RegExp(`\\b${t.plural}\\b`).test(use)).map((t) => t.plural);
+      const missing = TOPIC_CONTENT_TYPES
+        .filter((t) => !new RegExp(`\\b${escapeRegExp(t.plural)}\\b`).test(use))
+        .map((t) => t.plural);
       expect(missing, `${where}: the topics.json entry does not name ${missing.join(', ')}: ${use}`).toEqual([]);
     }
   });
