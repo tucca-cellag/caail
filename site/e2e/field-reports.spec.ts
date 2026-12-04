@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { awaitHydrated } from './hydration';
+import { escapeRegExp } from '../src/lib/escape-regexp';
 
 /**
  * Ground truths read from the parser's generated reports.json rather than
@@ -93,6 +94,44 @@ test('each report topic chip leads to a /topics/ view that lists that report', a
     await awaitHydrated(page, 'TopicHub');
     // The hub links a report to its own card, by the id the card carries on this page.
     await expect(page.locator(`a.th-item[href$="#${card}"]`), `${href} does not list #${card}`).toHaveCount(1);
+  }
+});
+
+test('a report the /topics/ hub lists says when a newer edition supersedes it', async ({ page }) => {
+  // A topic tag says nothing about recency, so the hub listed a tagged superseded edition
+  // exactly like a current one, under a chip that leads there from the edition's own card.
+  // Each listed edition is checked against what this page says of it: its card's
+  // "superseded · see <edition>" link, or none. Read from the page, not from reports.json,
+  // so no copy of the anchor rule is needed here.
+  await page.goto('./field-reports/');
+  await awaitHydrated(page, 'FieldReports');
+  const cards = await page.locator('.cb-card').evaluateAll((els) =>
+    els.map((card) => ({
+      card: card.id,
+      successor: card.querySelector('a.fr-super-link')?.getAttribute('href') ?? null,
+      chips: [...card.querySelectorAll('a.topic-chip')].map((a) => a.getAttribute('href') ?? ''),
+    })),
+  );
+  const listed = cards.filter((c) => c.chips.length > 0);
+  test.skip(listed.length === 0, 'no field report carries a topic, so the hub lists none');
+
+  for (const { card, successor, chips } of listed) {
+    for (const href of chips) {
+      await page.goto(href);
+      await awaitHydrated(page, 'TopicHub');
+      const row = page.locator('.th-items > li', { has: page.locator(`a.th-item[href$="#${card}"]`) });
+      await expect(row, `${href} does not list #${card}`).toHaveCount(1);
+      const note = row.locator('.th-edition-note');
+      if (successor === null) {
+        await expect(note, `${href} marks the current edition #${card} as superseded`).toHaveCount(0);
+        continue;
+      }
+      await expect(note, `${href} lists the superseded edition #${card} with no note`).toBeVisible();
+      await expect(note.locator('a')).toHaveAttribute('href', new RegExp(`${escapeRegExp(successor)}$`));
+      // The note is new markup inside a link list, on a view no other axe run loads.
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(results.violations).toEqual([]);
+    }
   }
 });
 

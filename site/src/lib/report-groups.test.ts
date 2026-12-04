@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { assertOldestFirst, assertUniqueAnchors, reportGroups, reportSections, seriesAnchor } from './report-groups';
+import {
+  assertOldestFirst, assertUniqueAnchors, reportGroups, reportSections, seriesAnchor, supersedingEdition,
+  type ReportRecord,
+} from './report-groups';
 
 describe('seriesAnchor', () => {
   it('namespaces a recurring series by its slug', () => {
@@ -57,6 +60,42 @@ describe('reportGroups over the committed data', () => {
     for (const g of reportGroups()) {
       expect(g.label.endsWith(` ${g.current.editionLabel}`), g.current.title).toBe(false);
       expect(g.label.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('supersedingEdition', () => {
+  const rec = (id: string, current: boolean, supersededBy: string | null): ReportRecord => ({
+    id, title: id, url: null, seriesSlug: 's', editionLabel: id.slice(-4), current, supersededBy,
+    seriesEditions: ['report:s-2024', 'report:s-2026'], topics: [],
+  });
+  const newer = rec('report:s-2026', true, null);
+  const older = rec('report:s-2024', false, 'report:s-2026');
+
+  it('names the current edition for a superseded one, from its supersededBy', () => {
+    expect(supersedingEdition(older, [older, newer])).toBe(newer);
+  });
+
+  it('is null for a current edition', () => {
+    expect(supersedingEdition(newer, [older, newer])).toBeNull();
+  });
+
+  it('throws rather than dropping the note when supersededBy names an edition not held', () => {
+    expect(() => supersedingEdition(older, [older])).toThrow(/report:s-2026/);
+  });
+
+  it('throws when current and supersededBy disagree', () => {
+    expect(() => supersedingEdition(rec('report:s-2024', true, 'report:s-2026'), [newer])).toThrow(/current/);
+    expect(() => supersedingEdition(rec('report:s-2024', false, null), [newer])).toThrow(/current/);
+  });
+
+  it('resolves every superseded edition in the committed data to a current one', () => {
+    for (const g of reportGroups()) {
+      for (const r of g.editions) {
+        const next = supersedingEdition(r);
+        if (r.current) expect(next, r.id).toBeNull();
+        else expect(next?.current, `${r.id} → ${r.supersededBy}`).toBe(true);
+      }
     }
   });
 });

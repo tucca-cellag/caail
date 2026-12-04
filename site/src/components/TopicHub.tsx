@@ -7,7 +7,7 @@ import papers from '../content/data/papers.json';
 import datasets from '../content/data/datasets.json';
 import reports from '../content/data/reports.json';
 import { topicHref } from '../lib/topic-chips';
-import { editionAnchor } from '../lib/report-groups';
+import { editionAnchor, supersedingEdition, type ReportRecord } from '../lib/report-groups';
 import { TOPIC_CONTENT_TYPES, type TopicCounts, type TopicType } from '../lib/topic-types';
 import HubFilterBar from './HubFilterBar';
 import { readSecondary, matchesTier, matchesBand, type Secondary } from '../lib/hub-filters';
@@ -34,6 +34,10 @@ const BASE = import.meta.env.BASE_URL;
 // publisher: the card badges the edition current or superseded and links forward to the
 // current one, and recommending a superseded edition is the mistake that page exists to
 // prevent. The ask Worker links a report the same way (workers/ask/src/corpus.ts).
+// A tag says nothing about recency, so a superseded edition also says so here, in the
+// list itself, with a link to the current edition's card (`EditionNote`). Which editions
+// are superseded is read from the record's own flags (supersedingEdition), never from a
+// year in its title.
 type Item = {
   kind: TopicType;
   label: string;
@@ -42,8 +46,13 @@ type Item = {
   /** null for papers and field reports, which carry no license */
   tier: string | null;
   citationCount: number | null;
+  /** a superseded field-report edition: the current edition that replaces it */
+  supersededBy?: { label: string; url: string };
 };
 type Listed = Omit<Item, 'kind'>;
+
+/** A field-report edition's own card on /field-reports/, which badges it current or superseded. */
+const reportCardUrl = (id: string) => `${BASE}field-reports/#${editionAnchor(id)}`;
 
 // One builder per content type on the topic axis (TOPIC_CONTENT_TYPES). Checked against
 // that list just below, so a type added there with nothing listed here fails the build
@@ -65,13 +74,17 @@ const LISTED: Record<TopicType, () => Listed[]> = {
     tier: (e.tier as string) ?? null,
     citationCount: e.citationCount ?? null,
   })),
-  report: () => (reports.reports as any[]).map((r) => ({
-    label: r.title,
-    url: `${BASE}field-reports/#${editionAnchor(r.id)}`,
-    topics: r.topics as TopicRef[],
-    tier: null,
-    citationCount: null,
-  })),
+  report: () => (reports.reports as unknown as ReportRecord[]).map((r) => {
+    const next = supersedingEdition(r);
+    return {
+      label: r.title,
+      url: reportCardUrl(r.id),
+      topics: r.topics as TopicRef[],
+      tier: null,
+      citationCount: null,
+      ...(next ? { supersededBy: { label: next.title, url: reportCardUrl(next.id) } } : {}),
+    };
+  }),
 };
 const unlisted = TOPIC_CONTENT_TYPES.filter((t) => typeof LISTED[t.type] !== 'function');
 if (unlisted.length > 0) {
@@ -104,6 +117,24 @@ function CountPills({ c }: { c: TopicCounts }) {
         </span>
       ))}
     </span>
+  );
+}
+
+/**
+ * The note under a superseded field-report edition: that it is an earlier edition, and a
+ * link to the current one's card.
+ *
+ * The link's text is the current edition's full title, so it reads unambiguously in a
+ * screen reader's list of links, where "see 2026" would not (WCAG 2.4.4). It is underlined
+ * because it sits in a line of muted text, where colour alone does not mark a link
+ * (axe `link-in-text-block`; see `.th-lead-full a`). The separator is a real text node, so
+ * a copied selection keeps it.
+ */
+function EditionNote({ current }: { current: { label: string; url: string } }) {
+  return (
+    <p class="th-edition-note">
+      Earlier edition{' · '}current: <a href={current.url}>{current.label}</a>
+    </p>
   );
 }
 
@@ -242,7 +273,10 @@ function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
             <h3 class="th-group-h">{heading} <span class="th-group-n">{group.length}</span></h3>
             <ul class="th-items">
               {group.map((it) => (
-                <li><a class="th-item" href={it.url} target={it.url.startsWith('http') ? '_blank' : undefined} rel={it.url.startsWith('http') ? 'noopener noreferrer' : undefined}>{it.label}</a></li>
+                <li>
+                  <a class="th-item" href={it.url} target={it.url.startsWith('http') ? '_blank' : undefined} rel={it.url.startsWith('http') ? 'noopener noreferrer' : undefined}>{it.label}</a>
+                  {it.supersededBy && <EditionNote current={it.supersededBy} />}
+                </li>
               ))}
             </ul>
           </section>
