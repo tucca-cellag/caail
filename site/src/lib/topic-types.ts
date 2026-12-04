@@ -7,6 +7,11 @@
  * (TopicHub.tsx), the homepage band (TopicsBand.astro), and the copy that names what the
  * axis spans (WhyCaail, MetricsDashboard, the topics page).
  *
+ * A few copies cannot read it and are typed by hand: the topics page's frontmatter
+ * description and lines of the plugin's query skill (plugin/skills/caail/SKILL.md).
+ * topic-types.test.ts names each one and fails when it leaves out a type here, so adding a
+ * type means editing those too.
+ *
  * Why one list: the axis used to be enumerated by hand in each of those places. When field
  * reports gained topic tags, a tagged report rendered a chip on its own card while every
  * enumeration left it out, so it was uncounted, missing from the hub its chip links to,
