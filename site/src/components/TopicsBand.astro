@@ -11,9 +11,12 @@
  * themselves in it.
  *
  * THE PER-TYPE COUNTS ARE THE POINT, AND NO TOTAL IS RENDERED.
- * A snapshot from December 2026, which `topics.json` may since have outdated: Scaffolding &
+ * A snapshot from December 2026, which the data may since have outdated: Scaffolding &
  * Biomaterials was tagged across papers and datasets (curated entries and inventory rows
- * alike) and held zero software, zero databases and zero field reports. Rolled into a single
+ * alike) and held zero software, zero databases and zero field reports. The live figures are
+ * that theme's `counts` under `tree.themes` in `site/public/api/topics.json`, as
+ * `pnpm --dir site parse` writes it (the band itself reads the same counts from
+ * `src/content/data/topics.json`). Rolled into a single
  * total that theme reads as merely small; split into one figure per type, the empty ones are
  * legible on the card face. (The zero test in `topics-band.spec.ts` finds whichever themes
  * have an empty type from the data, so it does not depend on this example.) That is
