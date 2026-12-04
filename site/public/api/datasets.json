@@ -7438,44 +7438,6 @@
       ]
     },
     {
-      "id": "ds:prjna852173",
-      "kind": "inventory",
-      "page": "Pig",
-      "name": "Single-cell transcriptional profiling of porcine muscle satellite cells and myoblasts during myogenesis",
-      "columns": {
-        "Study": "Single-cell transcriptional profiling of porcine muscle satellite cells and myoblasts during myogenesis",
-        "Paper": "[DOI](https://doi.org/10.1016/j.agrcom.2024.100026)",
-        "Data": "[`PRJNA852173`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA852173)",
-        "Type": "scRNA-seq",
-        "Tissue": "Muscle",
-        "Description": "Longissimus dorsi from 3-day-old piglets; the paper's data statement names only BioProject `PRJNA852173`, under which neither NCBI SRA nor ENA lists any sequencing run (checked 2026-12-03)",
-        "Size": "—",
-        "Area of research": "Porcine muscle myogenesis"
-      },
-      "links": [
-        "https://doi.org/10.1016/j.agrcom.2024.100026",
-        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA852173"
-      ],
-      "paperDoi": "10.1016/j.agrcom.2024.100026",
-      "dataStatus": "deposit",
-      "accession": "PRJNA852173",
-      "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA852173",
-      "dataDoi": null,
-      "topics": [
-        {
-          "slug": "cell-lines-engineering",
-          "label": "Cell Lines & Engineering",
-          "theme": "cell-lines-engineering"
-        },
-        {
-          "slug": "single-cell-atlases",
-          "label": "Single-cell atlases",
-          "theme": "cell-lines-engineering"
-        }
-      ],
-      "subseries": []
-    },
-    {
       "id": "ds:gse247753",
       "kind": "inventory",
       "page": "Pig",
