@@ -3460,10 +3460,10 @@
       "columns": {
         "Study": "Transcriptional and open chromatin analysis of bovine skeletal muscle development by single-cell sequencing",
         "Paper": "[DOI](https://doi.org/10.1111/cpr.13430)",
-        "Data": "[`CRA006626`](https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626)",
+        "Data": "unavailable",
         "Type": "scRNA-seq + scATAC-seq",
         "Tissue": "Muscle",
-        "Description": "Developing bovine skeletal muscle across gestational, lactational, and adult stages",
+        "Description": "Developing bovine skeletal muscle across gestational, lactational, and adult stages; deposited at NGDC/GSA as [`CRA006626`](https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626), which GSA lists as available from 2028-04-04 (checked 2026-12-03)",
         "Size": "—",
         "Area of research": "Developmental biology"
       },
@@ -3472,9 +3472,9 @@
         "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626"
       ],
       "paperDoi": "10.1111/cpr.13430",
-      "dataStatus": "deposit",
-      "accession": "CRA006626",
-      "dataUrl": "https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626",
+      "dataStatus": "unavailable",
+      "accession": null,
+      "dataUrl": null,
       "dataDoi": null,
       "topics": [
         {
@@ -3798,10 +3798,10 @@
       "columns": {
         "Study": "Bovine Muscle Satellite Cell-Derived Exosomes Modulate Preadipocyte Adipogenesis via bta-miR-2904",
         "Paper": "[DOI](https://doi.org/10.3390/ani16020218)",
-        "Data": "[`PRJCA054990`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990)",
+        "Data": "unavailable",
         "Type": "microRNA-seq",
         "Tissue": "Muscle, Fat",
-        "Description": "Exosomes isolated from bovine muscle satellite cells; bta-miR-2904 identified as a regulator of preadipocyte adipogenesis",
+        "Description": "Exosomes isolated from bovine muscle satellite cells; bta-miR-2904 identified as a regulator of preadipocyte adipogenesis. The microRNA-seq data are deposited at NGDC as BioProject [`PRJCA054990`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990), which NGDC lists as not released (checked 2026-12-03); neither NGDC nor the paper's data statement gives a release date or condition",
         "Size": "—",
         "Area of research": "Adipogenesis regulation"
       },
@@ -3810,9 +3810,9 @@
         "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990"
       ],
       "paperDoi": "10.3390/ani16020218",
-      "dataStatus": "deposit",
-      "accession": "PRJCA054990",
-      "dataUrl": "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA054990",
+      "dataStatus": "unavailable",
+      "accession": null,
+      "dataUrl": null,
       "dataDoi": null,
       "topics": [
         {
@@ -6713,13 +6713,15 @@
         "Type": "scRNA-seq (single-embryo)",
         "Species": "*Danio rerio*",
         "Tissue": "Whole embryo / larva",
-        "Description": "Single-embryo scRNA-seq atlas across 10 stages (bud to 10 dpf), ~120,671 cells, paired with light-sheet lineage reconstructions; processed atlas on figshare (record 20510367) and the Zebrahub portal",
+        "Description": "Single-embryo scRNA-seq atlas across 10 stages (bud to 10 dpf), ~120,671 cells, paired with light-sheet lineage reconstructions. `PRJNA940501` holds the raw scRNA-seq reads only (44 single-cell SRA experiments, checked 2026-12-03); the processed atlas, as zipped `.h5ad` files per stage and for the whole atlas, is on [figshare](https://doi.org/10.6084/m9.figshare.20510367.v1) (record 20510367), and the light-sheet imaging datasets are served on the [Zebrahub portal](https://zebrahub.org/)",
         "Size": "~120,671 cells",
         "Area of research": "Developmental cell-type atlas"
       },
       "links": [
         "https://doi.org/10.1016/j.cell.2024.09.047",
-        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA940501"
+        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA940501",
+        "https://doi.org/10.6084/m9.figshare.20510367.v1",
+        "https://zebrahub.org/"
       ],
       "paperDoi": "10.1016/j.cell.2024.09.047",
       "dataStatus": "deposit",
@@ -6793,21 +6795,23 @@
       "columns": {
         "Study": "Distinct muscle stem cell fates correlated with hyperplasia and hypertrophy during skeletal muscle growth in rainbow trout",
         "Paper": "[preprint](https://doi.org/10.64898/2026.01.28.702282)",
-        "Data": "supplementary",
+        "Data": "[`GSE276580`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580)",
         "Type": "scRNA-seq",
         "Species": "*Oncorhynchus mykiss*",
         "Tissue": "Muscle",
-        "Description": "Single-cell atlas of muscle-derived cells across five growth stages; 15 resident populations including eight myogenic subtypes; RNA-velocity reveals distinct hyperplasia vs hypertrophy trajectories and a pax7+/pdgfrα+ subpopulation; bioRxiv preprint naming no data deposit, whose additional files include the top-100 marker genes of the myogenic and mesenchymal clusters (Tables S3–S4) and SAMap mapping scores against human muscle atlases (Tables S5–S9)",
-        "Size": "—",
+        "Description": "Single-cell atlas of muscle-derived cells across five growth stages; 15 resident populations including eight myogenic subtypes; RNA-velocity reveals distinct hyperplasia vs hypertrophy trajectories and a pax7+/pdgfrα+ subpopulation. The bioRxiv preprint names no data deposit; GEO `GSE276580` holds 12 white-muscle samples at the preprint's five body weights (10 g to 1.5 kg), and its BioProject, [`PRJNA1147780`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1147780), submitted by INRAE's LPGP, describes this atlas. The preprint's additional files include the top-100 marker genes of the myogenic and mesenchymal clusters (Tables S3–S4) and SAMap mapping scores against human muscle atlases (Tables S5–S9)",
+        "Size": "12 samples",
         "Area of research": "Muscle stem-cell biology"
       },
       "links": [
-        "https://doi.org/10.64898/2026.01.28.702282"
+        "https://doi.org/10.64898/2026.01.28.702282",
+        "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580",
+        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1147780"
       ],
       "paperDoi": "10.64898/2026.01.28.702282",
-      "dataStatus": "supplementary",
-      "accession": null,
-      "dataUrl": null,
+      "dataStatus": "deposit",
+      "accession": "GSE276580",
+      "dataUrl": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE276580",
       "dataDoi": null,
       "topics": [
         {
@@ -6865,10 +6869,10 @@
       "columns": {
         "Study": "Single-cell atlas of goat longissimus dorsi across muscle development (MuSCs & FAPs)",
         "Paper": "[DOI](https://doi.org/10.3390/cells15020206)",
-        "Data": "[`PRJCA049754`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754)",
+        "Data": "unavailable",
         "Type": "scRNA-seq",
         "Tissue": "Longissimus dorsi",
-        "Description": "First scRNA-seq atlas of the goat longissimus dorsi across 14 developmental stages (E30 to Y11), 120,944 cells; resolves muscle satellite-cell (MuSC) and fibro-adipogenic progenitor (FAP) subpopulations and DLK1-NOTCH3 FAP-to-MuSC crosstalk that maintains MuSC quiescence (Chen et al. 2026, *Cells*; Chengdu gray goat); the paper says the data would be released on publication, but NGDC still lists `PRJCA049754` as unreleased (checked 2026-10-30)",
+        "Description": "First scRNA-seq atlas of the goat longissimus dorsi across 14 developmental stages (E30 to Y11), 120,944 cells; resolves muscle satellite-cell (MuSC) and fibro-adipogenic progenitor (FAP) subpopulations and DLK1-NOTCH3 FAP-to-MuSC crosstalk that maintains MuSC quiescence (Chen et al. 2026, *Cells*; Chengdu gray goat). The data are deposited at NGDC as BioProject [`PRJCA049754`](https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754); the paper says the data would be released on publication, but NGDC still lists it as not released (checked 2026-12-03) and gives no release date",
         "Size": "120,944 cells; 14 stages",
         "Area of research": "Goat muscle development / seed-cell biology"
       },
@@ -6877,9 +6881,9 @@
         "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754"
       ],
       "paperDoi": "10.3390/cells15020206",
-      "dataStatus": "deposit",
-      "accession": "PRJCA049754",
-      "dataUrl": "https://ngdc.cncb.ac.cn/bioproject/browse/PRJCA049754",
+      "dataStatus": "unavailable",
+      "accession": null,
+      "dataUrl": null,
       "dataDoi": null,
       "topics": [
         {
@@ -7345,13 +7349,15 @@
         "Type": "Spatial transcriptomics, snRNA-seq",
         "Species": "*Crassostrea (Magallana) gigas*",
         "Tissue": "Gonad",
-        "Description": "Spatially resolved molecular atlas of sterile triploid oyster gonad integrating Stereo-seq spatial transcriptomics with snRNA-seq (Wang et al. 2025, *Communications Biology*); 9,356 triploid and 11,286 diploid nuclei plus a triploid-female gonad tissue section; characterizes β-gonia transcriptional dysregulation, impaired ATP synthesis, and disrupted niche-cell interactions underlying partial triploid sterility",
+        "Description": "Spatially resolved molecular atlas of sterile triploid oyster gonad integrating Stereo-seq spatial transcriptomics with snRNA-seq (Wang et al. 2025, *Communications Biology*); 9,356 triploid and 11,286 diploid nuclei plus a triploid-female gonad tissue section; characterizes β-gonia transcriptional dysregulation, impaired ATP synthesis, and disrupted niche-cell interactions underlying partial triploid sterility. `PRJNA1244049` holds only the triploid-female runs (one snRNA-seq, one Stereo-seq); the diploid nuclei are not in it, and the paper's data statement adds snRNA-seq run [`SRR35841448`](https://www.ncbi.nlm.nih.gov/sra/?term=SRR35841448), a diploid-female gonad sample filed under another BioProject, [`PRJNA1347576`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1347576)",
         "Size": "—",
         "Area of research": "Single-cell atlas & germline niche"
       },
       "links": [
         "https://doi.org/10.1038/s42003-025-09202-5",
-        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1244049"
+        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1244049",
+        "https://www.ncbi.nlm.nih.gov/sra/?term=SRR35841448",
+        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1347576"
       ],
       "paperDoi": "10.1038/s42003-025-09202-5",
       "dataStatus": "deposit",
@@ -7430,44 +7436,6 @@
           "id": "ds:gse206913"
         }
       ]
-    },
-    {
-      "id": "ds:prjna852173",
-      "kind": "inventory",
-      "page": "Pig",
-      "name": "Single-cell transcriptional profiling of porcine muscle satellite cells and myoblasts during myogenesis",
-      "columns": {
-        "Study": "Single-cell transcriptional profiling of porcine muscle satellite cells and myoblasts during myogenesis",
-        "Paper": "[DOI](https://doi.org/10.1016/j.agrcom.2024.100026)",
-        "Data": "[`PRJNA852173`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA852173)",
-        "Type": "scRNA-seq",
-        "Tissue": "Muscle",
-        "Description": "Longissimus dorsi from 3-day-old piglets",
-        "Size": "86 Gb",
-        "Area of research": "Porcine muscle myogenesis"
-      },
-      "links": [
-        "https://doi.org/10.1016/j.agrcom.2024.100026",
-        "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA852173"
-      ],
-      "paperDoi": "10.1016/j.agrcom.2024.100026",
-      "dataStatus": "deposit",
-      "accession": "PRJNA852173",
-      "dataUrl": "https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA852173",
-      "dataDoi": null,
-      "topics": [
-        {
-          "slug": "cell-lines-engineering",
-          "label": "Cell Lines & Engineering",
-          "theme": "cell-lines-engineering"
-        },
-        {
-          "slug": "single-cell-atlases",
-          "label": "Single-cell atlases",
-          "theme": "cell-lines-engineering"
-        }
-      ],
-      "subseries": []
     },
     {
       "id": "ds:gse247753",
@@ -8987,5 +8955,5 @@
       "dataStatus": "on-request"
     }
   ],
-  "corpusDate": "2026-11-25"
+  "corpusDate": "2026-12-04"
 }

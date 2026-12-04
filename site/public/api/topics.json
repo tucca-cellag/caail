@@ -48,8 +48,8 @@
           "paper": 51,
           "software": 14,
           "database": 38,
-          "dataset": 189,
-          "total": 292
+          "dataset": 188,
+          "total": 291
         },
         "tags": [
           "cell-line-engineering",
@@ -367,8 +367,8 @@
           "paper": 26,
           "software": 0,
           "database": 9,
-          "dataset": 51,
-          "total": 86
+          "dataset": 50,
+          "total": 85
         },
         "tags": []
       },
@@ -1836,5 +1836,5 @@
       "datasets": []
     }
   },
-  "corpusDate": "2026-11-25"
+  "corpusDate": "2026-12-04"
 }
