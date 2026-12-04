@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -97,12 +97,12 @@ test('each report topic chip leads to a /topics/ view that lists that report', a
   }
 });
 
-test('a report the /topics/ hub lists says when a newer edition supersedes it', async ({ page }) => {
-  // A topic tag says nothing about recency, so the hub listed a tagged superseded edition
-  // exactly like a current one, under a chip that leads there from the edition's own card.
-  // Each listed edition is checked against what this page says of it: its card's
-  // "superseded · see <edition>" link, or none. Read from the page, not from reports.json,
-  // so no copy of the anchor rule is needed here.
+/**
+ * Every field-report card that carries a topic chip, as this page renders it: its anchor, the
+ * href of its "superseded · see <edition>" link or null when it is current, and its chips.
+ * Read from the page, not from reports.json, so no copy of the anchor rule is needed here.
+ */
+async function taggedCards(page: Page) {
   await page.goto('./field-reports/');
   await awaitHydrated(page, 'FieldReports');
   const cards = await page.locator('.cb-card').evaluateAll((els) =>
@@ -112,22 +112,51 @@ test('a report the /topics/ hub lists says when a newer edition supersedes it', 
       chips: [...card.querySelectorAll('a.topic-chip')].map((a) => a.getAttribute('href') ?? ''),
     })),
   );
-  const listed = cards.filter((c) => c.chips.length > 0);
-  test.skip(listed.length === 0, 'no field report carries a topic, so the hub lists none');
+  return cards.filter((c) => c.chips.length > 0);
+}
 
-  for (const { card, successor, chips } of listed) {
+/** The hub row listing `card` on the topic view at `href`, which must list it once. */
+async function hubRow(page: Page, href: string, card: string) {
+  await page.goto(href);
+  await awaitHydrated(page, 'TopicHub');
+  const row = page.locator('.th-items > li', { has: page.locator(`a.th-item[href$="#${card}"]`) });
+  await expect(row, `${href} does not list #${card}`).toHaveCount(1);
+  return row;
+}
+
+// A topic tag says nothing about recency, so the hub listed a tagged superseded edition
+// exactly like a current one, under a chip that leads there from the edition's own card.
+// Each listed edition is checked against what this page says of it. The two directions are
+// separate tests because the corpus need not hold both: when no tagged edition is
+// superseded, the second skips and says so rather than passing without having looked.
+
+test('a current report edition the /topics/ hub lists carries no earlier-edition note', async ({ page }) => {
+  const listed = await taggedCards(page);
+  test.skip(listed.length === 0, 'no field report carries a topic, so the hub lists none');
+  const current = listed.filter((c) => c.successor === null);
+  test.skip(current.length === 0, 'every tagged field report is a superseded edition, so no current one to check');
+
+  for (const { card, chips } of current) {
     for (const href of chips) {
-      await page.goto(href);
-      await awaitHydrated(page, 'TopicHub');
-      const row = page.locator('.th-items > li', { has: page.locator(`a.th-item[href$="#${card}"]`) });
-      await expect(row, `${href} does not list #${card}`).toHaveCount(1);
+      const row = await hubRow(page, href, card);
+      await expect(row.locator('.th-edition-note'), `${href} marks the current edition #${card} as superseded`)
+        .toHaveCount(0);
+    }
+  }
+});
+
+test('a superseded report edition the /topics/ hub lists says so and links to the current one', async ({ page }) => {
+  const listed = await taggedCards(page);
+  test.skip(listed.length === 0, 'no field report carries a topic, so the hub lists none');
+  const superseded = listed.filter((c) => c.successor !== null);
+  test.skip(superseded.length === 0, 'no tagged superseded edition, so no note to check');
+
+  for (const { card, successor, chips } of superseded) {
+    for (const href of chips) {
+      const row = await hubRow(page, href, card);
       const note = row.locator('.th-edition-note');
-      if (successor === null) {
-        await expect(note, `${href} marks the current edition #${card} as superseded`).toHaveCount(0);
-        continue;
-      }
       await expect(note, `${href} lists the superseded edition #${card} with no note`).toBeVisible();
-      await expect(note.locator('a')).toHaveAttribute('href', new RegExp(`${escapeRegExp(successor)}$`));
+      await expect(note.locator('a')).toHaveAttribute('href', new RegExp(`${escapeRegExp(successor!)}$`));
       // The note is new markup inside a link list, on a view no other axe run loads.
       const results = await new AxeBuilder({ page }).analyze();
       expect(results.violations).toEqual([]);
