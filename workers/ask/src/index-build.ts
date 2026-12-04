@@ -8,7 +8,7 @@
  * `CloudflareApi`, which the tests replace with a stub; `restApi` is the real one,
  * over Cloudflare's REST API.
  *
- * A run fails closed, and never sends more requests than the plan it printed.
+ * A run fails closed, and never lists the index past the count the plan printed.
  * An index that exists is listed and its corpus record read first, so a listing
  * that stops at the plan's count costs no embeddings. Every document is then
  * embedded and checked before anything is written, so a failed embedding leaves
@@ -104,11 +104,36 @@ export function listPages(vectors: number): number {
  * page that comes back exactly full.
  */
 export function listLimit(vectors: number, approved?: number): number {
-  if (approved === undefined) return listPages(vectors) + 1;
-  if (!Number.isInteger(approved) || approved < 1) {
-    throw new Error(`index build: --list-requests takes a whole number of requests, at least 1, not ${approved}`);
+  return approved === undefined ? listPages(vectors) + 1 : checkListRequests(approved);
+}
+
+function checkListRequests(n: number): number {
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(`index build: --list-requests takes a whole number of requests, at least 1, not ${n}`);
   }
-  return approved;
+  return n;
+}
+
+const LIST_FLAG = '--list-requests';
+
+/**
+ * The number given as --list-requests <n> or --list-requests=<n>, or undefined
+ * when the flag is absent. Any other argument starting with the flag's name, a
+ * missing or malformed number, or the flag given twice is refused.
+ */
+export function listRequestsArg(args: string[]): number | undefined {
+  const at = args.flatMap((arg, i) => (arg.startsWith(LIST_FLAG) ? [i] : []));
+  if (at.length === 0) return undefined;
+  if (at.length > 1) throw new Error(`index build: ${LIST_FLAG} is given more than once`);
+  const arg = args[at[0]];
+  let value: string | undefined;
+  if (arg === LIST_FLAG) value = args[at[0] + 1];
+  else if (arg.startsWith(`${LIST_FLAG}=`)) value = arg.slice(LIST_FLAG.length + 1);
+  else throw new Error(`index build: unknown argument ${arg}; the flag is ${LIST_FLAG} <n> or ${LIST_FLAG}=<n>`);
+  if (value === undefined || !/^\d+$/.test(value)) {
+    throw new Error(`index build: ${LIST_FLAG} needs a whole number, as ${LIST_FLAG} <n> or ${LIST_FLAG}=<n>, not ${value ?? 'nothing'}`);
+  }
+  return checkListRequests(Number(value));
 }
 
 /** What a build run needs from Cloudflare. */
@@ -205,9 +230,10 @@ interface RequestStep {
 
 /**
  * Every request a run sends, in the order `runBuild` sends them. Each count is
- * the most a run sends, never fewer: `requestCounts` counts from here, the tests
- * hold a run to never sending more, and `describePlan` prints from here, so the
- * plan a person approves bounds what a run sends.
+ * the most a run sends into an index in the state it is given: `requestCounts`
+ * counts from here, the tests hold a run to never sending more, and
+ * `describePlan` prints from here, so the plan a person approves bounds what a
+ * run sends into each state it prices.
  */
 const REQUEST_STEPS = {
   getIndex: {
@@ -322,9 +348,9 @@ export function describePlan(plan: BuildPlan, options: { listRequests?: number }
     ...steps.map(([key, step]) => `  ${priced.map(({ counts }) => String(counts[key]).padStart(width)).join(' / ')}  ${step.what(plan, listRequests)}`),
     '',
     ...priced.map(({ label, counts }) => `Total ${label}: ${totalRequests(counts)}.`),
-    `An index that also holds vectors for items that have left the corpus needs more list requests (${LIST_PAGE} ids each) and adds delete requests (${DELETE_BATCH} each). ` +
-      'A run never lists past the count above: it stops before embedding or writing anything and names the number it needs, ' +
-      'which re-running with --list-requests <n> approves.',
+    `An index that also holds vectors for items that have left the corpus needs more list requests (${LIST_PAGE} ids each) and adds delete requests (${DELETE_BATCH} each), which these totals do not include. ` +
+      'A run never lists past the count above: it stops before embedding or writing anything, and when the size the index reports needs more, ' +
+      'it names the number, which re-running with --list-requests <n> approves.',
     '',
     settingsChangeNotice(),
   ].join('\n');
@@ -356,8 +382,10 @@ export interface BuildResult {
 /**
  * Every vector id in an index, sending at most `limit` list requests: the plan's
  * count for the `held` vectors it holds, or the number `approved` with
- * --list-requests. It stops at once when the first page reports more vectors than
- * that allows, and on a cursor the list already returned.
+ * --list-requests. It stops after the first request when that page has a next
+ * one and reports more vectors than the limit can list by the rule `listLimit`
+ * uses, naming the number they need; at the limit, where no reported total can
+ * name one; and on a cursor the list already returned.
  */
 async function listIndex(cf: CloudflareApi, held: number, approved: number | undefined): Promise<string[]> {
   const limit = listLimit(held, approved);
@@ -372,17 +400,21 @@ async function listIndex(cf: CloudflareApi, held: number, approved: number | und
   let reported: number | null = null;
   for (let sent = 0; ; sent += 1) {
     if (sent === limit) {
-      const basis = reported === null ? 'the index reported no total' : `the index reported ${reported} vectors, which fill ${listPages(reported)} pages`;
+      const basis =
+        reported === null
+          ? 'and the index reported no total, so this run cannot name the number it needs'
+          : `though the index reported ${reported} vectors, which fill ${listPages(reported)} pages, so its total cannot name the number it needs`;
       throw new Error(
-        `index build: listing the index reached ${allowed} with pages still to come, and ${basis}. ${untouched} ` +
-          'To list further, re-run with a larger --list-requests.',
+        `index build: listing the index reached ${allowed} with pages still to come, ${basis}. ${untouched} ` +
+          'Re-run with a larger --list-requests.',
       );
     }
     const page = await cf.listPage(cursor);
-    if (sent === 0 && page.totalCount !== null) {
+    // A listing that ends on its first page has sent all it needs, whatever total it reports.
+    if (sent === 0 && page.totalCount !== null && page.nextCursor !== null) {
       reported = page.totalCount;
-      if (listPages(reported) > limit) {
-        const needs = listPages(reported) + 1;
+      const needs = listPages(reported) + 1;
+      if (needs > limit) {
         throw new Error(
           `index build: listing the index stopped after its first request: the index reports ${reported} vectors, ` +
             `which take up to ${needs} list requests, more than ${allowed}. ${untouched} ` +
