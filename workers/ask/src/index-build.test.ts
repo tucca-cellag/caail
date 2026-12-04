@@ -188,6 +188,8 @@ describe('the plan', () => {
 
   // One request per page, and one more only when the vectors fill their last page
   // exactly, for the empty page that can follow; an empty index is one request.
+  // The plan allows one request past that, for an index a little larger than the
+  // corpus, such as one an entry has just left.
   it.each([
     [0, 1],
     [1, 1],
@@ -196,13 +198,13 @@ describe('the plan', () => {
     [3.5 * LIST_PAGE, 4],
     [10 * LIST_PAGE - 1, 10],
     [10 * LIST_PAGE, 11],
-  ])('counts %s vectors as %s list requests, in the plan and in a run', (vectors, requests) => {
+  ])('counts %s vectors as %s list requests, and the plan one more', (vectors, requests) => {
     expect(listRequestsFor(vectors)).toBe(requests);
-    expect(requestCounts(plan, { indexExists: true, existing: vectors, stale: 0 }).list).toBe(requests);
+    expect(requestCounts(plan, { indexExists: true, existing: vectors, stale: 0 }).list).toBe(requests + 1);
   });
 
   it("prices a rebuild's listing by the vectors the plan holds, and a new index's at nothing", () => {
-    expect(requestCounts(plan, rebuild).list).toBe(listRequestsFor(plan.entries.length + 1));
+    expect(requestCounts(plan, rebuild).list).toBe(listRequestsFor(plan.entries.length + 1) + 1);
     expect(requestCounts(plan, { indexExists: false, existing: 0, stale: 0 }).list).toBe(0);
   });
 
@@ -245,6 +247,20 @@ describe('the --list-requests argument', () => {
     [['--list-requests', '26', '--list-requests=27']],
   ])('refuses %j', (args) => {
     expect(() => listRequestsArg(args)).toThrow(/--list-requests/);
+  });
+
+  it.each([
+    [['--list-requests='], ', not nothing'],
+    [['--list-requests'], ', not nothing'],
+    [['--list-requests=26abc'], ', not "26abc"'],
+  ])('says what it read in %j', (args, ending) => {
+    let message = '';
+    try {
+      listRequestsArg(args);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message.endsWith(ending), message).toBe(true);
   });
 });
 
@@ -566,7 +582,7 @@ describe('the requests a run sends', () => {
     // other step sends what it counts.
     const listed = state.indexExists ? Math.max(1, Math.ceil(state.existing / LIST_PAGE)) : 0;
     expect(rest.calls.filter((call) => call.path.endsWith('/list'))).toHaveLength(listed);
-    expect(counts.list).toBe(state.indexExists ? (listRequests ?? listed + (state.existing % LIST_PAGE === 0 ? 1 : 0)) : 0);
+    expect(counts.list).toBe(state.indexExists ? (listRequests ?? listed + (state.existing % LIST_PAGE === 0 ? 1 : 0) + 1) : 0);
     expect(rest.calls).toHaveLength(totalRequests(counts) - counts.list + listed);
     expect(rest.calls.filter((call) => call.path.endsWith('/delete_by_ids'))).toHaveLength(counts.delete);
     expect(rest.calls.filter((call) => call.path.endsWith('/upsert'))).toHaveLength(counts.upsertEntries + counts.upsertRecord + counts.refusingRecord);
@@ -656,14 +672,17 @@ describe('listing an existing index', () => {
    * is exactly full; an empty index is one request.
    */
   const requestsFor = (n: number) => Math.max(1, Math.ceil(n / LIST_PAGE)) + (n > 0 && n % LIST_PAGE === 0 ? 1 : 0);
-  /** The pages the plan's vectors fill, and the most list requests a run sends without an approval. */
+  /**
+   * The pages the plan's vectors fill, and the most list requests a run sends
+   * without an approval: what they can take, and one more for slack.
+   */
   const pages = Math.ceil(held.length / LIST_PAGE);
-  const planned = requestsFor(held.length);
+  const planned = requestsFor(held.length) + 1;
   /** An index that also holds 1,500 vectors for items that have left, and the approval its listing needs. */
   const withLeft = [...held, ...gone(1_500)];
   const approve = requestsFor(withLeft.length);
-  /** The smallest exact multiple of a page whose listing needs more than the plan allows. */
-  const fullPages = Math.ceil((held.length + 1) / LIST_PAGE) * LIST_PAGE;
+  /** An exact multiple of a page whose listing needs more than the plan allows. */
+  const fullPages = (Math.ceil((held.length + 1) / LIST_PAGE) + 1) * LIST_PAGE;
 
   /** The message a run stopped with; fails when it finished instead. */
   async function stopMessage(rest: ReturnType<typeof fakeRest>, listRequests?: number): Promise<string> {
@@ -736,7 +755,7 @@ describe('listing an existing index', () => {
 
     expect(message).toContain(`reached the ${planned} list requests the plan allows for its ${held.length} vectors`);
     expect(message).toContain('the index reported no total, so this run cannot name the number it needs');
-    expect(message).toContain('Re-run with a larger --list-requests.');
+    expect(message).toContain(`Re-run with --list-requests of at least ${planned + 1}.`);
     expect(lists(rest)).toHaveLength(planned);
     expect(embeds(rest)).toEqual([]);
     expect(wrote(rest)).toEqual([]);
@@ -757,6 +776,20 @@ describe('listing an existing index', () => {
     expect(lists(rest)).toHaveLength(pages);
   });
 
+  it('lists, with no flag, an index one entry larger than a corpus that shrank across a page boundary', async () => {
+    // A corpus whose vectors end one short of a page boundary, and an index that
+    // still holds the entry it lost, which puts the index on an exact multiple.
+    const kept = Math.floor((plan.entries.length + 1) / LIST_PAGE) * LIST_PAGE - 2;
+    const shrunk = { ...plan, entries: plan.entries.slice(0, kept) };
+    const existing = [...shrunk.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID, plan.entries[kept].vectorId];
+    expect(existing.length % LIST_PAGE).toBe(0);
+    const rest = fakeRest({ indexExists: true, existing });
+    const result = await runBuild(shrunk, rest.api, { createIndex: false });
+
+    expect(result.deleted).toBe(1);
+    expect(lists(rest).length).toBeLessThanOrEqual(requestCounts(shrunk, { indexExists: true, existing: kept + 1, stale: 0 }).list);
+  });
+
   it('stops at the bound when the list goes on past the total it reported, naming that total', async () => {
     // It reports 150 vectors and goes on serving pages past them.
     const rest = fakeRest({ indexExists: true, existing: withLeft, listTotal: 150 });
@@ -764,7 +797,7 @@ describe('listing an existing index', () => {
 
     expect(message).toContain(`reached the ${planned} list requests the plan allows`);
     expect(message).toContain(`though the index reported 150 vectors, which take ${requestsFor(150)} list requests, so its total cannot name the number it needs`);
-    expect(message).toContain('Re-run with a larger --list-requests.');
+    expect(message).toContain(`Re-run with --list-requests of at least ${planned + 1}.`);
     expect(lists(rest)).toHaveLength(planned);
     expect(embeds(rest)).toEqual([]);
     expect(wrote(rest)).toEqual([]);

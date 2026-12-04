@@ -73,7 +73,7 @@ Run the helper from the repo (worktree) root: `bash .claude/skills/caail-pr-wrap
   build sends into an index with no leftover vectors and sends nothing, so it can be read and approved, then
   `pnpm --dir workers/ask run index:build` sends it (the header of `workers/ask/scripts/build-index.ts`
   covers the first run, the credentials, and `--list-requests <n>` for a run that stops, including how
-  to choose n when the stop names none). A change to the embedding settings (the model or the
+  to choose n when the stop names only a minimum). A change to the embedding settings (the model or the
   prompts) has one safe order, **deploy the Worker first, then rebuild**, which `settingsChangeNotice()`
   in `workers/ask/src/index-build.ts` explains and the build prints when it sees the settings change. Check this
   against the whole branch, not just what the review rounds edited: the re-gate table in `reference/review-phase.md` only covers

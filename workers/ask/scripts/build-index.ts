@@ -12,11 +12,11 @@
  * Vectorize edit permission); neither value is printed.
  *
  * A run never lists the index past the plan's count. When it stops for that and
- * the size the index reports needs more, it names the number; otherwise it says
- * it cannot, and n is the index's vector count divided by 100 (LIST_PAGE), rounded
- * up, plus 1, the count being what `wrangler vectorize info caail-ask` reports
- * (itself a request). --list-requests <n> (or --list-requests=<n>) approves n
- * list requests, which the plan then prints.
+ * the size the index reports needs more, it names the number; otherwise it names
+ * only a minimum, and n is the vector count `wrangler vectorize info caail-ask`
+ * reports (itself a request) put through `listRequestsFor` in src/index-build.ts.
+ * --list-requests <n> (or --list-requests=<n>) approves n list requests, which
+ * the plan then prints.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
