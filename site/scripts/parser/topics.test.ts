@@ -2,11 +2,23 @@
  * topics.test.ts — the topic model folded from committed NDJSON.
  */
 
-import { describe, it, expect } from 'vitest';
+import { existsSync } from 'node:fs';
+import { afterEach, describe, it, expect } from 'vitest';
 import {
   buildTopicsModel, topicsByItemId, catalogNameKey, catalogJoinKey, unresolvedTopicItems, topicAssignmentStats,
 } from './topics.js';
-import { FX, writeTopicAxisFixture } from './topic-axis-fixture.js';
+import { FX, removeTopicAxisFixtures, writeTopicAxisFixture } from './topic-axis-fixture.js';
+
+afterEach(removeTopicAxisFixtures);
+
+describe('the topic-axis fixture', () => {
+  it('removes every directory it wrote, so a run leaves nothing in the temporary directory', () => {
+    const dirs = [writeTopicAxisFixture(), writeTopicAxisFixture()];
+    for (const d of dirs) expect(existsSync(d), d).toBe(true);
+    removeTopicAxisFixtures();
+    for (const d of dirs) expect(existsSync(d), `${d} is still there after removeTopicAxisFixtures`).toBe(false);
+  });
+});
 
 describe('field reports on the topic axis (fixture corpus)', () => {
   const none = { paperIds: new Set([FX.paper]), catalogKeys: new Set<string>(), datasetEntryIds: new Set<string>() };

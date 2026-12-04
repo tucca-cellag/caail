@@ -10,9 +10,13 @@
  *
  * `extraItems` and `extraItemTopics` append rows for the guard tests: a tag on a report the
  * site does not hold, a tag whose id names no content type, an item type the axis lacks.
+ *
+ * Each call makes a new directory, and every directory made is recorded until
+ * `removeTopicAxisFixtures` deletes it. A test file that writes fixtures calls that in
+ * `afterEach`, so a run leaves nothing in the system's temporary directory.
  */
 
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,10 +34,22 @@ export const FX = {
 interface ItemRow { id: string; type: string; slug: string }
 interface ItemTopicRow { item_id: string; topic_id: string }
 
+/** The fixture directories written and not yet removed. */
+const written = new Set<string>();
+
+/** Delete every fixture directory written so far. Safe to call when there is none. */
+export function removeTopicAxisFixtures(): void {
+  for (const dir of written) {
+    rmSync(dir, { recursive: true, force: true });
+    written.delete(dir);
+  }
+}
+
 export function writeTopicAxisFixture(
   opts: { extraItems?: ItemRow[]; extraItemTopics?: ItemTopicRow[] } = {},
 ): string {
   const dir = mkdtempSync(join(tmpdir(), 'caail-topic-axis-'));
+  written.add(dir);
   const write = (name: string, rows: object[]) =>
     writeFileSync(join(dir, `${name}.ndjson`), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
 

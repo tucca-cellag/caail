@@ -8,7 +8,7 @@
  * (site/e2e/data.ts:4-16 states the rule and why).
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -59,7 +59,7 @@ import {
 } from './types.js';
 import { buildApiTaxonomy } from './search-terms.js';
 import { buildReportsModel } from './reports.js';
-import { FX, writeTopicAxisFixture } from './topic-axis-fixture.js';
+import { FX, removeTopicAxisFixtures, writeTopicAxisFixture } from './topic-axis-fixture.js';
 import { extractInventory } from '../db/extract.js';
 import { ndjsonDirOf, readStampedDate, stampCorpus } from '../db/corpus-stamp.js';
 import { latestStampDate } from '../db/check-stamp-order.js';
@@ -239,6 +239,8 @@ describe('topics.json inverted index', () => {
 });
 
 describe('a tagged field report, from item_topics to both API files (fixture corpus)', () => {
+  afterEach(removeTopicAxisFixtures);
+
   it('reaches the report record, reports.json, the theme and tag counts, and topics.json', () => {
     // The fixture tags the current edition with the fine tag and the superseded one at
     // theme level. Every other input is the real corpus, so the files are built and
