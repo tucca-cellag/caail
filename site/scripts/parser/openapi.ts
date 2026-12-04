@@ -98,6 +98,13 @@ export interface ApiEndpointSpec {
   description: string;
 }
 
+/** The key of the field-report list in a topics.json index entry, read from the shared type list. */
+const REPORTS_INDEX_KEY = (() => {
+  const t = TOPIC_CONTENT_TYPES.find((x) => x.type === 'report');
+  if (!t) throw new Error('openapi: TOPIC_CONTENT_TYPES has no report type for the Topics description to name');
+  return t.indexKey;
+})();
+
 /**
  * Every endpoint, in manifest order. This is the single list: `assertValid` validates
  * against it and `buildOpenApiDocument` describes it, so an endpoint cannot be emitted
@@ -246,6 +253,11 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'a theme counts the items tagged with it or with any of its finer tags. In `index`, ' +
       'each topic slug maps to the items tagged with exactly that slug, one list per content ' +
       `type: ${TOPIC_CONTENT_TYPES.map((t) => `\`${t.indexKey}\` (${t.indexId})`).join(', ')}. ` +
+      // A tag says nothing about recency, so an id here can name an edition a newer one
+      // has replaced; reports.json is where that is recorded.
+      `A \`${REPORTS_INDEX_KEY}\` id can name a superseded edition of a series: resolve each ` +
+      'one in reports.json and recommend the edition with `current: true`, which a superseded ' +
+      'record names in `supersededBy`. ' +
       'Start here for "what should I use for X".',
   },
   {
