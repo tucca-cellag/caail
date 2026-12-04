@@ -16,6 +16,7 @@ import {
   UPSERT_BATCH,
   corpusRecord,
   describePlan,
+  listRequestsArg,
   planBuild,
   requestCounts,
   restApi,
@@ -202,6 +203,32 @@ describe('the plan', () => {
     const { cf, steps } = recordingApi({ index: EXISTING });
     await expect(runBuild(plan, cf, { createIndex: false, listRequests: n })).rejects.toThrow(/--list-requests/);
     expect(steps).toEqual([]);
+  });
+});
+
+// What scripts/build-index.ts reads from its command line.
+describe('the --list-requests argument', () => {
+  it.each([
+    [[], undefined],
+    [['--write', '--create-index'], undefined],
+    [['--list-requests', '26'], 26],
+    [['--write', '--list-requests=26'], 26],
+  ])('reads %j as %s', (args, expected) => {
+    expect(listRequestsArg(args)).toBe(expected);
+  });
+
+  it.each([
+    [['--list-requests']],
+    [['--list-requests', '--write']],
+    [['--list-requests=']],
+    [['--list-requests=0']],
+    [['--list-requests', '2.5']],
+    [['--list-requests=26abc']],
+    [['--list-requestsx=26']],
+    [['--list-requests-max', '26']],
+    [['--list-requests', '26', '--list-requests=27']],
+  ])('refuses %j', (args) => {
+    expect(() => listRequestsArg(args)).toThrow(/--list-requests/);
   });
 });
 
@@ -642,8 +669,8 @@ describe('listing an existing index', () => {
     const message = await stopMessage(rest);
 
     expect(message).toContain(`reached the ${planned} list requests the plan allows (the ${pages} pages its ${held.length} vectors fill, plus one)`);
-    expect(message).toContain('the index reported no total');
-    expect(message).toContain('--list-requests');
+    expect(message).toContain('the index reported no total, so this run cannot name the number it needs');
+    expect(message).toContain('Re-run with a larger --list-requests.');
     expect(lists(rest)).toHaveLength(planned);
     expect(embeds(rest)).toEqual([]);
     expect(wrote(rest)).toEqual([]);
@@ -670,10 +697,35 @@ describe('listing an existing index', () => {
     const message = await stopMessage(rest);
 
     expect(message).toContain(`reached the ${planned} list requests the plan allows`);
-    expect(message).toContain(`the index reported 150 vectors, which fill ${Math.ceil(150 / LIST_PAGE)} pages`);
+    expect(message).toContain(`though the index reported 150 vectors, which fill ${Math.ceil(150 / LIST_PAGE)} pages, so its total cannot name the number it needs`);
+    expect(message).toContain('Re-run with a larger --list-requests.');
     expect(lists(rest)).toHaveLength(planned);
     expect(embeds(rest)).toEqual([]);
     expect(wrote(rest)).toEqual([]);
+  });
+
+  it('stops after one request when the pages it reports fill the bound exactly, since a full last page needs one more', async () => {
+    // The reported total fills every page the bound allows, so an exactly full
+    // last page would need one request past it.
+    const existing = [...held, ...gone(planned * LIST_PAGE - held.length)];
+    const rest = fakeRest({ indexExists: true, existing, listEndsEmpty: true });
+    const message = await stopMessage(rest);
+
+    expect(message).toContain(`the index reports ${existing.length} vectors, which take up to ${planned + 1} list requests`);
+    expect(message).toContain(`re-run with --list-requests ${planned + 1}.`);
+    expect(lists(rest)).toHaveLength(1);
+    expect(embeds(rest)).toEqual([]);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('never refuses a listing complete on its first page for a total that lags', async () => {
+    // A listing that ends on its first page has sent the only request it needs,
+    // whatever total that page reports.
+    const rest = fakeRest({ indexExists: true, existing: [CORPUS_RECORD_ID, 'gone-1'], listTotal: 5_000 });
+    const result = await runBuild(plan, rest.api, { createIndex: false });
+
+    expect(result.deleted).toBe(1);
+    expect(lists(rest)).toHaveLength(1);
   });
 
   it('stops on a cursor the list already returned, as the API misbehaving', async () => {

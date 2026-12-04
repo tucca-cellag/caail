@@ -1,8 +1,9 @@
 /**
  * Build Ask CAAIL's Vectorize index from the committed site/public/api/.
  *
- *   pnpm --dir workers/ask run index:plan     # print what a run would send; sends nothing
+ *   pnpm --dir workers/ask run index:plan     # print the most requests a run would send; sends nothing
  *   pnpm --dir workers/ask run index:build    # send it; add --create-index the first time
+ *   pnpm --dir workers/ask run index:build --list-requests <n>   # approve n list requests
  *
  * Run by hand after a corpus change, as the Worker is deployed by hand. Without
  * --write it only prints the plan, so the request count can be read and approved
@@ -10,15 +11,16 @@
  * CLOUDFLARE_API_TOKEN from the environment (a token with Workers AI and
  * Vectorize edit permission); neither value is printed.
  *
- * A run never lists the index past the plan's count. When it stops for that, it
- * names the number it needs, and --list-requests <n> approves n list requests,
- * which the plan then prints.
+ * A run never lists the index past the plan's count. When it stops for that and
+ * the size the index reports needs more, it names the number; otherwise it says
+ * it cannot. --list-requests <n> (or --list-requests=<n>) approves n list
+ * requests, which the plan then prints.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
  */
 import { readFileSync } from 'node:fs';
-import { describePlan, planBuild, restApi, runBuild } from '../src/index-build.ts';
+import { describePlan, listRequestsArg, planBuild, restApi, runBuild } from '../src/index-build.ts';
 import type { ApiFiles } from '../src/corpus.ts';
 
 const API_DIR = new URL('../../../site/public/api/', import.meta.url);
@@ -33,8 +35,7 @@ const api: ApiFiles = {
   reports: read('reports.json'),
 };
 
-const flag = process.argv.indexOf('--list-requests');
-const listRequests = flag === -1 ? undefined : Number(process.argv[flag + 1]);
+const listRequests = listRequestsArg(process.argv.slice(2));
 
 const plan = await planBuild(api);
 console.log(describePlan(plan, { listRequests }));
