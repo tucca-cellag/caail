@@ -31,9 +31,9 @@
 #
 # TREAT THE COPY AS READ-ONLY. It is a one-way snapshot, not a link. The tree is
 # gitignored, so an edit made inside a worktree reaches neither the main
-# checkout nor git, and caail-pr-wrapup's cleanup deletes the worktree with the
-# edit still in it. Two parallel worktrees each get an independent snapshot with
-# no merge path. Write to the main checkout.
+# checkout nor git, and a worktree removed from caail-pr-wrapup's cleanup list
+# takes the edit with it. Two parallel worktrees each get an independent
+# snapshot with no merge path. Write to the main checkout.
 # WHAT THIS WIDENS, stated because it is a deliberate trade rather than an
 # oversight. This rule copies the tree into EVERY worktree the harness creates,
 # which includes the short-lived ones spawned for subagents, not only the ones a
