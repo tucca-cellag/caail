@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DELETE_BATCH,
   EMBED_BATCH,
+  LIST_PAGE,
   METADATA_LIMIT_BYTES,
   UPSERT_BATCH,
   corpusRecord,
@@ -347,6 +348,12 @@ describe('a run', () => {
 });
 
 /**
+ * The largest list page the live index answered. Written out rather than read
+ * from LIST_PAGE, so a build asking for more fails here.
+ */
+const LIVE_LIST_PAGE = 100;
+
+/**
  * A fake of the REST endpoints the build calls. It answers as Cloudflare's
  * envelope does, records every request, and can be told to fail one step.
  */
@@ -359,6 +366,12 @@ function fakeRest(options: {
   record?: Record<string, unknown> | null;
   /** 'unknown' answers get_by_ids in a shape the client does not recognise. */
   recordShape?: 'documented' | 'unknown';
+  /** The totalCount the list reports: the ids it holds by default, or null to report none. */
+  listTotal?: number | null;
+  /** 'repeats' hands back the same next cursor on every page, and never ends. */
+  listCursor?: 'advances' | 'repeats';
+  /** A last page that comes back exactly full says there is more, and the next is empty. */
+  listEndsEmpty?: boolean;
 }) {
   const ACCOUNT = 'acct-fixture';
   const TOKEN = 'token-fixture-do-not-leak';
@@ -391,13 +404,27 @@ function fakeRest(options: {
       const { text } = JSON.parse(body) as { text: string[] };
       return ok({ shape: [text.length, EMBEDDING_DIMENSIONS], data: text.map(vector) });
     }
+    // The live index timed out at the gateway (HTTP 504, no JSON envelope) on a
+    // 1,000-id page and answered a 100-id one, so the fake refuses a larger page
+    // the same way.
     if (method === 'GET' && path === `${indexPath}/list`) {
       const count = Number(url.searchParams.get('count'));
-      const start = Number(url.searchParams.get('cursor') ?? 0);
+      if (count > LIVE_LIST_PAGE) return new Response('upstream request timeout', { status: 504 });
+      // Ends a listing that never would, so a missing bound fails the test rather than hanging it.
+      if (calls.filter((call) => call.path === `${indexPath}/list`).length > 200) return fail(500, 9998, 'fake: the listing never ended');
+      const repeats = options.listCursor === 'repeats';
+      const start = repeats ? 0 : Number(url.searchParams.get('cursor') ?? 0);
       const ids = options.existing ?? [];
       const page = ids.slice(start, start + count);
-      const more = start + count < ids.length;
-      return ok({ count: page.length, totalCount: ids.length, isTruncated: more, nextCursor: more ? String(start + count) : null, vectors: page.map((id) => ({ id })) });
+      const more = repeats || (options.listEndsEmpty ? start + count <= ids.length : start + count < ids.length);
+      const totalCount = options.listTotal === undefined ? ids.length : options.listTotal;
+      return ok({
+        count: page.length,
+        ...(totalCount === null ? {} : { totalCount }),
+        isTruncated: more,
+        nextCursor: more ? (repeats ? 'stuck' : String(start + count)) : null,
+        vectors: page.map((id) => ({ id })),
+      });
     }
     if (method === 'POST' && path === `${indexPath}/upsert`) {
       return options.failUpsert ? fail(500, 1000, 'upsert refused') : ok({ mutationId: `m${calls.length}` });
@@ -505,5 +532,65 @@ describe('the requests a run sends', () => {
       expect(call.authorization).toBe(`Bearer ${rest.TOKEN}`);
       expect(`${call.path}${call.search}${call.body}`).not.toContain(rest.TOKEN);
     }
+  });
+});
+
+describe('listing an existing index', () => {
+  const held = [...plan.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID];
+  const gone = (n: number) => Array.from({ length: n }, (_, i) => `gone-${i}`);
+  const lists = (rest: ReturnType<typeof fakeRest>) => rest.calls.filter((call) => call.path.endsWith('/list'));
+  const wrote = (rest: ReturnType<typeof fakeRest>) =>
+    rest.calls.filter(
+      (call) => call.path.endsWith('/upsert') || call.path.endsWith('/delete_by_ids') || (call.method === 'POST' && call.path === '/vectorize/v2/indexes'),
+    );
+  const STOPPED = /listing the index .*the run stopped rather than exceed its planned requests/;
+
+  it('asks for pages the live index answers, and finishes the rebuild', async () => {
+    const rest = fakeRest({ indexExists: true, existing: [...held, ...gone(1_500)] });
+    const result = await runBuild(plan, rest.api, { createIndex: false });
+
+    expect(result.deleted).toBe(1_500);
+    expect(lists(rest).length).toBeGreaterThan(1);
+    for (const call of lists(rest)) expect(Number(new URLSearchParams(call.search).get('count'))).toBeLessThanOrEqual(LIVE_LIST_PAGE);
+  });
+
+  it('stops, writing nothing, when the list hands back a cursor it already gave', async () => {
+    const rest = fakeRest({ indexExists: true, existing: held, listCursor: 'repeats' });
+    await expect(runBuild(plan, rest.api, { createIndex: false })).rejects.toThrow(STOPPED);
+
+    expect(lists(rest)).toHaveLength(2);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('stops, writing nothing, before listing more pages than the total it reports needs', async () => {
+    // It reports 150 vectors and goes on serving pages past them.
+    const rest = fakeRest({ indexExists: true, existing: [...held, ...gone(1_500)], listTotal: 150 });
+    await expect(runBuild(plan, rest.api, { createIndex: false })).rejects.toThrow(STOPPED);
+
+    expect(lists(rest)).toHaveLength(Math.ceil(150 / LIST_PAGE) + 1);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('with no reported total, stops before listing more pages than the plan holds', async () => {
+    const rest = fakeRest({ indexExists: true, existing: [...held, ...gone(1_500)], listTotal: null });
+    await expect(runBuild(plan, rest.api, { createIndex: false })).rejects.toThrow(STOPPED);
+
+    expect(lists(rest)).toHaveLength(Math.ceil(held.length / LIST_PAGE) + 1);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('with no reported total, lists an index that holds this corpus', async () => {
+    const rest = fakeRest({ indexExists: true, existing: held, listTotal: null });
+    await runBuild(plan, rest.api, { createIndex: false });
+
+    expect(lists(rest)).toHaveLength(Math.ceil(held.length / LIST_PAGE));
+  });
+
+  it('takes the one more request a last page that comes back exactly full needs', async () => {
+    const ids = gone(LIST_PAGE * 3);
+    const rest = fakeRest({ indexExists: true, existing: ids, listEndsEmpty: true });
+
+    expect(await rest.api.listVectorIds(held.length)).toEqual(ids);
+    expect(lists(rest)).toHaveLength(4);
   });
 });
