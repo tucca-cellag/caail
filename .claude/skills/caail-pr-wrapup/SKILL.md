@@ -240,7 +240,7 @@ the user granted separately still stands. A green CI is **not** a substitute for
 it does not read the diff the way step 1 does. **Test the tree that will land before merging**: CI has
 not run on it if the base moved since the PR's last run or was switched, and marking ready starts no
 run here, so test it locally or get a run on it (`reference/gotchas.md`, row *Marking a PR ready runs
-no CI*). Then:
+no CI*, says how, and how to tell when GitHub's merge ref is stale). Then:
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh merge <pr>
 ```
@@ -287,7 +287,10 @@ on the branch you ran it from, and the shipped branch and any worktree holding i
 step is what removes them, and it asks first before removing a worktree made by hand. **If you are
 still on the shipped branch in the primary checkout, `git switch main` (the default branch `preflight`
 printed) before the fast-forward below.** Run from the shipped branch, the fast-forward moves that
-branch instead of `main`, and `git branch -d` refuses to delete a branch that is checked out.
+branch instead of `main`, and `git branch -d` refuses to delete a branch that is checked out. If
+`git switch main` refuses because another worktree holds `main`, fast-forward `main` in that worktree
+instead, then run `git fetch origin main` and `git switch --detach origin/main` here before
+`git branch -d`.
 
 - **Fast-forward local `main`** so the primary checkout matches the deploy:
   `git fetch origin main && git merge --ff-only origin/main` (run it in the primary checkout; you can't
@@ -305,8 +308,12 @@ branch instead of `main`, and `git branch -d` refuses to delete a branch that is
 - **Any worktree someone made by hand**, whether it holds the branch just shipped (step 5 leaves it in
   place) or a stale or superseded predecessor of this work: **confirm with the user first**, saying
   that `git worktree remove` deletes its gitignored files too (`node_modules`, built data,
-  `internal-docs/`, `*.local.md` copies), then `git worktree remove <path>` and `git branch -D <branch>`
-  (`-d` is enough for the branch just shipped, once `main` is fast-forwarded).
+  `internal-docs/`, `*.local.md` copies), then `git worktree remove <path>`. Delete the branch just
+  shipped with `git branch -d <branch>`, run where `main` is fast-forwarded. If git refuses with "not
+  fully merged", a commit on the branch is not in `main`: do not take git's hint to use `-D`. Stop and
+  tell the user, since that is a commit the PR never carried, which `merge` does not catch when it runs
+  from another checkout. Use `git branch -D` only for a stale or superseded branch, and only once the
+  user has confirmed it.
 - **From a worktree-isolated session**, the order changes. While the session sits in its worktree it
   may not run the fast-forward, which targets the primary checkout, and the same line typed with `!`
   into that session is refused too. So stop this work's preview servers (the next item) while the
