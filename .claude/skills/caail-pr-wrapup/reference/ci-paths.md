@@ -11,17 +11,19 @@ carrying its own list of workflows.
 checks that every pattern is a form `path_matches` can evaluate, that `pull_request` and `push` filters
 agree **on the three workflows that have both** (`docs.yml` is push-only and exempt), and that canonical
 content reaches both `test.yml` and `docs.yml`. So the predictors can no longer drift unnoticed, which
-they did three times. Two more checks ride along that are not about paths. One is about watches: every
+they did three times. Three more checks ride along that are not about paths. One is about watches: every
 `gh` watch in `ship-pr.sh` goes through its `gh_watch` wrapper, held to a floor between refreshes, and
 this skill's Markdown names no `gh` watch in its code at all, pointing at `ship-pr.sh watch-run` instead.
 So a watch written into a reference page's code turns `guards.yml` red (the script's docstring says
-why). The other refuses `--delete-branch` (or `-d`, alone or in a cluster such as `-md`) on any
+why). The second refuses `--delete-branch` (or `-d`, alone or in a cluster such as `-md`) on any
 `gh pr merge` in `ship-pr.sh` (`gotchas.md` says why). It splits each line into shell words with
 `shlex`, so it finds a merge inside `$(...)` or backticks, a flag touching `;`, `|`, `&` or `>`, and a
 flag after a redirection; a merge line whose quotes do not close fails it. It reads the words as
 written, so a flag passed through an expansion such as `"$@"` or `${EXTRA:-}` gets past it, as does a
 `gh` spelled through a variable or `eval`: refusing every word with a `$` in it would also refuse the
 `"$pr"` every merge passes. The script's docstring lists exactly what it reads and what it does not.
+The third fails if a workflow's `pull_request` trigger lists `types:`, since the gotchas row *Marking a
+PR ready runs no CI* rests on none doing so.
 **This prose table has no such guard** — if it disagrees with the YAML, the YAML
 wins and the table is the bug.
 

@@ -12,7 +12,7 @@ This is the check that comment could not be.
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Seven assertions, each guarding a failure this repo has actually had. The first
+Eight assertions, each guarding a failure this repo has actually had. The first
 five are about the path filters:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
@@ -39,8 +39,8 @@ five are about the path filters:
    adding a canonical directory means adding it there, or the guard will confirm
    an incomplete set is complete.
 
-The sixth and seventh are not about paths. They ride along because this script
-already reads `ship-pr.sh` and already runs in `guards.yml`:
+The last three are not about paths. They ride along because this script
+already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
 
 6. **Every `gh` watch the skill runs waits at least `WATCH_FLOOR_SECONDS`.**
    The interval is structural rather than checked call by call. Every watch in
@@ -88,6 +88,15 @@ already reads `ship-pr.sh` and already runs in `guards.yml`:
    to, and refusing every word with a `$` in it would also refuse the `"$pr"`
    every merge passes. Comments are not recognised, so a trailing comment on
    a merge line is read as its words, which errs toward a red run. Fixtures
+   check it in both directions on every run.
+
+8. **No workflow's `pull_request` or `pull_request_target` trigger lists
+   `types:`.** The ship skill's gotchas row "Marking a PR ready runs no CI"
+   states it as a fact: with no `types:`, each workflow runs on GitHub's
+   defaults (opened, synchronize, reopened), so marking a PR ready starts
+   nothing. A workflow that adds `types:`, `ready_for_review` above all,
+   makes the row wrong, so this fails and names the row to update rather
+   than leaving a hand-typed fact beside the workflows unchecked. Fixtures
    check it in both directions on every run.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
@@ -165,6 +174,11 @@ SHORT_CLUSTER = re.compile(r"-([A-Za-z]+)(?:=.*)?")
 MERGE_BOOLEAN_SHORTS = set("dmrs")
 # Where a failure points, so the message says why rather than only what.
 MERGE_ROW = 'reference/gotchas.md, row "ship-pr.sh merge passes no --delete-branch"'
+
+# The pull request triggers whose `types:` decide whether marking a PR ready
+# starts a run (assertion 8), and the row that says it does not.
+PR_TRIGGERS = ("pull_request", "pull_request_target")
+READY_ROW = 'gotchas row "Marking a PR ready runs no CI" (reference/gotchas.md)'
 
 # The three pattern forms ship-pr.sh's `path_matches` implements, and no others.
 SUPPORTED = (
@@ -795,6 +809,84 @@ MERGE_FIXTURES = (
 )
 
 
+def trigger_type_problems(name: str, doc) -> list[str]:
+    """What breaks assertion 8 in one parsed workflow; empty when nothing does.
+
+    `on:` written as a string or a list takes GitHub's default types, and so
+    does a trigger with no mapping under it; only a mapping can list `types:`.
+    """
+    # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
+    trig = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
+    if not isinstance(trig, dict):
+        return []
+    problems = []
+    for ev in PR_TRIGGERS:
+        block = trig.get(ev)
+        if not isinstance(block, dict) or "types" not in block:
+            continue
+        types = block["types"]
+        listed = types if isinstance(types, list) else [types]
+        problem = (
+            f"{name} lists types: under {ev} ({', '.join(map(str, listed))}). "
+            f"The {READY_ROW} says no workflow does; update that row, and step 5 of "
+            "SKILL.md, which points at it"
+        )
+        if "ready_for_review" in listed:
+            problem += ": marking a PR ready now starts this workflow"
+        problems.append(problem)
+    return problems
+
+
+# Assertion 8 the same way, on workflows written here. The accepted ones take
+# GitHub's default types in each way a workflow can: a `pull_request` mapping
+# with only `paths:`, and `on:` as a list. Each rejected one lists `types:`.
+GOOD_WORKFLOW = """\
+on:
+  pull_request:
+    paths:
+      - site/**
+  push:
+    branches: [main]
+  workflow_dispatch:
+"""
+GOOD_LIST_WORKFLOW = "on: [push, pull_request]\n"
+PR_PATHS = "  pull_request:\n    paths:\n"
+REJECTED_WORKFLOWS = [
+    (
+        "ready_for_review in the types",
+        GOOD_WORKFLOW.replace(
+            PR_PATHS,
+            "  pull_request:\n"
+            "    types: [opened, synchronize, reopened, ready_for_review]\n"
+            "    paths:\n",
+        ),
+        "now starts this workflow",
+    ),
+    (
+        "types without ready_for_review",
+        GOOD_WORKFLOW.replace(
+            PR_PATHS, "  pull_request:\n    types: [opened, synchronize]\n    paths:\n"
+        ),
+        "lists types: under pull_request (opened, synchronize)",
+    ),
+    (
+        "types on pull_request_target",
+        GOOD_WORKFLOW + "  pull_request_target:\n    types: [ready_for_review]\n",
+        "lists types: under pull_request_target",
+    ),
+]
+
+
+def trigger_fixture_check(src: str) -> list[str]:
+    return trigger_type_problems("fixture.yml", yaml.safe_load(src))
+
+
+TRIGGER_FIXTURES = (
+    ("workflow", trigger_fixture_check, GOOD_WORKFLOW, REJECTED_WORKFLOWS),
+    ("workflow with on: as a list", trigger_fixture_check, GOOD_LIST_WORKFLOW, []),
+)
+
+
 def fixture_self_test(fixtures) -> list[str]:
     """Every way a check fails to accept or reject its fixtures."""
     failures = []
@@ -951,6 +1043,34 @@ def main() -> int:
         print(
             "  [PASS] ship-pr.sh merges without --delete-branch, in every form "
             "assertion 7 reads"
+        )
+
+    print("\n=== the trigger check accepts and rejects its own fixtures ===")
+    failures = fixture_self_test(TRIGGER_FIXTURES)
+    if failures:
+        ok = False
+        print("  [FAIL] the check below cannot be trusted:")
+        for failure in failures:
+            print(f"           {failure}")
+    else:
+        print(
+            f"  [PASS] {sum(len(f[3]) for f in TRIGGER_FIXTURES)} rejected, "
+            f"{len(TRIGGER_FIXTURES)} accepted, as expected"
+        )
+
+    print("\n=== no pull_request trigger lists types: (marking ready runs no CI) ===")
+    problems = []
+    for wf in workflow_files():
+        problems += trigger_type_problems(wf.name, yaml.safe_load(wf.read_text()))
+    if problems:
+        ok = False
+        print("  [FAIL] a workflow's pull request trigger")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print(
+            f"  [PASS] none of the {len(workflow_files())} workflows lists types: "
+            "under a pull request trigger"
         )
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")
