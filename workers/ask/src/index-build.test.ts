@@ -74,7 +74,7 @@ function recordingApi(
     getIndex: async () => (steps.push('getIndex'), options.index === undefined ? null : options.index),
     createIndex: async () => void steps.push('createIndex'),
     embed: options.embed ?? (async (texts) => (steps.push('embed'), embedded.push(...texts), texts.map(vector))),
-    listVectorIds: async () => (steps.push('list'), options.existing ?? []),
+    listPage: async () => (steps.push('list'), { ids: options.existing ?? [], totalCount: (options.existing ?? []).length, nextCursor: null }),
     readCorpusRecord: async () => {
       steps.push('readRecord');
       if (options.recordReadFails) throw new Error('index build: reading the corpus record failed (HTTP 500)');
@@ -173,6 +173,36 @@ describe('the plan', () => {
     expect(text).toContain(`Documents: ${plan.entries.length} `);
     expect(text).toContain(`Corpus date: ${api.index.corpusDate}`);
   });
+
+  const rebuild = { indexExists: true, existing: plan.entries.length + 1, stale: 0 };
+
+  it('prints the listing and the record read before the embedding, the order a run sends them', () => {
+    const lines = describePlan(plan).split('\n');
+    const at = (start: string) => lines.findIndex((line) => line.replace(/^[\s\d/]+/, '').startsWith(start));
+    expect(at('GET listing')).toBeGreaterThan(-1);
+    expect(at('GET listing')).toBeLessThan(at('POST to Workers AI'));
+    expect(at("POST reading the index's corpus record")).toBeLessThan(at('POST to Workers AI'));
+  });
+
+  it("counts the empty page that can follow an exactly full one in a rebuild's listing", () => {
+    expect(requestCounts(plan, rebuild).list).toBe(Math.ceil((plan.entries.length + 1) / LIST_PAGE) + 1);
+    expect(requestCounts(plan, { indexExists: false, existing: 0, stale: 0 }).list).toBe(0);
+  });
+
+  it('says how to approve more list requests, and prints an approved number as the most a rebuild lists', () => {
+    expect(describePlan(plan)).toContain('--list-requests <n>');
+    const approved = describePlan(plan, { listRequests: 40 });
+    expect(requestCounts(plan, rebuild, 40).list).toBe(40);
+    expect(approved).toMatch(/^\s+0 \/\s+40 \/\s+40  GET listing/m);
+    expect(approved).toContain(`Total rebuilding an index that holds this corpus with these settings: ${totalRequests(requestCounts(plan, rebuild, 40))}.`);
+  });
+
+  it.each([0, -1, 2.5, Number.NaN])('refuses %s list requests, as a plan and as a run, sending nothing', async (n) => {
+    expect(() => describePlan(plan, { listRequests: n })).toThrow(/--list-requests/);
+    const { cf, steps } = recordingApi({ index: EXISTING });
+    await expect(runBuild(plan, cf, { createIndex: false, listRequests: n })).rejects.toThrow(/--list-requests/);
+    expect(steps).toEqual([]);
+  });
 });
 
 describe('a run', () => {
@@ -234,13 +264,21 @@ describe('a run', () => {
     expect(steps.indexOf('delete')).toBeGreaterThan(steps.lastIndexOf('upsert'));
   });
 
-  // A rebuild with the settings the index already has keeps the plain order.
-  it('writes the entries, then the record, then deletes, when the settings are unchanged', async () => {
+  // A rebuild with the settings the index already has keeps the plain order. The
+  // index is listed and its record read before anything is embedded, so a listing
+  // that stops costs no embeddings.
+  it('lists and reads the record, then embeds, then writes the entries, the record, and deletes, when the settings are unchanged', async () => {
     const { cf, steps, upserted } = recordingApi({ index: EXISTING, existing: [CORPUS_RECORD_ID, 'gone-1'] });
     await runBuild(plan, cf, { createIndex: false });
 
-    const afterList = steps.slice(steps.indexOf('list') + 1);
-    expect(afterList).toEqual(['readRecord', ...Array(Math.ceil(plan.entries.length / UPSERT_BATCH) + 1).fill('upsert'), 'delete']);
+    expect(steps).toEqual([
+      'getIndex',
+      'list',
+      'readRecord',
+      ...Array(Math.ceil(plan.entries.length / EMBED_BATCH)).fill('embed'),
+      ...Array(Math.ceil(plan.entries.length / UPSERT_BATCH) + 1).fill('upsert'),
+      'delete',
+    ]);
     expect(upserted.flat().filter(isRecord)).toHaveLength(1);
   });
 
@@ -410,11 +448,13 @@ function fakeRest(options: {
     if (method === 'GET' && path === `${indexPath}/list`) {
       const count = Number(url.searchParams.get('count'));
       if (count > LIVE_LIST_PAGE) return new Response('upstream request timeout', { status: 504 });
-      // Ends a listing that never would, so a missing bound fails the test rather than hanging it.
-      if (calls.filter((call) => call.path === `${indexPath}/list`).length > 200) return fail(500, 9998, 'fake: the listing never ended');
+      const ids = options.existing ?? [];
+      // Ends a listing that never would, a few requests past what its ids fill,
+      // so a missing bound fails the test rather than hanging it.
+      const ceiling = Math.ceil(ids.length / LIVE_LIST_PAGE) + 5;
+      if (calls.filter((call) => call.path === `${indexPath}/list`).length > ceiling) return fail(500, 9998, 'fake: the listing never ended');
       const repeats = options.listCursor === 'repeats';
       const start = repeats ? 0 : Number(url.searchParams.get('cursor') ?? 0);
-      const ids = options.existing ?? [];
       const page = ids.slice(start, start + count);
       const more = repeats || (options.listEndsEmpty ? start + count <= ids.length : start + count < ids.length);
       const totalCount = options.listTotal === undefined ? ids.length : options.listTotal;
@@ -443,26 +483,41 @@ function fakeRest(options: {
 }
 
 describe('the requests a run sends', () => {
+  // An index that also holds 1,500 vectors for items that have left needs more
+  // list requests than the plan's bound, so its run carries the approval a stop
+  // would name.
+  const withLeft = plan.entries.length + 1 + 1_500;
   it.each([
     ['into a new index', { indexExists: false }, { indexExists: false, existing: 0, stale: 0 }],
     ['rebuilding an index that holds this corpus', { indexExists: true, current: true }, { indexExists: true, existing: plan.entries.length + 1, stale: 0 }],
-    ['rebuilding an index with entries that have left', { indexExists: true, current: true, extra: 1_500 }, { indexExists: true, existing: plan.entries.length + 1 + 1_500, stale: 1_500 }],
+    [
+      'rebuilding an index with entries that have left, its listing approved',
+      { indexExists: true, current: true, extra: 1_500, listRequests: Math.ceil(withLeft / LIST_PAGE) + 1 },
+      { indexExists: true, existing: withLeft, stale: 1_500 },
+    ],
     [
       'rebuilding an index built with other embedding settings',
       { indexExists: true, current: true, record: { ...builtRecord(), embeddingModel: '@cf/test/older-embedding' } },
       { indexExists: true, existing: plan.entries.length + 1, stale: 0, settingsChanged: true },
     ],
-  ])('number exactly what the plan counts, %s', async (_label, setup, state) => {
+  ])('never send more than the plan counts, %s', async (_label, setup, state) => {
     const existing = setup.indexExists
       ? [...plan.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID, ...Array.from({ length: (setup as { extra?: number }).extra ?? 0 }, (_, i) => `gone-${i}`)]
       : [];
+    const listRequests = (setup as { listRequests?: number }).listRequests;
     const rest = fakeRest({ indexExists: setup.indexExists, existing, record: (setup as { record?: Record<string, unknown> }).record });
-    await runBuild(plan, rest.api, { createIndex: true });
+    await runBuild(plan, rest.api, { createIndex: true, listRequests });
 
-    const counts = requestCounts(plan, state);
-    expect(rest.calls).toHaveLength(totalRequests(counts));
+    const counts = requestCounts(plan, state, listRequests);
+    expect(rest.calls.length).toBeLessThanOrEqual(totalRequests(counts));
+    // Exact where the fixture fixes the number. Its last page is never exactly
+    // full, so the listing takes the pages its ids fill and leaves the extra
+    // request the plan counts unsent; every other step sends what it counts.
+    const listed = state.indexExists ? Math.max(1, Math.ceil(state.existing / LIST_PAGE)) : 0;
+    expect(rest.calls.filter((call) => call.path.endsWith('/list'))).toHaveLength(listed);
+    expect(counts.list).toBe(state.indexExists ? (listRequests ?? listed + 1) : 0);
+    expect(rest.calls).toHaveLength(totalRequests(counts) - counts.list + listed);
     expect(rest.calls.filter((call) => call.path.endsWith('/delete_by_ids'))).toHaveLength(counts.delete);
-    expect(rest.calls.filter((call) => call.path.endsWith('/list'))).toHaveLength(counts.list);
     expect(rest.calls.filter((call) => call.path.endsWith('/upsert'))).toHaveLength(counts.upsertEntries + counts.upsertRecord + counts.refusingRecord);
     expect(counts.delete).toBe(Math.ceil(state.stale / DELETE_BATCH));
   });
@@ -539,58 +594,123 @@ describe('listing an existing index', () => {
   const held = [...plan.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID];
   const gone = (n: number) => Array.from({ length: n }, (_, i) => `gone-${i}`);
   const lists = (rest: ReturnType<typeof fakeRest>) => rest.calls.filter((call) => call.path.endsWith('/list'));
+  const embeds = (rest: ReturnType<typeof fakeRest>) => rest.calls.filter((call) => call.path.startsWith('/ai/run/'));
   const wrote = (rest: ReturnType<typeof fakeRest>) =>
     rest.calls.filter(
       (call) => call.path.endsWith('/upsert') || call.path.endsWith('/delete_by_ids') || (call.method === 'POST' && call.path === '/vectorize/v2/indexes'),
     );
-  const STOPPED = /listing the index .*the run stopped rather than exceed its planned requests/;
+  /** The pages the plan's vectors fill, and the most list requests a run sends without an approval. */
+  const pages = Math.ceil(held.length / LIST_PAGE);
+  const planned = pages + 1;
+  /** An index that also holds 1,500 vectors for items that have left, and the approval its listing needs. */
+  const withLeft = [...held, ...gone(1_500)];
+  const approve = Math.ceil(withLeft.length / LIST_PAGE) + 1;
 
-  it('asks for pages the live index answers, and finishes the rebuild', async () => {
-    const rest = fakeRest({ indexExists: true, existing: [...held, ...gone(1_500)] });
-    const result = await runBuild(plan, rest.api, { createIndex: false });
+  /** The message a run stopped with; fails when it finished instead. */
+  async function stopMessage(rest: ReturnType<typeof fakeRest>, listRequests?: number): Promise<string> {
+    const error = await runBuild(plan, rest.api, { createIndex: false, listRequests }).then(
+      () => null,
+      (e: Error) => e,
+    );
+    expect(error, 'the run finished instead of stopping').toBeInstanceOf(Error);
+    return (error as Error).message;
+  }
+
+  it('stops after one request when the total the index reports needs more than the plan allows, naming the approval', async () => {
+    const rest = fakeRest({ indexExists: true, existing: withLeft });
+    const message = await stopMessage(rest);
+
+    expect(message).toContain(`the index reports ${withLeft.length} vectors, which take up to ${approve} list requests`);
+    expect(message).toContain(`more than the ${planned} list requests the plan allows`);
+    expect(message).toContain(`re-run with --list-requests ${approve}.`);
+    expect(lists(rest)).toHaveLength(1);
+    expect(embeds(rest), 'a listing that stopped cost embeddings').toEqual([]);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('finishes that rebuild with the approval it named, in pages the live index answers', async () => {
+    const rest = fakeRest({ indexExists: true, existing: withLeft });
+    const result = await runBuild(plan, rest.api, { createIndex: false, listRequests: approve });
 
     expect(result.deleted).toBe(1_500);
-    expect(lists(rest).length).toBeGreaterThan(1);
+    expect(lists(rest)).toHaveLength(approve - 1);
     for (const call of lists(rest)) expect(Number(new URLSearchParams(call.search).get('count'))).toBeLessThanOrEqual(LIVE_LIST_PAGE);
   });
 
-  it('stops, writing nothing, when the list hands back a cursor it already gave', async () => {
-    const rest = fakeRest({ indexExists: true, existing: held, listCursor: 'repeats' });
-    await expect(runBuild(plan, rest.api, { createIndex: false })).rejects.toThrow(STOPPED);
+  it('with no reported total, stops at the bound the plan sets, says so, and names the flag', async () => {
+    const rest = fakeRest({ indexExists: true, existing: withLeft, listTotal: null });
+    const message = await stopMessage(rest);
 
-    expect(lists(rest)).toHaveLength(2);
+    expect(message).toContain(`reached the ${planned} list requests the plan allows (the ${pages} pages its ${held.length} vectors fill, plus one)`);
+    expect(message).toContain('the index reported no total');
+    expect(message).toContain('--list-requests');
+    expect(lists(rest)).toHaveLength(planned);
+    expect(embeds(rest)).toEqual([]);
     expect(wrote(rest)).toEqual([]);
   });
 
-  it('stops, writing nothing, before listing more pages than the total it reports needs', async () => {
-    // It reports 150 vectors and goes on serving pages past them.
-    const rest = fakeRest({ indexExists: true, existing: [...held, ...gone(1_500)], listTotal: 150 });
-    await expect(runBuild(plan, rest.api, { createIndex: false })).rejects.toThrow(STOPPED);
+  it('with no reported total, finishes when --list-requests allows enough', async () => {
+    const rest = fakeRest({ indexExists: true, existing: withLeft, listTotal: null });
+    const result = await runBuild(plan, rest.api, { createIndex: false, listRequests: approve });
 
-    expect(lists(rest)).toHaveLength(Math.ceil(150 / LIST_PAGE) + 1);
-    expect(wrote(rest)).toEqual([]);
-  });
-
-  it('with no reported total, stops before listing more pages than the plan holds', async () => {
-    const rest = fakeRest({ indexExists: true, existing: [...held, ...gone(1_500)], listTotal: null });
-    await expect(runBuild(plan, rest.api, { createIndex: false })).rejects.toThrow(STOPPED);
-
-    expect(lists(rest)).toHaveLength(Math.ceil(held.length / LIST_PAGE) + 1);
-    expect(wrote(rest)).toEqual([]);
+    expect(result.deleted).toBe(1_500);
+    expect(lists(rest)).toHaveLength(approve - 1);
   });
 
   it('with no reported total, lists an index that holds this corpus', async () => {
     const rest = fakeRest({ indexExists: true, existing: held, listTotal: null });
     await runBuild(plan, rest.api, { createIndex: false });
 
-    expect(lists(rest)).toHaveLength(Math.ceil(held.length / LIST_PAGE));
+    expect(lists(rest)).toHaveLength(pages);
   });
 
-  it('takes the one more request a last page that comes back exactly full needs', async () => {
-    const ids = gone(LIST_PAGE * 3);
-    const rest = fakeRest({ indexExists: true, existing: ids, listEndsEmpty: true });
+  it('stops at the bound when the list goes on past the total it reported, naming that total', async () => {
+    // It reports 150 vectors and goes on serving pages past them.
+    const rest = fakeRest({ indexExists: true, existing: withLeft, listTotal: 150 });
+    const message = await stopMessage(rest);
 
-    expect(await rest.api.listVectorIds(held.length)).toEqual(ids);
-    expect(lists(rest)).toHaveLength(4);
+    expect(message).toContain(`reached the ${planned} list requests the plan allows`);
+    expect(message).toContain(`the index reported 150 vectors, which fill ${Math.ceil(150 / LIST_PAGE)} pages`);
+    expect(lists(rest)).toHaveLength(planned);
+    expect(embeds(rest)).toEqual([]);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('stops on a cursor the list already returned, as the API misbehaving', async () => {
+    const rest = fakeRest({ indexExists: true, existing: held, listCursor: 'repeats' });
+    const message = await stopMessage(rest);
+
+    expect(message).toContain('returned a cursor it had already returned');
+    expect(message).toContain('not a limit to raise');
+    expect(lists(rest)).toHaveLength(2);
+    expect(embeds(rest)).toEqual([]);
+    expect(wrote(rest)).toEqual([]);
+  });
+
+  it('takes the extra request the plan counts when the last page comes back exactly full, and no more than the plan printed', async () => {
+    // Enough leftover vectors to fill the last page exactly; the list then says
+    // there is more, and the page after comes back empty.
+    const existing = [...held, ...gone(pages * LIST_PAGE - held.length)];
+    const rest = fakeRest({ indexExists: true, existing, listEndsEmpty: true });
+    const result = await runBuild(plan, rest.api, { createIndex: false });
+
+    expect(result.deleted).toBe(existing.length - held.length);
+    expect(lists(rest)).toHaveLength(planned);
+    const counts = requestCounts(plan, { indexExists: true, existing: existing.length, stale: existing.length - held.length });
+    expect(lists(rest).length).toBeLessThanOrEqual(counts.list);
+    expect(rest.calls.length).toBeLessThanOrEqual(totalRequests(counts));
+  });
+
+  it('lists the index and reads its record before the first embedding', async () => {
+    const rest = fakeRest({ indexExists: true, existing: held });
+    await runBuild(plan, rest.api, { createIndex: false });
+
+    const firstEmbed = rest.calls.findIndex((call) => call.path.startsWith('/ai/run/'));
+    const lastList = rest.calls.findLastIndex((call) => call.path.endsWith('/list'));
+    const recordRead = rest.calls.findIndex((call) => call.path.endsWith('/get_by_ids'));
+    expect(lastList).toBeGreaterThan(-1);
+    expect(recordRead).toBeGreaterThan(-1);
+    expect(firstEmbed).toBeGreaterThan(lastList);
+    expect(firstEmbed).toBeGreaterThan(recordRead);
   });
 });
