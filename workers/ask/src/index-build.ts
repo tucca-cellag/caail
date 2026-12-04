@@ -51,8 +51,12 @@ import {
 export const EMBED_BATCH = 100;
 /** Vectors per upsert request. */
 export const UPSERT_BATCH = 1_000;
-/** Vector ids per list request, the most the list endpoint returns. */
-export const LIST_PAGE = 1_000;
+/**
+ * Vector ids per list request. Cloudflare documents 1 to 1,000, but in 2026-12
+ * a 1,000-id page timed out (HTTP 504) against this index while 100, its
+ * default, answered.
+ */
+export const LIST_PAGE = 100;
 /** Vector ids per delete request. */
 export const DELETE_BATCH = 1_000;
 /** Vectorize's cap on one vector's metadata. */
