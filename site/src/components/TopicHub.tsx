@@ -7,7 +7,7 @@ import papers from '../content/data/papers.json';
 import datasets from '../content/data/datasets.json';
 import reports from '../content/data/reports.json';
 import { topicHref } from '../lib/topic-chips';
-import { editionAnchor, supersedingEdition, type ReportRecord } from '../lib/report-groups';
+import { reportHubItems, type ReportRecord } from '../lib/report-groups';
 import { TOPIC_CONTENT_TYPES, type TopicCounts, type TopicType } from '../lib/topic-types';
 import HubFilterBar from './HubFilterBar';
 import { readSecondary, matchesTier, matchesBand, type Secondary } from '../lib/hub-filters';
@@ -35,9 +35,9 @@ const BASE = import.meta.env.BASE_URL;
 // current one, and recommending a superseded edition is the mistake that page exists to
 // prevent. The ask Worker links a report the same way (workers/ask/src/corpus.ts).
 // A tag says nothing about recency, so a superseded edition also says so here, in the
-// list itself, with a link to the current edition's card (`EditionNote`). Which editions
-// are superseded is read from the record's own flags (supersedingEdition), never from a
-// year in its title.
+// list itself, with a link to the current edition's card (`EditionNote`). The report
+// items, note included, come from `reportHubItems` (lib/report-groups.ts), which reads
+// each record's own flags rather than a year in its title, and is unit-tested there.
 type Item = {
   kind: TopicType;
   label: string;
@@ -50,9 +50,6 @@ type Item = {
   supersededBy?: { label: string; url: string };
 };
 type Listed = Omit<Item, 'kind'>;
-
-/** A field-report edition's own card on /field-reports/, which badges it current or superseded. */
-const reportCardUrl = (id: string) => `${BASE}field-reports/#${editionAnchor(id)}`;
 
 // One builder per content type on the topic axis (TOPIC_CONTENT_TYPES). `items` below
 // walks that list and calls each type's builder, so a type added there with no builder
@@ -76,17 +73,8 @@ const LISTED: Record<TopicType, () => Listed[]> = {
     tier: (e.tier as string) ?? null,
     citationCount: e.citationCount ?? null,
   })),
-  report: () => (reports.reports as unknown as ReportRecord[]).map((r) => {
-    const next = supersedingEdition(r);
-    return {
-      label: r.title,
-      url: reportCardUrl(r.id),
-      topics: r.topics as TopicRef[],
-      tier: null,
-      citationCount: null,
-      ...(next ? { supersededBy: { label: next.title, url: reportCardUrl(next.id) } } : {}),
-    };
-  }),
+  report: () => reportHubItems(reports.reports as unknown as ReportRecord[], BASE)
+    .map((it) => ({ ...it, tier: null, citationCount: null })),
 };
 const items: Item[] = TOPIC_CONTENT_TYPES.flatMap((t) => LISTED[t.type]().map((it) => ({ kind: t.type, ...it })));
 

@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import {
-  assertOldestFirst, assertUniqueAnchors, reportGroups, reportSections, seriesAnchor, supersedingEdition,
-  type ReportRecord,
+  assertOldestFirst, assertUniqueAnchors, reportGroups, reportHubItems, reportSections, seriesAnchor,
+  supersedingEdition, type ReportRecord,
 } from './report-groups';
+import { buildReportsModel } from '../../scripts/parser/reports.js';
+import { FX, removeTopicAxisFixtures, writeTopicAxisFixture } from '../../scripts/parser/topic-axis-fixture.js';
 
 describe('seriesAnchor', () => {
   it('namespaces a recurring series by its slug', () => {
@@ -97,5 +99,32 @@ describe('supersedingEdition', () => {
         else expect(next?.current, `${r.id} → ${r.supersededBy}`).toBe(true);
       }
     }
+  });
+});
+
+describe('reportHubItems, the /topics/ hub\'s field-report listing (fixture corpus)', () => {
+  afterEach(removeTopicAxisFixtures);
+
+  it('notes the superseded edition with the current one, and gives the current edition no note', () => {
+    // The fixture's series has two editions, the older tagged at theme level and the current
+    // with the fine tag, read through the same parser model reports.json is built from. The
+    // committed corpus tags no superseded edition, so this is the run that reaches the note.
+    const records = buildReportsModel(writeTopicAxisFixture()).reports as ReportRecord[];
+    const items = reportHubItems(records, '/base/');
+    const byLabel = new Map(items.map((it) => [it.label, it]));
+    const superseded = byLabel.get('Fixture Survey 2024')!;
+    const current = byLabel.get('Fixture Survey 2026')!;
+    expect(items).toHaveLength(2);
+
+    expect(superseded.topics.map((t) => t.slug)).toEqual([FX.theme]);
+    expect(superseded.url).toBe('/base/field-reports/#report-fx-survey-2024');
+    expect(superseded.supersededBy, 'the superseded edition carries no note').toEqual({
+      label: 'Fixture Survey 2026',
+      url: '/base/field-reports/#report-fx-survey-2026',
+    });
+
+    expect(current.topics.map((t) => t.slug)).toEqual([FX.tag]);
+    expect(current.url).toBe('/base/field-reports/#report-fx-survey-2026');
+    expect(current, 'the current edition carries a note').not.toHaveProperty('supersededBy');
   });
 });
