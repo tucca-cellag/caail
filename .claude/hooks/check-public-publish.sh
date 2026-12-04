@@ -107,7 +107,10 @@ RULE="$HOME/.claude/docs/rules/publishing.md"
 input=$(cat)
 cmd=$(printf '%s' "$input" | jq -r '.tool_input.command // empty' 2>/dev/null)
 
-[[ -z $cmd ]] && { printf '%s\n' "$PASS_THROUGH"; exit 0; }
+[[ -z $cmd ]] && {
+  printf '%s\n' "$PASS_THROUGH"
+  exit 0
+}
 
 # --- Tripwire: is this a publishing command at all? -----------------------
 # Deliberately narrow. Reads (gh issue view/list, gh pr view) never match.
@@ -155,14 +158,20 @@ if ! command -v consume_override >/dev/null 2>&1; then
   unattended_note() { printf 'This hook could not load scripts/lib/unattended.sh, so it cannot tell whether its caller is a subagent and blocks as for one: no override file and no prompt lets this %s through. Do not get around this hook by other means. Report the %s, this hook'"'"'s reason and the missing library.' "${1:-command}" "${1:-command}"; }
   attended_route_note() { unattended_note; }
   attended_close() { unattended_note; }
-  discard_overrides() { shift; rm -f "$@"; }
-  consume_override() { rm -f "$2"; return 1; }
+  discard_overrides() {
+    shift
+    rm -f "$@"
+  }
+  consume_override() {
+    rm -f "$2"
+    return 1
+  }
   # shellcheck source=../scripts/lib/shsurface.sh
   . "${BASH_SOURCE[0]%/*}/../scripts/lib/shsurface.sh" 2>/dev/null || . "$HOME/.claude/scripts/lib/shsurface.sh" 2>/dev/null
   # The library's own rule for the classifier: all four views, or not loaded.
   # shellcheck disable=SC2034 # read by the guards that use the classifier
   if command -v shsurface_exec && command -v shsurface_mask \
-     && command -v shsurface_segments && command -v shsurface_argv; then
+    && command -v shsurface_segments && command -v shsurface_argv; then
     SHSURFACE_OK=1
   else
     SHSURFACE_OK=0 SHSURFACE_TRIED="${BASH_SOURCE[0]%/*}/../scripts/lib/shsurface.sh and $HOME/.claude/scripts/lib/shsurface.sh"
@@ -211,7 +220,7 @@ payload="$cmd"
 unread_bodies=()
 expanded_bodies=()
 stdin_body=0
-_collect_file() {  # _collect_file <B|R> <word>
+_collect_file() { # _collect_file <B|R> <word>
   # B: a body-file value (--body-file, --notes-file, a key=@ file field, or any
   # -F not on a gh api line). R: a -F word on a gh api line, where it is a typed
   # `key=value` field, read only if it happens to name a regular file.
@@ -219,13 +228,17 @@ _collect_file() {  # _collect_file <B|R> <word>
   # The segment view keeps quoted text verbatim, quote characters included, so a
   # `--body-file "/path"` arrives as `"/path"`. Strip the quotes the way the old
   # raw-grep gathering did, then expand a leading `~`.
-  f="${f//\"/}"; f="${f//\'/}"
+  f="${f//\"/}"
+  f="${f//\'/}"
   [[ -z $f ]] && return 0
   # `-` is gh's name for stdin, which only the command supplies, so it is
   # refused below, whatever the tag: gh api takes no body as `-F -`. A
   # redirection glued to it (`-< f`, `-<<'EOF'`) is still `-` to gh, since bash
   # splits the word there.
-  if [[ $f == "-" || $f == -[\<\>]* ]]; then stdin_body=1; return 0; fi
+  if [[ $f == "-" || $f == -[\<\>]* ]]; then
+    stdin_body=1
+    return 0
+  fi
   # Bash removes a backslash, unwraps $'…' and expands a variable or a command
   # substitution before gh sees the word, so `\-`, `$'-'` and "$D" all reach gh
   # as `-`, and a variable can name any file. This hook does not evaluate them,
@@ -234,7 +247,10 @@ _collect_file() {  # _collect_file <B|R> <word>
   # one is quote parsing, which is the shared classifier's job and not this
   # hook's. A file that happens to be named `$F` says nothing about what `$F`
   # expands to.
-  if [[ $kind == B && $f == *[\$\`\\]* ]]; then expanded_bodies+=("$f"); return 0; fi
+  if [[ $kind == B && $f == *[\$\`\\]* ]]; then
+    expanded_bodies+=("$f")
+    return 0
+  fi
   f="${f/#\~/$HOME}"
   # A regular file only, and nothing else is opened. The hook runs before the
   # command, so a named pipe has no writer yet, and `head` on one blocked until
@@ -252,7 +268,8 @@ _collect_file() {  # _collect_file <B|R> <word>
   [[ -r $f ]] || return 0
   payload+=$'\n'$(head -c 100000 "$f" 2>/dev/null)
 }
-# File-passing flags, read from the shared classifier's SEGMENT view (CLAUDE-40),
+# File-passing flags, read from the shared classifier's SEGMENT view
+# (ClaudeDotFiles #107),
 # which splits the command at its code-level separators. awk then splits each
 # segment on whitespace, quoted text included, so a flag-like word inside quoted
 # prose is read too (an over-read, the safe direction), and a quoted path that
@@ -279,7 +296,7 @@ _collect_file() {  # _collect_file <B|R> <word>
 # With the classifier degraded the command arrives unsplit, so no line can be
 # identified and every `-F` counts.
 while IFS= read -r _bf; do _collect_file "${_bf%% *}" "${_bf#* }"; done < <(
-  shsurface_segments "$cmd" | awk -v degraded="$(( SHSURFACE_OK == 0 ))" '
+  shsurface_segments "$cmd" | awk -v degraded="$((SHSURFACE_OK == 0))" '
     { c1 = $1; c2 = $2
       if (c1 == "sudo") { c1 = $2; c2 = $3 }
       fk = (degraded == 0 && c1 == "gh" && c2 == "api") ? "R" : "B"
@@ -306,18 +323,20 @@ grep -qiE 'Generated with \[?Claude|claude\.com/claude-code|Co-Authored-By:[[:sp
 # Fail closed when the body lives in a file and the classifier is missing: the
 # scan above may not have read that file at all. Scoped to file-passing flags so
 # an inline-only publish (fully visible in the raw command) is not taxed.
-if (( SHSURFACE_OK == 0 )) \
-   && grep -qE '(--body-file|--notes-file)([=[:space:]])|(^|[[:space:]])-F|=@' <<<"$cmd"; then
+if ((SHSURFACE_OK == 0)) \
+  && grep -qE '(--body-file|--notes-file)([=[:space:]])|(^|[[:space:]])-F|=@' <<<"$cmd"; then
   leak_signals+=("a body FILE this hook could not reliably read: the shared shell classifier (scripts/lib/shsurface.sh) did not load, so a session link or attribution inside that file could not be ruled out. Restore the library, or pass the body inline")
 fi
 # A body file that exists and is not a regular file, recorded by _collect_file.
-if (( ${#unread_bodies[@]} > 0 )); then
-  _ub=$(printf '%s, ' "${unread_bodies[@]}"); _ub="${_ub%, }"
+if ((${#unread_bodies[@]} > 0)); then
+  _ub=$(printf '%s, ' "${unread_bodies[@]}")
+  _ub="${_ub%, }"
   leak_signals+=("a body FILE this hook could not read because it is not a regular file (${_ub}): gh reads a named pipe, /dev/stdin or a device only when the command runs, after this check, so a session link or attribution inside it could not be ruled out. Write the body to a regular file, or pass it inline")
 fi
 # A body-file value spelled with expansion syntax, recorded by _collect_file.
-if (( ${#expanded_bodies[@]} > 0 )); then
-  _eb=$(printf '%s, ' "${expanded_bodies[@]}"); _eb="${_eb%, }"
+if ((${#expanded_bodies[@]} > 0)); then
+  _eb=$(printf '%s, ' "${expanded_bodies[@]}")
+  _eb="${_eb%, }"
   leak_signals+=("a body FILE named by an expansion this hook does not evaluate (${_eb}): bash resolves a backslash, \$'…', a variable or a command substitution only when the command runs, so it could be \`-\` or any file, and a session link or attribution inside it could not be ruled out. Write the path out literally, with no \`\$\`, backtick or backslash in it, or pass the text as \`--body \"\$(cat <<'EOF' ... EOF)\"\` with the delimiter quoted")
 fi
 # A body gh reads from stdin: `--body-file -`, `--notes-file -`, `-F -` or
@@ -334,7 +353,7 @@ fi
 # whether its delimiter is quoted, so nothing here could tell those apart.
 # `--body "$(cat <<'EOF' … EOF)"` with a quoted delimiter puts the text in the
 # command, where it is scanned, so that is the form the deny offers.
-if (( stdin_body == 1 )); then
+if ((stdin_body == 1)); then
   leak_signals+=("a body read from stdin (\`-\`), which a pipe, a redirect or a heredoc supplies only when the command runs, after this check, so a session link or attribution inside it could not be ruled out. Pass the text as \`--body \"\$(cat <<'EOF' ... EOF)\"\` with the delimiter quoted, which puts it in the command where it is scanned, or write it to a regular file")
 fi
 
@@ -353,8 +372,9 @@ fi
 # gist, or a `gh api` post.
 READBACK_NOTE=" Should the route through Benji below be needed, the read-back for a publish reads what it made or changed from where it landed: \`gh pr view <number>\`, \`gh issue view <number> --comments\`, \`gh release view <tag>\`, \`gh gist view <id>\`, or a \`gh api\` GET of the endpoint it posted to."
 
-if [[ ${#leak_signals[@]} -gt 0 ]] && (( leak_override_used == 0 )); then
-  joined=$(printf '%s; ' "${leak_signals[@]}"); joined="${joined%; }"
+if [[ ${#leak_signals[@]} -gt 0 ]] && ((leak_override_used == 0)); then
+  joined=$(printf '%s; ' "${leak_signals[@]}")
+  joined="${joined%; }"
   reason="This gh publish carries: ${joined}. Forbidden in every published payload, public or private."
   ctx="BLOCKED by the public-publish guard (${RULE}). The payload (the command plus any file it names with --body-file, --notes-file, -F or key=@) carries: ${joined}.
 
@@ -368,7 +388,7 @@ This is INDEPENDENT of the destination's visibility: a session link or an attrib
     ctx="${ctx}Remove the flagged text from the command and from any file it references. When the match is a false positive, such as a body that quotes an attribution trailer to discuss the rule, the override below is for it: it skips only this check, and the rest of the guard still runs, which for a public or unresolved destination includes the provenance scan, while a private destination is passed through. A body this hook could not read has no match to be a false positive: use the form its signal names.${READBACK_NOTE}
 
 $(attended_close command reformulated-only "$leak_override_file" \
-  'Run with `!`, the blocked command would never pass through this hook, so it would publish what this check stopped and skip every check after it.')"
+      'Run with `!`, the blocked command would never pass through this hook, so it would publish what this check stopped and skip every check after it.')"
   fi
   jq -nc --arg reason "$reason" --arg ctx "$ctx" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$reason,additionalContext:$ctx}}'
@@ -568,7 +588,7 @@ if grep -qE '^(sudo[[:space:]]+)?gh[[:space:]]+api([[:space:]]|$)' <<<"$publish_
 fi
 
 cd_dir=""
-if [[ -z $dest && ( $api_call -eq 0 || $api_from_dir -eq 1 ) ]]; then
+if [[ -z $dest && ($api_call -eq 0 || $api_from_dir -eq 1) ]]; then
   # First `cd` at the start of the command or of a segment, and — this is the part
   # that was missing — only one that runs BEFORE the publishing verb. Only such a
   # `cd` can change where the publish lands.
@@ -602,16 +622,17 @@ meta=""
 # hang it avoided: BSD ships no `timeout` and Homebrew installs it as `gtimeout`
 # only with coreutils, so stock macOS — the default for anyone cloning this
 # public repo — was pinned to UNRESOLVED permanently, denying every risky publish
-# on a perfectly healthy `gh`. Neither machine that runs this code would have
-# noticed: this Mac has coreutils and CI is Linux.
+# on a perfectly healthy `gh`. Neither a Mac with coreutils nor Linux CI would
+# have noticed.
 #
 # So the bound is applied when it exists and skipped when it does not. An
 # unbounded `gh` can hang before a publish, which is a real cost, but it is a
 # cost paid only where no bound is installable, and a hook that hangs is at least
 # visibly wrong, where one that cries wolf gets switched off.
 TIMEOUT_BIN=$(command -v timeout || command -v gtimeout || true)
-gh_bounded() {  # gh_bounded <seconds> <gh args…>
-  local secs=$1; shift
+gh_bounded() { # gh_bounded <seconds> <gh args…>
+  local secs=$1
+  shift
   if [[ -n $TIMEOUT_BIN ]]; then "$TIMEOUT_BIN" "$secs" gh "$@"; else gh "$@"; fi
 }
 
@@ -827,10 +848,11 @@ if consume_override "$input" "$override_file"; then
   exit 0
 fi
 
-joined=$(printf '%s; ' "${signals[@]}"); joined="${joined%; }"
+joined=$(printf '%s; ' "${signals[@]}")
+joined="${joined%; }"
 prov_files="${override_file}"
 prov_spent=""
-if (( leak_override_used == 1 )); then
+if ((leak_override_used == 1)); then
   prov_files="${leak_override_file} ${override_file}"
   prov_spent=" The leak override approved earlier was spent on this run, so the override line below names both files."
 fi
