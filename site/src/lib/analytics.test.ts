@@ -1,5 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { resolveSink, outboundEvent, normalizeQuery, parseResultCount } from './analytics';
+import {
+  resolveSink,
+  outboundEvent,
+  outboundClickProps,
+  normalizeQuery,
+  parseResultCount,
+  MAX_LINK_DOMAIN_CHARS,
+  MAX_LINK_URL_CHARS,
+} from './analytics';
 import { SITE_BASE, SITE_URL } from '../content/site-config';
 
 const ORIGIN = SITE_URL;
@@ -179,6 +187,37 @@ describe('outboundEvent', () => {
 
   it('strips the fragment', () => {
     expect(outboundEvent('https://example.org/paper#section-3', ORIGIN)?.url).toBe('https://example.org/paper');
+  });
+});
+
+describe('outboundClickProps', () => {
+  it('sends a normal link unchanged', () => {
+    const ev = outboundEvent('https://www.github.com/tucca-cellag/caail', ORIGIN)!;
+
+    expect(outboundClickProps(ev)).toEqual({
+      link_url: 'https://www.github.com/tucca-cellag/caail',
+      link_domain: 'github.com',
+      resource_kind: 'repo',
+    });
+  });
+
+  // A prefilled issue link can run to kilobytes. Sent whole, its body would
+  // pass the collector's ceiling and the click would be refused, not recorded.
+  it('cuts an over-long URL to its first MAX_LINK_URL_CHARS characters', () => {
+    const ev = outboundEvent(`https://github.com/tucca-cellag/caail/issues/new?body=${'x'.repeat(9000)}`, ORIGIN)!;
+    const props = outboundClickProps(ev);
+
+    expect(ev.url.length).toBeGreaterThan(MAX_LINK_URL_CHARS);
+    expect(props.link_url).toBe(ev.url.slice(0, MAX_LINK_URL_CHARS));
+    expect(props.link_domain).toBe('github.com');
+  });
+
+  it('cuts an over-long domain to MAX_LINK_DOMAIN_CHARS characters', () => {
+    const host = `${'a'.repeat(60)}.`.repeat(5) + 'example';
+    const ev = outboundEvent(`https://${host}/x`, ORIGIN)!;
+
+    expect(ev.domain.length).toBeGreaterThan(MAX_LINK_DOMAIN_CHARS);
+    expect(outboundClickProps(ev).link_domain).toBe(ev.domain.slice(0, MAX_LINK_DOMAIN_CHARS));
   });
 });
 

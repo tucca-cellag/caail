@@ -50,9 +50,9 @@
           "paper": 51,
           "software": 14,
           "database": 38,
-          "dataset": 189,
+          "dataset": 188,
           "report": 0,
-          "total": 292
+          "total": 291
         },
         "tags": [
           "cell-line-engineering",
@@ -389,9 +389,9 @@
           "paper": 26,
           "software": 0,
           "database": 9,
-          "dataset": 51,
+          "dataset": 50,
           "report": 0,
-          "total": 86
+          "total": 85
         },
         "tags": []
       },
@@ -1886,5 +1886,5 @@
       "reports": []
     }
   },
-  "corpusDate": "2026-11-25"
+  "corpusDate": "2026-12-04"
 }

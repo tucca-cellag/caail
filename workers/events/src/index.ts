@@ -19,6 +19,14 @@
  * undisclosed collection.
  */
 
+import {
+  BODY_READ_DEADLINE_MS,
+  MAX_BODY_BYTES,
+  MAX_BODY_CHUNKS,
+  MAX_LINK_DOMAIN_CHARS,
+  MAX_LINK_URL_CHARS,
+} from './limits.ts';
+
 export interface Env {
   /** Workers Analytics Engine dataset binding. */
   EVENTS: { writeDataPoint: (point: AnalyticsEnginePoint) => void };
@@ -46,6 +54,88 @@ const ALLOWED_EVENTS = new Set(['search', 'outbound_click']);
 /** Mirrors MAX_QUERY_LEN in site/src/lib/analytics.ts. */
 const MAX_QUERY_LEN = 80;
 const MIN_BARE_ID_DIGITS = 7;
+
+/** A body read to the end, or why it was not. */
+type BodyRead = { text: string } | { refused: 'too_large' | 'timed_out' };
+
+/**
+ * The reader's next chunk, or 'timed_out' if `signal` aborts first.
+ *
+ * The abort listener is removed as soon as the read settles, so a read loop
+ * holds one listener at a time however many chunks it takes. A read still
+ * pending when the signal aborts is left to the caller to cancel; whatever it
+ * settles to afterwards is ignored.
+ */
+function nextChunk(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  signal: AbortSignal,
+): Promise<ReadableStreamReadResult<Uint8Array> | 'timed_out'> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return resolve('timed_out');
+    const onAbort = () => resolve('timed_out');
+    signal.addEventListener('abort', onAbort, { once: true });
+    reader
+      .read()
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
+/**
+ * The request body as text, or why it was refused: past MAX_BODY_BYTES, past
+ * MAX_BODY_CHUNKS, or not finished within BODY_READ_DEADLINE_MS.
+ *
+ * Counted as it arrives rather than buffered and measured afterwards, because
+ * buffering it is the cost the limit exists to bound. The caller has already
+ * refused a declared `Content-Length` over the limit, but that header is absent
+ * on a chunked request and nothing obliges a caller to state it truthfully, so
+ * this count is the bound that holds; the header check only saves reading a
+ * body that admits up front it is too large.
+ *
+ * Bytes alone do not bound the loop: an empty chunk adds none, so a stream of
+ * them would be read until the deadline. The chunk count bounds that.
+ *
+ * The deadline covers the whole read, not each chunk, so a caller trickling a
+ * byte at a time cannot hold the request open by staying just inside it.
+ *
+ * Every refusal, and a read that fails, cancels the rest of the body without
+ * awaiting the cancel: the rest is unwanted, and a cancel that stalls or
+ * rejects must not hold back or change the answer.
+ */
+async function readBodyCapped(request: Request): Promise<BodyRead> {
+  if (!request.body) return { text: '' };
+  const reader = request.body.getReader();
+  const cancelRest = () => void reader.cancel().catch(() => {});
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), BODY_READ_DEADLINE_MS);
+  try {
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    for (let chunks = 1; ; chunks++) {
+      const next = await nextChunk(reader, deadline.signal);
+      if (next === 'timed_out') {
+        cancelRest();
+        return { refused: 'timed_out' };
+      }
+      if (next.done) return { text: text + decoder.decode() };
+      bytes += next.value.byteLength;
+      if (bytes > MAX_BODY_BYTES || chunks > MAX_BODY_CHUNKS) {
+        cancelRest();
+        return { refused: 'too_large' };
+      }
+      text += decoder.decode(next.value, { stream: true });
+    }
+  } catch (error) {
+    // The read itself failed: the client went away mid-upload, or sent a
+    // broken one. Release the rest as a refusal does, then let the caller
+    // answer it.
+    cancelRest();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * The first four groups of an IPv6 address: its /64, the unit a rate limit
@@ -178,9 +268,30 @@ export default {
       return new Response('forbidden', { status: 403, headers: cors });
     }
 
+    // Bound what one request can make this isolate hold. The rate limit above
+    // admits a caller's first requests whatever their size, so without this a
+    // single large post is read whole into memory before anything looks at it.
+    // Only a plain run of digits counts as a declared length: `Number` would
+    // also read '1e5', '0x3000' and 'Infinity'. Anything else is ignored and
+    // the count in readBodyCapped, which does not depend on it, applies.
+    const declared = request.headers.get('Content-Length');
+    if (declared !== null && /^\d+$/.test(declared) && Number(declared) > MAX_BODY_BYTES) {
+      return new Response('payload too large', { status: 413, headers: cors });
+    }
+
     let body: { name?: unknown; props?: unknown };
     try {
-      const parsed: unknown = JSON.parse(await request.text());
+      const read = await readBodyCapped(request);
+      if ('refused' in read) {
+        // A body that never finished is the caller's failure, so not a 5xx,
+        // which would read in metrics as the collector failing. Nor a 408:
+        // Chromium may resend a request answered 408 on a reused keep-alive
+        // connection, which would charge a slow beacon twice.
+        return read.refused === 'too_large'
+          ? new Response('payload too large', { status: 413, headers: cors })
+          : new Response('request body timed out', { status: 400, headers: cors });
+      }
+      const parsed: unknown = JSON.parse(read.text);
       // `JSON.parse` accepts bare literals, so a body of `null` parses fine and
       // then throws on the first property access — outside this catch. Reject
       // anything that is not an object here rather than downstream.
@@ -216,8 +327,8 @@ export default {
       // would let a caller write arbitrary values into the dataset.
       const raw = props.resource_kind;
       const kind = raw === 'doi' || raw === 'repo' ? raw : 'external';
-      const domain = typeof props.link_domain === 'string' ? props.link_domain.slice(0, 253) : '';
-      const url = typeof props.link_url === 'string' ? props.link_url.slice(0, 2048) : '';
+      const domain = typeof props.link_domain === 'string' ? props.link_domain.slice(0, MAX_LINK_DOMAIN_CHARS) : '';
+      const url = typeof props.link_url === 'string' ? props.link_url.slice(0, MAX_LINK_URL_CHARS) : '';
       env.EVENTS.writeDataPoint({
         indexes: ['outbound_click'],
         blobs: ['outbound_click', kind, domain, url],
