@@ -54,7 +54,9 @@
 # For an attended caller, no guard that loads this
 # file tells the session to put a question through AskUserQuestion:
 # dangerous-git and personal-identifier answer `ask` natively, so Claude Code's
-# own permission prompt does the asking (ClaudeDotFiles #226), and the other seven deny with
+# own permission prompt does the asking (ClaudeDotFiles #226), and so does
+# commit-message for a commit whose message it cannot read (ClaudeDotFiles
+# #122). Every other stop of the seven denies with
 # the closing lines below (ClaudeDotFiles #304, ClaudeDotFiles #212). One guard outside the nine still
 # instructs a question: check-tracker-duplicates.sh, whose denial embeds the
 # filing bar from scripts/tracker-digest.sh, and item 3 of that bar asks Benji
@@ -159,13 +161,17 @@ attended_route_note() {
   local ban='Do not get around this hook by other means.'
   case ${1:-command} in
     prompt)
-      printf 'If the permission mode refuses it anyway (in auto mode the classifier can deny a call this hook asked about), hand Benji the exact command to run and the command that reads its result back: he runs the first with `!`, and you run the read-back, or hand him that too if it is refused. If Benji declines it himself, do not run it another way. %s' "$ban" ;;
+      printf 'If the permission mode refuses it anyway (in auto mode the classifier can deny a call this hook asked about), hand Benji the exact command to run and the command that reads its result back: he runs the first with `!`, and you run the read-back, or hand him that too if it is refused. If Benji declines it himself, do not run it another way. %s' "$ban"
+      ;;
     edit)
-      printf 'If the permission mode refuses the reformulated edit or the override below, hand Benji the file and the exact text to change, and he makes the edit himself; then read the file back. Never hand him a shell command that writes the file: run with `!`, it never passes through this hook. %s' "$ban" ;;
+      printf 'If the permission mode refuses the reformulated edit or the override below, hand Benji the file and the exact text to change, and he makes the edit himself; then read the file back. Never hand him a shell command that writes the file: run with `!`, it never passes through this hook. %s' "$ban"
+      ;;
     reformulated-only)
-      printf 'If the permission mode refuses the reformulated command, hand Benji that command to run and the command that reads its result back: he runs the first with `!`, and you run the read-back, or hand him that too if it is refused. Never hand him the blocked command itself: what he runs with `!` lands in the transcript too. %s' "$ban" ;;
+      printf 'If the permission mode refuses the reformulated command, hand Benji that command to run and the command that reads its result back: he runs the first with `!`, and you run the read-back, or hand him that too if it is refused. Never hand him the blocked command itself: what he runs with `!` lands in the transcript too. %s' "$ban"
+      ;;
     *)
-      printf 'If the permission mode refuses the reformulated command or the override below, hand Benji the exact command to run and the command that reads its result back: he runs the first with `!`, and you run the read-back, or hand him that too if it is refused. %s' "$ban" ;;
+      printf 'If the permission mode refuses the reformulated command or the override below, hand Benji the exact command to run and the command that reads its result back: he runs the first with `!`, and you run the read-back, or hand him that too if it is refused. %s' "$ban"
+      ;;
   esac
 }
 
@@ -207,7 +213,7 @@ elif [ "$HOME/.claude/scripts/lib/shsurface.sh" != "$SHSURFACE_TRIED" ]; then
 fi
 # shellcheck disable=SC2034 # read by the hooks that load this file
 if command -v shsurface_exec && command -v shsurface_mask \
-   && command -v shsurface_segments && command -v shsurface_argv; then
+  && command -v shsurface_segments && command -v shsurface_argv; then
   SHSURFACE_OK=1
 else
   SHSURFACE_OK=0
@@ -223,6 +229,14 @@ command -v shsurface_argv >/dev/null 2>&1 || shsurface_argv() { printf '%s\036' 
 # the only code that decides whether one passes. Every hook with an override
 # file calls consume_override, and scripts/test-unattended.sh fails a hook that
 # carries its own freshness test, or whose override a subagent can use.
+#
+# A Bash guard keys its override file on a hash of the command's exact text,
+# and that is the intended key (ClaudeDotFiles #458). An approval then covers
+# the text Benji saw and nothing else: the same action reworded, with a cd in
+# front or wrapped in bash -c, is a new key and needs a new approval. That
+# costs one approval more at most, since a pass covers one call within a
+# minute. Keyed on the action instead, such as the denied verb's argv, an
+# approval would also pass that action chained with anything else.
 #
 # THEY COME LAST, AFTER THE LOADER, ON PURPOSE. A guard decides this file loaded
 # by whether consume_override exists. Defined anywhere earlier, a file cut off
@@ -258,4 +272,6 @@ consume_override() {
   discard_overrides "$1" "$2" && return 1
   local fresh=1
   find "$2" -mmin -1 -print 2>/dev/null | grep -q . && fresh=0
-  rm -f "$2"; return "$fresh"; }
+  rm -f "$2"
+  return "$fresh"
+}
