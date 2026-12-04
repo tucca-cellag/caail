@@ -202,8 +202,9 @@ for (const t of themes) {
   }
   .lede { font-size: var(--caail-fs-lg); color: var(--caail-muted); margin: 0; text-wrap: pretty; }
 
-  /* Eight themes over four columns is two even rows. Two columns is the tablet step; one
-     column below that, where a four-wide count row would wrap mid-pair.
+  /* Eight themes over four columns of cards is two even rows. Two columns is the tablet
+     step; one column below that, where two cards side by side would be too narrow for their
+     count pairs, which would wrap mid-pair.
 
      `margin: 0` is load-bearing. This is a <div> following another <div>, which is exactly
      the shape Starlight's flow rule matches, and measured on the built page it was taking
@@ -257,11 +258,27 @@ for (const t of themes) {
      work. Each pair is label-left / value-right, so a value sits directly beside the NEXT
      pair's label: at an even gap "papers 94 software 54" lets 94 bind to software on a
      first read. Separating the columns more than the rows makes the pair the tighter
-     grouping, which is the one the reader should see first. */
+     grouping, which is the one the reader should see first.
+
+     FIVE PAIRS IN TWO COLUMNS, the fifth spanning both. There is one pair per content type
+     (TOPIC_CONTENT_TYPES), five since field reports joined the axis, so two columns leave
+     one pair alone on a third row. Chosen by measuring the built homepage at 1600, 1000 and
+     500px against the alternatives:
+       - three columns: two rows instead of three (cards 151px tall rather than 180 where a
+         card is ~470px wide), but at 1600px, four cards to a row, "field reports" wrapped
+         onto two lines on all eight cards, and the cards grew from 258px to 302px wide;
+       - one column: no wrapping, but every card 59px taller;
+       - two columns with the odd pair left in the first column, as before: the same height
+         as spanning, with half its row empty, which reads as a missing sixth type.
+     Spanning keeps the height, wraps nothing at any of the three widths, and puts the last
+     value on the card's right edge under the second column's values. `:nth-child(odd)`
+     makes it conditional on the count, so an even number of types fills every row and the
+     rule does nothing. */
   .counts {
     display: grid; grid-template-columns: repeat(2, 1fr);
     gap: .3rem 1.4rem; margin: auto 0 0;
   }
+  .counts > .cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cell { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; margin: 0; }
   /* font-weight and padding-inline-start are RESET, not merely unset. Starlight styles
      description lists inside `.sl-markdown-content` (`dt { font-weight: 700 }`,

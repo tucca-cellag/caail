@@ -94,6 +94,42 @@ test('no card presents a total, which would read as a completeness claim', async
   }
 });
 
+test('each card\'s count pairs fill every row, and no label or value wraps', async ({ page }) => {
+  // One pair per content type, two to a row; with an odd number of types the last pair
+  // spans the row rather than sitting in half of it (the `.counts` comment in
+  // TopicsBand.astro says why). At this width, four cards to a row, is where a wider count
+  // grid wrapped "field reports" onto two lines, so it is checked here.
+  const cards = await page.locator('#topics .card').evaluateAll((els) =>
+    els.map((card) => {
+      const lines = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      };
+      const grid = card.querySelector('.counts')!.getBoundingClientRect();
+      const cells = [...card.querySelectorAll('.cell')].map((c) => ({
+        label: c.querySelector('dt')?.textContent?.trim() ?? '',
+        top: Math.round(c.getBoundingClientRect().top),
+        right: c.getBoundingClientRect().right,
+        lines: Math.max(lines(c.querySelector('dt')!), lines(c.querySelector('dd')!)),
+      }));
+      return { href: card.getAttribute('href') ?? '', gridRight: grid.right, cells };
+    }),
+  );
+  expect(cards).toHaveLength(topics.themes.length);
+  for (const { href, gridRight, cells } of cards) {
+    for (const c of cells) expect(c.lines, `${href}: "${c.label}" wraps`).toBe(1);
+    for (const top of new Set(cells.map((c) => c.top))) {
+      const row = cells.filter((c) => c.top === top);
+      const rowRight = Math.max(...row.map((c) => c.right));
+      expect(
+        Math.abs(rowRight - gridRight),
+        `${href}: the row holding ${row.map((c) => `"${c.label}"`).join(', ')} stops short of the card's edge`,
+      ).toBeLessThan(1);
+    }
+  }
+});
+
 test('every card carries a lead slot, in exactly one of two states', async ({ page }) => {
   // Deliberately NOT imported from src/lib/topic-curators: that module imports
   // topics.json, and Playwright's ESM loader rejects a JSON import without an import
