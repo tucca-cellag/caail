@@ -237,7 +237,10 @@ carve-out withholds the details, never the fact that something was triaged. Do n
 cannot be deleted. CI must be green (step 4). **A "ship now" answer is not itself an autonomous-merge waiver**: it authorised ending
 the review, not merging unasked, so it alone never substitutes for the confirmation above, though a waiver
 the user granted separately still stands. A green CI is **not** a substitute for the first of those:
-it does not read the diff the way step 1 does. Then:
+it does not read the diff the way step 1 does. **Test the tree that will land before merging**: CI has
+not run on it if the base moved since the PR's last run or was switched, and marking ready starts no
+run here, so test it locally or get a run on it (`reference/gotchas.md`, row *Marking a PR ready runs
+no CI*). Then:
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh merge <pr>
 ```
@@ -281,7 +284,10 @@ absence of a stale `./X.md` link — so you confirm the *content* shipped, not j
 ### 8. Clean up
 **Check where you are first: `git branch --show-current`.** Step 5 changed nothing local: you are still
 on the branch you ran it from, and the shipped branch and any worktree holding it are still here. This
-step is what removes them, and it asks first before removing a worktree made by hand.
+step is what removes them, and it asks first before removing a worktree made by hand. **If you are
+still on the shipped branch in the primary checkout, `git switch main` (the default branch `preflight`
+printed) before the fast-forward below.** Run from the shipped branch, the fast-forward moves that
+branch instead of `main`, and `git branch -d` refuses to delete a branch that is checked out.
 
 - **Fast-forward local `main`** so the primary checkout matches the deploy:
   `git fetch origin main && git merge --ff-only origin/main` (run it in the primary checkout; you can't
@@ -296,8 +302,11 @@ step is what removes them, and it asks first before removing a worktree made by 
   upstream, or against `HEAD` once that remote ref is pruned, so run it where `main` is fast-forwarded.
 - **A plain branch** (no worktree): `git branch -d <branch>` (use `-D` if it was squashed/cherry-picked
   so the SHA differs from what landed).
-- **A stale/superseded worktree someone made by hand** (e.g. a predecessor of this work): **confirm
-  with the user first**, then `git worktree remove <path>` and `git branch -D <branch>`.
+- **Any worktree someone made by hand**, whether it holds the branch just shipped (step 5 leaves it in
+  place) or a stale or superseded predecessor of this work: **confirm with the user first**, saying
+  that `git worktree remove` deletes its gitignored files too (`node_modules`, built data,
+  `internal-docs/`, `*.local.md` copies), then `git worktree remove <path>` and `git branch -D <branch>`
+  (`-d` is enough for the branch just shipped, once `main` is fast-forwarded).
 - **From a worktree-isolated session**, the order changes. While the session sits in its worktree it
   may not run the fast-forward, which targets the primary checkout, and the same line typed with `!`
   into that session is refused too. So stop this work's preview servers (the next item) while the
