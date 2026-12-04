@@ -325,8 +325,8 @@ cmd_merge() {
   # succeeds when the only extra files are gitignored, so node_modules, built
   # data, internal-docs/ and *.local.md copies are deleted with it. The remote
   # branch is deleted through the API below instead. The local branch, and any
-  # worktree holding it, are left for SKILL.md step 8, which asks the maintainer
-  # before it removes any worktree or branch (reference/gotchas.md,
+  # worktree holding it, are left for SKILL.md step 8, which removes nothing and
+  # prints a cleanup list for the maintainer to run (reference/gotchas.md,
   # tucca-cellag/caail-planning#932).
   #
   # gh's output goes to stderr so whatever it says is seen: sent to /dev/null,
