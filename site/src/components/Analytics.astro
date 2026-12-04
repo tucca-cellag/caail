@@ -23,6 +23,7 @@
   import {
     resolveSink,
     outboundEvent,
+    outboundClickProps,
     normalizeQuery,
     parseResultCount,
     NO_QUERY_ANALYTICS_ATTR,
@@ -61,7 +62,7 @@
     const dropParams = marked?.getAttribute(NO_QUERY_ANALYTICS_ATTR)?.split(/\s+/).filter(Boolean);
     const ev = outboundEvent(href, location.href, dropParams);
     if (!ev) return;
-    sink()?.('outbound_click', { link_url: ev.url, link_domain: ev.domain, resource_kind: ev.kind });
+    sink()?.('outbound_click', outboundClickProps(ev));
   });
 
   // --- Site searches -------------------------------------------------------

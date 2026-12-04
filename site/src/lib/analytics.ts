@@ -197,6 +197,28 @@ export function outboundEvent(
 }
 
 /**
+ * Longest URL and domain an outbound click is sent with; longer ones are cut
+ * to these. The events collector refuses a body over its ceiling, which is
+ * sized for an event at these two lengths, so cutting here is what lets a real
+ * click on a long link (a prefilled issue link can run to kilobytes) be
+ * recorded truncated rather than refused. They equal the collector's own
+ * MAX_LINK_URL_CHARS and MAX_LINK_DOMAIN_CHARS, which are not imported, so the
+ * site bundle takes nothing from a Worker; workers/events/src/index.test.ts
+ * fails when the two pairs differ.
+ */
+export const MAX_LINK_URL_CHARS = 2048;
+export const MAX_LINK_DOMAIN_CHARS = 253;
+
+/** The props an outbound click is sent with, its URL and domain cut to the lengths above. */
+export function outboundClickProps(ev: OutboundEvent): EventProps {
+  return {
+    link_url: ev.url.slice(0, MAX_LINK_URL_CHARS),
+    link_domain: ev.domain.slice(0, MAX_LINK_DOMAIN_CHARS),
+    resource_kind: ev.kind,
+  };
+}
+
+/**
  * Normalise a search query for recording, or null when it should not be
  * recorded at all.
  *
