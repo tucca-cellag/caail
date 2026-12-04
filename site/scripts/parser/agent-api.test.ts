@@ -45,6 +45,7 @@ import { loadCitationCache } from './generate-data.js';
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
+import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
 import { GITHUB_BLOB_BASE } from '../dedicated-links.ts';
 import { RETIRED_BASES, SITE_BASE, SITE_ORIGIN, SITE_URL } from '../../src/content/site-config.ts';
 import { buildPapersModel } from './papers.js';
@@ -183,6 +184,20 @@ describe('index.json manifest', () => {
     for (const f of datasetFields) expect(datasetKeys, f).toContain(f);
     const indexKeys = new Set(Object.keys(ApiCatalogIndexRowSchema.shape));
     for (const f of ticked(noteFor('catalog-index.json'))) expect(indexKeys, f).toContain(f);
+  });
+
+  it('says which content types topics.json spans, every one of them, and not "all content types"', () => {
+    // Talks, primers, reference works and funding are content and carry no topic tag, so
+    // "all content types" overclaimed; and a type named nowhere is a type an agent will not
+    // look for. Read from the built manifest and from the committed file, which is what an
+    // agent fetches.
+    const committed = JSON.parse(readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'index.json'), 'utf-8'));
+    for (const [where, m] of [['buildManifest', manifest], ['site/public/api/index.json', committed]] as const) {
+      const use = (m.endpoints as { path: string; use: string }[]).find((e) => e.path === 'topics.json')!.use;
+      expect(use, `${where}: the topics.json entry says "all content types"`).not.toMatch(/\ball content types\b/i);
+      const missing = TOPIC_CONTENT_TYPES.filter((t) => !new RegExp(`\\b${t.plural}\\b`).test(use)).map((t) => t.plural);
+      expect(missing, `${where}: the topics.json entry does not name ${missing.join(', ')}: ${use}`).toEqual([]);
+    }
   });
 
   it('counts on-request studies apart, never inside datasetsTotal (tucca-cellag/caail-planning#750)', () => {

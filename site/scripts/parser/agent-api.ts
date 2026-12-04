@@ -16,7 +16,7 @@
  *                  empty cell carries its own scope note (see SCOPE_NOTE) so absence in
  *                  the corpus cannot be read as absence in the literature.
  *
- *   topics.json  — an INVERTED index (topic → item ids across every content type). A
+ *   topics.json  — an INVERTED index (topic → item ids across the tagged types). A
  *                  design question ("untargeted metabolomics on cultured bovine muscle")
  *                  does not arrive typed, so the useful answer spans every content type
  *                  on the topic axis at once (TOPIC_CONTENT_TYPES, topic-types.ts).
@@ -38,7 +38,7 @@ import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiR
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
-import { TOPIC_CONTENT_TYPES, type TopicIndexKey } from '../../src/lib/topic-types.ts';
+import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE, type TopicIndexKey } from '../../src/lib/topic-types.ts';
 import { isUnderBase, RETIRED_BASES, SITE_BASE, SITE_URL } from '../../src/content/site-config.ts';
 import { CATALOG_SOURCES } from './catalog.js';
 import { ndjsonDirOf, readStampedDate } from '../db/corpus-stamp.js';
@@ -623,8 +623,18 @@ export function buildMatrix(papers: PapersData, corpusDate: string): {
 }
 
 // ---------------------------------------------------------------------------
-// topics.json — inverted index across every content type
+// topics.json — inverted index across the content types on the topic axis
 // ---------------------------------------------------------------------------
+
+/**
+ * What index.json's manifest says topics.json holds. The types are named from the shared
+ * list (TOPIC_CONTENT_TYPES), as the OpenAPI Topics description names them, rather than
+ * as "all content types": talks, primers, reference works and funding are content and
+ * carry no topic tag, so that phrase overclaimed.
+ */
+export const TOPICS_MANIFEST_USE =
+  `Subject tree plus an inverted index: topic → items across ${TOPIC_TYPES_PHRASE}. ` +
+  'Start here for "what should I use for X".';
 
 interface TopicRefLike { slug: string }
 interface ItemWithTopics { topics?: TopicRefLike[] }
@@ -1053,7 +1063,7 @@ export function buildManifest(
           DATASETS_HUBS_NOTE,
       },
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },
-      { path: 'topics.json', use: 'Subject tree plus an inverted index: topic → items across all content types. Start here for "what should I use for X".' },
+      { path: 'topics.json', use: TOPICS_MANIFEST_USE },
       { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat matrix lookup (areas + methods only); look a theme up under `axes.theme`. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too) and `fieldCore` for terms that name cellular agriculture itself; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
       { path: OPENAPI_FILE, use: 'OpenAPI 3.1 description of every endpoint above, generated from the schemas that validate them. Read this instead of guessing a key.' },
     ],

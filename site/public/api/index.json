@@ -76,7 +76,7 @@
     },
     {
       "path": "topics.json",
-      "use": "Subject tree plus an inverted index: topic → items across all content types. Start here for \"what should I use for X\"."
+      "use": "Subject tree plus an inverted index: topic → items across papers, software, databases, datasets and field reports. Start here for \"what should I use for X\"."
     },
     {
       "path": "taxonomy.json",
