@@ -284,13 +284,13 @@ absence of a stale `./X.md` link — so you confirm the *content* shipped, not j
 ### 8. Clean up
 **Check where you are first: `git branch --show-current`.** Step 5 changed nothing local: you are still
 on the branch you ran it from, and the shipped branch and any worktree holding it are still here. This
-step is what removes them, and it asks first before removing a worktree made by hand. **If you are
-still on the shipped branch in the primary checkout, `git switch main` (the default branch `preflight`
-printed) before the fast-forward below.** Run from the shipped branch, the fast-forward moves that
-branch instead of `main`, and `git branch -d` refuses to delete a branch that is checked out. If
-`git switch main` refuses because another worktree holds `main`, fast-forward `main` in that worktree
-instead, then run `git fetch origin main` and `git switch --detach origin/main` here before
-`git branch -d`.
+step is what removes them, and it asks first before removing a worktree made by hand. **In the primary
+checkout, on any branch other than `main` (the default branch `preflight` printed), run
+`git switch main` before the fast-forward below**, whether that branch is the one just shipped or
+another one you merged from: the fast-forward acts on whatever is checked out, and `git branch -d`
+refuses to delete a branch that is checked out. If `git switch main` refuses because another worktree
+holds `main`, fast-forward `main` in that worktree instead, then run `git fetch origin main` and
+`git switch --detach origin/main` here before `git branch -d`.
 
 - **Fast-forward local `main`** so the primary checkout matches the deploy:
   `git fetch origin main && git merge --ff-only origin/main` (run it in the primary checkout; you can't
@@ -303,8 +303,10 @@ instead, then run `git fetch origin main` and `git switch --detach origin/main` 
   gone (git will not delete a branch a worktree still holds), delete it with `git branch -d <branch>`,
   or it stays behind as a local branch whose remote is gone. `-d` checks the branch against its
   upstream, or against `HEAD` once that remote ref is pruned, so run it where `main` is fast-forwarded.
-- **A plain branch** (no worktree): `git branch -d <branch>` (use `-D` if it was squashed/cherry-picked
-  so the SHA differs from what landed).
+- **A plain branch** (no worktree): `git branch -d <branch>`, run where `main` is fast-forwarded.
+  `merge` always makes a merge commit, so every commit the PR carried is in `main`, and a "not fully
+  merged" refusal means a commit the PR never carried. Stop and tell the user, and never use `-D` on the
+  branch just shipped.
 - **Any worktree someone made by hand**, whether it holds the branch just shipped (step 5 leaves it in
   place) or a stale or superseded predecessor of this work: **confirm with the user first**, saying
   that `git worktree remove` deletes its gitignored files too (`node_modules`, built data,
