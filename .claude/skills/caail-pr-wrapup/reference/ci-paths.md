@@ -16,7 +16,9 @@ they did three times. Two more checks ride along that are not about paths. One i
 this skill's Markdown names no `gh` watch in its code at all, pointing at `ship-pr.sh watch-run` instead.
 So a watch written into a reference page's code turns `guards.yml` red (the script's docstring says
 why). The other refuses `--delete-branch` on a `gh pr merge` in `ship-pr.sh`, in any form gh takes
-(`gotchas.md` says why).
+(`gotchas.md` says why). It reads the words as written, so a flag passed through an expansion such as
+`"$@"` or `${EXTRA:-}` gets past it, as does a `gh` spelled through a variable or `eval`: refusing every
+word with a `$` in it would also refuse the `"$pr"` every merge passes.
 **This prose table has no such guard** — if it disagrees with the YAML, the YAML
 wins and the table is the bug.
 

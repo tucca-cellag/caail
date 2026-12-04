@@ -67,9 +67,15 @@ already reads `ship-pr.sh` and already runs in `guards.yml`:
    remote branch through the API instead, and the local branch and its
    worktree are left for the skill's step 8 (tucca-cellag/caail-planning#932).
    Even `--delete-branch=false` is refused: the line should not carry the
-   flag at all. Like assertion 6 this reads the script's text, so a `gh`
-   spelled through a variable or `eval` is outside it, and fixtures check it
-   in both directions on every run.
+   flag at all. A persistent flag between `pr` and `merge` does not hide a
+   merge (`gh pr --repo "$REPO" merge`), and a merge's flags end at `--` or at
+   a shell separator, so a `git branch -d` after `&&` is not read as one.
+   Like assertion 6 this reads the script's text, so a `gh` spelled through a
+   variable or `eval` is outside it. So is a flag passed through an
+   expansion, such as `"$@"` or `${EXTRA:-}`: the check reads the words as
+   written, not what they expand to, and refusing every word with a `$` in it
+   would also refuse the `"$pr"` every merge passes. Fixtures check it in both
+   directions on every run.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -128,8 +134,18 @@ WRAPPER_DEF = re.compile(r"(?<![\w$-])(?:function\s+gh_watch\b|gh_watch\s*\(\s*\
 WRAPPER_CALL = re.compile(r"(?<![\w$-])gh_watch\s+[^\s(]")
 
 # A gh merge anywhere in a line, so an env prefix or a global flag between `gh`
-# and the subcommand does not hide one (assertion 7).
-MERGE_CMD = re.compile(r"\bgh\b.*?\bpr\s+merge\b")
+# and the subcommand does not hide one, and nor does a persistent flag between
+# `pr` and `merge` (`gh pr -R owner/repo merge`, `gh pr --repo "$REPO" merge`):
+# each word there is a flag, or one value after a flag, and none is a shell
+# separator (assertion 7).
+MERGE_CMD = re.compile(
+    r"\bgh\b.*?\bpr"
+    r"(?:\s+-[^\s;&|]*(?:\s+[^\s;&|-][^\s;&|]*)?)*"
+    r"\s+merge\b"
+)
+# The words that end one shell command and start the next. A word ending in `;`
+# ends its command too, once the word itself has been read.
+SHELL_SEPARATORS = {"&&", "||", ";", "|", "&"}
 # `--delete-branch`, bare or with a value.
 DELETE_BRANCH_LONG = re.compile(r"--delete-branch(?:=.*)?")
 # A cluster of short flags, `-d` or `-md` or `-d=true`.
@@ -380,11 +396,17 @@ def delete_branch_flags(args: str) -> list[str]:
 
     Words are split on whitespace and lose their quotes, which is enough for
     flags; a value that happens to look like `-d` reads as a flag, which errs
-    toward a red run, never toward a missed flag. A bare `--` ends the flags.
+    toward a red run, never toward a missed flag. A bare `--` ends the flags,
+    and so does a shell separator, since what follows it is another command:
+    a `git branch -d` after `&&` is not the merge's. A word ending in `;` is
+    read, then ends them.
     """
     found = []
     for word in args.split():
-        word = word.strip("'\"")
+        if word in SHELL_SEPARATORS:
+            break
+        ends_command = word.endswith(";")
+        word = word.rstrip(";").strip("'\"")
         if word == "--":
             break
         if DELETE_BRANCH_LONG.fullmatch(word):
@@ -396,16 +418,22 @@ def delete_branch_flags(args: str) -> list[str]:
                     break
                 if letter not in MERGE_BOOLEAN_SHORTS:
                     break
+        if ends_command:
+            break
     return found
 
 
 def merge_problems(src: str) -> list[str]:
-    """What breaks assertion 7 in a ship-pr.sh source; empty when nothing does."""
+    """What breaks assertion 7 in a ship-pr.sh source; empty when nothing does.
+
+    Every merge in a line is read, so a clean one does not hide a second one
+    after a separator.
+    """
     problems = []
     merges = [
         (line, m)
         for line in (line.strip() for line in logical_lines(src))
-        if (m := MERGE_CMD.search(line))
+        for m in MERGE_CMD.finditer(line)
     ]
     if not merges:
         problems.append("no gh pr merge in ship-pr.sh, so this assertion read nothing")
@@ -536,15 +564,22 @@ WATCH_FIXTURES = (
 )
 
 
-# Assertion 7 the same way. The accepted source is the merge as ship-pr.sh runs
-# it, beside a commented-out flag and two `-d`s that are not a merge's, which
-# must all pass; each rejected source puts the flag back one way gh takes it.
+# Assertion 7 the same way. The accepted source holds the merge as ship-pr.sh
+# runs it, a commented-out flag, two `git branch -d`s that are not a merge's (one
+# on its own line, one after a merge's `&&`), and a `-bd` cluster in which `d`
+# is the value of `-b`, not `-d`; all of it must pass. Each rejected source puts
+# the flag back one way gh takes it, beside those clean merge lines, so the "no
+# merge at all" problem cannot be what catches it. The last has no merge at all.
 MERGE = 'GH_PROMPT_DISABLED=1 gh pr merge "$pr" --merge >&2 || true'
+MERGE_THEN_BRANCH_D = 'gh pr merge "$pr" --merge && git branch -d "$br"'
+MERGE_VALUE_CLUSTER = 'gh pr merge "$pr" --merge -bd'
 GOOD_MERGE_SH = f"""\
 cmd_merge() {{
   br="$(gh pr view "$pr" --json headRefName -q .headRefName)"
   # gh pr merge "$pr" --merge --delete-branch   (a commented-out flag is not a flag)
   {MERGE}
+  {MERGE_THEN_BRANCH_D}
+  {MERGE_VALUE_CLUSTER}
   gh api -X DELETE "repos/${{REPO}}/git/refs/heads/${{br}}" >/dev/null 2>&1 || true
   git branch -d "$br"
 }}
@@ -585,8 +620,32 @@ REJECTED_MERGE_SH = [
         "passes --delete-branch:",
     ),
     (
+        "a persistent flag between pr and merge, beside a clean merge",
+        GOOD_MERGE_SH.replace(MERGE, MERGE + '\n  gh pr --repo "$REPO" merge "$pr" -d'),
+        "passes -d:",
+    ),
+    (
+        "a short persistent flag between pr and merge",
+        GOOD_MERGE_SH.replace(MERGE, "gh pr -R owner/repo merge 5 -d"),
+        "passes -d:",
+    ),
+    (
+        "a second merge after a separator",
+        GOOD_MERGE_SH.replace(
+            MERGE_THEN_BRANCH_D, 'gh pr merge "$pr" --merge && gh pr merge "$pr" -d'
+        ),
+        "passes -d:",
+    ),
+    (
+        "the flag in a word that ends its command",
+        GOOD_MERGE_SH.replace(MERGE, 'gh pr merge "$pr" -d; echo merged'),
+        "passes -d:",
+    ),
+    (
         "no merge at all",
-        GOOD_MERGE_SH.replace(MERGE, ":"),
+        GOOD_MERGE_SH.replace(MERGE, ":")
+        .replace(MERGE_THEN_BRANCH_D, ":")
+        .replace(MERGE_VALUE_CLUSTER, ":"),
         "no gh pr merge",
     ),
 ]
