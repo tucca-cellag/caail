@@ -3463,7 +3463,7 @@
         "Data": "unavailable",
         "Type": "scRNA-seq + scATAC-seq",
         "Tissue": "Muscle",
-        "Description": "Developing bovine skeletal muscle across gestational, lactational, and adult stages; deposited at NGDC/GSA as [`CRA006626`](https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626), which GSA will release on 2028-04-04",
+        "Description": "Developing bovine skeletal muscle across gestational, lactational, and adult stages; deposited at NGDC/GSA as [`CRA006626`](https://ngdc.cncb.ac.cn/gsa/search?searchTerm=CRA006626), which GSA lists as available from 2028-04-04 (checked 2026-12-03)",
         "Size": "—",
         "Area of research": "Developmental biology"
       },
@@ -6713,7 +6713,7 @@
         "Type": "scRNA-seq (single-embryo)",
         "Species": "*Danio rerio*",
         "Tissue": "Whole embryo / larva",
-        "Description": "Single-embryo scRNA-seq atlas across 10 stages (bud to 10 dpf), ~120,671 cells, paired with light-sheet lineage reconstructions. `PRJNA940501` holds the raw scRNA-seq reads only (44 single-cell SRA experiments, checked 2026-12-03); the processed atlas, as `.h5ad` files per stage and for the whole atlas, is on [figshare](https://doi.org/10.6084/m9.figshare.20510367.v1) (record 20510367), and the light-sheet imaging datasets are served on the [Zebrahub portal](https://zebrahub.org/)",
+        "Description": "Single-embryo scRNA-seq atlas across 10 stages (bud to 10 dpf), ~120,671 cells, paired with light-sheet lineage reconstructions. `PRJNA940501` holds the raw scRNA-seq reads only (44 single-cell SRA experiments, checked 2026-12-03); the processed atlas, as zipped `.h5ad` files per stage and for the whole atlas, is on [figshare](https://doi.org/10.6084/m9.figshare.20510367.v1) (record 20510367), and the light-sheet imaging datasets are served on the [Zebrahub portal](https://zebrahub.org/)",
         "Size": "~120,671 cells",
         "Area of research": "Developmental cell-type atlas"
       },
@@ -7349,7 +7349,7 @@
         "Type": "Spatial transcriptomics, snRNA-seq",
         "Species": "*Crassostrea (Magallana) gigas*",
         "Tissue": "Gonad",
-        "Description": "Spatially resolved molecular atlas of sterile triploid oyster gonad integrating Stereo-seq spatial transcriptomics with snRNA-seq (Wang et al. 2025, *Communications Biology*); 9,356 triploid and 11,286 diploid nuclei plus a triploid-female gonad tissue section; characterizes β-gonia transcriptional dysregulation, impaired ATP synthesis, and disrupted niche-cell interactions underlying partial triploid sterility. `PRJNA1244049` holds only the triploid-female runs (one snRNA-seq, one Stereo-seq); the diploid nuclei are not in it, and the paper's data statement adds snRNA-seq run [`SRR35841448`](https://www.ncbi.nlm.nih.gov/sra/?term=SRR35841448), filed under another BioProject, [`PRJNA1347576`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1347576)",
+        "Description": "Spatially resolved molecular atlas of sterile triploid oyster gonad integrating Stereo-seq spatial transcriptomics with snRNA-seq (Wang et al. 2025, *Communications Biology*); 9,356 triploid and 11,286 diploid nuclei plus a triploid-female gonad tissue section; characterizes β-gonia transcriptional dysregulation, impaired ATP synthesis, and disrupted niche-cell interactions underlying partial triploid sterility. `PRJNA1244049` holds only the triploid-female runs (one snRNA-seq, one Stereo-seq); the diploid nuclei are not in it, and the paper's data statement adds snRNA-seq run [`SRR35841448`](https://www.ncbi.nlm.nih.gov/sra/?term=SRR35841448), a diploid-female gonad sample filed under another BioProject, [`PRJNA1347576`](https://www.ncbi.nlm.nih.gov/bioproject/?term=PRJNA1347576)",
         "Size": "—",
         "Area of research": "Single-cell atlas & germline niche"
       },
@@ -8993,5 +8993,5 @@
       "dataStatus": "on-request"
     }
   ],
-  "corpusDate": "2026-12-03"
+  "corpusDate": "2026-12-04"
 }
