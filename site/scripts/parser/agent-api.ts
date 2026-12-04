@@ -669,7 +669,11 @@ export function buildTopicIndex(
       e?.id ? [{ id: e.id, topics: tagsOf(e) }] : [],
     );
 
-  // The items of each content type, keyed by the list they are indexed under.
+  // The items of each content type, keyed by the list they are indexed under. The loop
+  // below walks TOPIC_CONTENT_TYPES and reads its source here, so a type added to that list
+  // with no source fails parse at the loop (TypeError: not iterable) rather than going
+  // unlisted. A type the DB holds and the list lacks is buildTopicsModel's to refuse
+  // (assertItemsOnAxis), before this runs.
   const sources: Record<TopicIndexKey, IndexedItem[]> = {
     papers: papers.references.map((r) => ({ id: r.id, topics: tagsOf(r) })),
     software: bySlug(cat?.software),
@@ -677,15 +681,6 @@ export function buildTopicIndex(
     datasets: byFrozenId((datasets as { entries?: (ItemWithTopics & { id?: string })[] } | null)?.entries),
     reports: byFrozenId((reports as { reports?: (ItemWithTopics & { id?: string })[] } | null)?.reports),
   };
-  // A type on the topic axis with no source here would be counted in the tree and listed
-  // nowhere in the index, the gap field reports fell into before they had one.
-  const unsourced = TOPIC_CONTENT_TYPES.filter((t) => !Array.isArray(sources[t.indexKey]));
-  if (unsourced.length > 0) {
-    throw new Error(
-      `agent-api: buildTopicIndex has no items for ${unsourced.map((t) => t.indexKey).join(', ')}. ` +
-        'Add a source for each content type in TOPIC_CONTENT_TYPES (src/lib/topic-types.ts).',
-    );
-  }
 
   const index: Record<string, Record<string, (string | number)[]>> = {};
   for (const t of TOPIC_CONTENT_TYPES) {

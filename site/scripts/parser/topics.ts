@@ -156,6 +156,9 @@ export function unresolvedTopicItems(
     const k = idToKey.get(id);
     return k !== undefined && catalogKeys.has(k);
   };
+  // One resolver per type in TOPIC_CONTENT_TYPES. A tag whose prefix names a type with no
+  // resolver here fails parse at the call below (TypeError: not a function), so it cannot
+  // pass unchecked; a type with no tags has nothing to resolve.
   const resolves: Record<TopicType, (id: string) => boolean> = {
     paper: (id) => paperIds.has(id),
     software: inCatalog,
@@ -164,15 +167,6 @@ export function unresolvedTopicItems(
     dataset: (id) => inventoryIds.has(id) || datasetEntryIds.has(id),
     report: (id) => reportIds.has(id),
   };
-  // A type added to TOPIC_CONTENT_TYPES with no resolver here would otherwise never be
-  // checked, which is the gap this function exists to close.
-  const unhandled = TOPIC_TYPE_KEYS.filter((t) => typeof resolves[t] !== 'function');
-  if (unhandled.length > 0) {
-    throw new Error(
-      `topics: unresolvedTopicItems has no resolver for ${unhandled.join(', ')}. Add one for ` +
-        'each content type in TOPIC_CONTENT_TYPES (src/lib/topic-types.ts).',
-    );
-  }
   const bad: string[] = [];
   for (const id of new Set(readNdjson<ItemTopicRow>('item_topics', ndjsonDir).map((r) => r.item_id))) {
     const type = topicTypeOfId(id);

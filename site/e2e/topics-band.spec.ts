@@ -21,8 +21,9 @@ test.use({ viewport: { width: 1600, height: 900 } });
 
 /**
  * The types the cards render, in card order, and the labels the band prints: the shared
- * list the band itself reads. Whether that list leaves out a type the parser counts is the
- * band's own build-time guard (parts against `total`); this checks the page against it.
+ * list the band itself reads. The per-type test below is what catches a band that drops a
+ * type from it. Whether the list leaves out a type the DB holds is parse's to refuse
+ * (assertItemsOnAxis) and topic-types.test.ts's to catch against the schema.
  */
 const TYPES: { key: keyof TopicCounts; label: string }[] = TOPIC_CONTENT_TYPES.map((t) => ({
   key: t.type,

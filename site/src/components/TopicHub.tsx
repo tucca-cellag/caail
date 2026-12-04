@@ -54,9 +54,11 @@ type Listed = Omit<Item, 'kind'>;
 /** A field-report edition's own card on /field-reports/, which badges it current or superseded. */
 const reportCardUrl = (id: string) => `${BASE}field-reports/#${editionAnchor(id)}`;
 
-// One builder per content type on the topic axis (TOPIC_CONTENT_TYPES). Checked against
-// that list just below, so a type added there with nothing listed here fails the build
-// instead of being counted on the theme card and missing from the list beneath it.
+// One builder per content type on the topic axis (TOPIC_CONTENT_TYPES). `items` below
+// walks that list and calls each type's builder, so a type added there with no builder
+// here fails the build at that call (TypeError: not a function) rather than being counted
+// on the theme card and missing from the list beneath it. A type the DB holds and the list
+// lacks is refused earlier, by parse (assertItemsOnAxis in scripts/parser/topics.ts).
 const LISTED: Record<TopicType, () => Listed[]> = {
   paper: () => (papers.references as any[]).filter((r) => r.topics?.length).map((r) => ({
     label: `${r.authorsText}${r.year != null ? ` (${r.year})` : ''}${r.title ? `. ${r.title}` : ''}`,
@@ -86,13 +88,6 @@ const LISTED: Record<TopicType, () => Listed[]> = {
     };
   }),
 };
-const unlisted = TOPIC_CONTENT_TYPES.filter((t) => typeof LISTED[t.type] !== 'function');
-if (unlisted.length > 0) {
-  throw new Error(
-    `TopicHub: no item list for ${unlisted.map((t) => t.type).join(', ')}. Add one to LISTED ` +
-      'for each content type in TOPIC_CONTENT_TYPES (src/lib/topic-types.ts).',
-  );
-}
 const items: Item[] = TOPIC_CONTENT_TYPES.flatMap((t) => LISTED[t.type]().map((it) => ({ kind: t.type, ...it })));
 
 /**
