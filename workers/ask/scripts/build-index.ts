@@ -10,6 +10,10 @@
  * CLOUDFLARE_API_TOKEN from the environment (a token with Workers AI and
  * Vectorize edit permission); neither value is printed.
  *
+ * A run never lists the index past the plan's count. When it stops for that, it
+ * names the number it needs, and --list-requests <n> approves n list requests,
+ * which the plan then prints.
+ *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
  */
@@ -29,8 +33,11 @@ const api: ApiFiles = {
   reports: read('reports.json'),
 };
 
+const flag = process.argv.indexOf('--list-requests');
+const listRequests = flag === -1 ? undefined : Number(process.argv[flag + 1]);
+
 const plan = await planBuild(api);
-console.log(describePlan(plan));
+console.log(describePlan(plan, { listRequests }));
 
 if (!process.argv.includes('--write')) {
   console.log('\nPlan only: nothing was sent. Re-run with --write to send it.');
@@ -46,6 +53,7 @@ if (!accountId || !apiToken) {
 
 const result = await runBuild(plan, restApi({ accountId, apiToken }), {
   createIndex: process.argv.includes('--create-index'),
+  listRequests,
   log: (line) => console.log(`\n${line}`),
 });
 console.log(

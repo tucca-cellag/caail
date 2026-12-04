@@ -8,8 +8,11 @@
  * `CloudflareApi`, which the tests replace with a stub; `restApi` is the real one,
  * over Cloudflare's REST API.
  *
- * A run fails closed. Every document is embedded and checked before anything is
- * written, so a failed embedding leaves the index as it was. The writes then go
+ * A run fails closed, and never sends more requests than the plan it printed.
+ * An index that exists is listed and its corpus record read first, so a listing
+ * that stops at the plan's count costs no embeddings. Every document is then
+ * embedded and checked before anything is written, so a failed embedding leaves
+ * the index as it was. The writes then go
  * in an order where any failure leaves an index that a Worker reading its corpus
  * record either uses correctly or refuses:
  *   1. When the index's corpus record was written with other embedding settings,
@@ -81,6 +84,33 @@ export interface BuildPlan {
   entries: PlannedEntry[];
 }
 
+/** One page of a listing. */
+export interface ListPage {
+  ids: string[];
+  /** How many vectors the index says it holds, or null when the response says nothing. */
+  totalCount: number | null;
+  /** The next page's cursor, or null on the last page. */
+  nextCursor: string | null;
+}
+
+/** The list pages `vectors` ids fill; an empty index still takes one request. */
+export function listPages(vectors: number): number {
+  return Math.max(1, Math.ceil(vectors / LIST_PAGE));
+}
+
+/**
+ * The most list requests a run sends: the number approved with --list-requests,
+ * or the pages `vectors` fill plus one, for the empty page that can follow a
+ * page that comes back exactly full.
+ */
+export function listLimit(vectors: number, approved?: number): number {
+  if (approved === undefined) return listPages(vectors) + 1;
+  if (!Number.isInteger(approved) || approved < 1) {
+    throw new Error(`index build: --list-requests takes a whole number of requests, at least 1, not ${approved}`);
+  }
+  return approved;
+}
+
 /** What a build run needs from Cloudflare. */
 export interface CloudflareApi {
   /** The index's configuration, or null when there is no index by that name. */
@@ -88,12 +118,10 @@ export interface CloudflareApi {
   createIndex(): Promise<void>;
   embed(texts: string[]): Promise<number[][]>;
   /**
-   * Every vector id in the index, one request per LIST_PAGE ids. It stops rather
-   * than send more requests than the index's size allows, taken from the list's
-   * own total, or from `expected` (how many vectors the plan holds) when it
-   * reports none.
+   * One page of the index's vector ids, at most LIST_PAGE of them, from the start
+   * or after `cursor`. `runBuild` pages through it and holds the count.
    */
-  listVectorIds(expected: number): Promise<string[]>;
+  listPage(cursor: string | null): Promise<ListPage>;
   /** The index's corpus record metadata, or null when it holds none. */
   readCorpusRecord(): Promise<Record<string, unknown> | null>;
   /** Returns the mutation id. */
@@ -170,20 +198,35 @@ export interface IndexState {
 
 interface RequestStep {
   /** The request, as the plan prints it. */
-  what: (plan: BuildPlan) => string;
-  /** How many of it a run sends for this plan into an index in this state. */
-  count: (plan: BuildPlan, state: IndexState) => number;
+  what: (plan: BuildPlan, listRequests?: number) => string;
+  /** The most of it a run sends for this plan into an index in this state. */
+  count: (plan: BuildPlan, state: IndexState, listRequests?: number) => number;
 }
 
 /**
- * Every request a run sends, in the order `runBuild` sends them. `requestCounts`
- * counts from here, which the tests hold a run to, and `describePlan` prints
- * from here, so the plan a person approves is the count a run is held to.
+ * Every request a run sends, in the order `runBuild` sends them. Each count is
+ * the most a run sends, never fewer: `requestCounts` counts from here, the tests
+ * hold a run to never sending more, and `describePlan` prints from here, so the
+ * plan a person approves bounds what a run sends.
  */
 const REQUEST_STEPS = {
   getIndex: {
     what: () => "GET the list of indexes, for this index's configuration",
     count: () => 1,
+  },
+  // A new index is known to be empty, so it is neither listed nor read. An index
+  // that exists is, before anything is embedded.
+  list: {
+    what: (_plan: BuildPlan, listRequests?: number) =>
+      `GET listing the index's vector ids, ${LIST_PAGE} per request, only when it already existed, ` +
+      (listRequests === undefined
+        ? 'counting one more for the empty page that can follow an exactly full one'
+        : `at most the ${listRequests} that --list-requests approved`),
+    count: (_plan: BuildPlan, state: IndexState, listRequests?: number) => (state.indexExists ? listLimit(state.existing, listRequests) : 0),
+  },
+  readRecord: {
+    what: () => "POST reading the index's corpus record, only when it already existed",
+    count: (_plan: BuildPlan, state: IndexState) => (state.indexExists ? 1 : 0),
   },
   embed: {
     what: () => `POST to Workers AI, embedding up to ${EMBED_BATCH} documents each (nothing is written if one fails)`,
@@ -193,19 +236,9 @@ const REQUEST_STEPS = {
     what: () => 'POST creating the index, only when it does not exist and --create-index is given',
     count: (_plan: BuildPlan, state: IndexState) => (state.indexExists ? 0 : 1),
   },
-  // A new index is known to be empty, so it is neither listed nor read.
-  list: {
-    what: () =>
-      `GET listing the index's vector ids, ${LIST_PAGE} per request, only when it already existed, and possibly one more than shown when the last page comes back exactly full or empty`,
-    count: (_plan: BuildPlan, state: IndexState) => (state.indexExists ? Math.max(1, Math.ceil(state.existing / LIST_PAGE)) : 0),
-  },
-  readRecord: {
-    what: () => "POST reading the index's corpus record, only when it already existed",
-    count: (_plan: BuildPlan, state: IndexState) => (state.indexExists ? 1 : 0),
-  },
   refusingRecord: {
     what: () =>
-      'POST replacing that record with one the Worker refuses, only when it was written with other embedding settings or could not be read',
+      "POST replacing the index's corpus record with one the Worker refuses, only when it was written with other embedding settings or could not be read",
     count: (_plan: BuildPlan, state: IndexState) => (state.indexExists && state.settingsChanged ? 1 : 0),
   },
   upsertEntries: {
@@ -224,10 +257,13 @@ const REQUEST_STEPS = {
 
 type RequestStepKey = keyof typeof REQUEST_STEPS;
 
-/** How many requests each step sends, for this plan into an index in this state. */
-export function requestCounts(plan: BuildPlan, state: IndexState): Record<RequestStepKey, number> {
+/**
+ * The most requests each step sends, for this plan into an index in this state,
+ * with the list requests approved by --list-requests when given.
+ */
+export function requestCounts(plan: BuildPlan, state: IndexState, listRequests?: number): Record<RequestStepKey, number> {
   const steps = Object.entries(REQUEST_STEPS) as [RequestStepKey, RequestStep][];
-  return Object.fromEntries(steps.map(([key, step]) => [key, step.count(plan, state)])) as Record<RequestStepKey, number>;
+  return Object.fromEntries(steps.map(([key, step]) => [key, step.count(plan, state, listRequests)])) as Record<RequestStepKey, number>;
 }
 
 export function totalRequests(counts: Record<RequestStepKey, number>): number {
@@ -237,7 +273,8 @@ export function totalRequests(counts: Record<RequestStepKey, number>): number {
 /**
  * The index states a plan prices a run for: none, one holding this corpus with
  * these settings, and one holding it embedded another way. Vectors for items
- * that have left the corpus add list and delete requests to the last two.
+ * that have left the corpus need more list requests, which a run sends only once
+ * --list-requests approves them, and add delete requests.
  */
 function plannedStates(plan: BuildPlan): { label: string; state: IndexState }[] {
   const held = plan.entries.length + 1;
@@ -261,14 +298,16 @@ export function settingsChangeNotice(): string {
 }
 
 /**
- * The plan, for a person to approve: what is indexed, and every request a run
- * sends. Each step's line and count, and each total, come from REQUEST_STEPS
+ * The plan, for a person to approve: what is indexed, and the most requests a
+ * run sends. Each step's line and count, and each total, come from REQUEST_STEPS
  * through `requestCounts`, so the counts on the page sum to its totals.
+ * `listRequests` is the number --list-requests approved, when given.
  */
-export function describePlan(plan: BuildPlan): string {
+export function describePlan(plan: BuildPlan, options: { listRequests?: number } = {}): string {
+  const { listRequests } = options;
   const byKind = new Map<string, number>();
   for (const { entry } of plan.entries) byKind.set(entry.kind, (byKind.get(entry.kind) ?? 0) + 1);
-  const priced = plannedStates(plan).map(({ label, state }) => ({ label, counts: requestCounts(plan, state) }));
+  const priced = plannedStates(plan).map(({ label, state }) => ({ label, counts: requestCounts(plan, state, listRequests) }));
   const width = Math.max(...priced.flatMap(({ counts }) => Object.values(counts).map((n) => String(n).length)));
   const steps = Object.entries(REQUEST_STEPS) as [RequestStepKey, RequestStep][];
   const vectors = plan.entries.length + 1;
@@ -278,12 +317,14 @@ export function describePlan(plan: BuildPlan): string {
     `Vectors written: ${vectors} (the documents and the corpus record)`,
     `Index: ${INDEX_NAME}, ${EMBEDDING_DIMENSIONS} dimensions, ${INDEX_METRIC}; embedding model ${EMBEDDING_MODEL}`,
     '',
-    `Requests a run sends to Cloudflare, in order. The ${priced.length} counts on each line are for:`,
+    `The most requests a run sends to Cloudflare, in order. The ${priced.length} counts on each line are for:`,
     ...priced.map(({ label }, n) => `  ${n + 1}. a run ${label}`),
-    ...steps.map(([key, step]) => `  ${priced.map(({ counts }) => String(counts[key]).padStart(width)).join(' / ')}  ${step.what(plan)}`),
+    ...steps.map(([key, step]) => `  ${priced.map(({ counts }) => String(counts[key]).padStart(width)).join(' / ')}  ${step.what(plan, listRequests)}`),
     '',
     ...priced.map(({ label, counts }) => `Total ${label}: ${totalRequests(counts)}.`),
-    `An index that also holds vectors for items that have left the corpus adds list requests (${LIST_PAGE} ids each) and delete requests (${DELETE_BATCH} each) to a rebuild.`,
+    `An index that also holds vectors for items that have left the corpus needs more list requests (${LIST_PAGE} ids each) and adds delete requests (${DELETE_BATCH} each). ` +
+      'A run never lists past the count above: it stops before embedding or writing anything and names the number it needs, ' +
+      'which re-running with --list-requests <n> approves.',
     '',
     settingsChangeNotice(),
   ].join('\n');
@@ -312,12 +353,70 @@ export interface BuildResult {
   mutationIds: string[];
 }
 
-/** Send the plan. `createIndex` allows creating the index when it does not exist. */
+/**
+ * Every vector id in an index, sending at most `limit` list requests: the plan's
+ * count for the `held` vectors it holds, or the number `approved` with
+ * --list-requests. It stops at once when the first page reports more vectors than
+ * that allows, and on a cursor the list already returned.
+ */
+async function listIndex(cf: CloudflareApi, held: number, approved: number | undefined): Promise<string[]> {
+  const limit = listLimit(held, approved);
+  const allowed =
+    approved === undefined
+      ? `the ${limit} list requests the plan allows (the ${listPages(held)} pages its ${held} vectors fill, plus one)`
+      : `the ${limit} list requests --list-requests approved`;
+  const untouched = 'Nothing was embedded or written.';
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  let reported: number | null = null;
+  for (let sent = 0; ; sent += 1) {
+    if (sent === limit) {
+      const basis = reported === null ? 'the index reported no total' : `the index reported ${reported} vectors, which fill ${listPages(reported)} pages`;
+      throw new Error(
+        `index build: listing the index reached ${allowed} with pages still to come, and ${basis}. ${untouched} ` +
+          'To list further, re-run with a larger --list-requests.',
+      );
+    }
+    const page = await cf.listPage(cursor);
+    if (sent === 0 && page.totalCount !== null) {
+      reported = page.totalCount;
+      if (listPages(reported) > limit) {
+        const needs = listPages(reported) + 1;
+        throw new Error(
+          `index build: listing the index stopped after its first request: the index reports ${reported} vectors, ` +
+            `which take up to ${needs} list requests, more than ${allowed}. ${untouched} ` +
+            `To approve them, re-run with --list-requests ${needs}.`,
+        );
+      }
+    }
+    ids.push(...page.ids);
+    if (page.nextCursor === null) return ids;
+    if (seen.has(page.nextCursor)) {
+      throw new Error(
+        'index build: listing the index stopped: the list API returned a cursor it had already returned, so its pages ' +
+          `would repeat without end. That is the API misbehaving, not a limit to raise. ${untouched}`,
+      );
+    }
+    seen.add(page.nextCursor);
+    cursor = page.nextCursor;
+  }
+}
+
+/**
+ * Send the plan. `createIndex` allows creating the index when it does not exist;
+ * `listRequests` is the number of list requests --list-requests approved, which
+ * replaces the plan's count when given.
+ */
 export async function runBuild(
   plan: BuildPlan,
   cf: CloudflareApi,
-  options: { createIndex: boolean; log?: (line: string) => void },
+  options: { createIndex: boolean; listRequests?: number; log?: (line: string) => void },
 ): Promise<BuildResult> {
+  const keep = new Set([...plan.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID]);
+  // A bad approval is refused before anything is sent.
+  listLimit(keep.size, options.listRequests);
+
   const index = await cf.getIndex();
   if (index && (index.dimensions !== EMBEDDING_DIMENSIONS || index.metric !== INDEX_METRIC)) {
     throw new Error(
@@ -328,19 +427,9 @@ export async function runBuild(
     throw new Error(`index build: there is no index ${INDEX_NAME}; re-run with --create-index to create it`);
   }
 
-  // Everything is embedded and checked before the first write.
-  const vectors: IndexVector[] = [];
-  for (const batch of chunks(plan.entries, EMBED_BATCH)) {
-    const embedded = await cf.embed(batch.map(({ entry }) => documentInput(entry.name, bodyOf(entry))));
-    checkEmbeddings(embedded, batch.length);
-    batch.forEach(({ vectorId: id, entry }, n) => {
-      vectors.push({ id, namespace: ENTRY_NAMESPACE, values: embedded[n], metadata: { ...entry } });
-    });
-  }
-
-  if (!index) await cf.createIndex();
-  const keep = new Set([...plan.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID]);
-  const stale = index ? (await cf.listVectorIds(keep.size)).filter((id) => !keep.has(id)) : [];
+  // An index that exists is listed and its record read before anything is
+  // embedded, so a listing that stops costs no embeddings.
+  const stale = index ? (await listIndex(cf, keep.size, options.listRequests)).filter((id) => !keep.has(id)) : [];
 
   // A record written with other settings, or one that cannot be read, is
   // refused before entries embedded another way are written over its own. A new
@@ -357,6 +446,18 @@ export async function runBuild(
 
   // Said before anything is written, so it can still be acted on.
   if (refuse) options.log?.(settingsChangeNotice());
+
+  // Everything is embedded and checked before the first write.
+  const vectors: IndexVector[] = [];
+  for (const batch of chunks(plan.entries, EMBED_BATCH)) {
+    const embedded = await cf.embed(batch.map(({ entry }) => documentInput(entry.name, bodyOf(entry))));
+    checkEmbeddings(embedded, batch.length);
+    batch.forEach(({ vectorId: id, entry }, n) => {
+      vectors.push({ id, namespace: ENTRY_NAMESPACE, values: embedded[n], metadata: { ...entry } });
+    });
+  }
+
+  if (!index) await cf.createIndex();
 
   const mutationIds: string[] = [];
   if (refuse) mutationIds.push(await cf.upsert([refusingRecord(plan)]));
@@ -455,37 +556,19 @@ export function restApi(options: { accountId: string; apiToken: string; fetch?: 
       return record?.metadata ?? null;
     },
 
-    // Bounded, so a cursor that repeats or a list that runs past its total stops
-    // the run instead of sending GETs without end. The one request past
-    // ceil(total / LIST_PAGE) is the empty page after one that came back exactly full.
-    async listVectorIds(expected) {
-      const stopped = (why: string) =>
-        new Error(`index build: listing the index ${why}; the run stopped rather than exceed its planned requests`);
-      const ids: string[] = [];
-      const seen = new Set<string>();
-      let cursor: string | undefined;
-      let limit = Number.POSITIVE_INFINITY;
-      let total = expected;
-      let pages = 0;
-      for (;;) {
-        if (pages >= limit) throw stopped(`would take more than ${limit} requests for ${total} vectors`);
-        const query = new URLSearchParams({ count: String(LIST_PAGE), ...(cursor ? { cursor } : {}) });
-        const page = await call<{ vectors?: { id: string }[]; isTruncated?: boolean; nextCursor?: string | null; totalCount?: number }>(
-          'listing the index',
-          `${indexUrl}/list?${query}`,
-        );
-        pages += 1;
-        if (pages === 1) {
-          const reported = page?.totalCount;
-          if (typeof reported === 'number' && Number.isInteger(reported) && reported >= 0) total = reported;
-          limit = Math.ceil(total / LIST_PAGE) + 1;
-        }
-        ids.push(...(page?.vectors ?? []).map((vector) => vector.id));
-        if (!page?.isTruncated || !page.nextCursor) return ids;
-        if (seen.has(page.nextCursor)) throw stopped('returned a cursor it had already returned');
-        seen.add(page.nextCursor);
-        cursor = page.nextCursor;
-      }
+    // A total that is not a whole number is read as none, and the plan's bound applies.
+    async listPage(cursor) {
+      const query = new URLSearchParams({ count: String(LIST_PAGE), ...(cursor ? { cursor } : {}) });
+      const page = await call<{ vectors?: { id: string }[]; isTruncated?: boolean; nextCursor?: string | null; totalCount?: number }>(
+        'listing the index',
+        `${indexUrl}/list?${query}`,
+      );
+      const total = page?.totalCount;
+      return {
+        ids: (page?.vectors ?? []).map((vector) => vector.id),
+        totalCount: typeof total === 'number' && Number.isInteger(total) && total >= 0 ? total : null,
+        nextCursor: page?.isTruncated && page.nextCursor ? page.nextCursor : null,
+      };
     },
 
     async upsert(vectors) {
