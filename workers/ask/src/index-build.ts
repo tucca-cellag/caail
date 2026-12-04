@@ -105,9 +105,14 @@ export function listRequestsFor(vectors: number): number {
   return vectors === 0 ? 1 : Math.ceil(vectors / LIST_PAGE) + (vectors % LIST_PAGE === 0 ? 1 : 0);
 }
 
-/** The most list requests a run sends: the number approved with --list-requests, or what `vectors` can take. */
+/**
+ * The most list requests a run sends, which the plan prints and the run is held
+ * to alike: the number approved with --list-requests, or what `vectors` can take
+ * plus one, slack for an index a little larger than the corpus, such as one an
+ * entry has just left.
+ */
 export function listLimit(vectors: number, approved?: number): number {
-  return approved === undefined ? listRequestsFor(vectors) : checkListRequests(approved);
+  return approved === undefined ? listRequestsFor(vectors) + 1 : checkListRequests(approved);
 }
 
 function checkListRequests(n: number): number {
@@ -134,7 +139,7 @@ export function listRequestsArg(args: string[]): number | undefined {
   else if (arg.startsWith(`${LIST_FLAG}=`)) value = arg.slice(LIST_FLAG.length + 1);
   else throw new Error(`index build: unknown argument ${arg}; the flag is ${LIST_FLAG} <n> or ${LIST_FLAG}=<n>`);
   if (value === undefined || !/^\d+$/.test(value)) {
-    throw new Error(`index build: ${LIST_FLAG} needs a whole number, as ${LIST_FLAG} <n> or ${LIST_FLAG}=<n>, not ${value ?? 'nothing'}`);
+    throw new Error(`index build: ${LIST_FLAG} needs a whole number, as ${LIST_FLAG} <n> or ${LIST_FLAG}=<n>, not ${value ? JSON.stringify(value) : 'nothing'}`);
   }
   return checkListRequests(Number(value));
 }
@@ -249,7 +254,7 @@ const REQUEST_STEPS = {
     what: (_plan: BuildPlan, listRequests?: number) =>
       `GET listing the index's vector ids, ${LIST_PAGE} per request, only when it already existed, ` +
       (listRequests === undefined
-        ? 'and one more when the vectors fill their last page exactly'
+        ? 'counting one to spare, and one more when the vectors fill their last page exactly'
         : `at most the ${listRequests} that --list-requests approved`),
     count: (_plan: BuildPlan, state: IndexState, listRequests?: number) => (state.indexExists ? listLimit(state.existing, listRequests) : 0),
   },
@@ -351,9 +356,9 @@ export function describePlan(plan: BuildPlan, options: { listRequests?: number }
     ...steps.map(([key, step]) => `  ${priced.map(({ counts }) => String(counts[key]).padStart(width)).join(' / ')}  ${step.what(plan, listRequests)}`),
     '',
     ...priced.map(({ label, counts }) => `Total ${label}: ${totalRequests(counts)}.`),
-    `An index that also holds vectors for items that have left the corpus needs more list requests (${LIST_PAGE} ids each) and adds delete requests (${DELETE_BATCH} each), which these totals do not include. ` +
-      'A run never lists past the count above: it stops before embedding or writing anything, and when the size the index reports needs more, ' +
-      'it names the number, which re-running with --list-requests <n> approves.',
+    `An index that also holds vectors for items that have left the corpus can need more list requests (${LIST_PAGE} ids each) and adds delete requests (${DELETE_BATCH} each), which these totals do not include. ` +
+      'A run never lists past the count above: it stops before embedding or writing anything and names the n to re-run with as --list-requests <n>, ' +
+      'or, when the size the index reports cannot say, the least n could be.',
     '',
     settingsChangeNotice(),
   ].join('\n');
@@ -388,7 +393,8 @@ export interface BuildResult {
  * --list-requests. It stops after the first request when that page says more
  * remain and reports more vectors than the limit can list, by the count
  * `listRequestsFor` gives the plan, naming the number they need; at the limit,
- * where no reported total can name one; and when the list API misbehaves, with a
+ * where no reported total can name one, naming the least it could be; and when
+ * the list API misbehaves, with a
  * cursor it already returned or a page that says more remain and gives no cursor.
  */
 async function listIndex(cf: CloudflareApi, held: number, approved: number | undefined): Promise<string[]> {
@@ -412,7 +418,7 @@ async function listIndex(cf: CloudflareApi, held: number, approved: number | und
           : `though the index reported ${reported} vectors, which take ${listRequestsFor(reported)} list requests, so its total cannot name the number it needs`;
       throw new Error(
         `index build: listing the index reached ${allowed} with pages still to come, ${basis}. ${untouched} ` +
-          'Re-run with a larger --list-requests.',
+          `Re-run with --list-requests of at least ${limit + 1}.`,
       );
     }
     const page = await cf.listPage(cursor);
