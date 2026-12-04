@@ -89,22 +89,25 @@ export interface ListPage {
   ids: string[];
   /** How many vectors the index says it holds, or null when the response says nothing. */
   totalCount: number | null;
-  /** The next page's cursor, or null on the last page. */
+  /** Whether the response says more pages remain. */
+  truncated: boolean;
+  /** The next page's cursor, or null when the response gives none or an empty one. */
   nextCursor: string | null;
 }
 
-/** The list pages `vectors` ids fill; an empty index still takes one request. */
-export function listPages(vectors: number): number {
-  return Math.max(1, Math.ceil(vectors / LIST_PAGE));
+/**
+ * The list requests a listing of `vectors` ids can take: one per page, and one
+ * more when they fill their last page exactly, for the empty page that can
+ * follow it. An empty index is one request. The plan's count and the run's stop
+ * both read it, so they cannot disagree.
+ */
+export function listRequestsFor(vectors: number): number {
+  return vectors === 0 ? 1 : Math.ceil(vectors / LIST_PAGE) + (vectors % LIST_PAGE === 0 ? 1 : 0);
 }
 
-/**
- * The most list requests a run sends: the number approved with --list-requests,
- * or the pages `vectors` fill plus one, for the empty page that can follow a
- * page that comes back exactly full.
- */
+/** The most list requests a run sends: the number approved with --list-requests, or what `vectors` can take. */
 export function listLimit(vectors: number, approved?: number): number {
-  return approved === undefined ? listPages(vectors) + 1 : checkListRequests(approved);
+  return approved === undefined ? listRequestsFor(vectors) : checkListRequests(approved);
 }
 
 function checkListRequests(n: number): number {
@@ -246,7 +249,7 @@ const REQUEST_STEPS = {
     what: (_plan: BuildPlan, listRequests?: number) =>
       `GET listing the index's vector ids, ${LIST_PAGE} per request, only when it already existed, ` +
       (listRequests === undefined
-        ? 'counting one more for the empty page that can follow an exactly full one'
+        ? 'and one more when the vectors fill their last page exactly'
         : `at most the ${listRequests} that --list-requests approved`),
     count: (_plan: BuildPlan, state: IndexState, listRequests?: number) => (state.indexExists ? listLimit(state.existing, listRequests) : 0),
   },
@@ -382,18 +385,21 @@ export interface BuildResult {
 /**
  * Every vector id in an index, sending at most `limit` list requests: the plan's
  * count for the `held` vectors it holds, or the number `approved` with
- * --list-requests. It stops after the first request when that page has a next
- * one and reports more vectors than the limit can list by the rule `listLimit`
- * uses, naming the number they need; at the limit, where no reported total can
- * name one; and on a cursor the list already returned.
+ * --list-requests. It stops after the first request when that page says more
+ * remain and reports more vectors than the limit can list, by the count
+ * `listRequestsFor` gives the plan, naming the number they need; at the limit,
+ * where no reported total can name one; and when the list API misbehaves, with a
+ * cursor it already returned or a page that says more remain and gives no cursor.
  */
 async function listIndex(cf: CloudflareApi, held: number, approved: number | undefined): Promise<string[]> {
   const limit = listLimit(held, approved);
   const allowed =
     approved === undefined
-      ? `the ${limit} list requests the plan allows (the ${listPages(held)} pages its ${held} vectors fill, plus one)`
+      ? `the ${limit} list requests the plan allows for its ${held} vectors`
       : `the ${limit} list requests --list-requests approved`;
   const untouched = 'Nothing was embedded or written.';
+  const anomaly = (what: string) =>
+    new Error(`index build: listing the index stopped: the list API ${what}. That is the API misbehaving, not a limit to raise. ${untouched}`);
   const ids: string[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
@@ -403,7 +409,7 @@ async function listIndex(cf: CloudflareApi, held: number, approved: number | und
       const basis =
         reported === null
           ? 'and the index reported no total, so this run cannot name the number it needs'
-          : `though the index reported ${reported} vectors, which fill ${listPages(reported)} pages, so its total cannot name the number it needs`;
+          : `though the index reported ${reported} vectors, which take ${listRequestsFor(reported)} list requests, so its total cannot name the number it needs`;
       throw new Error(
         `index build: listing the index reached ${allowed} with pages still to come, ${basis}. ${untouched} ` +
           'Re-run with a larger --list-requests.',
@@ -411,9 +417,9 @@ async function listIndex(cf: CloudflareApi, held: number, approved: number | und
     }
     const page = await cf.listPage(cursor);
     // A listing that ends on its first page has sent all it needs, whatever total it reports.
-    if (sent === 0 && page.totalCount !== null && page.nextCursor !== null) {
+    if (sent === 0 && page.totalCount !== null && page.truncated) {
       reported = page.totalCount;
-      const needs = listPages(reported) + 1;
+      const needs = listRequestsFor(reported);
       if (needs > limit) {
         throw new Error(
           `index build: listing the index stopped after its first request: the index reports ${reported} vectors, ` +
@@ -423,13 +429,9 @@ async function listIndex(cf: CloudflareApi, held: number, approved: number | und
       }
     }
     ids.push(...page.ids);
-    if (page.nextCursor === null) return ids;
-    if (seen.has(page.nextCursor)) {
-      throw new Error(
-        'index build: listing the index stopped: the list API returned a cursor it had already returned, so its pages ' +
-          `would repeat without end. That is the API misbehaving, not a limit to raise. ${untouched}`,
-      );
-    }
+    if (!page.truncated) return ids;
+    if (page.nextCursor === null) throw anomaly('said more pages remain but gave no cursor to reach them');
+    if (seen.has(page.nextCursor)) throw anomaly('returned a cursor it had already returned, so its pages would repeat without end');
     seen.add(page.nextCursor);
     cursor = page.nextCursor;
   }
@@ -599,7 +601,8 @@ export function restApi(options: { accountId: string; apiToken: string; fetch?: 
       return {
         ids: (page?.vectors ?? []).map((vector) => vector.id),
         totalCount: typeof total === 'number' && Number.isInteger(total) && total >= 0 ? total : null,
-        nextCursor: page?.isTruncated && page.nextCursor ? page.nextCursor : null,
+        truncated: page?.isTruncated === true,
+        nextCursor: typeof page?.nextCursor === 'string' && page.nextCursor !== '' ? page.nextCursor : null,
       };
     },
 

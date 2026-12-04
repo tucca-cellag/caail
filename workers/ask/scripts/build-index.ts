@@ -1,7 +1,7 @@
 /**
  * Build Ask CAAIL's Vectorize index from the committed site/public/api/.
  *
- *   pnpm --dir workers/ask run index:plan     # print the most requests a run would send; sends nothing
+ *   pnpm --dir workers/ask run index:plan     # print the most requests a run sends into an index with no leftover vectors; sends nothing
  *   pnpm --dir workers/ask run index:build    # send it; add --create-index the first time
  *   pnpm --dir workers/ask run index:build --list-requests <n>   # approve n list requests
  *
@@ -13,8 +13,10 @@
  *
  * A run never lists the index past the plan's count. When it stops for that and
  * the size the index reports needs more, it names the number; otherwise it says
- * it cannot. --list-requests <n> (or --list-requests=<n>) approves n list
- * requests, which the plan then prints.
+ * it cannot, and n is the index's vector count divided by 100 (LIST_PAGE), rounded
+ * up, plus 1, the count being what `wrangler vectorize info caail-ask` reports
+ * (itself a request). --list-requests <n> (or --list-requests=<n>) approves n
+ * list requests, which the plan then prints.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
