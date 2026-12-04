@@ -286,11 +286,16 @@ absence of a stale `./X.md` link — so you confirm the *content* shipped, not j
 on the branch you ran it from, and the shipped branch and any worktree holding it are still here. This
 step removes them, and **nothing in it removes anything unasked.** Before any removal (a worktree by
 `git worktree remove` or by `ExitWorktree` with `action: "remove"`, or a local branch by `git branch -d`
-or `-D`), ask the maintainer with `AskUserQuestion`. Name each worktree path and each branch you would
-remove, and for every worktree say that its gitignored files go with it, since git does not count them
-and removes them without a word: `node_modules`, built data, `internal-docs/`, `*.local.md` copies. One
-question may cover several removals listed together, and whatever the maintainer does not agree to
-stays. Updating `main` (the default branch `preflight` printed) removes nothing, so it comes first and
+or `-D`), ask the maintainer with `AskUserQuestion`, at the moment of acting. An approval of cleanup
+given earlier in the session does not stand in for it: unlike the merge in step 5, this step has no
+waiver. Name each worktree path and each branch you would remove, and for every worktree say that its
+gitignored files go with it, since git does not count them and removes them without a word:
+`node_modules`, built data, `internal-docs/`, `*.local.md` copies. Name too, by its path, any checkout
+you would switch off the branch just shipped (the switch bullet below says why). One question may cover
+several of these listed together, and whatever the maintainer does not agree to stays. The tool offers
+at most four options, so with more than four items, list every one in the session's text first, then
+ask with options such as "remove all" and "keep all", leaving a partial choice to the tool's Other
+field. Updating `main` (the default branch `preflight` printed) removes nothing, so it comes first and
 needs no question; then ask, then act on the answer.
 
 - **Fast-forward local `main`** so it matches the deploy, in whichever checkout holds it
@@ -300,19 +305,26 @@ needs no question; then ask, then act on the answer.
 - **Switch a checkout only to free the branch just shipped.** `git branch -d` refuses a branch that is
   checked out, so when the maintainer agreed to delete the branch just shipped and a checkout you are
   keeping holds it, that checkout has to move off it first; a worktree being removed frees its branch by
-  going. Run `git status --porcelain` in that checkout. If it prints anything, stop and tell the
+  going. The switch is in the question, with the checkout's path, because it pulls the branch out from
+  under any other session working in that checkout, so the maintainer agrees to it with the deletion.
+  Run `git status --porcelain --untracked-files=no` in that checkout. Untracked files are left out on
+  purpose: a switch leaves them where they are, and git refuses the switch outright if one would be
+  overwritten, so only edits to tracked files are at risk. If it prints anything, stop and tell the
   maintainer, since a switch would carry those edits onto the branch it lands on. If it prints nothing,
   run `git switch main` when no other worktree holds `main`, and otherwise
   `git switch --detach origin/main`. A detached checkout stays detached until the next
   `git switch <branch>`. A checkout on any other branch stays where it is.
 - **This session's managed worktree** (made by `EnterWorktree`): once the maintainer agrees, call
   `ExitWorktree` with `action: "remove"` and `discard_changes: true`. Its commits are safe on
-  `origin/main`; its gitignored files are not, which is why the question names them. It removes the
-  worktree and its auto-named `worktree-<name>` branch, and returns the session to the primary checkout.
-  If the maintainer says no, call it with `action: "keep"`, which leaves both. A branch renamed to
-  `<type>/<slug>` is not removed with it: once the worktree is gone (git will not delete a branch a
-  worktree still holds), delete it with `git branch -d <branch>` if the question covered it, or it stays
-  behind as a local branch whose remote is gone.
+  `origin/main`; its gitignored files are not, which is why the question names them. It returns the
+  session to the primary checkout. While the branch still has its auto-name `worktree-<name>`, the
+  remove deletes it along with the worktree, so the two are **one decision**: ask them as one item. If
+  the maintainer wants that branch kept, call `ExitWorktree` with `action: "keep"`, which leaves both.
+  `keep` is preferred over renaming the branch first so the remove skips it, because `keep` deletes
+  nothing and does not depend on how the tool picks the branch it deletes. A branch already renamed to
+  `<type>/<slug>` is not removed with the worktree, so it is a separate item: once the worktree is gone
+  (git will not delete a branch a worktree still holds), delete it with `git branch -d <branch>` if the
+  maintainer agreed, or it stays behind as a local branch whose remote is gone.
 - **A plain branch** (no worktree): once the maintainer agrees, `git branch -d <branch>`. If it refuses,
   the refusal bullet below applies, and `-D` is never run unasked.
 - **Any worktree someone made by hand**, whether it holds the branch just shipped (step 5 leaves it in
@@ -321,29 +333,39 @@ needs no question; then ask, then act on the answer.
   the refusal bullet below applies here too, for a stale branch as much as for the one just shipped.
 - **Where to run `git branch -d`, and what a refusal means.** `-d` checks the branch against its
   upstream, or against `HEAD` once that remote ref is pruned, so run it in the checkout holding the
-  fast-forwarded `main`, or one detached at `origin/main`. Where neither exists, a refusal can also
-  mean only that `HEAD` lacks the merge, so say so when you ask. A "not fully merged" refusal has two
-  causes git cannot tell apart. One is a commit on the branch that the PR never carried, which `merge`
-  does not catch when it runs from another checkout. The other is a PR merged by squash or by rebase,
-  which GitHub's merge button can do and `ship-pr.sh merge` never does, though it accepts a PR that is
-  already `MERGED` however it got there. Both give every commit a new SHA, so the work is in `main`
-  while the branch's own commits are not. Whichever the cause, do not take git's hint to use `-D`. Stop
-  and ask the maintainer, who decides whether `-D` is right. **`-D` is never run unasked**, on the
-  branch just shipped or on a stale one.
+  fast-forwarded `main`, or one detached at `origin/main`, and not simply wherever the session happens
+  to be. A "not fully merged" refusal has three causes, and git's message does not say which. One is a
+  commit on the branch that the PR never carried, which `merge` does not catch when it runs from another
+  checkout. Another is a PR merged by squash or by rebase, which GitHub's merge button can do and
+  `ship-pr.sh merge` never does, though it accepts a PR that is already `MERGED` however it got there;
+  both give every commit a new SHA, so the work is in `main` while the branch's own commits are not. The
+  third is a `HEAD` that lacks the merge. Running `-d` where this bullet says rules that one out; where
+  no checkout holds `main` or sits at `origin/main` it cannot be ruled out, so say so when you ask.
+  Whichever the cause, do not take git's hint to use `-D`. Stop and ask the maintainer, who decides
+  whether `-D` is right. **`-D` is never run unasked**, on the branch just shipped or on a stale one.
 - **From a worktree-isolated session**, the order changes. While the session sits in its worktree it
   may not run the fast-forward, which acts outside the worktree, and the same line typed with `!` into
   that session is refused too. So ask the question first, stop this work's preview servers (the next
   item) while the worktree still exists, and call `ExitWorktree` (`remove` only if the maintainer agreed,
-  `keep` otherwise). Then run the fast-forward, and a renamed branch's `git branch -d` if the maintainer
-  agreed to it, from the primary checkout; if the session still refuses them there, print both, in that
-  order, for the maintainer's own terminal, with the two causes of a `-d` refusal beside them. A worktree
-  inherited from an earlier session is different: `ExitWorktree` acts only on one `EnterWorktree` made
-  in this session, so the inherited one stays, held by the session until it exits. Print the
-  fast-forward, then its `git worktree remove <path>` and `git branch -d <branch>`, for the maintainer
-  to run in that order after the session ends. They run them, so print the warnings with them: the
+  `keep` otherwise). Then run the fast-forward in the checkout holding `main`, and a renamed branch's
+  `git branch -d`, if the maintainer agreed to it, where the refusal bullet says: the checkout holding
+  the fast-forwarded `main`, or one detached at `origin/main`. That is not necessarily the primary
+  checkout, which may sit on an unrelated branch, since this step switches a checkout only to free the
+  branch just shipped. If the session still refuses them there, print both, in that order, for the
+  maintainer's own terminal, each starting with a `cd` into the checkout holding `main` (written
+  `<main checkout>` here):
+  `cd <main checkout> && git fetch origin main && git merge --ff-only origin/main`, then
+  `cd <main checkout> && git branch -d <branch>`, with the three causes of a `-d` refusal beside them.
+  When no checkout holds `main`, print `git fetch origin main:main` as the fast-forward instead, `cd`
+  into any checkout of this repository for the rest, and say that the third cause cannot be ruled out.
+  A worktree inherited from an earlier session is different: `ExitWorktree` acts only on one
+  `EnterWorktree` made in this session, so the inherited one stays, held by the session until it exits.
+  Print, for the maintainer to run in this order after the session ends, the fast-forward as above,
+  then `cd <main checkout> && git worktree remove <path>`, then
+  `cd <main checkout> && git branch -d <branch>`. They run them, so print the warnings with them: the
   remove deletes the worktree's gitignored files too (`node_modules`, built data, `internal-docs/`,
-  `*.local.md` copies), and a "not fully merged" refusal from `-d` has the two causes in the bullet
-  above, so whether `-D` is right is theirs to decide once they have looked.
+  `*.local.md` copies), and a "not fully merged" refusal from `-d` has the three causes in the refusal
+  bullet, so whether `-D` is right is theirs to decide once they have looked.
 - **Stop every background preview server this work started, on whatever port it took.** Naming one port
   is not enough: `pnpm preview` is given a free port per run, so real leaks sit on 4370, 4399, 4402-4406
   and anywhere else, and one worktree was found holding five at once, days old, one per e2e attempt.
