@@ -87,8 +87,13 @@ export interface CloudflareApi {
   getIndex(): Promise<{ dimensions: number; metric: string } | null>;
   createIndex(): Promise<void>;
   embed(texts: string[]): Promise<number[][]>;
-  /** Every vector id in the index, one request per LIST_PAGE ids. */
-  listVectorIds(): Promise<string[]>;
+  /**
+   * Every vector id in the index, one request per LIST_PAGE ids. It stops rather
+   * than send more requests than the index's size allows, taken from the list's
+   * own total, or from `expected` (how many vectors the plan holds) when it
+   * reports none.
+   */
+  listVectorIds(expected: number): Promise<string[]>;
   /** The index's corpus record metadata, or null when it holds none. */
   readCorpusRecord(): Promise<Record<string, unknown> | null>;
   /** Returns the mutation id. */
@@ -190,7 +195,8 @@ const REQUEST_STEPS = {
   },
   // A new index is known to be empty, so it is neither listed nor read.
   list: {
-    what: () => `GET listing the index's vector ids, ${LIST_PAGE} per request, only when it already existed`,
+    what: () =>
+      `GET listing the index's vector ids, ${LIST_PAGE} per request, only when it already existed, and possibly one more than shown when the last page comes back exactly full or empty`,
     count: (_plan: BuildPlan, state: IndexState) => (state.indexExists ? Math.max(1, Math.ceil(state.existing / LIST_PAGE)) : 0),
   },
   readRecord: {
@@ -334,7 +340,7 @@ export async function runBuild(
 
   if (!index) await cf.createIndex();
   const keep = new Set([...plan.entries.map((planned) => planned.vectorId), CORPUS_RECORD_ID]);
-  const stale = index ? (await cf.listVectorIds()).filter((id) => !keep.has(id)) : [];
+  const stale = index ? (await cf.listVectorIds(keep.size)).filter((id) => !keep.has(id)) : [];
 
   // A record written with other settings, or one that cannot be read, is
   // refused before entries embedded another way are written over its own. A new
@@ -449,17 +455,35 @@ export function restApi(options: { accountId: string; apiToken: string; fetch?: 
       return record?.metadata ?? null;
     },
 
-    async listVectorIds() {
+    // Bounded, so a cursor that repeats or a list that runs past its total stops
+    // the run instead of sending GETs without end. The one request past
+    // ceil(total / LIST_PAGE) is the empty page after one that came back exactly full.
+    async listVectorIds(expected) {
+      const stopped = (why: string) =>
+        new Error(`index build: listing the index ${why}; the run stopped rather than exceed its planned requests`);
       const ids: string[] = [];
+      const seen = new Set<string>();
       let cursor: string | undefined;
+      let limit = Number.POSITIVE_INFINITY;
+      let total = expected;
+      let pages = 0;
       for (;;) {
+        if (pages >= limit) throw stopped(`would take more than ${limit} requests for ${total} vectors`);
         const query = new URLSearchParams({ count: String(LIST_PAGE), ...(cursor ? { cursor } : {}) });
-        const page = await call<{ vectors?: { id: string }[]; isTruncated?: boolean; nextCursor?: string | null }>(
+        const page = await call<{ vectors?: { id: string }[]; isTruncated?: boolean; nextCursor?: string | null; totalCount?: number }>(
           'listing the index',
           `${indexUrl}/list?${query}`,
         );
+        pages += 1;
+        if (pages === 1) {
+          const reported = page?.totalCount;
+          if (typeof reported === 'number' && Number.isInteger(reported) && reported >= 0) total = reported;
+          limit = Math.ceil(total / LIST_PAGE) + 1;
+        }
         ids.push(...(page?.vectors ?? []).map((vector) => vector.id));
         if (!page?.isTruncated || !page.nextCursor) return ids;
+        if (seen.has(page.nextCursor)) throw stopped('returned a cursor it had already returned');
+        seen.add(page.nextCursor);
         cursor = page.nextCursor;
       }
     },
