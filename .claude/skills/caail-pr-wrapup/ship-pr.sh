@@ -3,8 +3,8 @@
 # ship-pr.sh — deterministic gh/git/curl orchestration for the caail-pr-wrapup skill.
 #
 # This is the brittle, repeatable machinery of shipping a CAAIL branch: pushing,
-# opening the PR, watching checks, merging (with the known worktree gotcha
-# handled), watching the GitHub Pages deploy, and verifying the live site. It is
+# opening the PR, watching checks, merging (remote side only, no local cleanup
+# here), watching the GitHub Pages deploy, and verifying the live site. It is
 # intentionally NOT the whole skill — the operating manual (SKILL.md) keeps the
 # judgment calls with Claude: the local test gate, composing the PR body, the
 # confirm-before-merge pause, and worktree cleanup (ExitWorktree only works in
@@ -15,7 +15,7 @@
 #   ship-pr.sh push                      # push the current branch to origin
 #   ship-pr.sh open-pr <title> <body-file>
 #   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if none/clean, non-zero if a check fails
-#   ship-pr.sh merge <pr>               # merge + delete remote branch, with the gotcha fallback; prints SHA
+#   ship-pr.sh merge <pr>               # merge + delete remote branch; local branch kept; prints SHA
 #   ship-pr.sh watch-deploy <merge-sha> # finds + watches the docs.yml run for that SHA; 0 if no deploy fires
 #   ship-pr.sh watch-run <run-id>       # watches one Actions run by id; non-zero if the run fails
 #   ship-pr.sh verify-live <route>...   # curls https://caail.tufts.edu/<route>/; non-zero if any != 200
@@ -318,21 +318,34 @@ cmd_merge() {
     fi
   fi
 
-  # The merge itself: gh's POST-merge LOCAL step (`git branch -d`/switch) fails
-  # with "fatal: '<default>' is already checked out" when run from a linked
-  # worktree while the primary checkout holds the default branch. That is
-  # BENIGN — the remote merge has already happened — so we don't trust gh's exit
-  # code here; we verify state directly.
-  gh pr merge "$pr" --merge --delete-branch >/dev/null 2>&1 || true
+  # The merge itself, deliberately WITHOUT --delete-branch. In gh 2.106.0 that
+  # flag adds a local step after the remote merge: when the head branch is
+  # checked out in another linked worktree, gh runs `git worktree remove` on that
+  # worktree (no --force) and then deletes the branch. A non-forced remove still
+  # succeeds when the only extra files are gitignored, so node_modules, built
+  # data, internal-docs/ and *.local.md copies are deleted with it. The remote
+  # branch is deleted through the API below instead. The local branch, and any
+  # worktree holding it, are left for SKILL.md step 8, which removes them on
+  # purpose and asks the maintainer first about a worktree made by hand
+  # (reference/gotchas.md, tucca-cellag/caail-planning#932).
+  #
+  # gh's output goes to stderr so whatever it says is seen: sent to /dev/null,
+  # it would also hide gh's report of any local action it took, such as its
+  # "Removed worktree" line. Its exit code is still not trusted: the MERGED
+  # check below is. GH_PROMPT_DISABLED keeps it non-interactive now that stdout
+  # can be a terminal: given one, gh can ask whether to delete the branch
+  # locally when the PR was already merged.
+  GH_PROMPT_DISABLED=1 gh pr merge "$pr" --merge >&2 || true
 
   local state sha
   state="$(gh pr view "$pr" --json state -q .state)"
   [ "$state" = "MERGED" ] || die "PR #$pr did not merge (state=$state) — investigate, do not retry blindly."
   sha="$(gh pr view "$pr" --json mergeCommit -q .mergeCommit.oid)"
 
-  # --delete-branch may not have completed (same local-step failure). Ensure the
-  # remote branch is gone via the API. Match the ref exactly: a substring grep
-  # would see `fix/foo` inside `fix/foo-bar`.
+  # gh was asked to delete nothing, so this block is the only thing that deletes
+  # the remote branch: it goes through the API, which touches no local branch
+  # or worktree. Match the ref exactly: a substring grep would see `fix/foo`
+  # inside `fix/foo-bar`.
   remote_has_branch() { git ls-remote --heads origin "$br" | grep -qx "[0-9a-f]*	refs/heads/${br}"; }
   if remote_has_branch; then
     gh api -X DELETE "repos/${REPO}/git/refs/heads/${br}" >/dev/null 2>&1 || true

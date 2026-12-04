@@ -41,11 +41,11 @@ moment the finding exists. The **stop gate** runs only once the floor is met, an
 agent back the scope decision the scope gate exists to take away from it.
 
 The brittle, repeatable machinery lives in **`ship-pr.sh`** (in this skill's directory): pushing,
-opening the PR, watching checks, merging with the known worktree gotcha handled, finding + watching
-the deploy run, and curling the live routes. This manual keeps the judgment with you: re-running the
-local gate, **the review rounds and when they stop**, composing the PR body, **pausing to confirm
-before the merge** (it triggers a public deploy) and before deleting a hand-made worktree, the worktree
-cleanup itself, and closing the trackers once the deploy is actually green.
+opening the PR, watching checks, merging on GitHub without touching any local branch or worktree,
+finding + watching the deploy run, and curling the live routes. This manual keeps the judgment with
+you: re-running the local gate, **the review rounds and when they stop**, composing the PR body,
+**pausing to confirm before the merge** (it triggers a public deploy) and before deleting a hand-made
+worktree, the worktree cleanup itself, and closing the trackers once the deploy is actually green.
 
 This is a **skill, not an agent**, on purpose: it *acts* (push/merge/deploy), and the cleanup uses
 `ExitWorktree`, which only works in the main session — a subagent can't switch the parent session's
@@ -241,10 +241,9 @@ it does not read the diff the way step 1 does. Then:
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh merge <pr>
 ```
-This merges with a merge commit, deletes the remote branch, tolerates the benign "main already checked
-out" gotcha (see `reference/gotchas.md`), verifies the PR is actually `MERGED`, and prints the **merge
-commit SHA** that
-steps 6 and 9 need.
+This merges with a merge commit, verifies the PR is actually `MERGED`, deletes the remote branch through
+the API, and prints the **merge commit SHA** that steps 6 and 9 need. It leaves the local branch and any
+worktree holding it in place for step 8 (`reference/gotchas.md` says why it passes no `--delete-branch`).
 
 ### 6. Watch the deploy
 ```bash
@@ -280,9 +279,9 @@ what you changed — e.g. `curl -s <url> | grep` for a new heading, the correcte
 absence of a stale `./X.md` link — so you confirm the *content* shipped, not just that the page exists.
 
 ### 8. Clean up
-**Check where you are first: `git branch --show-current`.** If step 5 took gh's succeeding path it
-already moved you to `main` and deleted the branch, so the first two items below are done and
-re-running them reports confusing errors rather than doing anything (see `reference/gotchas.md`).
+**Check where you are first: `git branch --show-current`.** Step 5 changed nothing local: you are still
+on the branch you ran it from, and the shipped branch and any worktree holding it are still here. This
+step is what removes them, and it asks first before removing a worktree made by hand.
 
 - **Fast-forward local `main`** so the primary checkout matches the deploy:
   `git fetch origin main && git merge --ff-only origin/main` (run it in the primary checkout; you can't
