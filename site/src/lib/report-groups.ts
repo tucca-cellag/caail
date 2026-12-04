@@ -59,6 +59,66 @@ export function editionAnchor(id: string): string {
   return id.replace(/[^a-z0-9]+/gi, '-');
 }
 
+/**
+ * The edition that supersedes `record`, or null when `record` is current.
+ *
+ * Read from the record's own `supersededBy` and `current`, which the parser derives from
+ * the series' edition order, never from its title or edition label. A record whose two
+ * flags disagree, or whose `supersededBy` names an edition `records` does not hold, throws:
+ * either would otherwise drop the "earlier edition" note without a word, and recommending
+ * a superseded edition as if it were current is the mistake the field-reports model exists
+ * to prevent.
+ */
+export function supersedingEdition(
+  record: Pick<ReportRecord, 'id' | 'current' | 'supersededBy'>,
+  records: ReadonlyArray<ReportRecord> = ALL,
+): ReportRecord | null {
+  if (record.current !== (record.supersededBy === null)) {
+    throw new Error(
+      `report-groups: ${record.id} has current: ${record.current} and supersededBy: ` +
+        `${JSON.stringify(record.supersededBy)}; current should be true exactly when supersededBy is null.`,
+    );
+  }
+  if (record.supersededBy === null) return null;
+  const next = records.find((r) => r.id === record.supersededBy);
+  if (!next) {
+    throw new Error(`report-groups: ${record.id} is superseded by ${record.supersededBy}, which reports.json does not hold.`);
+  }
+  return next;
+}
+
+/** A field-report edition as the /topics/ hub lists it. */
+export interface ReportHubItem {
+  label: string;
+  /** the edition's own card on /field-reports/, which badges it current or superseded */
+  url: string;
+  topics: TopicRef[];
+  /** set only on a superseded edition: the current edition the hub's note links to */
+  supersededBy?: { label: string; url: string };
+}
+
+/**
+ * Every edition in `records` as the /topics/ hub lists it, with the "earlier edition" note
+ * on each superseded one (TopicHub's EditionNote renders it). `base` is the site base
+ * with its trailing slash, as `import.meta.env.BASE_URL` gives it.
+ *
+ * A report links to its own card rather than to the publisher, because the card says
+ * whether the edition is current. The note is chosen by `supersedingEdition` against the
+ * same `records`, so it names an edition this listing holds.
+ */
+export function reportHubItems(records: ReadonlyArray<ReportRecord>, base: string): ReportHubItem[] {
+  const cardUrl = (id: string) => `${base}field-reports/#${editionAnchor(id)}`;
+  return records.map((r) => {
+    const next = supersedingEdition(r, records);
+    return {
+      label: r.title,
+      url: cardUrl(r.id),
+      topics: r.topics,
+      ...(next ? { supersededBy: { label: next.title, url: cardUrl(next.id) } } : {}),
+    };
+  });
+}
+
 /** The series display name: the current edition's title without its edition label. */
 function seriesLabel(current: ReportRecord): string {
   const title = current.title.trim();

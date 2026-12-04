@@ -1,11 +1,12 @@
 ---
 title: Topics
-description: "Browse CAAIL by subject theme and fine tag: cross-content discovery across papers, software, databases, and datasets."
+description: "Browse CAAIL by subject theme and fine tag: cross-content discovery across papers, software, databases, datasets, and field reports."
 tableOfContents: false
 ---
 
 import TopicHub from '../../components/TopicHub.tsx';
+import { TOPIC_TYPES_PHRASE } from '../../lib/topic-types';
 
-Every paper, tool, database, and dataset is tagged by subject. Pick a theme to see everything about it across the library, or drill into a finer tag.
+One set of subject tags runs across the library's {TOPIC_TYPES_PHRASE}. Pick a theme to see everything about it across the library, or drill into a finer tag.
 
 <TopicHub client:load />

@@ -214,9 +214,13 @@ export function parseReportsNdjson(text: string): ReportRow[] {
   return body ? body.split('\n').map((l) => ({ url: null, series_slug: null, ...JSON.parse(l) }) as ReportRow) : [];
 }
 
-/** Build the reports.json model from the committed reports NDJSON, in document order. */
-export function buildReportsModel(): ReportsData {
-  const path = join(NDJSON_DIR, 'reports.ndjson');
+/**
+ * Build the reports.json model from the committed reports NDJSON, in document order.
+ * `ndjsonDir` defaults to the committed NDJSON; tests pass a fixture directory, which
+ * also supplies the topic tables the records' `topics` are read from.
+ */
+export function buildReportsModel(ndjsonDir: string = NDJSON_DIR): ReportsData {
+  const path = join(ndjsonDir, 'reports.ndjson');
   const rows = parseReportsNdjson(existsSync(path) ? readFileSync(path, 'utf-8') : '');
-  return ReportsDataSchema.parse({ reports: deriveReports(rows, topicsByItemId()) });
+  return ReportsDataSchema.parse({ reports: deriveReports(rows, topicsByItemId(ndjsonDir)) });
 }

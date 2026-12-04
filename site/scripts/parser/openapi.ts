@@ -24,6 +24,7 @@ import type { ValidateFunction } from 'ajv';
 import { z } from 'zod';
 
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
+import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 
 import {
@@ -96,6 +97,13 @@ export interface ApiEndpointSpec {
   summary: string;
   description: string;
 }
+
+/** The key of the field-report list in a topics.json index entry, read from the shared type list. */
+const REPORTS_INDEX_KEY = (() => {
+  const t = TOPIC_CONTENT_TYPES.find((x) => x.type === 'report');
+  if (!t) throw new Error('openapi: TOPIC_CONTENT_TYPES has no report type for the Topics description to name');
+  return t.indexKey;
+})();
 
 /**
  * Every endpoint, in manifest order. This is the single list: `assertValid` validates
@@ -234,10 +242,23 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
     id: 'Topics',
     schema: ApiTopicsSchema,
     summary: 'Subject tree and inverted index',
+    // The content types are read from TOPIC_CONTENT_TYPES, so the description names every
+    // key the schema serves and cannot fall a type behind it, as it once fell behind
+    // field reports.
     description:
-      'The theme→tag tree is under `tree`; the inverted index (topic slug → item ids across ' +
-      'papers, software, databases and datasets) is under `index`. There is no top-level ' +
-      '`themes` or `tags`. Start here for "what should I use for X".',
+      'The theme→tag tree is under `tree`; the inverted index is under `index`. There is no ' +
+      `top-level \`themes\` or \`tags\`. The subject axis spans ${TOPIC_TYPES_PHRASE}. ` +
+      'In `tree`, each node\'s `counts` holds one count per content type (' +
+      `${TOPIC_CONTENT_TYPES.map((t) => `\`${t.type}\``).join(', ')}) and their \`total\`; ` +
+      'a theme counts the items tagged with it or with any of its finer tags. In `index`, ' +
+      'each topic slug maps to the items tagged with exactly that slug, one list per content ' +
+      `type: ${TOPIC_CONTENT_TYPES.map((t) => `\`${t.indexKey}\` (${t.indexId})`).join(', ')}. ` +
+      // A tag says nothing about recency, so an id here can name an edition a newer one
+      // has replaced; reports.json is where that is recorded.
+      `A \`${REPORTS_INDEX_KEY}\` id can name a superseded edition of a series: resolve each ` +
+      'one in reports.json and recommend the edition with `current: true`, which a superseded ' +
+      'record names in `supersededBy`. ' +
+      'Start here for "what should I use for X".',
   },
   {
     file: 'taxonomy.json',

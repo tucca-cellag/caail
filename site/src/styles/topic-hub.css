@@ -160,4 +160,18 @@
   color: var(--caail-primary);
 }
 
+/* A superseded field-report edition (EditionNote). Muted and small so the title above it
+   stays the row's subject, and indented to the title's text past the `›` marker. Set apart
+   by text rather than colour or opacity: the note's words carry the meaning, and dimming
+   the row would push it under AA contrast, as it did the zero pills (see .th-pill). The
+   link is underlined because colour alone does not mark a link inside a line of text. */
+.th-edition-note {
+  margin: -0.3rem 0 0;
+  padding: 0 0.4rem 0.45rem 1.35rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--caail-muted);
+}
+.th-edition-note a { color: var(--caail-link); text-decoration: underline; }
+
 .th-datasets { margin-top: 1.4rem; color: var(--caail-muted); font-size: 0.9rem; }

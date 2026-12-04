@@ -16,10 +16,10 @@
  *                  empty cell carries its own scope note (see SCOPE_NOTE) so absence in
  *                  the corpus cannot be read as absence in the literature.
  *
- *   topics.json  — an INVERTED index (topic → item ids across every content type). A
+ *   topics.json  — an INVERTED index (topic → item ids across the tagged types). A
  *                  design question ("untargeted metabolomics on cultured bovine muscle")
- *                  does not arrive typed, so the useful answer spans papers, software,
- *                  databases and datasets at once.
+ *                  does not arrive typed, so the useful answer spans every content type
+ *                  on the topic axis at once (TOPIC_CONTENT_TYPES, topic-types.ts).
  *
  * Everything else is copied verbatim from the models the build already validated, so
  * the API cannot drift from what the site itself renders.
@@ -38,6 +38,7 @@ import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiR
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
+import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE, type TopicIndexKey } from '../../src/lib/topic-types.ts';
 import { isUnderBase, RETIRED_BASES, SITE_BASE, SITE_URL } from '../../src/content/site-config.ts';
 import { CATALOG_SOURCES } from './catalog.js';
 import { ndjsonDirOf, readStampedDate } from '../db/corpus-stamp.js';
@@ -622,49 +623,73 @@ export function buildMatrix(papers: PapersData, corpusDate: string): {
 }
 
 // ---------------------------------------------------------------------------
-// topics.json — inverted index across every content type
+// topics.json — inverted index across the content types on the topic axis
 // ---------------------------------------------------------------------------
+
+/**
+ * What index.json's manifest says topics.json holds. The types are named from the shared
+ * list (TOPIC_CONTENT_TYPES), as the OpenAPI Topics description names them, rather than
+ * as "all content types": talks, primers, reference works and funding are content and
+ * carry no topic tag, so that phrase overclaimed.
+ */
+export const TOPICS_MANIFEST_USE =
+  `Subject tree plus an inverted index: topic → items across ${TOPIC_TYPES_PHRASE}. ` +
+  'Start here for "what should I use for X".';
 
 interface TopicRefLike { slug: string }
 interface ItemWithTopics { topics?: TopicRefLike[] }
+/** An item as the index lists it: the id it is served by, and its topic tags. */
+interface IndexedItem { id: string | number; topics: TopicRefLike[] }
 
 /**
  * Invert the per-item topic tags into `topic slug -> { papers, software, databases,
- * datasets }`, so one lookup answers "what does CAAIL have on this subject" across
- * content types instead of requiring four separate scans.
+ * datasets, reports }` (one list per entry of TOPIC_CONTENT_TYPES), so one lookup answers
+ * "what does CAAIL have on this subject" across content types instead of requiring a
+ * separate scan of each.
  */
 export function buildTopicIndex(
   papers: PapersData,
   catalog: unknown,
   datasets: unknown,
   topics: unknown,
+  reports: unknown,
 ): { tree: unknown; index: Record<string, Record<string, (string | number)[]>> } {
-  const index: Record<string, Record<string, (string | number)[]>> = {};
-  const add = (slug: string, kind: string, id: string | number) => {
-    index[slug] ??= { papers: [], software: [], databases: [], datasets: [] };
-    index[slug][kind]!.push(id);
+  const cat = catalog as { software?: ItemWithTopics[]; databases?: ItemWithTopics[] } | null;
+  // A malformed input degrades to no items rather than throwing here, so the file's own
+  // schema check (assertValid) is what reports it, naming the file.
+  const tagsOf = (e: ItemWithTopics | null | undefined): TopicRefLike[] =>
+    Array.isArray(e?.topics) ? e.topics : [];
+  const bySlug = (list: unknown): IndexedItem[] =>
+    (Array.isArray(list) ? (list as ItemWithTopics[]) : []).flatMap((e) => {
+      const slug = (e as { slug?: string } | null)?.slug;
+      return slug ? [{ id: slug, topics: tagsOf(e) }] : [];
+    });
+  const byFrozenId = (list: unknown): IndexedItem[] =>
+    (Array.isArray(list) ? (list as (ItemWithTopics & { id?: string })[]) : []).flatMap((e) =>
+      e?.id ? [{ id: e.id, topics: tagsOf(e) }] : [],
+    );
+
+  // The items of each content type, keyed by the list they are indexed under. The loop
+  // below walks TOPIC_CONTENT_TYPES and reads its source here, so a type added to that list
+  // with no source fails parse at the loop (TypeError: not iterable) rather than going
+  // unlisted. A type the DB holds and the list lacks is buildTopicsModel's to refuse
+  // (assertItemsOnAxis), before this runs.
+  const sources: Record<TopicIndexKey, IndexedItem[]> = {
+    papers: papers.references.map((r) => ({ id: r.id, topics: tagsOf(r) })),
+    software: bySlug(cat?.software),
+    databases: bySlug(cat?.databases),
+    datasets: byFrozenId((datasets as { entries?: (ItemWithTopics & { id?: string })[] } | null)?.entries),
+    reports: byFrozenId((reports as { reports?: (ItemWithTopics & { id?: string })[] } | null)?.reports),
   };
 
-  for (const r of papers.references) {
-    for (const t of r.topics ?? []) add(t.slug, 'papers', r.id);
-  }
-
-  const cat = catalog as { software?: ItemWithTopics[]; databases?: ItemWithTopics[] } | null;
-  for (const [kind, list] of [
-    ['software', cat?.software ?? []],
-    ['databases', cat?.databases ?? []],
-  ] as const) {
-    for (const e of list) {
-      const slug = (e as { slug?: string }).slug;
-      if (!slug) continue;
-      for (const t of e.topics ?? []) add(t.slug, kind, slug);
+  const index: Record<string, Record<string, (string | number)[]>> = {};
+  for (const t of TOPIC_CONTENT_TYPES) {
+    for (const item of sources[t.indexKey]) {
+      for (const ref of item.topics) {
+        index[ref.slug] ??= Object.fromEntries(TOPIC_CONTENT_TYPES.map((u) => [u.indexKey, []]));
+        index[ref.slug][t.indexKey]!.push(item.id);
+      }
     }
-  }
-
-  const ds = datasets as { entries?: (ItemWithTopics & { id?: string })[] } | null;
-  for (const e of ds?.entries ?? []) {
-    if (!e.id) continue;
-    for (const t of e.topics ?? []) add(t.slug, 'datasets', e.id);
   }
 
   return { tree: topics, index };
@@ -1033,7 +1058,7 @@ export function buildManifest(
           DATASETS_HUBS_NOTE,
       },
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },
-      { path: 'topics.json', use: 'Subject tree plus an inverted index: topic → items across all content types. Start here for "what should I use for X".' },
+      { path: 'topics.json', use: TOPICS_MANIFEST_USE },
       { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat matrix lookup (areas + methods only); look a theme up under `axes.theme`. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too) and `fieldCore` for terms that name cellular agriculture itself; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
       { path: OPENAPI_FILE, use: 'OpenAPI 3.1 description of every endpoint above, generated from the schemas that validate them. Read this instead of guessing a key.' },
     ],
@@ -1105,7 +1130,7 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
     {
       name: 'topics.json',
       body: {
-        ...buildTopicIndex(inputs.papers, inputs.catalog, inputs.datasets, inputs.topics),
+        ...buildTopicIndex(inputs.papers, inputs.catalog, inputs.datasets, inputs.topics, inputs.reports),
         corpusDate,
       },
     },

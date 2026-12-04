@@ -10,6 +10,12 @@
 import { z } from 'zod';
 
 import { CORPUS_DATE_FORMAT } from './corpus-date-format.js';
+import {
+  TOPIC_CONTENT_TYPES,
+  TOPIC_TYPE_KEYS,
+  type TopicIndexKey,
+  type TopicType,
+} from '../../src/lib/topic-types.ts';
 
 /**
  * The `Papers.md` section whose entries are primary research and participate in the matrix.
@@ -922,6 +928,18 @@ export const SearchTermsSchema = z
   .strict();
 export type SearchTerms = z.infer<typeof SearchTermsSchema>;
 
+/**
+ * A topic node's per-type counts: one per content type on the topic axis, plus their
+ * `total`. Built from TOPIC_CONTENT_TYPES (src/lib/topic-types.ts) rather than typed out,
+ * so a type added there is counted, served and described with no edit here.
+ */
+const TopicCountsSchema = z.object(
+  Object.fromEntries([...TOPIC_TYPE_KEYS, 'total'].map((k) => [k, z.number()])) as Record<
+    TopicType | 'total',
+    z.ZodNumber
+  >,
+);
+
 /** One node in the topic tree (a theme or a fine tag) with cross-content counts. */
 export const TopicNodeSchema = z.object({
   slug: z.string(),
@@ -929,9 +947,7 @@ export const TopicNodeSchema = z.object({
   tier: z.enum(['theme', 'tag']),
   theme: z.string().nullable(), // parent theme slug (null on themes)
   areaKey: z.string().nullable(), // matrix-area link (themes only)
-  counts: z.object({
-    paper: z.number(), software: z.number(), database: z.number(), dataset: z.number(), total: z.number(),
-  }),
+  counts: TopicCountsSchema,
   tags: z.array(z.string()), // child fine-tag slugs (themes only; [] for tags)
 });
 export const TopicsDataSchema = z.object({
@@ -1239,16 +1255,19 @@ export const ApiReportsSchema = ReportsDataSchema.extend({
   corpusDate: CorpusDateSchema,
 }).strict();
 
-/** topic slug → the ids of every item carrying it, per content type. */
-export const ApiTopicIndexEntrySchema = z.strictObject({
-  /** reference ids */
-  papers: z.array(z.number().int().positive()),
-  /** catalog slugs */
-  software: z.array(z.string()),
-  databases: z.array(z.string()),
-  /** frozen ds: ids */
-  datasets: z.array(z.string()),
-});
+/**
+ * topic slug → the ids of every item carrying it, one list per content type on the topic
+ * axis (TOPIC_CONTENT_TYPES, src/lib/topic-types.ts, which also says what each list holds):
+ * papers by reference id, every other type by a string id (a catalog slug or a frozen id).
+ */
+export const ApiTopicIndexEntrySchema = z.strictObject(
+  Object.fromEntries(
+    TOPIC_CONTENT_TYPES.map((t) => [
+      t.indexKey,
+      t.type === 'paper' ? z.array(z.number().int().positive()) : z.array(z.string()),
+    ]),
+  ) as Record<TopicIndexKey, z.ZodArray<z.ZodNumber> | z.ZodArray<z.ZodString>>,
+);
 
 /**
  * The endpoint whose shape was guessed wrong: the theme→tag tree is under `tree`, and

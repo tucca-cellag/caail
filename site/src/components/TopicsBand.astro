@@ -11,9 +11,15 @@
  * themselves in it.
  *
  * THE PER-TYPE COUNTS ARE THE POINT, AND NO TOTAL IS RENDERED.
- * Scaffolding & Biomaterials is tagged across papers and dataset entries and holds zero
- * software and zero databases. Rolled into a single total that theme reads as merely
- * small; split into four columns, the two empty ones are legible on the card face. That is
+ * A snapshot from December 2026, which the data may since have outdated: Scaffolding &
+ * Biomaterials was tagged across papers and datasets (curated entries and inventory rows
+ * alike) and held zero software, zero databases and zero field reports. The live figures are
+ * that theme's `counts` under `tree.themes` in `site/public/api/topics.json`, as
+ * `pnpm --dir site parse` writes it (the band itself reads the same counts from
+ * `src/content/data/topics.json`). Rolled into a single
+ * total that theme reads as merely small; split into one figure per type, the empty ones are
+ * legible on the card face. (The zero test in `topics-band.spec.ts` finds whichever themes
+ * have an empty type from the data, so it does not depend on this example.) That is
  * the same argument the `#why` band makes one section below — a model cannot tell you it
  * does not know, and CAAIL can, so an empty column is the product working rather than a
  * gap to paper over. A total would also invite precisely the reading this band must not
@@ -33,8 +39,9 @@
  * band is making an argument about, so the ordering must not quietly editorialise against
  * them. The data's own order is alphabetical and is used as-is.
  *
- * EVERY FIGURE IS DERIVED, and the guards below fail the build rather than let the copy go
- * quietly false — the same discipline as `WhyCaail.astro`. Colours resolve through
+ * EVERY FIGURE IS DERIVED, from topics.json and the shared type list, and
+ * topics-band.spec.ts holds the rendered cards to both rather than let the copy go quietly
+ * false — the same discipline as `WhyCaail.astro`. Colours resolve through
  * `theme-colors.ts` for a related reason: that mapping was once hardcoded per-slug across
  * three CSS files and drifted. Hue here is decorative and carries no meaning on its own;
  * the label does the work, because a hue difference is not something every reader can see.
@@ -56,39 +63,30 @@ import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, LEAD_CV_ASK, leadCoverageLine } f
    here would be a third copy: change the hub's param and this band would quietly point at
    a URL the hub no longer honours, falling back to the theme index with no error. */
 import { topicHref } from '../lib/topic-chips';
+import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../lib/topic-types';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const themes = topics.themes;
 const tags = topics.tags;
 
-/* The content types the subject axis spans, in card order. Named rather than counted, for
-   the reason WhyCaail names them: "all four content types" is a typed numeral sitting
-   beside a rendered one, and it drifts the day a fifth type is catalogued. */
-const TYPES = [
-  { key: 'paper', label: 'papers' },
-  { key: 'software', label: 'software' },
-  { key: 'database', label: 'databases' },
-  { key: 'dataset', label: 'datasets' },
-] as const;
+/* The content types the subject axis spans, in card order, read from the one list every
+   surface of the axis shares (topic-types.ts). This band used to keep its own copy of four,
+   and it stayed at four after field reports were tagged.
+
+   A card renders these and deliberately no total, so an omitted type would leave every
+   card looking complete. The band used to compare its parts against `counts.total` at
+   build time, and that check could not fail: the parser's total is the sum of the same
+   list's per-type counts, so a type missing from the list was missing from both sides. It
+   was removed. What catches an omission now: topics-band.spec.ts requires each card's
+   cells to be exactly TOPIC_CONTENT_TYPES, in order, with the parser's counts; parse
+   refuses an item whose type the list does not name (assertItemsOnAxis in
+   scripts/parser/topics.ts); and topic-types.test.ts requires the list to equal the item
+   types the DB schema allows. */
+const TYPES = TOPIC_CONTENT_TYPES.map((t) => ({ key: t.type, label: t.plural }));
 
 const countOf = (t: (typeof themes)[number], key: string): number =>
   (t.counts as unknown as Record<string, number>)[key] ?? 0;
-
-/* A card renders the four types above and deliberately no total, which means an omission
-   is invisible by construction: drop a content type and every card still looks complete.
-   Checking the parts against the total the data already carries is what makes that
-   impossible, and it is the reason the total is computed here even though none is shown. */
-for (const t of themes) {
-  const summed = TYPES.reduce((n, ty) => n + countOf(t, ty.key), 0);
-  if (summed !== t.counts.total) {
-    throw new Error(
-      `TopicsBand: the cards account for ${summed} of ${t.counts.total} items tagged ` +
-        `${t.slug}. A content type exists that TYPES does not name; add it there rather ` +
-        `than letting the band undercount the theme.`,
-    );
-  }
-}
 
 ---
 
@@ -125,9 +123,9 @@ for (const t of themes) {
     <p class="eyebrow"><span class="bar" aria-hidden="true"></span>Topics</p>
     <h2 class="caail-display">Is your own area in here, and how thinly?</h2>
     <p class="lede">
-      {themes.length} subject themes cut across papers, software, databases and dataset
-      entries. The counts are uneven, and they count what CAAIL holds, not how much work each
-      area has produced. Tags were set by rule or by hand, and they have not been audited end
+      {themes.length} subject themes cut across {TOPIC_TYPES_PHRASE}. The counts are uneven,
+      and they count what CAAIL holds, not how much work each area has produced. Tags were
+      set by rule or by hand, and they have not been audited end
       to end. Some known errors are not yet fixed, so if your own area looks wrong
       here, please <a href={`${base}${REPORT_PATH}`}>tell us</a>.
     </p>
@@ -201,8 +199,9 @@ for (const t of themes) {
   }
   .lede { font-size: var(--caail-fs-lg); color: var(--caail-muted); margin: 0; text-wrap: pretty; }
 
-  /* Eight themes over four columns is two even rows. Two columns is the tablet step; one
-     column below that, where a four-wide count row would wrap mid-pair.
+  /* Eight themes over four columns of cards is two even rows. Two columns is the tablet
+     step; one column below that, where two cards side by side would be too narrow for their
+     count pairs, which would wrap mid-pair.
 
      `margin: 0` is load-bearing. This is a <div> following another <div>, which is exactly
      the shape Starlight's flow rule matches, and measured on the built page it was taking
@@ -256,11 +255,27 @@ for (const t of themes) {
      work. Each pair is label-left / value-right, so a value sits directly beside the NEXT
      pair's label: at an even gap "papers 94 software 54" lets 94 bind to software on a
      first read. Separating the columns more than the rows makes the pair the tighter
-     grouping, which is the one the reader should see first. */
+     grouping, which is the one the reader should see first.
+
+     FIVE PAIRS IN TWO COLUMNS, the fifth spanning both. There is one pair per content type
+     (TOPIC_CONTENT_TYPES), five since field reports joined the axis, so two columns leave
+     one pair alone on a third row. Chosen by measuring the built homepage at 1600, 1000 and
+     500px against the alternatives:
+       - three columns: two rows instead of three (cards 151px tall rather than 180 where a
+         card is ~470px wide), but at 1600px, four cards to a row, "field reports" wrapped
+         onto two lines on all eight cards, and the cards grew from 258px to 302px wide;
+       - one column: no wrapping, but every card 59px taller;
+       - two columns with the odd pair left in the first column, as before: the same height
+         as spanning, with half its row empty, which reads as a missing sixth type.
+     Spanning keeps the height, wraps nothing at any of the three widths, and puts the last
+     value on the card's right edge under the second column's values. `:nth-child(odd)`
+     makes it conditional on the count, so an even number of types fills every row and the
+     rule does nothing. */
   .counts {
     display: grid; grid-template-columns: repeat(2, 1fr);
     gap: .3rem 1.4rem; margin: auto 0 0;
   }
+  .counts > .cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .cell { display: flex; align-items: baseline; justify-content: space-between; gap: .4rem; margin: 0; }
   /* font-weight and padding-inline-start are RESET, not merely unset. Starlight styles
      description lists inside `.sl-markdown-content` (`dt { font-weight: 700 }`,

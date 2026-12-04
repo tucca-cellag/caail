@@ -34,6 +34,8 @@ import { buildTaxonomyModel } from './taxonomy.js';
 import { buildApiTaxonomy } from './search-terms.js';
 import { buildReportsModel } from './reports.js';
 import { buildGraphModel } from './graph.js';
+import { ReportSchema } from './types.js';
+import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
 
 const papers = buildPapersModel();
 const catalog = buildCatalogModel();
@@ -93,6 +95,20 @@ describe('openapi.json', () => {
     expect(topicsSchema.additionalProperties).toBe(false);
     // and it says where they actually are, which is the half that makes it actionable
     expect(Object.keys(topicsSchema.properties.tree.properties).sort()).toEqual(['tags', 'themes']);
+  });
+
+  it('tells an agent that a topics.json report id can name a superseded edition, and where to check', () => {
+    // A tag says nothing about recency: the index lists a superseded edition under its
+    // topic exactly as it lists the current one. The description must send an agent to
+    // reports.json for that, by fields reports.json actually serves.
+    const d = doc.paths[`${PATH_PREFIX}topics.json`].get.description as string;
+    const reportsKey = TOPIC_CONTENT_TYPES.find((t) => t.type === 'report')!.indexKey;
+    expect(d).toContain(`\`${reportsKey}\` id can name a superseded edition`);
+    expect(d).toContain('reports.json');
+    for (const field of ['current', 'supersededBy']) {
+      expect(d, `the Topics description does not name \`${field}\``).toContain(`\`${field}`);
+      expect(Object.keys(ReportSchema.shape), `reports.json serves no \`${field}\``).toContain(field);
+    }
   });
 
   it('keeps its path prefix in step with Astro base, which owns that segment', () => {

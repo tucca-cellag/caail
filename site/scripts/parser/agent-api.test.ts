@@ -8,7 +8,7 @@
  * (site/e2e/data.ts:4-16 states the rule and why).
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,6 +45,8 @@ import { loadCitationCache } from './generate-data.js';
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
+import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
+import { escapeRegExp } from '../../src/lib/escape-regexp.ts';
 import { GITHUB_BLOB_BASE } from '../dedicated-links.ts';
 import { RETIRED_BASES, SITE_BASE, SITE_ORIGIN, SITE_URL } from '../../src/content/site-config.ts';
 import { buildPapersModel } from './papers.js';
@@ -59,6 +61,7 @@ import {
 } from './types.js';
 import { buildApiTaxonomy } from './search-terms.js';
 import { buildReportsModel } from './reports.js';
+import { FX, removeTopicAxisFixtures, writeTopicAxisFixture } from './topic-axis-fixture.js';
 import { extractInventory } from '../db/extract.js';
 import { ndjsonDirOf, readStampedDate, stampCorpus } from '../db/corpus-stamp.js';
 import { latestStampDate } from '../db/check-stamp-order.js';
@@ -184,6 +187,22 @@ describe('index.json manifest', () => {
     for (const f of ticked(noteFor('catalog-index.json'))) expect(indexKeys, f).toContain(f);
   });
 
+  it('says which content types topics.json spans, every one of them, and not "all content types"', () => {
+    // Talks, primers, reference works and funding are content and carry no topic tag, so
+    // "all content types" overclaimed; and a type named nowhere is a type an agent will not
+    // look for. Read from the built manifest and from the committed file, which is what an
+    // agent fetches.
+    const committed = JSON.parse(readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'index.json'), 'utf-8'));
+    for (const [where, m] of [['buildManifest', manifest], ['site/public/api/index.json', committed]] as const) {
+      const use = (m.endpoints as { path: string; use: string }[]).find((e) => e.path === 'topics.json')!.use;
+      expect(use, `${where}: the topics.json entry says "all content types"`).not.toMatch(/\ball content types\b/i);
+      const missing = TOPIC_CONTENT_TYPES
+        .filter((t) => !new RegExp(`\\b${escapeRegExp(t.plural)}\\b`).test(use))
+        .map((t) => t.plural);
+      expect(missing, `${where}: the topics.json entry does not name ${missing.join(', ')}: ${use}`).toEqual([]);
+    }
+  });
+
   it('counts on-request studies apart, never inside datasetsTotal (tucca-cellag/caail-planning#750)', () => {
     const m = buildManifest(papers, matrix, DATE, 1, { curated: 1, inventory: 2, onRequest: 5 }) as any;
     expect(m.counts.datasetsTotal).toBe(3);
@@ -212,7 +231,7 @@ describe('index.json manifest', () => {
 });
 
 describe('topics.json inverted index', () => {
-  const built = buildTopicIndex(papers, catalog, datasets, topics) as any;
+  const built = buildTopicIndex(papers, catalog, datasets, topics, reports) as any;
 
   it('maps a subject to items across content types, not just papers', () => {
     const slugs = Object.keys(built.index);
@@ -234,6 +253,43 @@ describe('topics.json inverted index', () => {
         expect(built.index[t.slug]?.papers, `topic ${t.slug} missing`).toContain(r.id);
       }
     }
+  });
+});
+
+describe('a tagged field report, from item_topics to both API files (fixture corpus)', () => {
+  afterEach(removeTopicAxisFixtures);
+
+  it('reaches the report record, reports.json, the theme and tag counts, and topics.json', () => {
+    // The fixture tags the current edition with the fine tag and the superseded one at
+    // theme level. Every other input is the real corpus, so the files are built and
+    // schema-checked (assertValid) exactly as `pnpm parse` builds them.
+    const dir = writeTopicAxisFixture();
+    const fxReports = buildReportsModel(dir);
+    const fxTopics = buildTopicsModel(dir);
+    const tagRef = { slug: FX.tag, label: FX.tagLabel, theme: FX.theme };
+
+    // 1. The report record.
+    expect(fxReports.reports.find((r) => r.id === FX.current)!.topics).toEqual([tagRef]);
+
+    const files = buildAgentApi({
+      graph: fixtureGraph, papers, catalog, datasets, inventory, topics: fxTopics, taxonomy, reports: fxReports, corpusDate: DATE,
+    });
+    const body = (name: string) => files.find((f) => f.name === name)!.body as any;
+
+    // 2. api/reports.json carries the same topics on the same record.
+    expect(body('reports.json').reports.find((r: { id: string }) => r.id === FX.current).topics).toEqual([tagRef]);
+
+    // 3. The tree counts it: the tag once, the theme for both editions (the union over the
+    //    theme and its tag), beside the fixture's one paper.
+    const { tree, index } = body('topics.json');
+    expect(tree.tags.find((t: { slug: string }) => t.slug === FX.tag).counts)
+      .toEqual({ paper: 0, software: 0, database: 0, dataset: 0, report: 1, total: 1 });
+    expect(tree.themes.find((t: { slug: string }) => t.slug === FX.theme).counts)
+      .toEqual({ paper: 1, software: 0, database: 0, dataset: 0, report: 2, total: 3 });
+
+    // 4. The inverted index lists each edition under the slug it is tagged with.
+    expect(index[FX.tag].reports).toEqual([FX.current]);
+    expect(index[FX.theme].reports).toEqual([FX.superseded]);
   });
 });
 

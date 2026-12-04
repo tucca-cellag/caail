@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { topics, type TopicCounts } from './data';
 import { CONTACT_EMAIL } from '../src/lib/report';
+import { TOPIC_CONTENT_TYPES } from '../src/lib/topic-types';
 
 // ---------------------------------------------------------------------------
 // TopicsBand — the homepage subject band (tucca-cellag/caail-planning#199).
@@ -18,13 +19,16 @@ import { CONTACT_EMAIL } from '../src/lib/report';
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
-/** The four types the cards render, in card order — the labels the band prints. */
-const TYPES: { key: keyof TopicCounts; label: string }[] = [
-  { key: 'paper', label: 'papers' },
-  { key: 'software', label: 'software' },
-  { key: 'database', label: 'databases' },
-  { key: 'dataset', label: 'datasets' },
-];
+/**
+ * The types the cards render, in card order, and the labels the band prints: the shared
+ * list the band itself reads. The per-type test below is what catches a band that drops a
+ * type from it. Whether the list leaves out a type the DB holds is parse's to refuse
+ * (assertItemsOnAxis) and topic-types.test.ts's to catch against the schema.
+ */
+const TYPES: { key: keyof TopicCounts; label: string }[] = TOPIC_CONTENT_TYPES.map((t) => ({
+  key: t.type,
+  label: t.plural,
+}));
 
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
@@ -41,7 +45,7 @@ test('the band renders one card per theme, each deep-linking to its own topic vi
   }
 });
 
-test('each card reports the parser\'s per-type counts, and only those four', async ({ page }) => {
+test('each card reports the parser\'s per-type counts, and only those types', async ({ page }) => {
   for (const theme of topics.themes) {
     const card = page.locator(`#topics .card[href$="?t=${theme.slug}"]`);
     const pairs = await card.locator('.cell').evaluateAll((els) =>
@@ -88,6 +92,42 @@ test('no card presents a total, which would read as a completeness claim', async
       .locator('.cell dd')
       .evaluateAll((els) => els.map((e) => Number(e.textContent?.trim())));
     expect(numbers, `${theme.slug} renders its total`).not.toContain(theme.counts.total);
+  }
+});
+
+test('each card\'s count pairs fill every row, and no label or value wraps', async ({ page }) => {
+  // One pair per content type, two to a row; with an odd number of types the last pair
+  // spans the row rather than sitting in half of it (the `.counts` comment in
+  // TopicsBand.astro says why). At this width, four cards to a row, is where a wider count
+  // grid wrapped "field reports" onto two lines, so it is checked here.
+  const cards = await page.locator('#topics .card').evaluateAll((els) =>
+    els.map((card) => {
+      const lines = (el: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      };
+      const grid = card.querySelector('.counts')!.getBoundingClientRect();
+      const cells = [...card.querySelectorAll('.cell')].map((c) => ({
+        label: c.querySelector('dt')?.textContent?.trim() ?? '',
+        top: Math.round(c.getBoundingClientRect().top),
+        right: c.getBoundingClientRect().right,
+        lines: Math.max(lines(c.querySelector('dt')!), lines(c.querySelector('dd')!)),
+      }));
+      return { href: card.getAttribute('href') ?? '', gridRight: grid.right, cells };
+    }),
+  );
+  expect(cards).toHaveLength(topics.themes.length);
+  for (const { href, gridRight, cells } of cards) {
+    for (const c of cells) expect(c.lines, `${href}: "${c.label}" wraps`).toBe(1);
+    for (const top of new Set(cells.map((c) => c.top))) {
+      const row = cells.filter((c) => c.top === top);
+      const rowRight = Math.max(...row.map((c) => c.right));
+      expect(
+        Math.abs(rowRight - gridRight),
+        `${href}: the row holding ${row.map((c) => `"${c.label}"`).join(', ')} stops short of the card's edge`,
+      ).toBeLessThan(1);
+    }
   }
 });
 

@@ -377,8 +377,9 @@ export function generateData(
     );
   }
 
-  // Topic-join guard: every catalog/paper/dataset-entry item tagged in item_topics must
-  // resolve to a parsed site entry (dataset INVENTORY rows exempt — no site JSON). Catalog
+  // Topic-join guard: every catalog/paper/dataset-entry/field-report item tagged in
+  // item_topics must resolve to a parsed site entry (dataset INVENTORY rows exempt — no
+  // site JSON), and a tag on an id of no known content type fails too. Catalog
   // resolution uses the FULL join key (type, url, normalized-name) — the same key
   // catalogTopicLookup uses — so a name that diverges between the parser and the NDJSON
   // fails the build here instead of silently losing that entry's topics.
@@ -413,7 +414,8 @@ export function generateData(
   }
 
   const datasetEntryIds = new Set(datasets.entries.map((e) => e.id));
-  const orphanTopics = unresolvedTopicItems(paperIds, catalogKeys, datasetEntryIds);
+  const reportIds = new Set(reports.reports.map((r) => r.id));
+  const orphanTopics = unresolvedTopicItems({ paperIds, catalogKeys, datasetEntryIds, reportIds });
   if (orphanTopics.length > 0) {
     throw new Error(
       `generate-data: ${orphanTopics.length} topic tag(s) point at items absent from the site ` +

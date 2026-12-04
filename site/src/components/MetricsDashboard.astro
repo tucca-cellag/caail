@@ -17,6 +17,7 @@ import {
   citationBandHref,
 } from '../lib/axis-links';
 import { chipStyle } from '../lib/theme-colors';
+import { TOPIC_TYPES_PHRASE } from '../lib/topic-types';
 import MetricsSubjectGrid from './MetricsSubjectGrid.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -44,6 +45,11 @@ const thinnestLabel = thinnest.map((s) => s.species).join(', ');
 const themesSorted = [...topics.perTheme].sort((a, b) => b.items - a.items);
 const themeMax = Math.max(1, ...themesSorted.map((t) => t.items));
 const taggedPct = Math.round((topics.taggedItems / Math.max(1, topics.taggableItems)) * 100);
+// The coverage figure counts every item of the axis's content types (topicAssignmentStats),
+// the same population as the theme bars, so the copy names those types from the one list.
+// Its sentence on which papers and datasets count is typed by hand; topics.test.ts pins it
+// to the figure ("the By the Numbers subject-coverage population").
+const axisTypes = TOPIC_TYPES_PHRASE.charAt(0).toUpperCase() + TOPIC_TYPES_PHRASE.slice(1);
 const unknownTier = licenses.tiers.find((t) => t.tier === 'unknown');
 const knownLicenses = licenses.total - (unknownTier?.count ?? 0);
 
@@ -111,11 +117,13 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
   <section class="md-sec">
     <h2 class="md-h caail-display">Subject coverage</h2>
     <p class="md-sub">
-      Every paper, tool, database and dataset is tagged on one shared subject axis of{' '}
-      <strong>{topics.themes} themes</strong> and {topics.tags} finer tags. That comes to{' '}
-      {topics.assignments.toLocaleString()} tags across {topics.taggedItems} of {topics.taggableItems}{' '}
-      items ({taggedPct}%). A theme counts an item once, however many of its tags apply, so these
-      bars overlap rather than partition. Browse any of them on <a href={`${base}/topics/`}>Topics</a>.
+      {axisTypes} share one subject axis of <strong>{topics.themes} themes</strong> and{' '}
+      {topics.tags} finer tags. That comes to {topics.assignments.toLocaleString()} tags on{' '}
+      {topics.taggedItems} of the {topics.taggableItems} such items CAAIL holds ({taggedPct}%),
+      counting papers in every section and datasets' inventory rows as well as their curated
+      entries. The bars below count the same items. A theme counts an item once,
+      however many of its tags apply, so the bars overlap rather than partition. Browse any of
+      them on <a href={`${base}/topics/`}>Topics</a>.
     </p>
     <p class="md-note">
       Themes are a <strong>different axis</strong> from the {matrix.perArea.length} research areas
@@ -136,7 +144,7 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
       )}
       Pairing is not equivalence: the two axes count different populations, so never add or
       compare the numbers. The matrix classifies <em>what a paper did</em>; themes tag
-      <em>what a resource is about</em>, across papers, software, databases and datasets alike.
+      <em>what a resource is about</em>, across {TOPIC_TYPES_PHRASE} alike.
     </p>
     <div class="md-bars">
       {themesSorted.map((t) => (

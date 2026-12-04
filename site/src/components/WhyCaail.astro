@@ -46,6 +46,7 @@ import matrix from '../../public/api/matrix.json';
 import papers from '../../public/api/papers.json';
 import catalog from '../../public/api/catalog.json';
 import { licenseTier } from '../lib/licenses';
+import { TOPIC_TYPES_PHRASE } from '../lib/topic-types';
 import { MATRIX_SECTION } from '../../scripts/parser/types';
 import counts from '../content/data/counts.json';
 
@@ -175,14 +176,13 @@ if (copyleft === 0) {
   );
 }
 
-/* The bullet names the types instead of counting them, and reads the names from here.
-   It said "all four content types", which was a typed numeral beside a rendered
-   `${recorded.length}` and would have drifted the day a fifth type is catalogued.
-   "Every content type" would be the easy fix and is an OVERCLAIM: talks, primers,
-   reference works and funding are content and carry no topic tag. These four are exactly
-   the catalogue the subject axis spans, so listing them is both derived and precise. */
-const CONTENT_TYPES = ['papers', 'software', 'databases', 'dataset entries'];
-const contentTypeList = `${CONTENT_TYPES.slice(0, -1).join(', ')} and ${CONTENT_TYPES.at(-1)}`;
+/* The bullet names the types instead of counting them. It said "all four content types",
+   which was a typed numeral beside a rendered `${recorded.length}` and would have drifted
+   the day a fifth type was catalogued. "Every content type" would be the easy fix and is an
+   OVERCLAIM: talks, primers, reference works and funding are content and carry no topic
+   tag. The names are read from topic-types.ts, the list of exactly the types the subject
+   axis spans. A copy kept here once stayed at four after field reports were tagged. */
+const contentTypeList = TOPIC_TYPES_PHRASE;
 
 /* Short on purpose. This is a chat bubble, not a worked query: the #ask band is where the
    three-sentence research questions live. What this one has to be is fabricable, meaning
