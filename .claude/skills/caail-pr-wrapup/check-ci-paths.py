@@ -12,7 +12,7 @@ This is the check that comment could not be.
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Six assertions, each guarding a failure this repo has actually had. The first
+Seven assertions, each guarding a failure this repo has actually had. The first
 five are about the path filters:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
@@ -39,8 +39,8 @@ five are about the path filters:
    adding a canonical directory means adding it there, or the guard will confirm
    an incomplete set is complete.
 
-The sixth is not about paths. It rides along because this script already reads
-`ship-pr.sh` and already runs in `guards.yml`:
+The sixth and seventh are not about paths. They ride along because this script
+already reads `ship-pr.sh` and already runs in `guards.yml`:
 
 6. **Every `gh` watch the skill runs waits at least `WATCH_FLOOR_SECONDS`.**
    The interval is structural rather than checked call by call. Every watch in
@@ -57,6 +57,19 @@ The sixth is not about paths. It rides along because this script already reads
    and 15 seconds (tucca-cellag/caail-planning#855). Built-in fixtures check on
    every run that it still rejects each way past it that a review has found,
    and still accepts the forms it should.
+
+7. **No `gh pr merge` in `ship-pr.sh` passes `--delete-branch`**, in any form
+   gh takes: `--delete-branch`, `--delete-branch=<bool>`, `-d`, or `d` inside
+   a cluster of short flags such as `-md`. In gh 2.106.0 the flag adds a local
+   step after the remote merge that runs `git worktree remove` on a linked
+   worktree holding the head branch, and a non-forced remove still deletes a
+   worktree whose only extra files are gitignored. The script deletes the
+   remote branch through the API instead, and the local branch and its
+   worktree are left for the skill's step 8 (tucca-cellag/caail-planning#932).
+   Even `--delete-branch=false` is refused: the line should not carry the
+   flag at all. Like assertion 6 this reads the script's text, so a `gh`
+   spelled through a variable or `eval` is outside it, and fixtures check it
+   in both directions on every run.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -113,6 +126,20 @@ INTERVAL_FLAG = re.compile(r"(?<!\S)(?:--interval(?:=|\s+)|-i(?:=|\s*))(\S+)")
 WRAPPER_DEF = re.compile(r"(?<![\w$-])(?:function\s+gh_watch\b|gh_watch\s*\(\s*\))")
 # A call of the wrapper anywhere in a line.
 WRAPPER_CALL = re.compile(r"(?<![\w$-])gh_watch\s+[^\s(]")
+
+# A gh merge anywhere in a line, so an env prefix or a global flag between `gh`
+# and the subcommand does not hide one (assertion 7).
+MERGE_CMD = re.compile(r"\bgh\b.*?\bpr\s+merge\b")
+# `--delete-branch`, bare or with a value.
+DELETE_BRANCH_LONG = re.compile(r"--delete-branch(?:=.*)?")
+# A cluster of short flags, `-d` or `-md` or `-d=true`.
+SHORT_CLUSTER = re.compile(r"-([A-Za-z]+)(?:=.*)?")
+# gh pr merge's boolean short flags, which a cluster can combine (`-md`); `d` is
+# --delete-branch. Any other letter takes a value (-A, -b, -F, -t, -R), and the
+# rest of the cluster is that value, so the scan stops there.
+MERGE_BOOLEAN_SHORTS = set("dmrs")
+# Where a failure points, so the message says why rather than only what.
+MERGE_ROW = 'reference/gotchas.md, row "ship-pr.sh merge passes no --delete-branch"'
 
 # The three pattern forms ship-pr.sh's `path_matches` implements, and no others.
 SUPPORTED = (
@@ -348,6 +375,51 @@ def markdown_watch_problems(name: str, text: str) -> list[str]:
     return problems
 
 
+def delete_branch_flags(args: str) -> list[str]:
+    """Each word of a gh pr merge's arguments that asks gh to delete the branch.
+
+    Words are split on whitespace and lose their quotes, which is enough for
+    flags; a value that happens to look like `-d` reads as a flag, which errs
+    toward a red run, never toward a missed flag. A bare `--` ends the flags.
+    """
+    found = []
+    for word in args.split():
+        word = word.strip("'\"")
+        if word == "--":
+            break
+        if DELETE_BRANCH_LONG.fullmatch(word):
+            found.append(word)
+        elif cluster := SHORT_CLUSTER.fullmatch(word):
+            for letter in cluster.group(1):
+                if letter == "d":
+                    found.append(word)
+                    break
+                if letter not in MERGE_BOOLEAN_SHORTS:
+                    break
+    return found
+
+
+def merge_problems(src: str) -> list[str]:
+    """What breaks assertion 7 in a ship-pr.sh source; empty when nothing does."""
+    problems = []
+    merges = [
+        (line, m)
+        for line in (line.strip() for line in logical_lines(src))
+        if (m := MERGE_CMD.search(line))
+    ]
+    if not merges:
+        problems.append("no gh pr merge in ship-pr.sh, so this assertion read nothing")
+    for line, m in merges:
+        if flags := delete_branch_flags(line[m.end() :]):
+            problems.append(
+                f"a gh pr merge passes {', '.join(flags)}: in gh 2.106.0 that removes "
+                "a linked worktree holding the head branch, gitignored files and all. "
+                "Delete the remote branch through the API and leave the local branch "
+                f"for step 8 ({MERGE_ROW}): {line}"
+            )
+    return problems
+
+
 # Assertion 6 run on sources built here rather than on the repo's own files, so
 # it is tested in both directions: a check that matched nothing, or matched too
 # loosely, would still pass on today's ship-pr.sh. Each rejected source differs
@@ -464,10 +536,69 @@ WATCH_FIXTURES = (
 )
 
 
-def watch_self_test() -> list[str]:
-    """Every way assertion 6 fails to accept or reject its fixtures."""
+# Assertion 7 the same way. The accepted source is the merge as ship-pr.sh runs
+# it, beside a commented-out flag and two `-d`s that are not a merge's, which
+# must all pass; each rejected source puts the flag back one way gh takes it.
+MERGE = 'GH_PROMPT_DISABLED=1 gh pr merge "$pr" --merge >&2 || true'
+GOOD_MERGE_SH = f"""\
+cmd_merge() {{
+  br="$(gh pr view "$pr" --json headRefName -q .headRefName)"
+  # gh pr merge "$pr" --merge --delete-branch   (a commented-out flag is not a flag)
+  {MERGE}
+  gh api -X DELETE "repos/${{REPO}}/git/refs/heads/${{br}}" >/dev/null 2>&1 || true
+  git branch -d "$br"
+}}
+"""
+REJECTED_MERGE_SH = [
+    (
+        "the flag as it was",
+        GOOD_MERGE_SH.replace(
+            MERGE, 'gh pr merge "$pr" --merge --delete-branch >/dev/null 2>&1 || true'
+        ),
+        "passes --delete-branch:",
+    ),
+    (
+        "the flag with a value",
+        GOOD_MERGE_SH.replace(MERGE, 'gh pr merge "$pr" --merge --delete-branch=true'),
+        "passes --delete-branch=true",
+    ),
+    (
+        "the short flag",
+        GOOD_MERGE_SH.replace(MERGE, 'gh pr merge "$pr" --merge -d'),
+        "passes -d:",
+    ),
+    (
+        "the short flag in a cluster",
+        GOOD_MERGE_SH.replace(MERGE, 'gh pr merge "$pr" -md'),
+        "passes -md",
+    ),
+    (
+        "the flag after a prefix",
+        GOOD_MERGE_SH.replace(MERGE, 'GH_TOKEN=x gh pr merge "$pr" -d --merge'),
+        "passes -d:",
+    ),
+    (
+        "the flag split across lines",
+        GOOD_MERGE_SH.replace(
+            MERGE, 'gh pr merge "$pr" --merge \\\n    --delete-branch'
+        ),
+        "passes --delete-branch:",
+    ),
+    (
+        "no merge at all",
+        GOOD_MERGE_SH.replace(MERGE, ":"),
+        "no gh pr merge",
+    ),
+]
+MERGE_FIXTURES = (
+    ("ship-pr.sh merge", merge_problems, GOOD_MERGE_SH, REJECTED_MERGE_SH),
+)
+
+
+def fixture_self_test(fixtures) -> list[str]:
+    """Every way a check fails to accept or reject its fixtures."""
     failures = []
-    for label, check, good, rejected in WATCH_FIXTURES:
+    for label, check, good, rejected in fixtures:
         if got := check(good):
             failures.append(f"rejects the accepted {label} fixture: {got}")
         for case, src, phrase in rejected:
@@ -566,7 +697,7 @@ def main() -> int:
                    "canonical content not covered by docs.yml")
 
     print("\n=== the watch check accepts and rejects its own fixtures ===")
-    failures = watch_self_test()
+    failures = fixture_self_test(WATCH_FIXTURES)
     if failures:
         ok = False
         print("  [FAIL] the check below cannot be trusted:")
@@ -595,6 +726,29 @@ def main() -> int:
             f"at or above the {WATCH_FLOOR_SECONDS} s floor, and "
             f"{len(SKILL_MARKDOWN)} Markdown files name no gh watch"
         )
+
+    print("\n=== the merge check accepts and rejects its own fixtures ===")
+    failures = fixture_self_test(MERGE_FIXTURES)
+    if failures:
+        ok = False
+        print("  [FAIL] the check below cannot be trusted:")
+        for failure in failures:
+            print(f"           {failure}")
+    else:
+        print(
+            f"  [PASS] {sum(len(f[3]) for f in MERGE_FIXTURES)} rejected, "
+            f"{len(MERGE_FIXTURES)} accepted, as expected"
+        )
+
+    print("\n=== no gh pr merge in ship-pr.sh passes --delete-branch ===")
+    problems = merge_problems(SHIP_PR.read_text())
+    if problems:
+        ok = False
+        print("  [FAIL] ship-pr.sh's merge")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print("  [PASS] ship-pr.sh merges without --delete-branch in any form")
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")
     return 0 if ok else 1
