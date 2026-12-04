@@ -47,6 +47,8 @@ const themeMax = Math.max(1, ...themesSorted.map((t) => t.items));
 const taggedPct = Math.round((topics.taggedItems / Math.max(1, topics.taggableItems)) * 100);
 // The coverage figure counts every item of the axis's content types (topicAssignmentStats),
 // the same population as the theme bars, so the copy names those types from the one list.
+// Its sentence on which papers and datasets count is typed by hand; topics.test.ts pins it
+// to the figure ("the By the Numbers subject-coverage population").
 const axisTypes = TOPIC_TYPES_PHRASE.charAt(0).toUpperCase() + TOPIC_TYPES_PHRASE.slice(1);
 const unknownTier = licenses.tiers.find((t) => t.tier === 'unknown');
 const knownLicenses = licenses.total - (unknownTier?.count ?? 0);

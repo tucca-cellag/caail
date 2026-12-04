@@ -2,8 +2,12 @@
  * topics.test.ts — the topic model folded from committed NDJSON.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, it, expect } from 'vitest';
+import { NDJSON_DIR } from '../db/lib.js';
+import { TOPIC_CONTENT_TYPES, type TopicType } from '../../src/lib/topic-types.ts';
 import {
   buildTopicsModel, topicsByItemId, catalogNameKey, catalogJoinKey, unresolvedTopicItems, topicAssignmentStats,
 } from './topics.js';
@@ -67,6 +71,49 @@ describe('field reports on the topic axis (fixture corpus)', () => {
   it('refuses an item whose id does not carry its type\'s prefix', () => {
     const dir = writeTopicAxisFixture({ extraItems: [{ id: 'rep:odd-one', type: 'report', slug: 'odd-one' }] });
     expect(() => buildTopicsModel(dir)).toThrow(/rep:odd-one/);
+  });
+});
+
+describe('the By the Numbers subject-coverage population (committed corpus)', () => {
+  it('is every row of each on-axis type\'s DB table, as the dashboard copy says', () => {
+    // MetricsDashboard.astro says the coverage figure counts "papers in every section and
+    // datasets' inventory rows as well as their curated entries". That is hand-typed, so it
+    // is held here to the figure: taggableItems must equal the rows of each on-axis type's
+    // own DB table(s), read without items.ndjson, which is what topicAssignmentStats reads.
+    const read = (name: string): Record<string, unknown>[] => {
+      const text = readFileSync(join(NDJSON_DIR, `${name}.ndjson`), 'utf-8').trim();
+      return text ? text.split('\n').map((l) => JSON.parse(l)) : [];
+    };
+    const papers = read('papers');
+    const catalog = read('catalog');
+    const datasetRows = read('dataset_rows');
+    const datasetEntries = read('dataset_entries');
+    const perType: Record<TopicType, number> = {
+      paper: papers.length, // every section, not only the matrix-eligible References
+      software: catalog.filter((r) => String(r.item_id).startsWith('sw:')).length,
+      database: catalog.filter((r) => String(r.item_id).startsWith('db:')).length,
+      dataset: datasetRows.length + datasetEntries.length, // inventory rows and curated entries
+      report: read('reports').length,
+    };
+    // A type added to the axis needs its table named here, which is the moment to re-read
+    // the dashboard copy.
+    for (const t of TOPIC_CONTENT_TYPES) expect(perType[t.type], `no DB table counted for ${t.type}`).toBeTypeOf('number');
+    // The two clauses of the copy are only tested if the corpus exercises them.
+    expect(papers.some((p) => p.section !== 'References'), 'no paper outside References').toBe(true);
+    expect(datasetRows.length > 0 && datasetEntries.length > 0, 'no inventory row or no curated entry').toBe(true);
+
+    const sum = TOPIC_CONTENT_TYPES.reduce((n, t) => n + perType[t.type], 0);
+    expect(topicAssignmentStats().taggableItems, JSON.stringify(perType)).toBe(sum);
+
+    // And the copy still says so. Changing the population means changing this test, and
+    // the sentence it pins.
+    const dashboard = readFileSync(
+      fileURLToPath(new URL('../../src/components/MetricsDashboard.astro', import.meta.url)),
+      'utf-8',
+    ).replace(/\s+/g, ' ');
+    for (const claim of ['papers in every section', "datasets' inventory rows as well as their curated entries"]) {
+      expect(dashboard.split(claim).length - 1, `MetricsDashboard.astro no longer says "${claim}" once`).toBe(1);
+    }
   });
 });
 
