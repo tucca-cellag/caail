@@ -1,0 +1,30 @@
+/**
+ * Row matchers for the homepage's worked-queries band (`AskExamples.astro`).
+ *
+ * The band finds each inventory row it cites by the row's design, read from its
+ * Description, rather than by accession, so a re-deposit under a new accession does not
+ * silently drop it. That makes a row's wording part of the band's contract: rewording the
+ * row can leave a matcher finding nothing, and the build then fails inside the component
+ * with no test having said so. A matcher kept here is run against the emitted
+ * `api/datasets.json` by `ask-examples.test.ts`, the same function the component calls.
+ */
+
+/** An inventory row as `api/datasets.json` serves it. `columns` exists only on inventory
+ *  rows (curated entries have no table), hence the optional access. */
+export type InventoryRow = { page: string; columns?: Record<string, string>; dataDoi?: string | null };
+
+/** One column of a row, or '' when the row has none. */
+export const col = (r: InventoryRow, k: string): string => r.columns?.[k] ?? '';
+
+/** The bare accession in a row's Data cell. */
+export const acc = (r: InventoryRow): string => col(r, 'Data').replace(/\[`|`\]\(.*/g, '');
+
+/** A SuperSeries parent describes its members' designs, so a design filter matches the
+ *  parent too. Every lookup excludes it. */
+export const notSuperSeries = (r: InventoryRow): boolean => !/superseries/i.test(col(r, 'Description'));
+
+/** The serum-free arm: bulk, but two points rather than a series. */
+export const isSerumFreeArm = (r: InventoryRow): boolean =>
+  notSuperSeries(r)
+  && /^rna-seq/i.test(col(r, 'Type'))
+  && /serum-free arm/i.test(col(r, 'Description'));
