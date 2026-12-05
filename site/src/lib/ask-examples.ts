@@ -23,8 +23,10 @@ export const acc = (r: InventoryRow): string => col(r, 'Data').replace(/\[`|`\]\
  *  parent too. Every lookup excludes it. */
 export const notSuperSeries = (r: InventoryRow): boolean => !/superseries/i.test(col(r, 'Description'));
 
-/** The serum-free arm: bulk, but two points rather than a series. */
-export const isSerumFreeArm = (r: InventoryRow): boolean =>
+/** The serum-free differentiation comparison: bulk, but two points rather than a series.
+ *  Its SuperSeries parent's description uses the same phrase, so `notSuperSeries` is what
+ *  keeps this to one row. */
+export const isSerumFreeComparison = (r: InventoryRow): boolean =>
   notSuperSeries(r)
   && /^rna-seq/i.test(col(r, 'Type'))
-  && /serum-free arm/i.test(col(r, 'Description'));
+  && /serum-free differentiation comparison/i.test(col(r, 'Description'));

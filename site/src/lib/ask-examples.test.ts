@@ -8,12 +8,19 @@
 import { describe, expect, it } from 'vitest';
 
 import datasetsApi from '../../public/api/datasets.json';
-import { acc, isSerumFreeArm, type InventoryRow } from './ask-examples';
+import { acc, col, isSerumFreeComparison, type InventoryRow } from './ask-examples';
 
 const cow = (datasetsApi.inventory as InventoryRow[]).filter((r) => r.page === 'Cow');
 
 describe('AskExamples card 1 matchers, against api/datasets.json', () => {
   it('the serum-free matcher finds exactly one Cow row, GSE173196', () => {
-    expect(cow.filter(isSerumFreeArm).map(acc)).toEqual(['GSE173196']);
+    expect(cow.filter(isSerumFreeComparison).map(acc)).toEqual(['GSE173196']);
+  });
+
+  it('the serum-free matcher rejects the SuperSeries parent, whose description uses the same phrase', () => {
+    const parent = cow.filter((r) => acc(r) === 'GSE173199');
+    expect(parent).toHaveLength(1);
+    expect(col(parent[0]!, 'Description')).toMatch(/serum-free differentiation comparison/i);
+    expect(isSerumFreeComparison(parent[0]!)).toBe(false);
   });
 });

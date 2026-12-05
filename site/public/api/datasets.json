@@ -4580,7 +4580,7 @@
         "Data": "[`GSE173196`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173196)",
         "Type": "RNA-seq",
         "Tissue": "Muscle",
-        "Description": "Bulk RNA-seq of the serum-free arm: for 72 h of differentiation, cells grown in 20% FBS medium were switched to 2% FBS medium, and cells grown in serum-free growth medium (SFGM) were switched to serum-free base medium (SFB), DMEM/F-12-based serum-free differentiation medium (SFDM) or DMEM-based serum-free differentiation medium (DMEM); sampled at 0 h and 72 h in biological triplicates; 18 libraries. Subseries of [`GSE173199`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173199)",
+        "Description": "Bulk RNA-seq of the serum-free differentiation comparison: for 72 h of differentiation, cells grown in 20% FBS medium were switched to 2% FBS medium, and cells grown in serum-free growth medium (SFGM) were switched to serum-free base medium (SFB), DMEM/F-12-based serum-free differentiation medium (SFDM) or DMEM-based serum-free differentiation medium (DMEM); sampled at 0 h and 72 h in biological triplicates; 18 libraries. Subseries of [`GSE173199`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE173199)",
         "Size": "—",
         "Area of research": "Cultured meat"
       },
@@ -8955,5 +8955,5 @@
       "dataStatus": "on-request"
     }
   ],
-  "corpusDate": "2026-12-04"
+  "corpusDate": "2026-12-05"
 }
