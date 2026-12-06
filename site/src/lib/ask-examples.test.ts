@@ -1,11 +1,7 @@
 /**
- * The homepage's worked-queries band against the API it reads.
- *
  * The serum-free matcher kept in `ask-examples.ts` runs here over the committed
- * `api/datasets.json`, so a reworded row it no longer finds fails here by name, rather
- * than as a throw from inside `AskExamples.astro` during a full site build. The band's
- * other two matchers, the bulk timecourse and the single-nucleus deposit, are still
- * inline in the component and still fail only at build.
+ * `api/datasets.json`. The band's other lookups stay inline in `AskExamples.astro` and
+ * still fail only at build.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -36,5 +32,9 @@ describe('AskExamples card 1 matchers, against api/datasets.json', () => {
   it('the serum-free phrase alone, without notSuperSeries, finds only GSE173196', () => {
     const hits = cow.filter((r) => SERUM_FREE_COMPARISON.test(col(r, 'Description')));
     expect(hits.map(acc)).toEqual(['GSE173196']);
+  });
+
+  it('the serum-free phrase matches only at the start of a description', () => {
+    expect(SERUM_FREE_COMPARISON.test('see Bulk RNA-seq of the serum-free differentiation comparison')).toBe(false);
   });
 });
