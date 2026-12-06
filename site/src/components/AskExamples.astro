@@ -155,8 +155,8 @@ const cowSingleNucleus = only(
   ),
   'single-nucleus deposit on the same grid',
 );
-/* The SuperSeries both arms belong to, taken from the inventory's structured `subseries` field:
-   exactly one Cow row must list both arms, so the tail names a parent the inventory records. */
+/* The SuperSeries both subseries belong to, taken from the inventory's structured `subseries` field:
+   exactly one Cow row must list both subseries, so the tail names a parent the inventory records. */
 type SeriesRow = InventoryRow & { subseries?: { accession: string }[] };
 const cowParents = (datasetsApi.inventory as SeriesRow[]).filter((r) => {
   const subs = new Set((r.subseries ?? []).map((s) => s.accession));

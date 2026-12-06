@@ -1,9 +1,11 @@
 /**
  * The homepage's worked-queries band against the API it reads.
  *
- * Each matcher runs over the committed `api/datasets.json`, so a reworded inventory row
- * that a matcher no longer finds fails here by name, rather than as a throw from inside
- * `AskExamples.astro` during a full site build.
+ * The serum-free matcher kept in `ask-examples.ts` runs here over the committed
+ * `api/datasets.json`, so a reworded row it no longer finds fails here by name, rather
+ * than as a throw from inside `AskExamples.astro` during a full site build. The band's
+ * other two matchers, the bulk timecourse and the single-nucleus deposit, are still
+ * inline in the component and still fail only at build.
  */
 import { describe, expect, it } from 'vitest';
 

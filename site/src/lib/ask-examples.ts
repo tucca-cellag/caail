@@ -16,7 +16,10 @@ export type InventoryRow = { page: string; columns?: Record<string, string>; dat
 /** One column of a row, or '' when the row has none. */
 export const col = (r: InventoryRow, k: string): string => r.columns?.[k] ?? '';
 
-/** The bare accession in a row's Data cell. */
+/** Reduces a Data cell of the form [`ACC`](url) to ACC, by deleting "[`" and everything
+ *  from the first "`](" on. A cell with neither comes back unchanged; one holding more
+ *  than a single such link keeps whatever precedes that first "`](", which is the first
+ *  accession plus any text before it. */
 export const acc = (r: InventoryRow): string => col(r, 'Data').replace(/\[`|`\]\(.*/g, '');
 
 /** A SuperSeries parent describes its members' designs, so a design filter matches the
