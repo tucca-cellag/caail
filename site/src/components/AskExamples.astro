@@ -104,7 +104,8 @@ if (!mediaBo) throw new Error('AskExamples: Bayesian Optimization × media cell 
 /* ---- Card 1: the bovine substrate a planned timecourse would have to join ----------------
    Every figure below is read from datasets.json rather than named, because the whole point of
    the card is that the inventory is deeper than a browsing reader would guess. The row type and
-   the column helpers are in `../lib/ask-examples`, beside the matchers a test runs. */
+   the column helpers are in `../lib/ask-examples`, beside the serum-free matcher, which
+   `ask-examples.test.ts` runs. */
 const cowInventory = (datasetsApi.inventory as InventoryRow[]).filter(isCowRow);
 const cowCurated = datasetsApi.entries.filter(isCowRow);
 const cowTotal = cowInventory.length + cowCurated.length;
