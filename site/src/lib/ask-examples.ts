@@ -13,6 +13,9 @@
  *  rows (curated entries have no table), hence the optional access. */
 export type InventoryRow = { page: string; columns?: Record<string, string>; dataDoi?: string | null };
 
+/** The band's one definition of a Cow row, for inventory rows and curated entries alike. */
+export const isCowRow = (r: { page: string }): boolean => r.page === 'Cow';
+
 /** One column of a row, or '' when the row has none. */
 export const col = (r: InventoryRow, k: string): string => r.columns?.[k] ?? '';
 
@@ -27,9 +30,12 @@ export const acc = (r: InventoryRow): string => col(r, 'Data').replace(/\[`|`\]\
 export const notSuperSeries = (r: InventoryRow): boolean => !/superseries/i.test(col(r, 'Description'));
 
 /** The serum-free differentiation comparison: bulk, but two points rather than a series.
- *  Its SuperSeries parent's description uses the same phrase, so `notSuperSeries` is what
- *  keeps this to one row. */
+ *  The phrase is the child row's own opening, which its SuperSeries parent does not use
+ *  (the parent says "a serum-free differentiation comparison in triplicate"), so the
+ *  phrase alone tells the two rows apart. `notSuperSeries` and the Type check stay in the
+ *  predicate as the guard every lookup in the band carries. */
+export const SERUM_FREE_COMPARISON = /bulk rna-seq of the serum-free differentiation comparison/i;
 export const isSerumFreeComparison = (r: InventoryRow): boolean =>
   notSuperSeries(r)
   && /^rna-seq/i.test(col(r, 'Type'))
-  && /serum-free differentiation comparison/i.test(col(r, 'Description'));
+  && SERUM_FREE_COMPARISON.test(col(r, 'Description'));

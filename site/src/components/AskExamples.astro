@@ -63,7 +63,14 @@ import matrix from '../../public/api/matrix.json';
 import papers from '../../public/api/papers.json';
 import datasetsApi from '../../public/api/datasets.json';
 import catalog from '../../public/api/catalog.json';
-import { acc, col, isSerumFreeComparison, notSuperSeries, type InventoryRow } from '../lib/ask-examples';
+import {
+  acc,
+  col,
+  isCowRow,
+  isSerumFreeComparison,
+  notSuperSeries,
+  type InventoryRow,
+} from '../lib/ask-examples';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -98,8 +105,8 @@ if (!mediaBo) throw new Error('AskExamples: Bayesian Optimization × media cell 
    Every figure below is read from datasets.json rather than named, because the whole point of
    the card is that the inventory is deeper than a browsing reader would guess. The row type and
    the column helpers are in `../lib/ask-examples`, beside the matchers a test runs. */
-const cowInventory = (datasetsApi.inventory as InventoryRow[]).filter((r) => r.page === 'Cow');
-const cowCurated = datasetsApi.entries.filter((e) => e.page === 'Cow');
+const cowInventory = (datasetsApi.inventory as InventoryRow[]).filter(isCowRow);
+const cowCurated = datasetsApi.entries.filter(isCowRow);
 const cowTotal = cowInventory.length + cowCurated.length;
 
 /* This card said the opposite until tucca-cellag/caail-planning#226 landed, and the reversal is the point.
@@ -160,7 +167,7 @@ const cowSingleNucleus = only(
 type SeriesRow = InventoryRow & { subseries?: { accession: string }[] };
 const cowParents = (datasetsApi.inventory as SeriesRow[]).filter((r) => {
   const subs = new Set((r.subseries ?? []).map((s) => s.accession));
-  return r.page === 'Cow' && subs.has(acc(cowBulkTimecourse)) && subs.has(acc(cowSerumFreeComparison));
+  return isCowRow(r) && subs.has(acc(cowBulkTimecourse)) && subs.has(acc(cowSerumFreeComparison));
 });
 if (cowParents.length !== 1) {
   throw new Error(
