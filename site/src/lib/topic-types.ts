@@ -8,16 +8,9 @@
  * axis spans (WhyCaail, MetricsDashboard, the topics page).
  *
  * Some copies cannot read it and are typed by hand. `HAND_TYPED_COPIES` in
- * topic-types.test.ts checks the ones that give the full list: the topics page's
- * frontmatter description, lines of the plugin's query skill (plugin/skills/caail/SKILL.md),
- * and four passages of the definition files. In Taxonomy.md those are the list in the
- * Subject themes bullet of "Two axes, and how to tell which one you are reading" and the
- * opening sentence of "Subject themes (topic tags)"; in GLOSSARY.md, the opening sentence of
- * the "Subject theme" entry and the closing contrast of the "Research area" entry. The test
- * fails when one of them leaves out a type here, so adding a type means editing those too.
- * A passage that names only some of the types is not checked: the Taxonomy.md paragraph
- * after that bullet, say, or a ResearchAreas/ page naming what a theme reaches beyond its
- * column.
+ * topic-types.test.ts is the list of those that are checked, passages of Taxonomy.md and
+ * GLOSSARY.md among them, and fails when one leaves out a type here, so adding a type
+ * means editing those too. A passage that names only some of the types is not checked.
  *
  * Why one list: the axis used to be enumerated by hand in each of those places. When field
  * reports gained topic tags, a tagged report rendered a chip on its own card while every

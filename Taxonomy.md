@@ -19,7 +19,7 @@ This file defines three vocabularies, and two of them are *subject* axes over di
 - **Research areas** are the matrix's columns. They are a classification instrument: one axis of
   *AI method x research area*, covering only work that applies a method to a problem.
 - **Subject themes** are the browse taxonomy behind `/topics/`. They tag papers, software, databases,
-  datasets and field reports, so they reach the databases, datasets, software and field reports that
+  datasets and field reports, so they reach databases, datasets, software and field reports that
   never enter the matrix.
 
 The two are **paired but never equated**. Each theme names exactly one research area and each research
