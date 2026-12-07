@@ -618,6 +618,9 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
       if (button && label) {
         button.addEventListener('click', () => setPaused(!paused));
         delete button.dataset.pending;
+        // Starts the caret, and lets the graphic's loops run: they start only once the
+        // control that stops them is offered, so this is set here and nowhere else.
+        hero.dataset.live = '';
       }
       // `still` was read once, above. A reader who turns reduced motion on after load
       // has asked for less motion, so the loop pauses; the control stays (its CSS hide
@@ -626,15 +629,12 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
       still.addEventListener('change', () => {
         if (still.matches && !paused) setPaused(true);
       });
-      // Starts the caret, and lets the graphic's loops run: they start only once the
-      // control that stops them is offered.
-      hero.dataset.live = '';
       start();
     }
   }
-  // The loop did not start on this page view (reduced motion at load, or nothing to
-  // rotate), so nothing here will ever move, the graphic included: drop the control.
-  // Left pending, a later change of preference would open its reserved row and shift
-  // the hero for nothing.
+  // The hero is not live on this page view: the loop did not start (reduced motion at
+  // load, or nothing to rotate), or its control could not be wired. Either way the
+  // graphic will never move, so drop the control. Left pending, a later change of
+  // preference would open its reserved row and shift the hero for nothing.
   if (!hero?.hasAttribute('data-live')) document.querySelector('.hero .tick-pause')?.remove();
 </script>

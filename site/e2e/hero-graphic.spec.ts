@@ -285,6 +285,30 @@ test.describe("the hero's pause control, as it acts on the graphic", () => {
     await ctx.close();
   });
 
+  test('where the script cannot wire the control, the hero is not live and the graphic does not move', async ({ page }) => {
+    // Take the control's label away before the script runs, so it finds the button but
+    // cannot wire it. Module scripts run after parsing, by which time this has fired.
+    await page.addInitScript(() => {
+      new MutationObserver((_, watch) => {
+        const label = document.querySelector('.hero .tick-pause-label');
+        if (!label) return;
+        label.remove();
+        watch.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto('./');
+    await expect(page.locator('.hero .hg')).toBeVisible();
+
+    expect(
+      await page.locator('.hero').evaluate((el) => el.hasAttribute('data-live')),
+      'the hero was marked live with no control wired to stop what that starts',
+    ).toBe(false);
+    expect(await heroAnimations(page), 'the graphic moves with no control wired to stop it').toEqual({ count: 0, states: [] });
+    // The script ran to its end, which drops a control it did not wire, so the two
+    // checks above are not met by a script that never ran.
+    await expect(page.locator(PAUSE), 'the unwired control was left on the page').toHaveCount(0);
+  });
+
   test('turning reduced motion off after loading with it on starts no loop, since no control was offered', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('./');
