@@ -412,17 +412,16 @@ describe('corpusRecordProblem', () => {
     expect(corpusRecordProblem(null, checkout)).toBe(`The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`);
   });
 
-  // The record a settings-changing rebuild writes first has no corpus date, so
-  // read as an ordinary record it reads "corpus date undefined".
-  it('names the record a rebuild with changed embedding settings writes first, and says only finishing it helps', async () => {
+  // The record a rebuild writes before its entries has no corpus date, so read
+  // as an ordinary record it reads "corpus date undefined". It is named, and
+  // then given the same advice as every other refusal.
+  it('names the record a rebuild writes before its entries, then gives the shared advice', async () => {
     const rebuilding = { ...refusingRecord(await planBuild(api)).metadata };
     expect(rebuilding.corpusDate).toBeUndefined();
-    const problem = refusalOf(rebuilding, 'the rebuild in progress');
+    const problem = refusalOf(rebuilding, 'the record a rebuild writes first');
     expect(problem).toBe(
-      "The index's corpus record is the one a rebuild with changed embedding settings writes before its entries " +
-        `(rebuilding the corpus of ${api.index.corpusDate}), which no Worker accepts: that rebuild is under way, or stopped part way. ` +
-        'Only finishing it fixes this: if it is still running, let it finish and re-run; ' +
-        'if it stopped, run index:build again from the code that should be live, then re-run.',
+      "The index's corpus record is the one a rebuild writes before its entries, " +
+        `for the corpus of ${api.index.corpusDate}, which no Worker accepts. ${INDEX_DISAGREEMENT_ADVICE}`,
     );
     expect(problem).not.toMatch(/undefined/);
   });
@@ -442,7 +441,7 @@ const indexRefusals: [string, string | null][] = await (async () => {
     ['another embedding model', corpusRecordProblem({ ...record, embeddingModel: '@cf/other/model' }, checkout)],
     ['other embedding prompts', corpusRecordProblem({ ...record, embeddingPrompts: 'other' }, checkout)],
     ['a missing corpus record', corpusRecordProblem(null, checkout)],
-    ['a rebuild in progress', corpusRecordProblem({ ...refusingRecord(plan).metadata }, checkout)],
+    ['the record a rebuild writes first', corpusRecordProblem({ ...refusingRecord(plan).metadata }, checkout)],
     ['a missing entry', staleEntriesProblem({ missing: ['sw:x'], differing: [] })],
     ['a differing entry', staleEntriesProblem({ missing: [], differing: [{ id: 'sw:x', fields: ['link', 'text'] }] })],
   ];
@@ -488,8 +487,7 @@ describe('the advice every index refusal gives', () => {
     expect(message).not.toBeNull();
   });
 
-  // The rebuild in progress carries its own remedy instead (finishing it).
-  it.each(refusals.filter(([label]) => label !== 'a rebuild in progress'))('ends the refusal for %s with it', (_label, message) => {
+  it.each(refusals)('ends the refusal for %s with it', (_label, message) => {
     expect((message ?? '').endsWith(INDEX_DISAGREEMENT_ADVICE)).toBe(true);
   });
 

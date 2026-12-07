@@ -277,11 +277,11 @@ export const INDEX_DISAGREEMENT_ADVICE =
  * catches an index built from a corpus of another size under the same date,
  * at no cost: it is in the record already read.
  *
- * One record is named apart: the one a rebuild that changes the embedding
- * settings writes before its entries (`refusingRecord`, index-build.ts), which
- * carries `rebuilding` in place of `corpusDate` so that no Worker accepts it.
- * Read as an ordinary record it would be "corpus date undefined", which hides
- * the one thing that fixes it.
+ * One record is named apart: the one a rebuild writes before its entries
+ * (`refusingRecord`; runBuild in index-build.ts says when), which carries
+ * `rebuilding` in place of `corpusDate` so that no Worker accepts it. Read as
+ * an ordinary record it would be "corpus date undefined", so its refusal says
+ * what it is, and then gives the same advice as every other.
  */
 export function corpusRecordProblem(
   record: Record<string, unknown> | null,
@@ -290,10 +290,8 @@ export function corpusRecordProblem(
   if (record === null) return `The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`;
   if (record.rebuilding !== undefined && record.corpusDate === undefined) {
     return (
-      `The index's corpus record is the one a rebuild with changed embedding settings writes before its entries ` +
-      `(rebuilding the corpus of ${String(record.rebuilding)}), which no Worker accepts: that rebuild is under way, ` +
-      'or stopped part way. Only finishing it fixes this: if it is still running, let it finish and re-run; ' +
-      'if it stopped, run index:build again from the code that should be live, then re-run.'
+      `The index's corpus record is the one a rebuild writes before its entries, for the corpus of ` +
+      `${String(record.rebuilding)}, which no Worker accepts. ${INDEX_DISAGREEMENT_ADVICE}`
     );
   }
   const parts: string[] = [];
