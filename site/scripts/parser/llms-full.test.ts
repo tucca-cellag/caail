@@ -88,7 +88,7 @@ const LEFT_OUT: Record<string, string> = {
   [`${SITE_DOCS}/cite.mdx`]: 'README.md, which the full text carries, gives the same citation',
   [`${SITE_DOCS}/report.mdx`]: 'a form for reporting a wrong entry',
   [`${SITE_DOCS}/agent-api.mdx`]:
-    'describes the agent API for people; its facts are expressions over api/index.json, which agents read directly',
+    'describes the agent API for people: its counts, dates and endpoint notes are read from api/index.json, and its terms and guidance restate that manifest and the install and query skills, all of which agents read directly',
   [`${SITE_DOCS}/awesome-lists.mdx`]: SHELL,
   [`${SITE_DOCS}/databases.mdx`]: SHELL,
   [`${SITE_DOCS}/field-reports.mdx`]: SHELL,
