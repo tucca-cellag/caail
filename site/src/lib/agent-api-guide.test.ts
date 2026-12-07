@@ -6,6 +6,9 @@ import agentIndex from '../../public/api/index.json';
 import { codeSegments, firstSentence, guideEndpoints, proseList, rawApiBase } from './agent-api-guide';
 
 const QUERY_SKILL = fileURLToPath(new URL('../../../plugin/skills/caail/SKILL.md', import.meta.url));
+/** The install guide, which `pnpm parse` republishes as `public/setup.md`. */
+const INSTALL_SKILL = fileURLToPath(new URL('../../../skills/caail-install/SKILL.md', import.meta.url));
+const PAGE = fileURLToPath(new URL('../content/docs/agent-api.mdx', import.meta.url));
 
 describe('firstSentence', () => {
   it('stops at the first sentence end', () => {
@@ -88,7 +91,6 @@ describe('the /agent-api/ page prose', () => {
   // explains how they are used. Those names are typed by hand, so each must still be an
   // endpoint the manifest lists: a renamed file fails here rather than leaving the page
   // pointing an agent's reader at a file that no longer exists.
-  const PAGE = fileURLToPath(new URL('../content/docs/agent-api.mdx', import.meta.url));
   const listed = new Set(agentIndex.endpoints.map((e) => e.path));
   const namedFiles = (text: string) => [...text.matchAll(/`([\w.-]+\.json)`/g)].map((m) => m[1]);
   const unlisted = (text: string) => namedFiles(text).filter((f) => !listed.has(f));
@@ -101,6 +103,27 @@ describe('the /agent-api/ page prose', () => {
 
   it('would catch a file the manifest does not list', () => {
     expect(unlisted('read `index.json`, then `no-such-file.json`')).toEqual(['no-such-file.json']);
+  });
+});
+
+describe('the /agent-api/ page terms', () => {
+  // The page's Terms section is prose, so each of its claims is tied here to the file it
+  // restates. If the install guide stops saying one of these, or the page does, this fails
+  // and names which, rather than the two drifting apart in silence.
+  it('states the same access terms as the install guide', () => {
+    const guide = readFileSync(INSTALL_SKILL, 'utf-8').toLowerCase();
+    const page = readFileSync(PAGE, 'utf-8').toLowerCase();
+    for (const term of ['no account', 'no authentication', 'no rate limit']) {
+      expect(guide, `the install guide no longer says "${term}"`).toContain(term);
+      expect(page, `the page no longer says "${term}"`).toContain(term);
+    }
+  });
+
+  // The page names one address in the manifest as GitHub's rather than CAAIL's, and says
+  // GitHub rate-limits it, so the no-rate-limit term is not read as covering it.
+  it('calls rate-limited a GitHub API address the manifest itself says GitHub rate-limits', () => {
+    expect(new URL(agentIndex.repositoryActivity.url).host).toBe('api.github.com');
+    expect(agentIndex.repositoryActivity.use).toContain('GitHub rate-limits unauthenticated requests');
   });
 });
 

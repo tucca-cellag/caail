@@ -21,6 +21,8 @@ type Manifest = {
   site: string;
   canonical: string;
   scopeNote: string;
+  license: string;
+  repositoryActivity: { url: string };
   counts: Record<string, number>;
   endpoints: { path: string; use: string }[];
 };
@@ -51,6 +53,22 @@ test('the page states the corpus date, status, versions and counts the manifest 
   await expect(main).toContainText(`${c.databases} databases`);
   await expect(main).toContainText(`${c.datasetsTotal} datasets`);
   await expect(main.locator('blockquote')).toContainText(manifest.scopeNote);
+});
+
+test('the page states its terms: access, the one GitHub address, and both licenses', async ({ page }) => {
+  await page.goto(PAGE);
+  const main = page.locator('main');
+  await expect(main).toContainText('CAAIL sets no rate limit');
+  // The manifest's one address that is not a CAAIL file is named as GitHub's, so the
+  // no-rate-limit term is not read as covering it.
+  await expect(main).toContainText(manifest.repositoryActivity.url);
+  await expect(main).toContainText('GitHub rate-limits unauthenticated requests to it');
+  await expect(main).toContainText(manifest.license);
+  await expect(page.locator(`.sl-markdown-content a[href="${manifest.canonical}/blob/main/LICENSE"]`)).toHaveCount(1);
+  // The at-a-glance pointer lands on the section it names. Scoped to a list item because
+  // Starlight gives every heading its own `#…` anchor link as well.
+  await expect(page.locator('.sl-markdown-content li a[href="#terms"]')).toHaveCount(1);
+  await expect(page.locator('main h2#terms')).toHaveCount(1);
 });
 
 test('the page gives both addresses the files are served from', async ({ page }) => {

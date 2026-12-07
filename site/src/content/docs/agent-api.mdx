@@ -1,6 +1,6 @@
 ---
 title: Agent API
-description: "How CAAIL serves its catalog to AI agents as static JSON: what the files hold, where they are served, the order an agent reads them in, and what an answer drawn from them can and cannot show."
+description: "How CAAIL serves its catalog to AI agents as static JSON: what the files hold, where and on what terms they are served, the order an agent reads them in, and what an answer drawn from them can and cannot show."
 ---
 
 import agentIndex from '../../../public/api/index.json';
@@ -19,7 +19,7 @@ export const rawApi = rawApiBase(agentIndex.canonical);
 export const paperSections = Object.entries(counts.papersBySection);
 export const startPoints = guideEndpoints(agentIndex.endpoints).filter((e) => e.startHere !== null);
 
-CAAIL publishes its catalog as a set of static JSON files written for AI agents to read. Connect an agent to CAAIL by any of the [setup paths on the home page](/#connect), and these files are what it fetches when you ask it something. This page describes them for the person asking: what they hold, where they are served, how an agent is told to read them, and what an answer drawn from them can show.
+CAAIL publishes its catalog as a set of static JSON files written for AI agents to read. Connect an agent to CAAIL by any of the [setup paths on the home page](/#connect), and these files are what it fetches when you ask it something. This page describes them for the person asking: what they hold, where and on what terms they are served, how an agent is told to read them, and what an answer drawn from them can show.
 
 There is nothing to install, host or authenticate. Each file is served by a plain GET request. The files are generated from the same records the site's own pages are built from, and are published with the site.
 
@@ -28,7 +28,7 @@ There is nothing to install, host or authenticate. Each file is served by a plai
 - **Corpus date: {agentIndex.corpusDate}.** It dates {CORPUS_DATE_COVERS}, not {CORPUS_DATE_EXCLUDES}.
 - **Status: {agentIndex.status}.** {agentIndex.placementsUnderReview && <>Matrix placements made before the current review process are being re-checked against the papers' full text. <a href="/curation/">Curation Methodology</a> describes both.</>}
 - **Versions:** API version {agentIndex.apiVersion}, schema version {agentIndex.schemaVersion}. The manifest's `versionNote` says what each one counts and when it changes. If you build something on these files, record the schema version with it.
-- **License:** {agentIndex.license}
+- **Terms:** no account, no authentication and no rate limit for CAAIL's own files. [Terms](#terms) covers those and the licenses.
 
 ## What the files hold
 
@@ -49,6 +49,12 @@ The same files are served from two places:
 - On GitHub, under <code>{rawApi}</code>
 
 The CAAIL skill sends agents to the GitHub copy. Some agents restrict network access to package managers by default, a list that includes GitHub but not this site.
+
+## Terms
+
+- **No account, no authentication, no rate limit.** Each of CAAIL's own files is a plain GET request that needs no account and no key, and CAAIL sets no rate limit on any of them.
+- **One address in the manifest is not CAAIL's.** For the repository activity that [By the Numbers](/by-the-numbers/) reports, the manifest points an agent to GitHub's commits API at <code>{agentIndex.repositoryActivity.url}</code>. That is GitHub's service rather than a CAAIL file, and GitHub rate-limits unauthenticated requests to it.
+- **Licenses.** The manifest states the license as "{agentIndex.license}" CAAIL's curation (which resources it lists, how it classifies them, and the summaries it writes) is released under the license named first, whose full text is the repository's <a href={`${agentIndex.canonical}/blob/main/LICENSE`}>LICENSE file</a>. The papers, tools, databases and datasets it links to are not CAAIL's: each keeps its own license, and that license governs how you may use the resource.
 
 ## The files
 
