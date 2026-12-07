@@ -49,7 +49,8 @@ A column of the matrix. Usually the cellular-agriculture problem a paper's metho
 demonstrated on, with `AI Tooling / Methodology` as the deliberate exception: it holds
 general methods, agents and tools not yet tied to an applied cell-ag result. Read each
 column's actual boundary from `Taxonomy.md` rather than from this sentence. Distinct from a
-subject theme, which spans research areas and every content type.
+subject theme, which spans research areas and tags papers, software, databases, datasets and
+field reports.
 _Avoid as a synonym_: domain, sector, field, application area. The last of those is banned only
 in this sense: it is the live name for the `Software.md` and `Databases.md` groupings, so keep
 using it there.
@@ -71,8 +72,8 @@ unqualified count is always the wrong number)
 ### The subject axis
 
 **Subject theme**:
-One of the eight top-level browse subjects, spanning every content type (papers, datasets,
-software, databases). A theme spans content types the matrix cannot hold, so its population is
+One of the eight top-level browse subjects, tagging papers, software, databases, datasets and
+field reports. A theme spans content types the matrix cannot hold, so its population is
 larger than its research area's for every joined pair today. Read that as a measurement rather
 than an invariant, and note it holds only over the **whole** population: on the matrix-eligible
 subset the direction has already reversed, since `Scaffolding & Biomaterials` tags 10 matrix

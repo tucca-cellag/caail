@@ -7,18 +7,10 @@
  * (TopicHub.tsx), the homepage band (TopicsBand.astro), and the copy that names what the
  * axis spans (WhyCaail, MetricsDashboard, the topics page).
  *
- * Some copies cannot read it and are typed by hand. Two are checked: the topics page's
- * frontmatter description and lines of the plugin's query skill
- * (plugin/skills/caail/SKILL.md). `HAND_TYPED_COPIES` in topic-types.test.ts names each
- * one and fails when it leaves out a type here, so adding a type means editing those too.
- *
- * Two more are known and NOT yet checked: Taxonomy.md (its "Subject themes" section, and
- * the research-areas-versus-themes note near its top) and GLOSSARY.md (the "Subject theme"
- * entry, and the research-area entry's closing contrast). Each either lists the four types
- * the axis spanned before field reports or says it spans "any" or "every" content type. They
- * are definition files, whose wording a curator corrects on its own track
- * (tucca-cellag/caail-planning#924), so they are left to that rather than edited or pinned
- * here. Add each to `HAND_TYPED_COPIES` once it names every type.
+ * Some copies cannot read it and are typed by hand. `HAND_TYPED_COPIES` in
+ * topic-types.test.ts is the list of those that are checked, passages of Taxonomy.md and
+ * GLOSSARY.md among them, and fails when one leaves out a type here, so adding a type
+ * means editing those too. A passage that names only some of the types is not checked.
  *
  * Why one list: the axis used to be enumerated by hand in each of those places. When field
  * reports gained topic tags, a tagged report rendered a chip on its own card while every
