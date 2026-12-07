@@ -30,7 +30,8 @@ import {
   type Question,
   type QuestionSet,
 } from './question-set.ts';
-import { corpusRecord, planBuild } from './index-build.ts';
+import { corpusRecord, planBuild, runBuild, type CloudflareApi, type IndexVector } from './index-build.ts';
+import { EMBEDDING_DIMENSIONS } from './settings.ts';
 import { vectorId } from './ids.ts';
 import { WORD_LIMIT } from './words.ts';
 
@@ -470,13 +471,24 @@ describe('staleEntries', () => {
     expect(staleEntries(expected, [...expected.map((e) => storedOf(e)), extra])).toEqual({ missing: [], differing: [] });
   });
 
-  // At the layer the index is written: the metadata planBuild gives every
-  // entry the committed set expects is what this checkout's corpus builds.
-  it("finds nothing stale for the committed set in what this checkout's index build would write", async () => {
-    const plan = await planBuild(api);
+  // The vectors runBuild itself upserts, captured by a stand-in for Cloudflare
+  // that sends nothing. buildCorpus is on both sides, so what this can catch is
+  // the scorer and the build disagreeing on how an entry is stored: the vector
+  // id it is read back under, or the metadata runBuild writes for it.
+  it('accepts, for every entry the committed set expects, the vector id and metadata runBuild writes', async () => {
+    const upserted: IndexVector[] = [];
+    const cf: CloudflareApi = {
+      getIndex: async () => null,
+      createIndex: async () => {},
+      embed: async (texts) => texts.map(() => Array<number>(EMBEDDING_DIMENSIONS).fill(0.01)),
+      listPage: async () => ({ ids: [], totalCount: 0, truncated: false, nextCursor: null }),
+      readCorpusRecord: async () => null,
+      upsert: async (vectors) => (upserted.push(...vectors), 'm'),
+      deleteByIds: async () => 'm',
+    };
+    await runBuild(await planBuild(api), cf, { createIndex: true });
     const all = await Promise.all(mustCiteIds(committed.questions).map(expectedOf));
-    const written = plan.entries.map((planned) => ({ id: planned.vectorId, metadata: { ...planned.entry } }));
-    expect(staleEntries(all, written)).toEqual({ missing: [], differing: [] });
+    expect(staleEntries(all, upserted)).toEqual({ missing: [], differing: [] });
   });
 });
 
