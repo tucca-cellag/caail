@@ -54,7 +54,7 @@ The CAAIL skill sends agents to the GitHub copy. Some agents restrict network ac
 
 - **No account, no authentication, no rate limit.** Each of CAAIL's own files is a plain GET request that needs no account and no key, and CAAIL sets no rate limit on any of them.
 - **One address in the manifest is not CAAIL's.** For the repository activity that [By the Numbers](/by-the-numbers/) reports, the manifest points an agent to GitHub's commits API at <code>{agentIndex.repositoryActivity.url}</code>. That is GitHub's service rather than a CAAIL file, and GitHub rate-limits unauthenticated requests to it.
-- **Licenses.** The manifest states the license as "{agentIndex.license}" CAAIL's curation (which resources it lists, how it classifies them, and the summaries it writes) is released under the license named first, whose full text is the repository's <a href={`${agentIndex.canonical}/blob/main/LICENSE`}>LICENSE file</a>. The papers, tools, databases and datasets it links to are not CAAIL's: each keeps its own license, and that license governs how you may use the resource.
+- **Licenses.** The manifest states: "{agentIndex.license}" The full license text is in the repository's <a href={`${agentIndex.canonical}/blob/main/LICENSE`}>LICENSE file</a>.
 
 ## The files
 

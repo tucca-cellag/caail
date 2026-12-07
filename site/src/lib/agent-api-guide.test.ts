@@ -131,6 +131,35 @@ describe('the /agent-api/ page terms', () => {
     expect(new URL(agentIndex.repositoryActivity.url).host).toBe('api.github.com');
     expect(agentIndex.repositoryActivity.use).toContain('GitHub rate-limits unauthenticated requests');
   });
+
+  // The license item quotes the manifest's own sentence and adds nothing to it. CAAIL takes
+  // no position on what anyone may do with the works it indexes (CLAUDE.md, "Licenses"),
+  // so wording of the page's own about what a license covers, whose it is or what it
+  // permits is a claim the manifest does not make. Read from the page source, where the
+  // quote is the `{agentIndex.license}` expression and the LICENSE link is a bare pointer.
+  const OWN_LICENSE_CLAIM =
+    /\b(?:govern\w*|may|must|can|cannot|permit\w*|allow\w*|grant\w*|entitle\w*|use[sd]?|using|released|keeps?|own|belongs?|appl(?:y|ies)|covers?|curation|classif\w*|summar\w*|named)\b/gi;
+  const ownLicenseClaims = (item: string) =>
+    (item.replace('{agentIndex.license}', '').replace(/<a\b[^>]*>|<\/a>/g, '').match(OWN_LICENSE_CLAIM) ?? []).map((w) =>
+      w.toLowerCase(),
+    );
+
+  it("states the license in the manifest's words alone", () => {
+    const items = readFileSync(PAGE, 'utf-8')
+      .split('\n')
+      .filter((line) => line.includes('{agentIndex.license}'));
+    expect(items, "the page no longer quotes the manifest's license sentence, or quotes it twice").toHaveLength(1);
+    expect(ownLicenseClaims(items[0]), "the license item adds its own claim to the manifest's sentence").toEqual([]);
+  });
+
+  it('would catch a license claim the page adds', () => {
+    expect(
+      ownLicenseClaims('- **Licenses.** "{agentIndex.license}" Each keeps its own license, which governs how you may use it.'),
+    ).toEqual(['keeps', 'own', 'governs', 'may', 'use']);
+    expect(ownLicenseClaims('- **Licenses.** "{agentIndex.license}" See the <a href={`${x}/LICENSE`}>LICENSE file</a>.')).toEqual(
+      [],
+    );
+  });
 });
 
 describe('rawApiBase', () => {
