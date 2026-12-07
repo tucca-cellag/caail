@@ -79,8 +79,8 @@ In scope: reactor and impeller design, CFD/mixing simulation, fed-batch and feed
 real-time process monitoring, precision-fermentation process design (microbial-host production of
 media proteins and growth factors, an in-scope cellular-agriculture route), and the
 chemical/biological-engineering know-how cultivated-meat manufacturing depends on at volume,
-including methods demonstrated on non-biological reactor physics that transfer directly to bioreactor
-scale-up. Out of scope: the medium recipe itself
+including methods demonstrated on non-biological reactor physics whose authors present them as
+applicable to bioreactor scale-up. Out of scope: the medium recipe itself
 (→ *Media Optimization*) and intracellular biology (→ *Cellular Engineering*).
 *(Renamed from "Bioprocess control" to make the reactor/scale-up engineering scope explicit.)*
 
