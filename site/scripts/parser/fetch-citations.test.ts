@@ -8,8 +8,8 @@ import { describe, it, expect } from 'vitest';
 import { doiKey, type CitationCache, type CitationCacheWork } from './citations.js';
 import {
   compareRecords,
-  countDrops,
   fetchCitationCache,
+  refreshChanges,
   type FetchLike,
 } from './fetch-citations.js';
 
@@ -57,13 +57,13 @@ const entry = (r: OpenAlexRecord): CitationCacheWork => ({
   license: null,
 });
 
-/** A cache holding one record per DOI with the given counts. */
-const cacheOf = (counts: Record<string, number>): CitationCache => ({
+/** A cache holding one record per DOI with the given counts, each under id W1 unless `ids` says otherwise. */
+const cacheOf = (counts: Record<string, number>, ids: Record<string, string> = {}): CitationCache => ({
   generatedAt: '2026-01-01T00:00:00.000Z',
   works: Object.fromEntries(
-    Object.entries(counts).map(([doi, n], k) => [
+    Object.entries(counts).map(([doi, n]) => [
       doi,
-      entry({ id: `https://openalex.org/W${k + 1}`, doi, cited_by_count: n }),
+      entry({ id: ids[doi] ?? 'https://openalex.org/W1', doi, cited_by_count: n }),
     ]),
   ),
 });
@@ -100,8 +100,8 @@ describe('fetchCitationCache', () => {
           `written (returned as ${order.map((r) => r.id).join(', ')})`,
       ).toEqual({ '10.1/dup': entry(work) });
       expect(logs).toContain(
-        '2 OpenAlex records for 10.1/dup: https://openalex.org/W200 (cited by 74), ' +
-          'https://openalex.org/W100 (cited by 2); kept https://openalex.org/W200',
+        '2 OpenAlex records for 10.1/dup: https://openalex.org/W200 (cited by 74, 1 reference), ' +
+          'https://openalex.org/W100 (cited by 2, 2 references); kept https://openalex.org/W200',
       );
     }
   });
@@ -163,7 +163,7 @@ describe('fetchCitationCache', () => {
     );
   });
 
-  it('fails the refresh when a count falls sharply against the cache file on disk, naming both records', async () => {
+  it('fails the refresh when the kept record becomes a stub, naming both records', async () => {
     const previous: CitationCache = {
       generatedAt: '2026-01-01T00:00:00.000Z',
       works: { '10.1/dup': entry(work) },
@@ -171,10 +171,47 @@ describe('fetchCitationCache', () => {
     // The work no longer answers for the DOI; only the stub does.
     const { fetchImpl } = openAlex([stub]);
     const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, previous }));
+    expect(err, 'a swap from 74 citations to 2 must stop the refresh before anything is written').toBeInstanceOf(Error);
+    expect(String(err)).toContain(
+      '10.1/dup [record changed; count fell sharply]: ' +
+        'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
+    );
+  });
+
+  it('fails the refresh when the same record\'s count falls sharply against the cache file on disk', async () => {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    const { fetchImpl } = openAlex([{ ...work, cited_by_count: 2 }]);
+    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, previous }));
     expect(err, 'a fall from 74 to 2 must stop the refresh before anything is written').toBeInstanceOf(Error);
     expect(String(err)).toContain(
-      '10.1/dup: 74 (https://openalex.org/W200) -> 2 (https://openalex.org/W100)',
+      '10.1/dup [count fell sharply]: ' +
+        'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W200 (cited by 2, 1 reference)',
     );
+  });
+
+  it('fails the refresh when close counts flip which record is kept, though no count fell', async () => {
+    const a: OpenAlexRecord = {
+      id: 'https://openalex.org/W500',
+      doi: 'https://doi.org/10.1/flip',
+      cited_by_count: 41,
+      referenced_works: ['https://openalex.org/W1', 'https://openalex.org/W2', 'https://openalex.org/W3'],
+    };
+    const b: OpenAlexRecord = { id: 'https://openalex.org/W501', doi: a.doi, cited_by_count: 43 };
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/flip': entry(a) },
+    };
+    const { fetchImpl } = openAlex([a, b]);
+    const err = await rejection(fetchCitationCache(['10.1/flip'], { fetchImpl, delayMs: 0, previous }));
+    expect(err, 'a change of kept record moves every edge of the DOI, so it must stop the refresh').toBeInstanceOf(Error);
+    expect(String(err)).toContain(
+      '10.1/flip [record changed]: ' +
+        'https://openalex.org/W500 (cited by 41, 3 references) -> https://openalex.org/W501 (cited by 43, 0 references)',
+    );
+    expect(String(err)).toContain('--accept-change=<doi>');
   });
 
   it('keeps the previous record for a requested DOI that came back with nothing, and names it', async () => {
@@ -203,19 +240,25 @@ describe('fetchCitationCache', () => {
     expect(logs).toContain('not returned this run, so the previous record is kept: 10.1/gone');
   });
 
-  it('lets a sharp fall through for a DOI named in acceptDrops', async () => {
+  it('lets a change through for a DOI named in acceptChanges, and logs it', async () => {
     const previous: CitationCache = {
       generatedAt: '2026-01-01T00:00:00.000Z',
       works: { '10.1/dup': entry(work) },
     };
     const { fetchImpl } = openAlex([stub]);
+    const logs: string[] = [];
     const cache = await fetchCitationCache(['10.1/dup'], {
       fetchImpl,
       delayMs: 0,
+      log: (m) => logs.push(m),
       previous,
-      acceptDrops: new Set(['10.1/dup']),
+      acceptChanges: new Set(['10.1/dup']),
     });
     expect(cache.works).toEqual({ '10.1/dup': entry(stub) });
+    expect(logs).toContain(
+      'accepted by --accept-change:\n  10.1/dup [record changed; count fell sharply]: ' +
+        'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
+    );
   });
 });
 
@@ -283,22 +326,36 @@ describe('compareRecords', () => {
   });
 });
 
-describe('countDrops', () => {
+describe('refreshChanges', () => {
+  const summary = (c: ReturnType<typeof refreshChanges>[number]) => [
+    c.doi,
+    c.recordChanged,
+    c.countFell,
+    c.before.citedByCount,
+    c.after.citedByCount,
+  ];
+
   it('reports a fall of at least 5 to under half the old count, and nothing smaller', () => {
     const previous = cacheOf({ '10.1/a': 74, '10.1/b': 10, '10.1/c': 100, '10.1/d': 4, '10.1/e': 10 });
     const next = cacheOf({ '10.1/a': 2, '10.1/b': 4, '10.1/c': 60, '10.1/d': 0, '10.1/e': 5, '10.1/new': 0 });
     // c falls by 40 but keeps more than half; d falls to zero but by only 4; e lands on
     // exactly half; new has nothing to compare against.
-    expect(countDrops(previous, next.works).map((d) => [d.doi, d.before, d.after])).toEqual([
-      ['10.1/a', 74, 2],
-      ['10.1/b', 10, 4],
+    expect(refreshChanges(previous, next.works).map(summary)).toEqual([
+      ['10.1/a', false, true, 74, 2],
+      ['10.1/b', false, true, 10, 4],
     ]);
   });
 
-  it('leaves out an accepted DOI, and reports nothing without a previous cache', () => {
-    const previous = cacheOf({ '10.1/a': 74 });
-    const next = cacheOf({ '10.1/a': 2 }).works;
-    expect(countDrops(previous, next, new Set(['10.1/a']))).toEqual([]);
-    expect(countDrops(null, next)).toEqual([]);
+  it('reports any change of record whatever the counts, but not a second spelling of one id', () => {
+    const previous = cacheOf(
+      { '10.1/a': 41, '10.1/b': 7 },
+      { '10.1/a': 'https://openalex.org/W500', '10.1/b': 'https://openalex.org/W7' },
+    );
+    const next = cacheOf({ '10.1/a': 43, '10.1/b': 9 }, { '10.1/a': 'https://openalex.org/W501', '10.1/b': 'W7' });
+    expect(refreshChanges(previous, next.works).map(summary)).toEqual([['10.1/a', true, false, 41, 43]]);
+  });
+
+  it('reports nothing without a previous cache', () => {
+    expect(refreshChanges(null, cacheOf({ '10.1/a': 2 }).works)).toEqual([]);
   });
 });

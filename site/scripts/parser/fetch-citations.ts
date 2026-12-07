@@ -16,18 +16,21 @@
  * faster "polite pool"; without it we fall back to the common pool (no email is
  * hardcoded).
  *
- * One DOI can match more than one OpenAlex record. Three things follow, and each
- * fails closed or is decided by rule rather than by the order results arrive in:
+ * One DOI can match more than one OpenAlex record. What follows from that fails
+ * closed or is decided by rule, never by the order results arrive in:
  *
  * - A batch can return more records than it asked for DOIs, so each request asks
  *   for OpenAlex's largest page (PER_PAGE) and throws unless the response's
  *   `meta.count` equals the results returned, so no record is cut off a page.
  * - Duplicates for one DOI are resolved by `compareRecords`: the most-cited record
  *   is kept, whatever position it came back in.
- * - A refresh that would cut a DOI's `cited_by_count` sharply against the cache file
- *   on disk (normally the committed one) throws and writes nothing (`countDrops`),
- *   since that is what a swap to a stub record looks like. A fall checked and found
- *   real is let through with `--accept-drop=<doi>`, once per DOI.
+ * - A refresh that would change a DOI's kept record against the cache file on disk
+ *   (normally the committed one) throws and writes nothing (`refreshChanges`). That is
+ *   either a different OpenAlex record, which moves every citation edge of the DOI, or
+ *   a `cited_by_count` cut sharply, which is what a swap to a stub record looks like.
+ *   The guard does not prefer the cached record: the most-cited record is still the
+ *   one chosen, and the guard asks for a decision whenever that choice moves. A change
+ *   checked and found right is let through with `--accept-change=<doi>`, once per DOI.
  * - A DOI asked for this run that comes back with no record at all keeps its record
  *   from the cache file on disk, and the run names it, so its badge, license and
  *   edges do not vanish without an error. A DOI no longer asked for is not kept.
@@ -101,9 +104,9 @@ const PER_PAGE = 200;
 const BATCH_DELAY_MS = 1100;
 /**
  * The smallest fall in a DOI's `cited_by_count`, against the cache file on disk (normally
- * the committed one), that fails a refresh, provided the new count is also under half the
- * old one. Both conditions together let small movements in a count through and stop a
- * swap to a stub record.
+ * the committed one), that fails a refresh on its own, provided the new count is also under
+ * half the old one. (A change of kept record fails a refresh whatever the counts.) Both
+ * conditions together let small movements in a count through and stop a sharp one.
  */
 const DROP_MIN = 5;
 
@@ -199,38 +202,65 @@ export function compareRecords(a: CitationCacheWork, b: CitationCacheWork): numb
   return compareIds(a.openalexId, b.openalexId);
 }
 
-/** A DOI whose `cited_by_count` a refresh would cut sharply, with each side's record id. */
-export type CountDrop = {
+/** A record as the run reports it: its id, its count and how many works it references. */
+function describeRecord(r: CitationCacheWork): string {
+  const n = r.referencedWorks.length;
+  return `${r.openalexId} (cited by ${r.citedByCount ?? 'unknown'}, ${n} reference${n === 1 ? '' : 's'})`;
+}
+
+/**
+ * An OpenAlex id's last path segment, lowercased: the form citations.ts joins citation
+ * edges on, so two spellings of one id are not read as a change of record.
+ */
+function openalexKey(id: string): string {
+  const trimmed = id.trim();
+  return (trimmed.split('/').pop() ?? trimmed).toLowerCase();
+}
+
+/** A DOI whose kept record a refresh would change, with the record on each side. */
+export type RefreshChange = {
   doi: string;
-  before: number;
-  after: number;
-  beforeId: string;
-  afterId: string;
+  /** the kept OpenAlex record is a different one from the cache file's */
+  recordChanged: boolean;
+  /** `cited_by_count` falls by at least DROP_MIN and to under half its old value */
+  countFell: boolean;
+  before: CitationCacheWork;
+  after: CitationCacheWork;
 };
 
 /**
- * The DOIs whose `cited_by_count` falls from `previous` to `works` by at least DROP_MIN
- * and to under half its old value, leaving out any DOI in `accepted`. A DOI absent from
- * either side, or with no count on either side, is not compared.
+ * The DOIs whose kept record changes from `previous` (the cache file on disk, normally the
+ * committed one) to `works`: every DOI kept under a different OpenAlex id, and every DOI
+ * whose `cited_by_count` falls by at least DROP_MIN and to under half its old value. A DOI
+ * absent from either side is not compared, and a count that is null on either side is not
+ * compared either.
  */
-export function countDrops(
+export function refreshChanges(
   previous: CitationCache | null,
   works: CitationCache['works'],
-  accepted: ReadonlySet<string> = new Set(),
-): CountDrop[] {
+): RefreshChange[] {
   if (!previous) return [];
-  const drops: CountDrop[] = [];
-  for (const [doi, next] of Object.entries(works)) {
-    const prior = previous.works[doi];
-    if (!prior || prior.citedByCount == null || next.citedByCount == null) continue;
-    if (accepted.has(doi)) continue;
-    const before = prior.citedByCount;
-    const after = next.citedByCount;
-    if (before - after >= DROP_MIN && after * 2 < before) {
-      drops.push({ doi, before, after, beforeId: prior.openalexId, afterId: next.openalexId });
-    }
+  const changes: RefreshChange[] = [];
+  for (const [doi, after] of Object.entries(works)) {
+    const before = previous.works[doi];
+    if (!before) continue;
+    const recordChanged = openalexKey(before.openalexId) !== openalexKey(after.openalexId);
+    const countFell =
+      before.citedByCount != null &&
+      after.citedByCount != null &&
+      before.citedByCount - after.citedByCount >= DROP_MIN &&
+      after.citedByCount * 2 < before.citedByCount;
+    if (recordChanged || countFell) changes.push({ doi, recordChanged, countFell, before, after });
   }
-  return drops;
+  return changes;
+}
+
+/** One line naming a change: the DOI, what changed, and both records. */
+function describeChange(c: RefreshChange): string {
+  const what = [c.recordChanged && 'record changed', c.countFell && 'count fell sharply']
+    .filter(Boolean)
+    .join('; ');
+  return `  ${c.doi} [${what}]: ${describeRecord(c.before)} -> ${describeRecord(c.after)}`;
 }
 
 /**
@@ -241,8 +271,8 @@ export function countDrops(
  * one `compareRecords` puts first is kept, and the run logs every candidate.
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
- * `meta.count` differs from the number of results returned, and when `countDrops`
- * reports any DOI against `previous`.
+ * `meta.count` differs from the number of results returned, and when `refreshChanges`
+ * reports any DOI against `previous` that `acceptChanges` does not name.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
@@ -252,7 +282,7 @@ export async function fetchCitationCache(
     log = () => {},
     now = new Date().toISOString(),
     previous = null,
-    acceptDrops = new Set<string>(),
+    acceptChanges = new Set<string>(),
   }: {
     /** stands in for `fetch` (tests) */
     fetchImpl?: FetchLike;
@@ -264,8 +294,8 @@ export async function fetchCitationCache(
     now?: string;
     /** the cache file on disk (normally the committed one), which the guard compares against */
     previous?: CitationCache | null;
-    /** bare lowercase DOIs (doiKey) whose count may fall without failing the run */
-    acceptDrops?: ReadonlySet<string>;
+    /** bare lowercase DOIs (doiKey) whose record or count may change without failing the run */
+    acceptChanges?: ReadonlySet<string>;
   } = {},
 ): Promise<CitationCache> {
   // Every record returned for each DOI, keyed in the order the DOIs first came back.
@@ -331,7 +361,7 @@ export async function fetchCitationCache(
     works[doi] = ranked[0];
     if (ranked.length > 1) {
       const seen = ranked
-        .map((r) => `${r.openalexId} (cited by ${r.citedByCount ?? 'unknown'})`)
+        .map(describeRecord)
         .join(', ');
       log(`${ranked.length} OpenAlex records for ${doi}: ${seen}; kept ${ranked[0].openalexId}`);
     }
@@ -346,17 +376,20 @@ export async function fetchCitationCache(
     log(`not returned this run, so the previous record is kept: ${kept.join(' ')}`);
   }
 
-  const drops = countDrops(previous, works, acceptDrops);
-  if (drops.length > 0) {
-    const lines = drops.map(
-      (d) => `  ${d.doi}: ${d.before} (${d.beforeId}) -> ${d.after} (${d.afterId})`,
-    );
+  const changes = refreshChanges(previous, works);
+  const accepted = changes.filter((c) => acceptChanges.has(c.doi));
+  if (accepted.length > 0) {
+    log(`accepted by --accept-change:\n${accepted.map(describeChange).join('\n')}`);
+  }
+  const blocked = changes.filter((c) => !acceptChanges.has(c.doi));
+  if (blocked.length > 0) {
     throw new Error(
-      `cited_by_count would fall sharply for ${drops.length} DOI(s) against the cache file ` +
-        `on disk (normally the committed one), which is what a swap to another OpenAlex ` +
-        `record for the DOI looks like:\n` +
-        `${lines.join('\n')}\n` +
-        `Check each on OpenAlex; where the fall is real, re-run with --accept-drop=<doi> for it.`,
+      `the refresh would change ${blocked.length} DOI(s) against the cache file on disk ` +
+        `(normally the committed one):\n` +
+        `${blocked.map(describeChange).join('\n')}\n` +
+        `A changed record moves every citation edge of its DOI, and a sharp fall in a count ` +
+        `is what a swap to a stub record looks like. Check each on OpenAlex; where the new ` +
+        `record is right, re-run with --accept-change=<doi> for it.`,
     );
   }
 
@@ -389,9 +422,9 @@ if (isMain) {
       const previous = existsSync(CITATION_CACHE_PATH)
         ? CitationCacheSchema.parse(JSON.parse(readFileSync(CITATION_CACHE_PATH, 'utf-8')))
         : null;
-      const acceptDrops = new Set(
+      const acceptChanges = new Set(
         process.argv.slice(2).flatMap((arg) => {
-          const m = /^--accept-drop=(.+)$/.exec(arg);
+          const m = /^--accept-change=(.+)$/.exec(arg);
           const key = m ? doiKey(m[1]) : null;
           return key ? [key] : [];
         }),
@@ -400,7 +433,7 @@ if (isMain) {
         // eslint-disable-next-line no-console
         log: (m) => console.log('  ' + m),
         previous,
-        acceptDrops,
+        acceptChanges,
       });
       writeFileSync(
         CITATION_CACHE_PATH,
