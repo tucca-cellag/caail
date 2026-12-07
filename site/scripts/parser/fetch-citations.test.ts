@@ -283,6 +283,36 @@ describe('fetchCitationCache', () => {
   });
 });
 
+describe('a record OpenAlex returns with no id', () => {
+  // The CLI always passes the cache file on disk as `previous`, so these do too.
+  const previous: CitationCache = {
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    works: { '10.1/dup': entry(work) },
+  };
+
+  it('stops the run naming the DOI and field, for a DOI already in the cache', async () => {
+    const { fetchImpl } = openAlex([{ ...work, id: null as unknown as string }]);
+    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, previous }));
+    expect(err, 'a record with a null id must stop the run before it is compared with the cache').toBeInstanceOf(
+      Error,
+    );
+    expect(String(err), 'the message must name the DOI and the field').toContain(
+      'OpenAlex returned a record for 10.1/dup that is not a valid cache entry (openalexId:',
+    );
+  });
+
+  it('stops the run naming the DOI and field, when it ties another record on count and references', async () => {
+    // Same count and same number of references as `work`, so only the ids can rank them.
+    const { id: _dropped, ...twin } = work;
+    const { fetchImpl } = openAlex([work, twin as OpenAlexRecord]);
+    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, previous }));
+    expect(err, 'a record with no id must stop the run before the duplicates are ranked').toBeInstanceOf(Error);
+    expect(String(err), 'the message must name the DOI and the field').toContain(
+      'OpenAlex returned a record for 10.1/dup that is not a valid cache entry (openalexId:',
+    );
+  });
+});
+
 describe("the order of the cache's DOIs", () => {
   const rec = (doi: string, n: number): OpenAlexRecord => ({
     id: `https://openalex.org/W${n}`,
@@ -559,11 +589,14 @@ describe('writeCitationCache', () => {
     expect(readFileSync(path, 'utf-8')).toBe(serializeCitationCache(cache));
   });
 
-  it('refuses a cache that fails the schema, naming the field, and leaves the file as it was', async () => {
+  it('refuses a cache that fails the schema, naming the field, and leaves the file as it was', () => {
     writeFileSync(path, 'the file before\n');
-    // OpenAlex returning a record with no id gives a cache entry with no openalexId.
-    const { fetchImpl } = openAlex([{ ...work, id: undefined as unknown as string }]);
-    const cache = await fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0 });
+    // fetchCitationCache refuses a record like this as it reads it, so the cache is built
+    // by hand to reach this last check.
+    const cache: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': { ...entry(work), openalexId: '' } },
+    };
     const err = thrown(() => writeCitationCache(cache, path));
     expect(err, 'a cache that fails CitationCacheSchema must not be written').toBeInstanceOf(Error);
     expect(String(err), 'the message must name the field at fault').toContain(

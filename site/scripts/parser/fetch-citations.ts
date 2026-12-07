@@ -40,8 +40,11 @@
  * `--no-previous-cache` says to fetch without one (`loadPreviousCache`).
  *
  * The command line is read strictly (`parseArgs`): an unknown or malformed argument
- * stops the run before anything is fetched. The cache is written with its DOIs sorted,
- * and only once it passes CitationCacheSchema (`serializeCitationCache`).
+ * stops the run before anything is fetched. Each record OpenAlex returns is checked
+ * against CitationCacheWorkSchema when it is read, before it is ranked or compared with
+ * the cache, and a record that fails stops the run naming its DOI and field
+ * (`checkedRecord`). The cache is written with its DOIs sorted, and only once it passes
+ * CitationCacheSchema (`serializeCitationCache`).
  *
  * Importing this module has no side effects: fetchCitationCache, parseArgs,
  * loadPreviousCache, serializeCitationCache and writeCitationCache act only when
@@ -55,6 +58,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildPapersModel } from './papers.js';
 import {
   CitationCacheSchema,
+  CitationCacheWorkSchema,
   doiKey,
   type CitationCache,
   type CitationCacheWork,
@@ -184,14 +188,34 @@ export function parseArgs(argv: readonly string[]): CliOptions {
  */
 const RESTORE_CACHE = 'git checkout HEAD -- site/scripts/parser/citation-cache.json';
 
+/** The first few issues of a failed parse, as `path: message`. */
+function describeIssues(issues: ReadonlyArray<{ path: readonly PropertyKey[]; message: string }>): string {
+  return issues
+    .slice(0, 3)
+    .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+    .join('; ');
+}
+
 /** The first few ways `value` fails CitationCacheSchema, as `path: message`, else null. */
 function schemaProblems(value: unknown): string | null {
   const parsed = CitationCacheSchema.safeParse(value);
   if (parsed.success) return null;
-  return parsed.error.issues
-    .slice(0, 3)
-    .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-    .join('; ');
+  return describeIssues(parsed.error.issues);
+}
+
+/**
+ * A record OpenAlex returned for `doi`, as a cache entry, checked against the schema each
+ * cache entry is read with (CitationCacheWorkSchema). It throws, naming the DOI and the
+ * field, on a record that fails it, so a record with no id stops the run here rather than
+ * as a bare TypeError where records are ranked or compared with the cache.
+ */
+function checkedRecord(doi: string, record: unknown): CitationCacheWork {
+  const parsed = CitationCacheWorkSchema.safeParse(record);
+  if (parsed.success) return parsed.data;
+  throw new Error(
+    `OpenAlex returned a record for ${doi} that is not a valid cache entry ` +
+      `(${describeIssues(parsed.error.issues)}), so nothing was written`,
+  );
 }
 
 /**
@@ -441,7 +465,8 @@ function describeChange(c: RefreshChange): string {
  * logs every candidate.
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
- * `meta.count` differs from the number of results returned, and when `refreshChanges`
+ * `meta.count` differs from the number of results returned, on a returned record that
+ * fails CitationCacheWorkSchema (naming its DOI and field), and when `refreshChanges`
  * reports any DOI against `previous` that `acceptChanges` does not name. A DOI in
  * `acceptChanges` that matched no change is named in a logged warning.
  */
@@ -507,16 +532,20 @@ export async function fetchCitationCache(
       const key = doiKey(w.doi);
       if (!key) continue;
       const list = records.get(key) ?? [];
-      list.push({
-        openalexId: w.id,
-        referencedWorks: w.referenced_works ?? [],
-        citedByCount: w.cited_by_count ?? null,
-        isOa: w.open_access?.is_oa ?? null,
-        // Normalize a blank license to null at write time, so the committed cache never
-        // carries `""`. licenseByDoi also rejects blanks at read time; this keeps the
-        // artifact clean rather than relying on the reader to compensate.
-        license: w.best_oa_location?.license?.trim() || null,
-      });
+      // Checked here, before any record is ranked (compareRecords) or compared with the
+      // cache (refreshChanges), both of which read its id.
+      list.push(
+        checkedRecord(key, {
+          openalexId: w.id,
+          referencedWorks: w.referenced_works ?? [],
+          citedByCount: w.cited_by_count ?? null,
+          isOa: w.open_access?.is_oa ?? null,
+          // Normalize a blank license to null at write time, so the committed cache never
+          // carries `""`. licenseByDoi also rejects blanks at read time; this keeps the
+          // artifact clean rather than relying on the reader to compensate.
+          license: w.best_oa_location?.license?.trim() || null,
+        }),
+      );
       records.set(key, list);
     }
     log(
