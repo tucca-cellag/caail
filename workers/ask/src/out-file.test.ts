@@ -41,7 +41,7 @@ describe('the output file', () => {
     // check, a failed read) never wrote, so there is nothing to clean up.
     it('creates no file until it first writes, so a refused run leaves none', () => {
       outFileWriter(path);
-      expect(existsSync(path)).toBe(false);
+      expect(existsSync(path), 'the writer created the file before its first write').toBe(false);
     });
 
     it('creates the file at the first write, and later writes replace its contents', () => {
@@ -72,6 +72,7 @@ describe('the output file', () => {
       } catch (err) {
         error = err;
       }
+      expect(error, 'the first write overwrote a file that appeared after the check').toBeDefined();
       expect(outFileWriteProblem(path, error, { workersAi: 9, vectorize: 4 })).toBe(
         `--out ${path} was created by something else after this run checked it, so this run stopped rather than overwrite it, ` +
           'and saved nothing. 13 requests had been sent (9 to Workers AI, 4 to Vectorize).',
