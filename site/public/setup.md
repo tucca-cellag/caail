@@ -10,8 +10,9 @@ cellular agriculture. Papers classified by AI method against research area, plus
 software, databases and per-species datasets the field uses.
 
 Everything is static JSON served over HTTPS from GitHub. **There is no account, no
-authentication, no rate limit and no server to run**, so the fastest way to use CAAIL is to
-fetch it, and installing is only about not having to paste a URL again next time.
+authentication and no server to run, and CAAIL sets no rate limit of its own** (the hosts'
+own limits apply), so the fastest way to use CAAIL is to fetch it, and installing is only
+about not having to paste a URL again next time.
 
 Two ways in. Take the first unless the user asked for the second.
 
