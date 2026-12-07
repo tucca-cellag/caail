@@ -1,0 +1,70 @@
+import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { awaitHydrated } from './hydration';
+
+/**
+ * Filter option counts, read off the rendered page and held to what choosing the option
+ * lists. The unit tests beside each page's filter module check every option against the
+ * generated data; these check that the islands render those counts, that a count is what
+ * a click then shows, and that an option at 0 is still offered.
+ */
+
+/** The number a count element or option label ends with: "Imaging (4)", "(30)". */
+const trailingNumber = (text: string | null): number => {
+  const m = /(\d+)\)?\s*$/.exec((text ?? '').trim());
+  if (!m) throw new Error(`no count at the end of ${JSON.stringify(text)}`);
+  return Number(m[1]);
+};
+
+test('a catalog license toggle shows how many entries it holds, and clicking it lists that many', async ({ page }) => {
+  await page.goto('./software/');
+  await awaitHydrated(page, 'CatalogBrowser');
+  // A screen reader hears the toggle as "Restricted (N)".
+  const toggle = page.getByRole('button', { name: /^Restricted \(\d+\)$/ });
+  await expect(toggle).toHaveCount(1);
+  const n = trailingNumber(await toggle.locator('.cb-n').textContent());
+  expect(n).toBeGreaterThan(0);
+  await toggle.click();
+  await expect(page.locator('.cb-card')).toHaveCount(n);
+});
+
+test('a catalog area option shows how many entries it holds, and choosing it lists that many', async ({ page }) => {
+  await page.goto('./databases/');
+  await awaitHydrated(page, 'CatalogBrowser');
+  const option = page.locator('.cb-select option').nth(1);
+  const value = await option.getAttribute('value');
+  const n = trailingNumber(await option.textContent());
+  expect(n).toBeGreaterThan(0);
+  await page.locator('.cb-select').selectOption({ value: value! });
+  await expect(page.locator('.cb-card')).toHaveCount(n);
+});
+
+test('a catalog option that holds nothing shows 0 and is still offered', async ({ page }) => {
+  await page.goto('./software/');
+  await awaitHydrated(page, 'CatalogBrowser');
+  const options = page.locator('.cb-select option');
+  const offered = await options.count();
+  await page.locator('.cb-search').fill('no entry says this zq');
+  await expect(page.locator('.cb-card')).toHaveCount(0);
+  await expect(options).toHaveCount(offered);
+  await expect(options.first()).toHaveText('All areas (0)');
+  for (const text of await options.allTextContents()) expect(trailingNumber(text), text).toBe(0);
+  await expect(page.locator('.cb-tier')).toHaveCount(4);
+  for (const text of await page.locator('.cb-tier .cb-n').allTextContents()) expect(trailingNumber(text), text).toBe(0);
+  await expect(page.locator('.cb-cited .cb-n')).toHaveText('(0)');
+});
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`the catalog filter controls, counts included, have no axe violations in the ${scheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('./software/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+    await awaitHydrated(page, 'CatalogBrowser');
+    // A pressed toggle has a tinted background, so check the counts there as well.
+    const toggle = page.getByRole('button', { name: /^Restricted \(\d+\)$/ });
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    const results = await new AxeBuilder({ page }).include('.cb-controls').include('.cb-facet').analyze();
+    expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  });
+}
