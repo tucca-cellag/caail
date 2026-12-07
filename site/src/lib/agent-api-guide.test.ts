@@ -114,8 +114,11 @@ describe('the /agent-api/ page terms', () => {
   // restates. If the install guide stops saying one of these, or the page does, this fails
   // and names which, rather than the two drifting apart in silence.
   it('states the same access terms as the install guide', () => {
-    const guide = readFileSync(INSTALL_SKILL, 'utf-8').toLowerCase();
-    const page = readFileSync(PAGE, 'utf-8').toLowerCase();
+    // Whitespace collapsed first: both files are hand-wrapped Markdown, and the guide breaks
+    // its line inside "no authentication".
+    const words = (file: string) => readFileSync(file, 'utf-8').replace(/\s+/g, ' ').toLowerCase();
+    const guide = words(INSTALL_SKILL);
+    const page = words(PAGE);
     for (const term of ['no account', 'no authentication', 'no rate limit']) {
       expect(guide, `the install guide no longer says "${term}"`).toContain(term);
       expect(page, `the page no longer says "${term}"`).toContain(term);
