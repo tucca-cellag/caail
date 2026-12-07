@@ -18,14 +18,16 @@ This file defines three vocabularies, and two of them are *subject* axes over di
 
 - **Research areas** are the matrix's columns. They are a classification instrument: one axis of
   *AI method x research area*, covering only work that applies a method to a problem.
-- **Subject themes** are the browse taxonomy behind `/topics/`. They tag *any* content type, so they
-  reach databases, datasets and software that never enter the matrix.
+- **Subject themes** are the browse taxonomy behind `/topics/`. They tag papers, software, databases,
+  datasets and field reports, so they reach the databases, datasets, software and field reports that
+  never enter the matrix.
 
 The two are **paired but never equated**. Each theme names exactly one research area and each research
 area is named by exactly one theme, a correspondence stored as `topics.area_key` and asserted by
 `db:check`. The assertion runs through that key and never by comparing labels, because the populations
-genuinely differ: on every pair the theme is the larger, because it also tags datasets, software and
-databases that never enter the matrix, and the size of the gap varies widely from pair to pair.
+genuinely differ: on every pair the theme is the larger, because it also tags datasets, software,
+databases and field reports that never enter the matrix, and the size of the gap varies widely
+from pair to pair.
 **Their counts must never be added together or compared.**
 
 Because the axes are paired, their labels are deliberately shaped differently so that no label appears
@@ -413,8 +415,8 @@ plumbing/infrastructure, not an agent that itself solves a downstream task.
 
 ## Subject themes (topic tags)
 
-A separate axis from the matrix: **subject-matter themes** that group *any* content type (papers,
-software, databases, datasets) for cross-content discovery. Unlike research areas, which are
+A separate axis from the matrix: **subject-matter themes** that group papers, software, databases,
+datasets and field reports for cross-content discovery. Unlike research areas, which are
 problems an AI method is applied *to*: themes are what the material is *about*, so they fit
 databases and datasets that never enter the matrix (per the Databases-vs-ResearchAreas distinction).
 Themes are a fixed backbone; finer tags live under them and are minted only when several items
