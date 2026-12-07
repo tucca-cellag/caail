@@ -9,6 +9,10 @@
 .cb-search:focus-visible, .cb-select:focus-visible { outline: 2px solid var(--caail-link); outline-offset: 1px; }
 
 .cb-count { font-size: .72rem; color: var(--caail-muted); margin: 0 0 1rem; }
+
+/* The count beside a facet toggle's label (lib/filter-counts.ts). Ink rather than muted:
+ * a pressed toggle has a tinted background, where the muted token would lose contrast. */
+.cb-n { font-weight: 400; font-variant-numeric: tabular-nums; }
 .cb-empty { font-size: .85rem; color: var(--caail-muted); }
 
 .cb-grp { margin: 0 0 1.6rem; }

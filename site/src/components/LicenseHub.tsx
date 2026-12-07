@@ -4,7 +4,8 @@
  * (permissive / copyleft / restricted / unknown) → a per-tier list of every Software,
  * Databases, and Dataset entry at that tier, param-routed via `?tier=`. The card corner
  * badges link here. Reads catalog.json + datasets.json directly (client-side grouping),
- * so no extra build artifact. Papers carry no license and are excluded.
+ * so no extra build artifact. Papers carry no license and are excluded. The items, each
+ * tier's list and the index-card counts come from lib/hub-lists.ts.
  *
  * License tiers are a coarse TRIAGE signal, not verified terms — verify at the source.
  */
@@ -14,43 +15,19 @@ import catalog from '../content/data/catalog.json';
 import datasets from '../content/data/datasets.json';
 import { LICENSE_TIERS, TIER_META, type LicenseTier } from '../lib/licenses';
 import HubFilterBar from './HubFilterBar';
-import {
-  readSecondary,
-  matchesTopic,
-  matchesBand,
-  type Secondary,
-  type TopicRef,
-} from '../lib/hub-filters';
+import { readSecondary, type Secondary } from '../lib/hub-filters';
+import { licenseItems, NO_SECONDARY, tierCounts, tierList, type LicenseItem } from '../lib/hub-lists';
 
 const BASE = import.meta.env.BASE_URL;
 const hub = (tier: LicenseTier) => `${BASE.replace(/\/$/, '')}/licenses/?tier=${tier}`;
 
-type Item = {
-  kind: 'software' | 'database' | 'dataset';
-  label: string;
-  url: string;
-  tier: LicenseTier;
-  license: string | null;
-  topics: TopicRef[];
-  citationCount: number | null;
-};
+type Item = LicenseItem;
 
-const items: Item[] = [
-  ...(catalog.software as any[]).map((e) => ({ kind: 'software' as const, label: e.name, url: e.url, tier: e.tier as LicenseTier, license: e.license, topics: (e.topics ?? []) as TopicRef[], citationCount: e.citationCount ?? null })),
-  ...(catalog.databases as any[]).map((e) => ({ kind: 'database' as const, label: e.name, url: e.url, tier: e.tier as LicenseTier, license: e.license, topics: (e.topics ?? []) as TopicRef[], citationCount: e.citationCount ?? null })),
-  ...(datasets.entries as any[]).map((e) => ({
-    kind: 'dataset' as const,
-    label: e.name,
-    url: e.url ?? `${BASE}datasets/${String(e.page).toLowerCase()}/#${e.anchor}`,
-    tier: e.tier as LicenseTier,
-    license: e.license,
-    topics: (e.topics ?? []) as TopicRef[],
-    citationCount: e.citationCount ?? null,
-  })),
-];
+const items: Item[] = licenseItems(catalog, datasets, BASE);
 
 const KIND_LABEL: Record<Item['kind'], string> = { software: 'Software', database: 'Databases', dataset: 'Datasets' };
-const countAt = (tier: LicenseTier) => items.filter((it) => it.tier === tier).length;
+// The index applies no topic or band filter, so each card counts its tier's whole view.
+const indexCounts = tierCounts(items, NO_SECONDARY);
 
 function TierIndex() {
   return (
@@ -63,7 +40,7 @@ function TierIndex() {
         {LICENSE_TIERS.map((t) => (
           <li class="lh-tier-card" data-tier={t}>
             <a class="lh-tier-link" href={hub(t)}>{TIER_META[t].label}</a>
-            <div class="lh-total">{countAt(t)} resources</div>
+            <div class="lh-total">{indexCounts.get(t) ?? 0} resources</div>
             <p class="lh-blurb">{TIER_META[t].blurb}</p>
           </li>
         ))}
@@ -73,10 +50,7 @@ function TierIndex() {
 }
 
 function TierView({ tier, sec }: { tier: LicenseTier; sec: Secondary }) {
-  const scoped = items.filter(
-    (it) =>
-      it.tier === tier && matchesTopic(it.topics, sec.t) && matchesBand(it.citationCount, sec.band),
-  );
+  const scoped = tierList(items, tier, sec);
   const kinds: Item['kind'][] = ['software', 'database', 'dataset'];
   return (
     <div class="lh-view not-content" data-tier={tier}>

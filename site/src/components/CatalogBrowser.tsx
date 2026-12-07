@@ -9,6 +9,8 @@ import CitationBadge from './CitationBadge';
 import ReportLink from './ReportLink';
 import type { TopicRef } from '../lib/topic-chips';
 import { LICENSE_TIERS, TIER_META, type LicenseTier } from '../lib/licenses';
+import { catalogAreas, catalogOptionCounts, filterCatalog, type CatalogFilters } from '../lib/catalog-filter';
+import { withCount } from '../lib/filter-counts';
 
 type Entry = {
   slug: string;
@@ -34,6 +36,18 @@ interface Props {
   kind: Kind;
 }
 
+/** A toggle's count after its label, in the same "(n)" form as the area options, so the
+ *  button's name reads "Restricted (30)". The leading space separates the two in a
+ *  button that is not a flex container; one that is drops it and spaces them itself. */
+function OptionCount({ n }: { n: number }) {
+  return (
+    <>
+      {' '}
+      <span class="cb-n">({n})</span>
+    </>
+  );
+}
+
 /**
  * CatalogBrowser — one island for both Software.md and Databases.md.
  *
@@ -42,15 +56,14 @@ interface Props {
  * a group <select> narrow the view. The initial render (empty query, all
  * groups) lists every entry, so the SSR output is the full catalog and the
  * page is usable with JavaScript disabled — JS only adds filtering.
+ *
+ * Every option carries the number of entries it holds, from `catalogOptionCounts`
+ * (lib/catalog-filter.ts), which counts with the same `filterCatalog` the grid renders.
  */
 export default function CatalogBrowser({ kind }: Props) {
   const entries = (catalog[kind] ?? []) as Entry[];
   // Distinct group labels in first-appearance (document) order.
-  const groups = useMemo(() => {
-    const seen: string[] = [];
-    for (const e of entries) if (!seen.includes(e.group)) seen.push(e.group);
-    return seen;
-  }, [entries]);
+  const groups = useMemo(() => catalogAreas(kind), [kind]);
 
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('');
@@ -67,18 +80,12 @@ export default function CatalogBrowser({ kind }: Props) {
   const [citedOnly, setCitedOnly] = useState(false);
   const anyCited = useMemo(() => entries.some((e) => e.citationCount != null), [entries]);
 
-  const filtered = useMemo(() => {
-    const ql = q.trim().toLowerCase();
-    const list = entries.filter((e) => {
-      if (group && e.group !== group) return false;
-      if (tiers.size && !tiers.has(e.tier)) return false;
-      if (citedOnly && e.citationCount == null) return false;
-      if (!ql) return true;
-      return `${e.name} ${e.summary} ${e.group} ${e.license ?? ''}`.toLowerCase().includes(ql);
-    });
-    if (citedOnly) list.sort((a, b) => (b.citationCount ?? 0) - (a.citationCount ?? 0));
-    return list;
-  }, [q, group, tiers, citedOnly, entries]);
+  const filters: CatalogFilters = { q, group, tiers, citedOnly };
+  const filtered = useMemo(() => filterCatalog(entries, filters), [q, group, tiers, citedOnly, entries]);
+  const counts = useMemo(
+    () => catalogOptionCounts(entries, groups, filters),
+    [q, group, tiers, citedOnly, entries, groups],
+  );
 
   const noun = kind === 'software' ? 'tool' : 'database';
 
@@ -128,9 +135,9 @@ export default function CatalogBrowser({ kind }: Props) {
           value={group}
           onChange={(e) => setGroup((e.target as HTMLSelectElement).value)}
         >
-          <option value="">All areas ({groups.length})</option>
+          <option value="">{withCount('All areas', counts.area.get('') ?? 0)}</option>
           {groups.map((g) => (
-            <option value={g}>{g}</option>
+            <option value={g}>{withCount(g, counts.area.get(g) ?? 0)}</option>
           ))}
         </select>
       </div>
@@ -146,6 +153,7 @@ export default function CatalogBrowser({ kind }: Props) {
             onClick={() => toggleTier(t)}
           >
             {TIER_META[t].label}
+            <OptionCount n={counts.tier.get(t) ?? 0} />
           </button>
         ))}
         {anyCited && (
@@ -157,6 +165,7 @@ export default function CatalogBrowser({ kind }: Props) {
             onClick={() => setCitedOnly((v) => !v)}
           >
             Most cited
+            <OptionCount n={counts.cited} />
           </button>
         )}
       </div>

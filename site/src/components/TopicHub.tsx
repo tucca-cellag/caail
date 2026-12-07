@@ -8,75 +8,40 @@ import datasets from '../content/data/datasets.json';
 import reports from '../content/data/reports.json';
 import { topicHref } from '../lib/topic-chips';
 import { reportHubItems, type ReportRecord } from '../lib/report-groups';
-import { TOPIC_CONTENT_TYPES, type TopicCounts, type TopicType } from '../lib/topic-types';
+import { TOPIC_CONTENT_TYPES, type TopicCounts } from '../lib/topic-types';
 import HubFilterBar from './HubFilterBar';
-import { readSecondary, matchesTier, matchesBand, type Secondary } from '../lib/hub-filters';
+import { readSecondary, type Secondary } from '../lib/hub-filters';
+import {
+  topicCounts,
+  topicInventoryRows,
+  topicItems,
+  topicList,
+  topicNarrowed,
+  topicViewHref,
+  type TopicNode,
+} from '../lib/hub-lists';
 import { chipStyle } from '../lib/theme-colors';
 import { curatorFor, LEAD_GUARANTEE, LEAD_ASK, LEAD_CV_ASK, leadCoverageLine } from '../lib/topic-curators';
 import { COMMUNITY_PATH } from '../lib/community';
 import { CONTACT_EMAIL } from '../lib/report';
 
-type TopicRef = { slug: string; label: string; theme: string };
-type Node = {
-  slug: string; label: string; tier: 'theme' | 'tag';
-  theme: string | null; areaKey: string | null; counts: TopicCounts; tags: string[];
-};
+type Node = TopicNode;
 
 const themes = topicsData.themes as Node[];
 const tags = topicsData.tags as Node[];
 const bySlug = new Map<string, Node>([...themes, ...tags].map((n) => [n.slug, n]));
 const BASE = import.meta.env.BASE_URL;
 
-// Unified, clickable content items. Curated dataset ENTRIES (atlases/GEMs/reference)
-// are linkable — an external home if it has one, else its in-page card anchor on the
-// species page. Dataset INVENTORY rows have no site JSON and stay count-only (below).
-// Field reports always link to their own card on /field-reports/, never straight to the
-// publisher: the card badges the edition current or superseded and links forward to the
-// current one, and recommending a superseded edition is the mistake that page exists to
-// prevent. The ask Worker links a report the same way (workers/ask/src/corpus.ts).
-// A tag says nothing about recency, so a superseded edition also says so here, in the
-// list itself, with a link to the current edition's card (`EditionNote`). The report
-// items, note included, come from `reportHubItems` (lib/report-groups.ts), which reads
-// each record's own flags rather than a year in its title, and is unit-tested there.
-type Item = {
-  kind: TopicType;
-  label: string;
-  url: string;
-  topics: TopicRef[];
-  /** null for papers and field reports, which carry no license */
-  tier: string | null;
-  citationCount: number | null;
-  /** a superseded field-report edition: the current edition that replaces it */
-  supersededBy?: { label: string; url: string };
-};
-type Listed = Omit<Item, 'kind'>;
-
-// One builder per content type on the topic axis (TOPIC_CONTENT_TYPES). `items` below
-// walks that list and calls each type's builder, so a type added there with no builder
-// here fails the build at that call (TypeError: not a function) rather than being counted
-// on the theme card and missing from the list beneath it. A type the DB holds and the list
-// lacks is refused earlier, by parse (assertItemsOnAxis in scripts/parser/topics.ts).
-const LISTED: Record<TopicType, () => Listed[]> = {
-  paper: () => (papers.references as any[]).filter((r) => r.topics?.length).map((r) => ({
-    label: `${r.authorsText}${r.year != null ? ` (${r.year})` : ''}${r.title ? `. ${r.title}` : ''}`,
-    url: r.doi ? `https://doi.org/${r.doi}` : `${BASE}papers/explorer/`,
-    topics: r.topics as TopicRef[],
-    tier: null,
-    citationCount: (r.citedByOpenAlex as number | null) ?? null,
-  })),
-  software: () => (catalog.software as any[]).map((e) => ({ label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
-  database: () => (catalog.databases as any[]).map((e) => ({ label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
-  dataset: () => (datasets.entries as any[]).map((e) => ({
-    label: e.name,
-    url: e.url ?? `${BASE}datasets/${String(e.page).toLowerCase()}/#${e.anchor}`,
-    topics: e.topics as TopicRef[],
-    tier: (e.tier as string) ?? null,
-    citationCount: e.citationCount ?? null,
-  })),
-  report: () => reportHubItems(reports.reports as unknown as ReportRecord[], BASE)
-    .map((it) => ({ ...it, tier: null, citationCount: null })),
-};
-const items: Item[] = TOPIC_CONTENT_TYPES.flatMap((t) => LISTED[t.type]().map((it) => ({ kind: t.type, ...it })));
+// Unified, clickable content items, one list across every content type on the topic axis.
+// What each type contributes, and why a report links to its own card, is documented on
+// `topicItems` (lib/hub-lists.ts), which also holds each view's list and the counts.
+const items = topicItems(
+  papers,
+  catalog,
+  datasets,
+  reportHubItems(reports.reports as unknown as ReportRecord[], BASE),
+  BASE,
+);
 
 /**
  * Per-type counts, INCLUDING the zeros.
@@ -176,6 +141,8 @@ function ThemeIndex() {
         {themes.map((t) => (
           <li class="th-theme-card" data-theme-card data-theme={t.slug} style={chipStyle(t.slug)}>
             <a class="th-theme-link" href={topicHref(BASE, t.slug)}>{t.label}</a>
+            {/* The parser's tally, the same source as the pills below it. hub-lists.test.ts
+                holds it equal to what the theme's view lists. */}
             <div class="th-total">{t.counts.total} items</div>
             <CountPills c={t.counts} />
             <LeadLine slug={t.slug} />
@@ -205,28 +172,23 @@ function ThemeIndex() {
 }
 
 function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
-  // Membership: a theme collects items whose ref.theme === slug; a tag, ref.slug === slug.
-  const inScope = (it: Item) =>
-    node.tier === 'theme' ? it.topics.some((r) => r.theme === node.slug) : it.topics.some((r) => r.slug === node.slug);
-  const narrowed = sec.tier !== null || sec.band !== null;
-  const scoped = items.filter(
-    (it) => inScope(it) && matchesTier(it.tier, sec.tier) && matchesBand(it.citationCount, sec.band),
-  );
+  const narrowed = topicNarrowed(sec);
+  const scoped = topicList(items, node, sec);
   const parentTheme = node.tier === 'tag' && node.theme ? bySlug.get(node.theme) : null;
-  // Inventory rows = the tagged datasets NOT shown as linkable curated entries. This
-  // subtraction is only valid against the UNFILTERED scope: with a secondary filter on,
-  // `scoped` is smaller for reasons unrelated to linkability, which would overstate the
-  // remainder. Inventory rows carry no tier or citation count of their own, so there is
-  // no honest filtered figure — suppress the line instead of showing a wrong one.
-  const inventoryRows = narrowed
-    ? 0
-    : node.counts.dataset - scoped.filter((it) => it.kind === 'dataset').length;
+  // 0 while a tier or band filter is on: see topicInventoryRows for why.
+  const inventoryRows = topicInventoryRows(items, node, sec);
+  // Each sub-tag's count follows the active tier and band filters, and its link keeps them,
+  // so the number is what the link opens.
+  const subtags = node.tags.map((s) => bySlug.get(s)!);
+  const subtagCounts = topicCounts(items, subtags, sec);
 
   return (
     <div class="th-view not-content" data-theme={node.tier === 'theme' ? node.slug : node.theme ?? undefined} style={chipStyle(node.slug)}>
       <nav class="th-crumbs">
         <a href={`${BASE.replace(/\/$/, '')}/topics/`}>All themes</a>
-        {parentTheme && <>{' / '}<a href={topicHref(BASE, parentTheme.slug)}>{parentTheme.label}</a></>}
+        {/* The parent theme keeps the active tier and band, like the sub-tag links; "All themes"
+            goes to the index, which applies neither. */}
+        {parentTheme && <>{' / '}<a href={topicViewHref(BASE, parentTheme.slug, sec)}>{parentTheme.label}</a></>}
       </nav>
       <h2 class="th-title caail-display">{node.label}</h2>
       {node.tier === 'theme' && <LeadFull slug={node.slug} />}
@@ -241,10 +203,9 @@ function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
 
       {node.tier === 'theme' && node.tags.length > 0 && (
         <ul class="th-subtags">
-          {node.tags.map((s) => {
-            const tag = bySlug.get(s)!;
-            return <li><a class="th-subtag" href={topicHref(BASE, s)}>{tag.label} <span class="th-subcount">{tag.counts.total}</span></a></li>;
-          })}
+          {subtags.map((tag) => (
+            <li><a class="th-subtag" href={topicViewHref(BASE, tag.slug, sec)}>{tag.label} <span class="th-subcount">{subtagCounts.get(tag.slug) ?? 0}</span></a></li>
+          ))}
         </ul>
       )}
 

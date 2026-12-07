@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { cellRefCount, counts } from './data';
+import { cellRefCount, counts, papers } from './data';
 import { awaitHydrated } from './hydration';
 import { RETIRED_BASES, SITE_BASE } from '../src/content/site-config';
 
@@ -106,7 +106,10 @@ test('explorer search filters the matrix and lists global matches', async ({ pag
 test('explorer ranks method rows by frequency when an area is selected', async ({ page }) => {
   await page.goto('./papers/explorer/');
   await awaitHydrated(page, 'PapersExplorer');
-  await page.locator('.px-select').selectOption({ label: 'Media Optimization' });
+  // By value: each option's label now ends in its paper count, which moves with the corpus.
+  const media = papers.areas.find((a) => a.label === 'Media Optimization');
+  expect(media, 'a Media Optimization area').toBeDefined();
+  await page.locator('.px-select').selectOption({ value: media!.key });
   // One column of cells, top-to-bottom; counts must be non-increasing (blanks = 0).
   //
   // The retry covers the re-rank tick after selectOption. It does NOT cover firing

@@ -6,22 +6,17 @@
  * via `?band=`. Unlike the license hub, papers ARE included (they're the richest source).
  * Reads papers.json + catalog.json + datasets.json directly (client-side grouping), so no
  * extra build artifact. Items with no count (no DOI, or a DOI OpenAlex doesn't index) are
- * omitted — a missing count is "not indexed", not a citation level.
+ * omitted — a missing count is "not indexed", not a citation level. The items, each
+ * band's list and the index-card counts come from lib/hub-lists.ts.
  *
  * A coarse popularity signal, NOT a quality measure — verify significance at the source.
  */
 import '../styles/citation-hub.css';
 import { useEffect, useState } from 'preact/hooks';
-import { openAlexWorksUrl } from '../lib/citation-format';
-import { CITATION_BANDS as BANDS, BAND_META, citationBand, type CitationBand } from '../lib/citation-bands';
+import { CITATION_BANDS as BANDS, BAND_META, type CitationBand } from '../lib/citation-bands';
 import HubFilterBar from './HubFilterBar';
-import {
-  readSecondary,
-  matchesTopic,
-  matchesTier,
-  type Secondary,
-  type TopicRef,
-} from '../lib/hub-filters';
+import { readSecondary, type Secondary } from '../lib/hub-filters';
+import { bandCounts, bandList, citationItems, NO_SECONDARY, type CitationItem } from '../lib/hub-lists';
 import papers from '../content/data/papers.json';
 import catalog from '../content/data/catalog.json';
 import datasets from '../content/data/datasets.json';
@@ -33,59 +28,12 @@ const hub = (band: Band) => `${BASE.replace(/\/$/, '')}/citations/?band=${band}`
  *  (metrics.ts) and this hub can't drift apart. */
 type Band = CitationBand;
 
-type Kind = 'paper' | 'software' | 'database' | 'dataset';
-type Item = {
-  kind: Kind;
-  label: string;
-  url: string;
-  count: number;
-  sources: number;
-  topics: TopicRef[];
-  /** null for papers, which carry no license by design */
-  tier: string | null;
-};
+type Kind = CitationItem['kind'];
 
 const KIND_LABEL: Record<Kind, string> = { paper: 'Papers', software: 'Software', database: 'Databases', dataset: 'Datasets' };
-/** Link to all the DOIs whose counts were summed (falls back to the primary), so an
- *  aggregated resource opens all its release papers, not just the current one (#102). */
-const worksUrl = (e: any, fallback: string) => {
-  const dois: string[] = e.citationDois?.length ? e.citationDois : e.doi ? [e.doi] : [];
-  return openAlexWorksUrl(dois) || fallback;
-};
-
-const items: Item[] = [
-  ...(papers.references as any[])
-    .filter((r) => r.citedByOpenAlex != null)
-    .map((r) => ({
-      kind: 'paper' as const,
-      label: (r.title as string | null) ?? (r.authorsText as string),
-      url: r.doi ? `https://doi.org/${r.doi}` : `${BASE.replace(/\/$/, '')}/papers/explorer/`,
-      count: r.citedByOpenAlex as number,
-      sources: 1,
-      topics: (r.topics ?? []) as TopicRef[],
-      tier: null,
-    })),
-  ...(catalog.software as any[])
-    .filter((e) => e.citationCount != null)
-    .map((e) => ({ kind: 'software' as const, label: e.name, url: worksUrl(e, e.url), count: e.citationCount as number, sources: (e.citationSources as number) ?? 1, topics: (e.topics ?? []) as TopicRef[], tier: (e.tier as string) ?? null })),
-  ...(catalog.databases as any[])
-    .filter((e) => e.citationCount != null)
-    .map((e) => ({ kind: 'database' as const, label: e.name, url: worksUrl(e, e.url), count: e.citationCount as number, sources: (e.citationSources as number) ?? 1, topics: (e.topics ?? []) as TopicRef[], tier: (e.tier as string) ?? null })),
-  ...(datasets.entries as any[])
-    .filter((e) => e.citationCount != null)
-    .map((e) => ({
-      kind: 'dataset' as const,
-      label: e.name,
-      url: worksUrl(e, e.url ?? `${BASE.replace(/\/$/, '')}/datasets/${String(e.page).toLowerCase()}/#${e.anchor}`),
-      count: e.citationCount as number,
-      sources: (e.citationSources as number) ?? 1,
-      topics: (e.topics ?? []) as TopicRef[],
-      tier: (e.tier as string) ?? null,
-    })),
-];
-
-const bandOf = citationBand;
-const countAt = (band: Band) => items.filter((it) => bandOf(it.count) === band).length;
+const items: CitationItem[] = citationItems(papers, catalog, datasets, BASE);
+// The index applies no topic or tier filter, so each card counts its band's whole view.
+const indexCounts = bandCounts(items, NO_SECONDARY);
 
 function BandIndex() {
   const total = items.length;
@@ -104,7 +52,7 @@ function BandIndex() {
         {BANDS.map((b) => (
           <li class="ch-band-card" data-band={b}>
             <a class="ch-band-link" href={hub(b)}>{BAND_META[b].label}</a>
-            <div class="ch-total">{countAt(b)} of {total} resources</div>
+            <div class="ch-total">{indexCounts.get(b) ?? 0} of {total} resources</div>
             <p class="ch-blurb">{BAND_META[b].blurb}</p>
           </li>
         ))}
@@ -114,12 +62,7 @@ function BandIndex() {
 }
 
 function BandView({ band, sec }: { band: Band; sec: Secondary }) {
-  const scoped = items
-    .filter(
-      (it) =>
-        bandOf(it.count) === band && matchesTopic(it.topics, sec.t) && matchesTier(it.tier, sec.tier),
-    )
-    .sort((a, b) => b.count - a.count);
+  const scoped = bandList(items, band, sec);
   const kinds: Kind[] = ['paper', 'software', 'database', 'dataset'];
   return (
     <div class="ch-view not-content" data-band={band}>

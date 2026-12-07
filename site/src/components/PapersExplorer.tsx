@@ -11,6 +11,8 @@ import ReportLink from './ReportLink';
 import { licenseTier } from '../lib/licenses';
 import { taxonomyHref as taxHref } from '../lib/axis-links';
 import type { TopicRef } from '../lib/topic-chips';
+import { areaOptionCounts, cellCount as countInCell, matchesQuery, searchMatches, shownAreasFor } from '../lib/papers-filter';
+import { withCount } from '../lib/filter-counts';
 
 type Area = { key: string; label: string };
 type Cell = { method: string; area: string; refIds: number[]; labels: string[] };
@@ -38,14 +40,6 @@ const cellMap = new Map<string, Cell>(cells.map((c) => [`${c.method}__${c.area}`
 const densityVar = (n: number) =>
   n === 0 ? 'var(--caail-density-0)' : n <= 2 ? 'var(--caail-density-1)' : n <= 4 ? 'var(--caail-density-2)' : n <= 7 ? 'var(--caail-density-3)' : 'var(--caail-density-4)';
 const textColor = (n: number) => (n >= 5 ? '#fff' : n === 0 ? 'transparent' : 'var(--caail-ink)');
-
-// A reference matches the search query if the query appears anywhere in its
-// author/title/journal/doi/year text. Shared by the matrix filter (matchIds),
-// the per-cell list, and the global results panel so all three agree.
-const matchesQuery = (r: Ref, ql: string): boolean =>
-  `${r.authorsText} ${r.title ?? ''} ${r.journal ?? ''} ${r.doi ?? ''} ${r.year ?? ''}`
-    .toLowerCase()
-    .includes(ql);
 
 // Link an axis label to its canonical definition in Taxonomy.md (rendered at
 // /taxonomy/). The anchor is the GitHub slug of the label, matching the matrix-header
@@ -75,26 +69,17 @@ export default function PapersExplorer() {
   const [pinned, setPinned] = useState(false);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const shownAreas = areaFilter ? areas.filter((a) => a.key === areaFilter) : areas;
+  const shownAreas = shownAreasFor(areas, areaFilter);
 
   // Search → the set of matching ref ids (null when the box is empty, i.e. no
   // filter). Drives the matrix cell counts so typing dims non-matching cells.
-  const matchIds = useMemo(() => {
-    const ql = q.trim().toLowerCase();
-    if (!ql) return null;
-    const s = new Set<number>();
-    for (const r of refs.values()) if (matchesQuery(r, ql)) s.add(r.id);
-    return s;
-  }, [q]);
+  const matchIds = useMemo(() => searchMatches(refs.values(), q), [q]);
 
   // Count for a cell, honouring the active search filter.
-  const cellCount = (cell: Cell | undefined): number => {
-    if (!cell) return 0;
-    if (!matchIds) return cell.refIds.length;
-    let n = 0;
-    for (const id of cell.refIds) if (matchIds.has(id)) n++;
-    return n;
-  };
+  const cellCount = (cell: Cell | undefined): number => countInCell(cell, matchIds);
+
+  // Distinct papers each area option shows, under the current search (lib/papers-filter.ts).
+  const areaCounts = useMemo(() => areaOptionCounts(cells, areas, matchIds), [matchIds]);
 
   // When an area is selected, rank the method rows by how many (matching)
   // papers they have in that area, most first. Stable sort keeps canonical
@@ -218,10 +203,16 @@ export default function PapersExplorer() {
     <div class="px">
       <div class="px-controls">
         <input class="px-search" placeholder="Search authors, titles, DOIs…" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-        <select class="px-select" value={areaFilter} onChange={(e) => setAreaFilter((e.target as HTMLSelectElement).value)}>
-          <option value="">All areas</option>
-          {areas.map((a) => <option value={a.key}>{a.label}</option>)}
-        </select>
+        {/* The label says what the option counts are: papers in the matrix, unlike the search
+            panel's count of every matching reference. not-content keeps Starlight's prose
+            margin off the select below the label. */}
+        <div class="px-field not-content">
+          <label class="px-field-label" for="px-area">Research area (papers in the matrix)</label>
+          <select id="px-area" class="px-select" value={areaFilter} onChange={(e) => setAreaFilter((e.target as HTMLSelectElement).value)}>
+            <option value="">{withCount('All areas', areaCounts.get('') ?? 0)}</option>
+            {areas.map((a) => <option value={a.key}>{withCount(a.label, areaCounts.get(a.key) ?? 0)}</option>)}
+          </select>
+        </div>
       </div>
 
       <div class="px-legend">
