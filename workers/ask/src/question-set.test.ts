@@ -396,9 +396,16 @@ describe('the advice every index refusal gives', () => {
   it('says the two disagree and gives both likely causes', () => {
     expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/^The index and this checkout disagree, and either may be the stale side\./);
     expect(INDEX_DISAGREEMENT_ADVICE).toContain('the index was built from other code (another branch, or main after a change)');
-    expect(INDEX_DISAGREEMENT_ADVICE).toContain('a rebuild has not become visible yet');
-    expect(INDEX_DISAGREEMENT_ADVICE).toContain('measured at 8 to 27 minutes');
     expect(INDEX_DISAGREEMENT_ADVICE).toContain('only from the code that should be live; otherwise wait and re-run.');
+  });
+
+  // The meaning, not a figure: Vectorize applies writes late, so waiting is a
+  // remedy. A measured range belongs where its date and source can be given,
+  // which is not public code.
+  it('says a rebuild can be late to show because Vectorize applies writes with a delay, and that waiting is the remedy', () => {
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/a rebuild has not become visible yet, since Vectorize applies writes with a delay/);
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/wait and re-run/);
+    expect(INDEX_DISAGREEMENT_ADVICE).not.toMatch(/\d/);
   });
 
   it.each<[string, () => string | null]>([

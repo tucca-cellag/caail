@@ -231,7 +231,7 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
 export const INDEX_DISAGREEMENT_ADVICE =
   'The index and this checkout disagree, and either may be the stale side. Two likely causes: ' +
   'the index was built from other code (another branch, or main after a change); or a rebuild has not ' +
-  'become visible yet, since Vectorize applies writes with a delay, measured at 8 to 27 minutes. ' +
+  'become visible yet, since Vectorize applies writes with a delay that can run to tens of minutes. ' +
   'Rebuild the index (index:plan, then index:build) only from the code that should be live; otherwise wait and re-run.';
 
 /**
