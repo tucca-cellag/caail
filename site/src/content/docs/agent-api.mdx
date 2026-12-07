@@ -28,7 +28,7 @@ There is nothing to install, host or authenticate. Each file is served by a plai
 - **Corpus date: {agentIndex.corpusDate}.** It dates {CORPUS_DATE_COVERS}, not {CORPUS_DATE_EXCLUDES}.
 - **Status: {agentIndex.status}.** {agentIndex.placementsUnderReview && <>Matrix placements made before the current review process are being re-checked against the papers' full text. <a href="/curation/">Curation Methodology</a> describes both.</>}
 - **Versions:** API version {agentIndex.apiVersion}, schema version {agentIndex.schemaVersion}. The manifest's `versionNote` says what each one counts and when it changes. If you build something on these files, record the schema version with it.
-- **Terms:** no account, no authentication and no rate limit for CAAIL's own files. [Terms](#terms) covers those and the licenses.
+- **Terms:** no account and no authentication. CAAIL sets no rate limit of its own, and the hosts' own limits apply. [Terms](#terms) covers those and the licenses.
 
 ## What the files hold
 
@@ -52,7 +52,7 @@ The CAAIL skill sends agents to the GitHub copy. Some agents restrict network ac
 
 ## Terms
 
-- **No account, no authentication, no rate limit.** Each of CAAIL's own files is a plain GET request that needs no account and no key, and CAAIL sets no rate limit on any of them.
+- **No account, no authentication, no rate limit of CAAIL's own.** Each of CAAIL's own files is a plain GET request that needs no account and no key. CAAIL sets no rate limit of its own, and the hosts' own limits apply: GitHub Pages serves this site's copy, and GitHub the other.
 - **One address in the manifest is not CAAIL's.** For the repository activity that [By the Numbers](/by-the-numbers/) reports, the manifest points an agent to GitHub's commits API at <code>{agentIndex.repositoryActivity.url}</code>. That is GitHub's service rather than a CAAIL file, and GitHub rate-limits unauthenticated requests to it.
 - **Licenses.** The manifest states: "{agentIndex.license}" The full license text is in the repository's <a href={`${agentIndex.canonical}/blob/main/LICENSE`}>LICENSE file</a>.
 

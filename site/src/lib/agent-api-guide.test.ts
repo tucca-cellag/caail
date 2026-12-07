@@ -113,16 +113,37 @@ describe('the /agent-api/ page terms', () => {
   // The page's Terms section is prose, so each of its claims is tied here to the file it
   // restates. If the install guide stops saying one of these, or the page does, this fails
   // and names which, rather than the two drifting apart in silence.
+  // Whitespace collapsed first: both files are hand-wrapped Markdown, and the guide breaks
+  // its lines inside these terms.
+  const words = (file: string) => readFileSync(file, 'utf-8').replace(/\s+/g, ' ').toLowerCase();
+
+  // CAAIL sets no rate limit, but GitHub Pages and raw.githubusercontent.com serve the files
+  // and set their own. A bare "no rate limit" reads as a promise no host makes, so every
+  // one must say whose limit it is, and the hosts' limits must be named as applying.
+  const flatNoRateLimits = (text: string) => text.match(/\bno rate[ -]?limits?\b(?! of (?:its|caail's) own\b)/g) ?? [];
+  const saysOwnNoRateLimit = (text: string) => /\bno rate[ -]?limits? of (?:its|caail's) own\b/.test(text);
+  const saysHostLimitsApply = (text: string) => /\bhosts?\b[^.]*\blimits?\b[^.]*\bappl(?:y|ies)\b/.test(text);
+
   it('states the same access terms as the install guide', () => {
-    // Whitespace collapsed first: both files are hand-wrapped Markdown, and the guide breaks
-    // its line inside "no authentication".
-    const words = (file: string) => readFileSync(file, 'utf-8').replace(/\s+/g, ' ').toLowerCase();
-    const guide = words(INSTALL_SKILL);
-    const page = words(PAGE);
-    for (const term of ['no account', 'no authentication', 'no rate limit']) {
-      expect(guide, `the install guide no longer says "${term}"`).toContain(term);
-      expect(page, `the page no longer says "${term}"`).toContain(term);
+    const files = [
+      ['install guide', words(INSTALL_SKILL)],
+      ['page', words(PAGE)],
+    ] as const;
+    for (const [name, text] of files) {
+      for (const term of ['no account', 'no authentication']) {
+        expect(text, `the ${name} no longer says "${term}"`).toContain(term);
+      }
+      expect(saysOwnNoRateLimit(text), `the ${name} no longer says CAAIL sets no rate limit of its own`).toBe(true);
+      expect(flatNoRateLimits(text), `the ${name} says "no rate limit" without saying it is CAAIL's own`).toEqual([]);
+      expect(saysHostLimitsApply(text), `the ${name} no longer says the hosts' own limits apply`).toBe(true);
     }
+  });
+
+  it('would catch a bare "no rate limit" or a missing word on the hosts', () => {
+    expect(flatNoRateLimits('no account, no rate limit and no server')).toEqual(['no rate limit']);
+    expect(flatNoRateLimits("caail sets no rate limit of its own; no rate limit of caail's own")).toEqual([]);
+    expect(saysHostLimitsApply("caail sets no rate limit of its own (the hosts' own limits apply)")).toBe(true);
+    expect(saysHostLimitsApply('caail sets no rate limit of its own.')).toBe(false);
   });
 
   // The page names one address in the manifest as GitHub's rather than CAAIL's, and says
