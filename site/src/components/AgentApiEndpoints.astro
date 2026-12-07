@@ -1,0 +1,57 @@
+---
+/**
+ * AgentApiEndpoints — the endpoint list on /agent-api/, rendered from the committed
+ * agent manifest (`public/api/index.json`) at build time.
+ *
+ * One row per manifest endpoint, in the manifest's order: the file, linked; what it holds
+ * (the first sentence of its note, see `guideEndpoints`); and the whole note, folded, so a
+ * reader can see exactly what an agent is told about that file. Nothing here is typed by
+ * hand, so a new or renamed endpoint reaches the page with the next parse.
+ */
+import agentIndex from '../../public/api/index.json';
+import { codeSegments, guideEndpoints } from '../lib/agent-api-guide';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const endpoints = guideEndpoints(agentIndex.endpoints);
+---
+
+{/* `role="list"` because `list-style: none` drops list semantics in Safari and VoiceOver,
+    the same reason SetupTabs restores it. */}
+<ul class="caail-api-endpoints" role="list">
+  {endpoints.map((e) => (
+    <li class="ep" data-endpoint={e.path}>
+      <p class="ep-head">
+        <a href={`${base}/api/${e.path}`}><code>{e.path}</code></a>
+        {e.startHere && <span class="ep-start">Start here for {e.startHere}</span>}
+      </p>
+      <p class="ep-summary">
+        {codeSegments(e.summary).map((s) => (s.code ? <code>{s.text}</code> : s.text))}
+      </p>
+      <details class="ep-note">
+        {/* The visible label repeats on every row, so the file name is added for a
+            screen reader moving between them by summary alone. */}
+        <summary>The note an agent reads<span class="vh"> about {e.path}</span></summary>
+        <p>{codeSegments(e.use).map((s) => (s.code ? <code>{s.text}</code> : s.text))}</p>
+      </details>
+    </li>
+  ))}
+</ul>
+
+<style>
+  /* Every margin is set explicitly. Starlight spaces any two adjacent block elements in
+     prose 1rem apart, and a scoped class outranks that rule, so stating each margin here
+     is what keeps a row's three parts tight to each other and the gap between rows even. */
+  .caail-api-endpoints { list-style: none; padding: 0; margin: var(--caail-space-4) 0 0; display: flex; flex-direction: column; gap: var(--caail-space-3); }
+  .ep { margin: 0; padding: var(--caail-space-3) var(--caail-space-4); border: 1px solid var(--caail-border); border-radius: 10px; }
+  .ep-head { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+  .ep-head a { font-weight: 600; }
+  .ep-start {
+    font-size: var(--caail-fs-xs); font-weight: 600; color: var(--caail-ink);
+    border: 1px solid var(--caail-link); border-radius: 999px; padding: .05rem .5rem;
+  }
+  .ep-summary { margin: .35rem 0 0; font-size: var(--caail-fs-sm); color: var(--caail-ink); }
+  .ep-note { margin: .5rem 0 0; font-size: var(--caail-fs-sm); }
+  .ep-note summary { cursor: pointer; color: var(--caail-muted); font-weight: 600; }
+  .ep-note p { margin: .4rem 0 0; color: var(--caail-ink); line-height: 1.55; overflow-wrap: anywhere; }
+  .vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+</style>
