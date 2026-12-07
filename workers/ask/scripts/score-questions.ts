@@ -23,6 +23,11 @@
  * depends on the model. No question record is written, so a scoring run leaves
  * nothing in the Worker's dataset.
  *
+ * Before any question is embedded it checks the index twice, and stops on a
+ * mismatch: its corpus record must name this checkout's corpus date and
+ * embedding settings, and every entry the set expects must hold the text this
+ * checkout builds, which the record cannot vouch for (staleEntries).
+ *
  * Stops at the first Workers AI limit (3036, the daily allocation; 3040,
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
  * gives no entries, since no candidate can answer it.
@@ -40,15 +45,22 @@ import { answerText, modelInput } from '../src/model.ts';
 import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from '../src/retrieval.ts';
 import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS, builtWithTheseSettings } from '../src/settings.ts';
 import { callWorkersAi, workersAiCode } from '../src/workers-ai.ts';
+import { vectorId } from '../src/ids.ts';
 import {
   CANDIDATES,
+  ENTRY_READ_BATCH,
   candidatesArg,
+  entryReadBatches,
+  mustCiteIds,
   questionSetProblems,
   requestPlan,
   rightEntryBar,
   scoreAnswer,
+  staleEntries,
+  staleEntriesProblem,
   tally,
   type AnswerScore,
+  type ExpectedEntry,
   type QuestionSet,
 } from '../src/question-set.ts';
 
@@ -73,7 +85,8 @@ const api: ApiFiles = {
   reports: read('reports.json'),
 };
 const corpusDate = corpusDateOf(api);
-const entryIds = new Set(buildCorpus(api).map((entry) => entry.id));
+const corpus = buildCorpus(api);
+const entryIds = new Set(corpus.map((entry) => entry.id));
 const lookup = buildLookup({
   catalog: api.catalog,
   papersIndex: read('papers-index.json'),
@@ -107,7 +120,8 @@ console.log(
     '',
     `Requests a run sends, at most: ${plan.total}.`,
     `  Workers AI: ${plan.workersAi.total} = ${plan.workersAi.embeddings} question embeddings + ${plan.workersAi.modelCalls} model calls (${plan.questions} x ${plan.candidates}).`,
-    `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
+    `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.entryReads} stored-text reads + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
+    `    The stored-text reads fetch the ${plan.expectedEntries} entries the set expects, ${ENTRY_READ_BATCH} ids per read, and stop the run before any question is embedded when one is missing or holds other text than this checkout builds.`,
     `  Each model call asks for at most ${modelInput(scored[0], [], '').max_tokens} output tokens.`,
   ].join('\n'),
 );
@@ -242,6 +256,36 @@ if (!builtWithTheseSettings(meta) || meta.corpusDate !== corpusDate) {
     `\nThe index does not match: built from ${String(meta.corpusDate)} with ${String(meta.embeddingModel)}; ` +
       `this checkout embeds questions as the Worker does and bundles ${corpusDate}. One request was sent; nothing more.`,
   );
+  process.exit(1);
+}
+
+// The corpus record names the corpus date and the embedding settings, not the
+// text each entry holds, so an index built before a change to some entries'
+// text passes the check above. The model reads the text stored in the index,
+// so every entry the set expects is read back and compared with what this
+// checkout builds (staleEntries), before any question is embedded or any
+// model called.
+const textOf = new Map(corpus.map((entry) => [entry.id, entry.text]));
+const expected: ExpectedEntry[] = await Promise.all(
+  mustCiteIds(set.questions).map(async (id) => ({ id, vectorId: await vectorId(id), text: textOf.get(id) ?? '' })),
+);
+const storedEntries: StoredVector[] = [];
+let entryReadsSent = 0;
+try {
+  for (const batch of entryReadBatches(expected.map((entry) => entry.vectorId))) {
+    entryReadsSent += 1;
+    storedEntries.push(...(await env.INDEX.getByIds(batch)));
+  }
+} catch (err) {
+  console.error(
+    `\nReading the expected entries from the index failed: ${errorLine(err)}. ` +
+      `${1 + entryReadsSent} requests were sent; nothing more.`,
+  );
+  process.exit(1);
+}
+const stale = staleEntriesProblem(staleEntries(expected, storedEntries));
+if (stale !== null) {
+  console.error(`\n${stale} ${1 + entryReadsSent} requests were sent; nothing more.`);
   process.exit(1);
 }
 

@@ -10,18 +10,26 @@ import { citedEntryIds, modelInput } from './model.ts';
 import type { RetrievedEntry } from './retrieval.ts';
 import {
   CANDIDATES,
+  ENTRY_READ_BATCH,
   SHAPES,
   candidatesArg,
+  entryReadBatches,
   linksIn,
+  mustCiteIds,
   questionSetProblems,
   requestPlan,
   rightEntryBar,
   scoreAnswer,
+  staleEntries,
+  staleEntriesProblem,
   tally,
   type AnswerScore,
+  type ExpectedEntry,
   type Question,
   type QuestionSet,
 } from './question-set.ts';
+import { planBuild } from './index-build.ts';
+import { vectorId } from './ids.ts';
 import { WORD_LIMIT } from './words.ts';
 
 const apiFile = (name: string) => JSON.parse(readFileSync(new URL(`../../../site/public/api/${name}`, import.meta.url), 'utf8'));
@@ -199,8 +207,36 @@ describe('requestPlan', () => {
   it('retrieves once per question and calls every candidate on each', () => {
     const plan = requestPlan(qs('a', 'b'), () => false, CANDIDATES);
     expect(plan.workersAi).toEqual({ embeddings: 2, modelCalls: 6, total: 8 });
-    expect(plan.vectorize).toEqual({ corpusRecordReads: 1, searches: 2, fetchesById: 0, total: 3 });
-    expect(plan.total).toBe(11);
+    // Both questions expect the one entry x, read back in one request.
+    expect(plan.expectedEntries).toBe(1);
+    expect(plan.vectorize).toEqual({ corpusRecordReads: 1, entryReads: 1, searches: 2, fetchesById: 0, total: 4 });
+    expect(plan.total).toBe(12);
+  });
+
+  // The stored-text reads count each expected entry once, ENTRY_READ_BATCH ids
+  // to a read, so the plan's total still bounds the run.
+  it.each([
+    [1, 1],
+    [ENTRY_READ_BATCH, 1],
+    [ENTRY_READ_BATCH + 1, 2],
+    [2 * ENTRY_READ_BATCH, 2],
+    [2 * ENTRY_READ_BATCH + 1, 3],
+  ])('reads %s expected entries in %s requests', (entries, reads) => {
+    const questions: Question[] = Array.from({ length: entries }, (_, n) => ({ id: `q${n}`, shape: 'tool', question: 'q', mustCite: [[`e${n}`]] }));
+    const plan = requestPlan(questions, () => false, CANDIDATES);
+    expect(plan.expectedEntries).toBe(entries);
+    expect(plan.vectorize.entryReads).toBe(reads);
+    expect(plan.vectorize.total).toBe(1 + reads + entries);
+    expect(plan.total).toBe(plan.workersAi.total + plan.vectorize.total);
+  });
+
+  it("counts the committed set's stored-text reads from its distinct expected entries", () => {
+    const ids = mustCiteIds(committed.questions);
+    const plan = requestPlan(committed.questions, () => false, CANDIDATES);
+    expect(plan.expectedEntries).toBe(new Set(committed.questions.flatMap((q) => q.mustCite.flat())).size);
+    expect(plan.vectorize.entryReads).toBe(Math.ceil(ids.length / ENTRY_READ_BATCH));
+    expect(entryReadBatches(ids).flat()).toEqual(ids);
+    for (const batch of entryReadBatches(ids)) expect(batch.length).toBeLessThanOrEqual(ENTRY_READ_BATCH);
   });
 
   it('adds a fetch by id only for a question that names an entry', () => {
@@ -248,6 +284,80 @@ describe('the --model argument', () => {
 
   it('names every candidate in its refusal, so the right id is on the page', () => {
     expect(() => candidatesArg(['--model', 'x'])).toThrow(CANDIDATES.join(', '));
+  });
+});
+
+/** An entry the set could expect, as this checkout builds it. */
+const expectedOf = async (id: string): Promise<ExpectedEntry> => ({ id, vectorId: await vectorId(id), text: entry(id).text });
+const staleIds = ['sw:cellpose', 'ds:prjca049754', 'term:scaffolding'];
+const staleExpected = await Promise.all(staleIds.map(expectedOf));
+
+describe('staleEntries', () => {
+  const ids = staleIds;
+  const expected = staleExpected;
+  // What the index build stores for an entry: its vector id, and the whole
+  // corpus entry as metadata (index-build.ts).
+  const storedOf = (e: ExpectedEntry, metadata: Record<string, unknown> = { ...entry(e.id) }) => ({ id: e.vectorId, namespace: 'entries', metadata });
+
+  it('finds nothing stale in an index holding this checkout\'s text', () => {
+    const stale = staleEntries(expected, expected.map((e) => storedOf(e)));
+    expect(stale).toEqual({ missing: [], differing: [] });
+    expect(staleEntriesProblem(stale)).toBeNull();
+  });
+
+  it('names an entry whose stored text differs', () => {
+    const [cellpose, goat, scaffolding] = expected;
+    const stored = [storedOf(cellpose), storedOf(goat, { ...entry(goat.id), text: `${goat.text} (old)` }), storedOf(scaffolding)];
+    const stale = staleEntries(expected, stored);
+    expect(stale).toEqual({ missing: [], differing: ['ds:prjca049754'] });
+    expect(staleEntriesProblem(stale)).toMatch(/holds other text than this checkout builds for ds:prjca049754\./);
+  });
+
+  // The case the check exists for: a rebuild that changes only some entries'
+  // text, as the unavailable rows' Data line once did, leaves the corpus record
+  // as it was. An index still holding the old line is refused by its entries.
+  it("catches an index still holding an unavailable row's former Data line", () => {
+    const goat = expected[1];
+    const old = goat.text.replace(
+      /^Data: .*$/m,
+      'Data: a repository deposit exists but is embargoed and not yet public; the description says what lifts the embargo.',
+    );
+    expect(old).not.toBe(goat.text);
+    expect(staleEntries([goat], [storedOf(goat, { ...entry(goat.id), text: old })]).differing).toEqual([goat.id]);
+  });
+
+  it('names an entry the index holds no vector for', () => {
+    const stale = staleEntries(expected, expected.slice(1).map((e) => storedOf(e)));
+    expect(stale).toEqual({ missing: ['sw:cellpose'], differing: [] });
+    expect(staleEntriesProblem(stale)).toMatch(/holds no vector for sw:cellpose\./);
+  });
+
+  it('names a vector whose metadata is another entry, or no entry', () => {
+    const [cellpose, goat, scaffolding] = expected;
+    const stored = [storedOf(cellpose, { ...entry('sw:stardist') }), storedOf(goat, {}), { id: scaffolding.vectorId }];
+    expect(staleEntries(expected, stored)).toEqual({ missing: [], differing: ids });
+  });
+
+  it('names both kinds in one refusal', () => {
+    const stale = staleEntries(expected, [storedOf(expected[1], { ...entry(expected[1].id), text: 'x' })]);
+    expect(staleEntriesProblem(stale)).toBe(
+      'The index holds no vector for sw:cellpose, term:scaffolding, and holds other text than this checkout builds for ds:prjca049754. ' +
+        'Rebuild it from this checkout (index:plan, then index:build) before scoring.',
+    );
+  });
+
+  it('ignores vectors for entries it was not asked about', () => {
+    const extra = { id: 'f'.repeat(32), metadata: { id: 'sw:other', text: 'other' } };
+    expect(staleEntries(expected, [...expected.map((e) => storedOf(e)), extra])).toEqual({ missing: [], differing: [] });
+  });
+
+  // At the layer the index is written: the metadata planBuild gives every
+  // entry the committed set expects is what this checkout's corpus builds.
+  it("finds nothing stale for the committed set in what this checkout's index build would write", async () => {
+    const plan = await planBuild(api);
+    const all = await Promise.all(mustCiteIds(committed.questions).map(expectedOf));
+    const written = plan.entries.map((planned) => ({ id: planned.vectorId, metadata: { ...planned.entry } }));
+    expect(staleEntries(all, written)).toEqual({ missing: [], differing: [] });
   });
 });
 

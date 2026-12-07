@@ -19,7 +19,7 @@
  * files that need no build step, since the scoring script runs it under Node's
  * own type stripping.
  */
-import type { RetrievedEntry } from './retrieval.ts';
+import type { RetrievedEntry, StoredVector } from './retrieval.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 import { trimTrailing } from './text.ts';
 import { WORD_LIMIT, wordCount } from './words.ts';
@@ -179,6 +179,78 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
 }
 
 /**
+ * Vector ids per read of the expected entries' stored text (see staleEntries).
+ * Nothing in this code documents a per-request id limit for Vectorize's
+ * get_by_ids, so 20 ids per request is a small batch chosen here rather than
+ * a documented limit; the plan counts the reads by it.
+ */
+export const ENTRY_READ_BATCH = 20;
+
+/** Every entry id the set's mustCite groups name, each once, in the order the set first names it. */
+export function mustCiteIds(questions: readonly Question[]): string[] {
+  return [...new Set(questions.flatMap((q) => q.mustCite.flat()))];
+}
+
+/**
+ * Items in batches of ENTRY_READ_BATCH. The run reads the expected entries in
+ * these batches and the plan counts them, so the two cannot disagree.
+ */
+export function entryReadBatches<T>(items: readonly T[]): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += ENTRY_READ_BATCH) batches.push(items.slice(i, i + ENTRY_READ_BATCH));
+  return batches;
+}
+
+/** An entry a question expects, as this checkout's corpus builds it. */
+export interface ExpectedEntry {
+  id: string;
+  /** The vector id the index stores it under (`vectorId`, ids.ts). */
+  vectorId: string;
+  /** Its text, as `buildCorpus` makes it. */
+  text: string;
+}
+
+/** Expected entries the index cannot be scored against, by entry id. */
+export interface StaleEntries {
+  /** The index holds no vector for them. */
+  missing: string[];
+  /** The index's vector for them holds other text than this checkout's, or names another entry. */
+  differing: string[];
+}
+
+/**
+ * The expected entries an index's vectors do not hold as this checkout builds
+ * them. Each vector's metadata is the whole corpus entry the index was built
+ * with (index-build.ts), and its text is what the model reads, while the
+ * corpus record carries only the corpus date, the embedding settings and the
+ * document count. A rebuild that changes only some entries' text leaves the
+ * record as it was, so the record cannot tell an index built before such a
+ * change from one built after it; reading the entries themselves can. Vectors
+ * for entries not expected are ignored.
+ */
+export function staleEntries(expected: readonly ExpectedEntry[], stored: readonly StoredVector[]): StaleEntries {
+  const byVector = new Map(stored.map((vector) => [vector.id, vector]));
+  const missing: string[] = [];
+  const differing: string[] = [];
+  for (const entry of expected) {
+    const vector = byVector.get(entry.vectorId);
+    if (vector === undefined) missing.push(entry.id);
+    else if (vector.metadata?.text !== entry.text || vector.metadata?.id !== entry.id) differing.push(entry.id);
+  }
+  return { missing, differing };
+}
+
+/** What a scoring run says when it refuses an index over stale entries, or null when none is stale. */
+export function staleEntriesProblem(stale: StaleEntries): string | null {
+  const parts = [
+    stale.missing.length > 0 && `holds no vector for ${stale.missing.join(', ')}`,
+    stale.differing.length > 0 && `holds other text than this checkout builds for ${stale.differing.join(', ')}`,
+  ].filter((part): part is string => typeof part === 'string');
+  if (parts.length === 0) return null;
+  return `The index ${parts.join(', and ')}. Rebuild it from this checkout (index:plan, then index:build) before scoring.`;
+}
+
+/**
  * The most requests one scoring run sends, by service. Fewer go out when a run
  * stops early, or when retrieval gives a question no entries, since the Worker
  * then answers 503 without calling a model. Retrieval does not depend on
@@ -186,23 +258,36 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
  * candidate: one embedding and one search by meaning per question, plus one
  * fetch by id for each question that names an entry outright (the lookup is
  * offline, so this count is exact), then one model call per question per
- * candidate. One read of the corpus record comes first, to check the index was
- * built the way questions are embedded.
+ * candidate scored. Two checks come first, before any question is embedded:
+ * one read of the corpus record, to check the index was built the way
+ * questions are embedded, then reads of every expected entry's stored text,
+ * ENTRY_READ_BATCH ids each, to check it holds the text this checkout builds.
  */
 export interface RequestPlan {
   questions: number;
   candidates: number;
+  /** How many distinct entries the set expects, whose stored text is read. */
+  expectedEntries: number;
   workersAi: { embeddings: number; modelCalls: number; total: number };
-  vectorize: { corpusRecordReads: number; searches: number; fetchesById: number; total: number };
+  vectorize: { corpusRecordReads: number; entryReads: number; searches: number; fetchesById: number; total: number };
   total: number;
 }
 
 export function requestPlan(questions: Question[], namesAnEntry: (question: string) => boolean, candidates: readonly string[]): RequestPlan {
   const n = questions.length;
   const fetchesById = questions.filter((q) => namesAnEntry(q.question)).length;
+  const expected = mustCiteIds(questions);
+  const entryReads = entryReadBatches(expected).length;
   const workersAi = { embeddings: n, modelCalls: n * candidates.length, total: n + n * candidates.length };
-  const vectorize = { corpusRecordReads: 1, searches: n, fetchesById, total: 1 + n + fetchesById };
-  return { questions: n, candidates: candidates.length, workersAi, vectorize, total: workersAi.total + vectorize.total };
+  const vectorize = { corpusRecordReads: 1, entryReads, searches: n, fetchesById, total: 1 + entryReads + n + fetchesById };
+  return {
+    questions: n,
+    candidates: candidates.length,
+    expectedEntries: expected.length,
+    workersAi,
+    vectorize,
+    total: workersAi.total + vectorize.total,
+  };
 }
 
 export interface CandidateTally {
