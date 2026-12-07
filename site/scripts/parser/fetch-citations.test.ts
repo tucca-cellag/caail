@@ -281,6 +281,29 @@ describe('fetchCitationCache', () => {
         'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
     );
   });
+
+  it('keeps the cached record for a changed DOI named in keepPrevious, and logs it', async () => {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    const { fetchImpl } = openAlex([stub]);
+    const logs: string[] = [];
+    const cache = await fetchCitationCache(['10.1/dup'], {
+      fetchImpl,
+      delayMs: 0,
+      log: (m) => logs.push(m),
+      previous,
+      keepPrevious: new Set(['10.1/dup']),
+    });
+    expect(cache.works, 'a change turned down by --keep-previous must leave the cached record').toEqual({
+      '10.1/dup': entry(work),
+    });
+    expect(logs).toContain(
+      'turned down by --keep-previous, so the cached record is kept:\n  10.1/dup [record changed; count fell sharply]: ' +
+        'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
+    );
+  });
 });
 
 describe('a record OpenAlex returns with no id', () => {
@@ -350,7 +373,7 @@ describe("the order of the cache's DOIs", () => {
   });
 });
 
-describe('the --accept-change warning', () => {
+describe('the warning for a DOI flag that matched no change', () => {
   it('warns when an accepted DOI matched no change, and names it', async () => {
     const previous: CitationCache = {
       generatedAt: '2026-01-01T00:00:00.000Z',
@@ -370,14 +393,45 @@ describe('the --accept-change warning', () => {
         'for them: 10.1/also-none 10.1/no-change',
     );
   });
+
+  it('warns the same way when a --keep-previous DOI matched no change', async () => {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    const { fetchImpl } = openAlex([work]);
+    const logs: string[] = [];
+    await fetchCitationCache(['10.1/dup'], {
+      fetchImpl,
+      delayMs: 0,
+      log: (m) => logs.push(m),
+      previous,
+      keepPrevious: new Set(['10.1/dup', '10.1/not-requested']),
+    });
+    expect(logs, 'a --keep-previous that matched nothing must be named, not dropped').toContain(
+      'WARNING: --keep-previous names DOI(s) with no change to turn down, so it did nothing ' +
+        'for them: 10.1/dup 10.1/not-requested',
+    );
+  });
 });
 
 describe('parseArgs', () => {
   it('reads every form it knows, and skips a lone --', () => {
-    expect(parseArgs([])).toEqual({ acceptChanges: new Set(), noPreviousCache: false });
+    expect(parseArgs([])).toEqual({ acceptChanges: new Set(), keepPrevious: new Set(), noPreviousCache: false });
     expect(
-      parseArgs(['--', '--accept-change=https://doi.org/10.1/A', '--accept-change=10.1/b', '--no-previous-cache']),
-    ).toEqual({ acceptChanges: new Set(['10.1/a', '10.1/b']), noPreviousCache: true });
+      parseArgs([
+        '--',
+        '--accept-change=https://doi.org/10.1/A',
+        '--accept-change=10.1/b',
+        '--keep-previous=https://doi.org/10.1/C',
+        '--keep-previous=10.1/d',
+        '--no-previous-cache',
+      ]),
+    ).toEqual({
+      acceptChanges: new Set(['10.1/a', '10.1/b']),
+      keepPrevious: new Set(['10.1/c', '10.1/d']),
+      noPreviousCache: true,
+    });
   });
 
   it('refuses unknown arguments and malformed forms, naming each one', () => {
@@ -387,6 +441,9 @@ describe('parseArgs', () => {
         '10.1/space-separated',
         '--accept-change=',
         '--accept-change=not-a-doi',
+        '--keep-previous',
+        '--keep-previous=',
+        '--keep-previous=not-a-doi',
         '--no-previous-cache=yes',
         '--accept-drop=10.1/y',
       ]),
@@ -398,12 +455,24 @@ describe('parseArgs', () => {
       'unknown argument: 10.1/space-separated',
       '--accept-change= has an empty value',
       '--accept-change=not-a-doi does not name a DOI',
+      '--keep-previous needs a DOI, written --keep-previous=<doi> with no space',
+      '--keep-previous= has an empty value; write --keep-previous=<doi>',
+      '--keep-previous=not-a-doi does not name a DOI',
       '--no-previous-cache takes no value: --no-previous-cache=yes',
       'unknown argument: --accept-drop=10.1/y',
-      'usage: pnpm --dir site fetch:citations',
+      'usage: pnpm --dir site fetch:citations [--accept-change=<doi> ...] [--keep-previous=<doi> ...]',
     ]) {
       expect(message, `the message must name: ${problem}`).toContain(problem);
     }
+  });
+
+  it('refuses a DOI named by both --accept-change and --keep-previous, however it is spelled', () => {
+    const err = thrown(() =>
+      parseArgs(['--accept-change=10.1/both', '--keep-previous=https://doi.org/10.1/BOTH', '--keep-previous=10.1/one']),
+    );
+    expect(err, 'accepting and turning down one change at once must stop the run').toBeInstanceOf(Error);
+    expect(String(err)).toContain('10.1/both is named by both --accept-change and --keep-previous; choose one');
+    expect(String(err), 'a DOI named by one flag only is not a problem').not.toContain('10.1/one');
   });
 });
 

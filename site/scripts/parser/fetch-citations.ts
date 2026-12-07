@@ -30,7 +30,9 @@
  *   a `cited_by_count` cut sharply, which is what a swap to a stub record looks like.
  *   The guard does not prefer the cached record: the most-cited record is still the
  *   one chosen, and the guard asks for a decision whenever that choice moves. A change
- *   checked and found right is let through with `--accept-change=<doi>`, once per DOI.
+ *   checked and found right is let through with `--accept-change=<doi>`, once per DOI;
+ *   one found wrong is turned down with `--keep-previous=<doi>`, which keeps the DOI's
+ *   record from the cache file on disk for this run. A DOI named by both is refused.
  * - A DOI asked for this run that comes back with no record at all keeps its record
  *   from the cache file on disk, and the run names it, so its badge, license and
  *   edges do not vanish without an error. A DOI no longer asked for is not kept.
@@ -136,50 +138,66 @@ export const CITATION_CACHE_PATH: string = fileURLToPath(
 export type CliOptions = {
   /** bare lowercase DOIs (doiKey) named by `--accept-change=<doi>` */
   acceptChanges: Set<string>;
+  /** bare lowercase DOIs (doiKey) named by `--keep-previous=<doi>` */
+  keepPrevious: Set<string>;
   /** `--no-previous-cache`: run with no cache file to compare against */
   noPreviousCache: boolean;
 };
 
 const USAGE =
-  'usage: pnpm --dir site fetch:citations [--accept-change=<doi> ...] [--no-previous-cache]';
+  'usage: pnpm --dir site fetch:citations [--accept-change=<doi> ...] ' +
+  '[--keep-previous=<doi> ...] [--no-previous-cache]';
 
 /** The shape of a bare lowercase DOI: `10.`, a registrant, a slash, and a suffix. */
 const DOI_SHAPE = /^10\.[^\s/]+\/\S+$/;
+
+/** The flags that each name one DOI, written `<flag>=<doi>`; parseArgs reads them all one way. */
+const DOI_FLAGS = ['--accept-change', '--keep-previous'] as const;
 
 /**
  * Read the command-line arguments, refusing anything it cannot read exactly. It throws,
  * naming every problem at once, on:
  * - any argument it does not know (which is also how a DOI written after a space, as in
  *   `--accept-change 10.1/x`, shows up, beside the bare flag);
- * - `--accept-change` with no `=<doi>`, with an empty value, or with a value that is not
- *   a DOI;
+ * - `--accept-change` or `--keep-previous` with no `=<doi>`, with an empty value, or with
+ *   a value that is not a DOI;
+ * - a DOI named by both `--accept-change` and `--keep-previous`;
  * - `--no-previous-cache` given a value.
  * A lone `--`, the conventional end of options, is skipped.
  */
 export function parseArgs(argv: readonly string[]): CliOptions {
-  const acceptChanges = new Set<string>();
+  const named: Record<(typeof DOI_FLAGS)[number], Set<string>> = {
+    '--accept-change': new Set(),
+    '--keep-previous': new Set(),
+  };
   let noPreviousCache = false;
   const problems: string[] = [];
   for (const arg of argv) {
     if (arg === '--') continue;
-    if (arg === '--no-previous-cache') {
-      noPreviousCache = true;
-    } else if (arg === '--accept-change') {
-      problems.push('--accept-change needs a DOI, written --accept-change=<doi> with no space');
-    } else if (arg.startsWith('--accept-change=')) {
-      const value = arg.slice('--accept-change='.length);
+    const flag = DOI_FLAGS.find((f) => arg === f || arg.startsWith(`${f}=`));
+    if (flag === arg) {
+      problems.push(`${flag} needs a DOI, written ${flag}=<doi> with no space`);
+    } else if (flag) {
+      const value = arg.slice(`${flag}=`.length);
       const key = doiKey(value);
-      if (!value.trim()) problems.push(`${arg} has an empty value; write --accept-change=<doi>`);
+      if (!value.trim()) problems.push(`${arg} has an empty value; write ${flag}=<doi>`);
       else if (!key || !DOI_SHAPE.test(key)) problems.push(`${arg} does not name a DOI`);
-      else acceptChanges.add(key);
+      else named[flag].add(key);
+    } else if (arg === '--no-previous-cache') {
+      noPreviousCache = true;
     } else if (arg.startsWith('--no-previous-cache=')) {
       problems.push(`--no-previous-cache takes no value: ${arg}`);
     } else {
       problems.push(`unknown argument: ${arg}`);
     }
   }
+  const acceptChanges = named['--accept-change'];
+  const keepPrevious = named['--keep-previous'];
+  for (const doi of [...acceptChanges].filter((d) => keepPrevious.has(d)).sort()) {
+    problems.push(`${doi} is named by both --accept-change and --keep-previous; choose one`);
+  }
   if (problems.length > 0) throw new Error(`${problems.join('\n')}\n${USAGE}`);
-  return { acceptChanges, noPreviousCache };
+  return { acceptChanges, keepPrevious, noPreviousCache };
 }
 
 /**
@@ -467,8 +485,9 @@ function describeChange(c: RefreshChange): string {
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
  * `meta.count` differs from the number of results returned, on a returned record that
  * fails CitationCacheWorkSchema (naming its DOI and field), and when `refreshChanges`
- * reports any DOI against `previous` that `acceptChanges` does not name. A DOI in
- * `acceptChanges` that matched no change is named in a logged warning.
+ * reports any DOI against `previous` that neither `acceptChanges` nor `keepPrevious`
+ * names. A DOI in `keepPrevious` with a change keeps its record from `previous`. A DOI in
+ * either that matched no change is named in a logged warning.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
@@ -479,6 +498,7 @@ export async function fetchCitationCache(
     now = new Date().toISOString(),
     previous = null,
     acceptChanges = new Set<string>(),
+    keepPrevious = new Set<string>(),
   }: {
     /** stands in for `fetch` (tests) */
     fetchImpl?: FetchLike;
@@ -492,6 +512,8 @@ export async function fetchCitationCache(
     previous?: CitationCache | null;
     /** bare lowercase DOIs (doiKey) whose record or count may change without failing the run */
     acceptChanges?: ReadonlySet<string>;
+    /** bare lowercase DOIs (doiKey) whose changed record is turned down, keeping `previous`'s */
+    keepPrevious?: ReadonlySet<string>;
   } = {},
 ): Promise<CitationCache> {
   // Every record returned for each DOI, keyed in the order the DOIs first came back.
@@ -581,15 +603,29 @@ export async function fetchCitationCache(
   if (accepted.length > 0) {
     log(`accepted by --accept-change:\n${accepted.map(describeChange).join('\n')}`);
   }
-  const matched = new Set(changes.map((c) => c.doi));
-  const unused = [...acceptChanges].filter((d) => !matched.has(d)).sort();
-  if (unused.length > 0) {
+  const turnedDown = changes.filter((c) => keepPrevious.has(c.doi));
+  for (const c of turnedDown) works[c.doi] = c.before;
+  if (turnedDown.length > 0) {
     log(
-      `WARNING: --accept-change names DOI(s) with no change to accept, so it did nothing ` +
-        `for them: ${unused.join(' ')}`,
+      `turned down by --keep-previous, so the cached record is kept:\n` +
+        `${turnedDown.map(describeChange).join('\n')}`,
     );
   }
-  const blocked = changes.filter((c) => !acceptChanges.has(c.doi));
+  const matched = new Set(changes.map((c) => c.doi));
+  for (const [flag, named] of [
+    ['--accept-change', acceptChanges],
+    ['--keep-previous', keepPrevious],
+  ] as const) {
+    const unused = [...named].filter((d) => !matched.has(d)).sort();
+    if (unused.length > 0) {
+      log(
+        `WARNING: ${flag} names DOI(s) with no change to ` +
+          `${flag === '--accept-change' ? 'accept' : 'turn down'}, so it did nothing ` +
+          `for them: ${unused.join(' ')}`,
+      );
+    }
+  }
+  const blocked = changes.filter((c) => !acceptChanges.has(c.doi) && !keepPrevious.has(c.doi));
   if (blocked.length > 0) {
     throw new Error(
       `the refresh would change ${blocked.length} DOI(s) against the cache file on disk ` +
@@ -597,7 +633,8 @@ export async function fetchCitationCache(
         `${blocked.map(describeChange).join('\n')}\n` +
         `A changed record moves every citation edge of its DOI, and a sharp fall in a count ` +
         `is what a swap to a stub record looks like. Check each on OpenAlex; where the new ` +
-        `record is right, re-run with --accept-change=<doi> for it.`,
+        `record is right, re-run with --accept-change=<doi> for it, and where it is wrong, ` +
+        `with --keep-previous=<doi>, which keeps the cached record for this run.`,
     );
   }
 
@@ -613,7 +650,7 @@ const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
 if (isMain) {
   (async () => {
     try {
-      const { acceptChanges, noPreviousCache } = parseArgs(process.argv.slice(2));
+      const { acceptChanges, keepPrevious, noPreviousCache } = parseArgs(process.argv.slice(2));
       const previous = loadPreviousCache(CITATION_CACHE_PATH, {
         allowMissing: noPreviousCache,
         // eslint-disable-next-line no-console
@@ -638,6 +675,7 @@ if (isMain) {
         log: (m) => console.log('  ' + m),
         previous,
         acceptChanges,
+        keepPrevious,
       });
       writeCitationCache(cache);
       // eslint-disable-next-line no-console
