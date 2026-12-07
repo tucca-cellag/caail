@@ -51,12 +51,23 @@ describe('the committed question set', () => {
     expect(questionSetProblems(committed, entryIds)).toEqual([]);
   });
 
-  it('covers every shape, and its bar is 16 of its 20 questions', () => {
+  it('covers every shape, and its bar is 17 of its 21 questions', () => {
     for (const shape of SHAPES) expect(committed.questions.some((q) => q.shape === shape)).toBe(true);
     // Read from the committed set, so a set that grows or shrinks fails here and
     // this name is corrected with it.
-    expect(committed.questions).toHaveLength(20);
-    expect(rightEntryBar(committed.questions.length)).toBe(16);
+    expect(committed.questions).toHaveLength(21);
+    expect(rightEntryBar(committed.questions.length)).toBe(17);
+  });
+
+  // A report question is only a report question if what it must cite are
+  // reports: one citing a paper or a tool would not test that a model cites a
+  // field report when that is the answer.
+  it('asks each report question for field reports only', () => {
+    const reports = committed.questions.filter((q) => q.shape === 'report');
+    expect(reports.length).toBeGreaterThan(0);
+    for (const q of reports) {
+      for (const id of q.mustCite.flat()) expect(corpus.find((e) => e.id === id)?.kind, `${q.id}: ${id}`).toBe('report');
+    }
   });
 });
 
@@ -84,7 +95,12 @@ describe('questionSetProblems rejects', () => {
     ['a question over the word limit', setOf({ ...good, question: 'word '.repeat(WORD_LIMIT + 1) }), /word limit/],
     ['a corpus date that is not a date', { ...setOf(good), corpusDate: 'today' }, /corpusDate/],
     ['a missing shape', { corpusDate: '2026-11-14', questions: [good] }, /no question of shape dataset/],
-    ['an entry that is not an object, reported rather than thrown', { ...setOf(good), questions: [...setOf(good).questions, null as never] }, /question 5: not an object/],
+    [
+      'an entry that is not an object, reported rather than thrown',
+      { ...setOf(good), questions: [...setOf(good).questions, null as never] },
+      new RegExp(`question ${setOf(good).questions.length + 1}: not an object`),
+    ],
+    ['a missing report question', { ...setOf(good), questions: setOf(good).questions.filter((q) => q.shape !== 'report') }, /no question of shape report/],
   ])('%s', (_, set, problem) => {
     expect(questionSetProblems(set, entryIds).join('\n')).toMatch(problem);
   });

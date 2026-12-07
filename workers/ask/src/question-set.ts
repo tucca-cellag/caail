@@ -32,8 +32,8 @@ import { WORD_LIMIT, wordCount } from './words.ts';
  */
 export const CANDIDATES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/openai/gpt-oss-20b', '@cf/openai/gpt-oss-120b'] as const;
 
-/** The four question shapes the set covers, each in it at least once. */
-export const SHAPES = ['tool', 'dataset', 'method-area', 'term'] as const;
+/** The question shapes the set covers, each in it at least once (questionSetProblems). */
+export const SHAPES = ['tool', 'dataset', 'method-area', 'term', 'report'] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export interface Question {
