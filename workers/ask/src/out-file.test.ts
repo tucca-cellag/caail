@@ -1,13 +1,14 @@
 /**
- * The scoring run's output file, in a fresh temporary directory per test: a
- * refused run removes the empty file it created, and never a file it did not
- * create or one it wrote to.
+ * The scoring run's output file, in a fresh temporary directory per test. The
+ * script deletes nothing: a name in use is refused before anything is sent, the
+ * file is created only at the first write, and a name that appears in between
+ * stops the run at that write.
  */
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createOutFile } from './out-file.ts';
+import { outFileProblem, outFileWriteProblem, outFileWriter } from './out-file.ts';
 
 describe('the output file', () => {
   let dir: string;
@@ -18,60 +19,69 @@ describe('the output file', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('is created empty, before anything is written', () => {
-    createOutFile(path);
-    expect(readFileSync(path, 'utf8')).toBe('');
+  describe('before anything is sent', () => {
+    it('refuses a name already in use, and leaves that file as it was', () => {
+      writeFileSync(path, 'an earlier run');
+      expect(outFileProblem(path)).toBe(`--out ${path} already exists. Name a new file.`);
+      expect(readFileSync(path, 'utf8')).toBe('an earlier run');
+    });
+
+    it('refuses a name whose directory does not exist', () => {
+      expect(outFileProblem(join(dir, 'missing', 'scores.json'))).toMatch(/its directory .* does not exist or cannot be written to/);
+    });
+
+    it('accepts a new name in a directory that exists, and creates nothing', () => {
+      expect(outFileProblem(path)).toBeNull();
+      expect(existsSync(path)).toBe(false);
+    });
   });
 
-  it('refuses a name already in use, and leaves that file as it was', () => {
-    writeFileSync(path, 'an earlier run');
-    expect(() => createOutFile(path)).toThrow(/EEXIST/);
-    expect(readFileSync(path, 'utf8')).toBe('an earlier run');
+  describe('the writer', () => {
+    // A run refused after the check and before its first write (an index
+    // check, a failed read) never wrote, so there is nothing to clean up.
+    it('creates no file until it first writes, so a refused run leaves none', () => {
+      outFileWriter(path);
+      expect(existsSync(path)).toBe(false);
+    });
+
+    it('creates the file at the first write, and later writes replace its contents', () => {
+      const out = outFileWriter(path);
+      out.write('one\n');
+      expect(readFileSync(path, 'utf8')).toBe('one\n');
+      out.write('two\n');
+      expect(readFileSync(path, 'utf8')).toBe('two\n');
+    });
+
+    // The race: the name was free at the check and taken by the first write.
+    it('refuses at the first write a file that appeared after the check, and leaves it as it was', () => {
+      expect(outFileProblem(path)).toBeNull();
+      const out = outFileWriter(path);
+      writeFileSync(path, 'someone else');
+      expect(() => out.write('this run')).toThrow(expect.objectContaining({ code: 'EEXIST' }));
+      expect(readFileSync(path, 'utf8')).toBe('someone else');
+    });
   });
 
-  it('is removed by a refused run while still empty, so its name can be used again', () => {
-    const out = createOutFile(path);
-    expect(out.discardIfEmpty()).toBe(true);
-    expect(existsSync(path)).toBe(false);
-    expect(() => createOutFile(path)).not.toThrow();
-  });
+  describe('a failed write', () => {
+    it('reports the race, naming the requests already sent', () => {
+      const out = outFileWriter(path);
+      writeFileSync(path, 'someone else');
+      let error: unknown;
+      try {
+        out.write('this run');
+      } catch (err) {
+        error = err;
+      }
+      expect(outFileWriteProblem(path, error, { workersAi: 9, vectorize: 4 })).toBe(
+        `--out ${path} was created by something else after this run checked it, so this run stopped rather than overwrite it, ` +
+          'and saved nothing. 13 requests had been sent (9 to Workers AI, 4 to Vectorize).',
+      );
+    });
 
-  it('is kept once the run has written to it, even if what it wrote is empty', () => {
-    const out = createOutFile(path);
-    out.write('{"questions":[]}\n');
-    expect(out.discardIfEmpty()).toBe(false);
-    expect(readFileSync(path, 'utf8')).toBe('{"questions":[]}\n');
-
-    const other = join(dir, 'empty.json');
-    const blank = createOutFile(other);
-    blank.write('');
-    expect(blank.discardIfEmpty()).toBe(false);
-    expect(existsSync(other)).toBe(true);
-  });
-
-  it('is kept when something else has written to it', () => {
-    const out = createOutFile(path);
-    appendFileSync(path, 'not this run');
-    expect(out.discardIfEmpty()).toBe(false);
-    expect(readFileSync(path, 'utf8')).toBe('not this run');
-  });
-
-  // Same name, another file: moved away, and an empty one made in its place by
-  // someone else. It is not the file this run created, so not this run's to
-  // remove. The original is moved rather than deleted, so it keeps its inode
-  // and the new file cannot be given the same one.
-  it('leaves an empty file at its path that this run did not create', () => {
-    const out = createOutFile(path);
-    renameSync(path, join(dir, 'moved.json'));
-    writeFileSync(path, '');
-    expect(out.discardIfEmpty()).toBe(false);
-    expect(existsSync(path)).toBe(true);
-    expect(existsSync(join(dir, 'moved.json'))).toBe(true);
-  });
-
-  it('does not throw when the file is already gone', () => {
-    const out = createOutFile(path);
-    unlinkSync(path);
-    expect(out.discardIfEmpty()).toBe(false);
+    it('reports any other failure with its reason and the requests sent', () => {
+      expect(outFileWriteProblem(path, new Error('ENOSPC: no space left on device'), { workersAi: 1, vectorize: 2 })).toBe(
+        `--out ${path} could not be written (ENOSPC: no space left on device), so this run stopped. 3 requests had been sent (1 to Workers AI, 2 to Vectorize).`,
+      );
+    });
   });
 });

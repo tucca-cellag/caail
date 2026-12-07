@@ -33,9 +33,11 @@
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
  * gives no entries, since no candidate can answer it.
  * The output file is rewritten after every question, so a run cut short keeps
- * what it reached. A run refused before it writes anything (either index
- * check, or a failed read of the index) removes the empty file it created, so
- * the name can be used again; it never removes a file it did not create.
+ * what it reached. A name already in use is refused before anything is sent,
+ * and the file is created only at the first write, with the `wx` flag
+ * (out-file.ts), so a run refused before then leaves no file, and the script
+ * never deletes one. A file of that name that appears during the run stops it
+ * at the first write, naming the requests already sent.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
@@ -49,7 +51,7 @@ import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from '
 import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS } from '../src/settings.ts';
 import { callWorkersAi, workersAiCode } from '../src/workers-ai.ts';
 import { vectorId } from '../src/ids.ts';
-import { createOutFile, type OutFile } from '../src/out-file.ts';
+import { outFileProblem, outFileWriteProblem, outFileWriter } from '../src/out-file.ts';
 import {
   CANDIDATES,
   ENTRY_READ_BATCH,
@@ -145,30 +147,26 @@ if (!outPath || outPath.startsWith('--') || !accountId || !apiToken) {
   process.exit(1);
 }
 // pnpm --dir runs this from workers/ask, so a relative --out is resolved where
-// the command was typed (INIT_CWD), not inside the repo. The file is created
-// now, before anything is sent, and must not exist yet, so an earlier run's
-// results are never overwritten; it is rewritten after every question, so a
-// run cut short keeps what it reached. A run refused before its first question
-// removes it again while it is still empty (refuse, below).
+// the command was typed (INIT_CWD), not inside the repo. A name already in use,
+// or a directory that cannot take the file, is refused here, before anything
+// is sent. The file itself is created at the first write (out-file.ts), so a
+// refusal before then leaves nothing behind, and the script deletes nothing.
 const outFile = resolve(process.env.INIT_CWD ?? process.cwd(), outPath);
-let out: OutFile;
-try {
-  out = createOutFile(outFile);
-} catch (err) {
-  console.error(`\n--out ${outFile}: cannot be created, or already exists (${(err as Error).message}). Name a new file. Nothing was sent.`);
+const outProblem = outFileProblem(outFile);
+if (outProblem !== null) {
+  console.error(`\n${outProblem} Nothing was sent.`);
+  process.exit(1);
+}
+const out = outFileWriter(outFile);
+
+/** Stop a run refused before its first write: there is no output file to clean up. */
+function refuse(message: string): never {
+  console.error(message);
   process.exit(1);
 }
 
-/**
- * Stop a run refused after the output file was created and before anything
- * was written to it, removing that file while it is still the empty one this
- * run created (out-file.ts), so its name can be used again.
- */
-function refuse(message: string): never {
-  const removed = out.discardIfEmpty();
-  console.error(`${message}${removed ? ` ${outFile} was removed, as nothing was written to it.` : ''}`);
-  process.exit(1);
-}
+/** Every request this run has sent, by service, counted where each is sent (post, below). */
+const sent = { workersAi: 0, vectorize: 0 };
 
 /** Before every Workers AI call, each question's embedding included: one run is sequential and well inside the documented per-minute limits. */
 const SPACING_MS = 1_000;
@@ -190,6 +188,8 @@ function restBindings(account: string, token: string): { AI: AiBinding; INDEX: I
   // Every call is given up on after CALL_TIMEOUT_MS, Vectorize's included, which
   // retrieve() passes no signal to.
   async function post(step: string, url: string, body: unknown, signal: AbortSignal = AbortSignal.timeout(CALL_TIMEOUT_MS)): Promise<unknown> {
+    if (url.startsWith(indexUrl)) sent.vectorize += 1;
+    else sent.workersAi += 1;
     const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -345,10 +345,20 @@ function summary() {
   };
 }
 
+/**
+ * Write everything so far. The first call creates the file (out-file.ts); if
+ * that fails, a file of the name having appeared since the check above, or any
+ * write fails, the run stops and says how many requests it had sent.
+ */
 function save() {
-  out.write(
-    `${JSON.stringify({ corpusDate, indexCorpusDate: meta?.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
-  );
+  try {
+    out.write(
+      `${JSON.stringify({ corpusDate, indexCorpusDate: meta?.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
+    );
+  } catch (err) {
+    console.error(`\n${outFileWriteProblem(outFile, err, sent)}`);
+    process.exit(1);
+  }
 }
 
 run: for (const q of set.questions) {
