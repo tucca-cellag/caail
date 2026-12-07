@@ -11,6 +11,7 @@ import type { RetrievedEntry } from './retrieval.ts';
 import {
   CANDIDATES,
   SHAPES,
+  candidatesArg,
   linksIn,
   questionSetProblems,
   requestPlan,
@@ -204,6 +205,49 @@ describe('requestPlan', () => {
 
   it('adds a fetch by id only for a question that names an entry', () => {
     expect(requestPlan(qs('names one', 'plain'), (q) => q.startsWith('names'), CANDIDATES).vectorize.fetchesById).toBe(1);
+  });
+
+  // The plan printed for --model is what a person approves, so it must count
+  // one model call per question, and retrieval exactly as for every candidate.
+  it('counts one model call per question when one candidate is scored, and the same retrieval', () => {
+    const every = requestPlan(qs('a', 'b', 'c'), () => false, CANDIDATES);
+    const one = requestPlan(qs('a', 'b', 'c'), () => false, candidatesArg(['--model', CANDIDATES[1]]));
+    expect(one.candidates).toBe(1);
+    expect(one.workersAi).toEqual({ embeddings: 3, modelCalls: 3, total: 6 });
+    expect(one.vectorize).toEqual(every.vectorize);
+    expect(every.total - one.total).toBe(3 * (CANDIDATES.length - 1));
+  });
+});
+
+// What scripts/score-questions.ts reads from its command line, before it
+// prints the plan or sends anything.
+describe('the --model argument', () => {
+  it.each<[string[], readonly string[]]>([
+    [[], CANDIDATES],
+    [['--send', '--out', 'x.json'], CANDIDATES],
+    [['--model', CANDIDATES[0]], [CANDIDATES[0]]],
+    [[`--model=${CANDIDATES[2]}`], [CANDIDATES[2]]],
+    [['--send', '--model', CANDIDATES[1], '--out', 'x.json'], [CANDIDATES[1]]],
+  ])('reads %j as %j', (args, expected) => {
+    expect(candidatesArg(args)).toEqual(expected);
+  });
+
+  it.each<[string[], RegExp]>([
+    [['--model', '@cf/meta/llama-3.1-8b-instruct'], /takes one of the candidates .*, not "@cf\/meta\/llama-3.1-8b-instruct"$/],
+    [['--model', 'gemma-4-26b-a4b-it'], /not "gemma-4-26b-a4b-it"$/],
+    [['--model', CANDIDATES[0].toUpperCase()], /takes one of the candidates/],
+    [['--model'], /not nothing$/],
+    [['--model='], /not nothing$/],
+    [['--model', '--send'], /not "--send"$/],
+    [['--model', CANDIDATES[0], '--model', CANDIDATES[1]], /more than once/],
+    [[`--model=${CANDIDATES[0]}`, '--model', CANDIDATES[0]], /more than once/],
+    [['--models', CANDIDATES[0]], /unknown argument --models/],
+  ])('refuses %j', (args, message) => {
+    expect(() => candidatesArg(args)).toThrow(message);
+  });
+
+  it('names every candidate in its refusal, so the right id is on the page', () => {
+    expect(() => candidatesArg(['--model', 'x'])).toThrow(CANDIDATES.join(', '));
   });
 });
 

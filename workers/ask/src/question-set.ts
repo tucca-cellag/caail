@@ -31,6 +31,34 @@ import { WORD_LIMIT, wordCount } from './words.ts';
  * candidate is scored the way the Worker would run it.
  */
 export const CANDIDATES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/openai/gpt-oss-20b', '@cf/openai/gpt-oss-120b'] as const;
+export type Candidate = (typeof CANDIDATES)[number];
+
+const MODEL_FLAG = '--model';
+
+/**
+ * The candidates a scoring run scores: every one, or the one named as
+ * --model <id> or --model=<id>, which must be one of CANDIDATES. Read before
+ * the plan is printed, so the plan counts the run that will be sent. A model
+ * outside CANDIDATES, a missing id, the flag given twice, or another argument
+ * starting with the flag's name is refused, and nothing is sent.
+ */
+export function candidatesArg(args: readonly string[]): readonly Candidate[] {
+  const at = args.flatMap((arg, i) => (arg.startsWith(MODEL_FLAG) ? [i] : []));
+  if (at.length === 0) return CANDIDATES;
+  if (at.length > 1) throw new Error(`score: ${MODEL_FLAG} is given more than once`);
+  const arg = args[at[0]];
+  let value: string | undefined;
+  if (arg === MODEL_FLAG) value = args[at[0] + 1];
+  else if (arg.startsWith(`${MODEL_FLAG}=`)) value = arg.slice(MODEL_FLAG.length + 1);
+  else throw new Error(`score: unknown argument ${arg}; the flag is ${MODEL_FLAG} <id> or ${MODEL_FLAG}=<id>`);
+  const candidate = CANDIDATES.find((model) => model === value);
+  if (candidate === undefined) {
+    throw new Error(
+      `score: ${MODEL_FLAG} takes one of the candidates (${CANDIDATES.join(', ')}), not ${value ? JSON.stringify(value) : 'nothing'}`,
+    );
+  }
+  return [candidate];
+}
 
 /** The question shapes the set covers, each in it at least once (questionSetProblems). */
 export const SHAPES = ['tool', 'dataset', 'method-area', 'term', 'report'] as const;

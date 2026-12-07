@@ -4,12 +4,15 @@
  *
  *   pnpm --dir workers/ask run score:plan                 # print every request a run would send; sends nothing
  *   pnpm --dir workers/ask run score:run --out <file>     # send them, and write every answer to <file>
+ *   either of the above with --model <id>                 # score one of CANDIDATES only
  *
  * Run by hand, like the index build, and only once the request count has been
  * approved: every run spends Workers AI allocation. Without --send it only
- * prints the plan. With --send it reads CLOUDFLARE_ACCOUNT_ID and
- * CLOUDFLARE_API_TOKEN from the environment (the index build's token, with
- * Workers AI and Vectorize permission); neither value is printed.
+ * prints the plan, counted for the candidates it will score, so the count
+ * approved is the count of the run sent with the same --model. With --send it
+ * reads CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from the environment
+ * (the index build's token, with Workers AI and Vectorize permission); neither
+ * value is printed.
  *
  * What it shares with the Worker, so the system scored is the system that runs:
  * the lookup over the committed API, `retrieve` (both halves, the site and
@@ -39,6 +42,7 @@ import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS, builtWithTheseSettin
 import { callWorkersAi, workersAiCode } from '../src/workers-ai.ts';
 import {
   CANDIDATES,
+  candidatesArg,
   questionSetProblems,
   requestPlan,
   rightEntryBar,
@@ -47,6 +51,15 @@ import {
   type AnswerScore,
   type QuestionSet,
 } from '../src/question-set.ts';
+
+// Read first, so a bad --model is refused before anything else is done.
+let scored: readonly string[];
+try {
+  scored = candidatesArg(process.argv.slice(2));
+} catch (err) {
+  console.error(`${(err as Error).message}. Nothing was sent.`);
+  process.exit(1);
+}
 
 const API_DIR = new URL('../../../site/public/api/', import.meta.url);
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, API_DIR), 'utf8'));
@@ -82,16 +95,20 @@ if (set.corpusDate !== corpusDate) {
   );
 }
 
-const plan = requestPlan(set.questions, (q) => lookup.match(q).length > 0, CANDIDATES);
+const plan = requestPlan(set.questions, (q) => lookup.match(q).length > 0, scored);
+const scoring =
+  scored.length === CANDIDATES.length
+    ? `candidates, cheapest first: ${scored.join(', ')}`
+    : `scoring ${scored.join(', ')} only (--model), of the ${CANDIDATES.length} candidates`;
 console.log(
   [
-    `Question set: ${plan.questions} questions, corpus ${corpusDate}; candidates, cheapest first: ${CANDIDATES.join(', ')}.`,
+    `Question set: ${plan.questions} questions, corpus ${corpusDate}; ${scoring}.`,
     `Bar: the right entry on at least ${rightEntryBar(plan.questions)} of ${plan.questions}, and no outside http(s) link on any.`,
     '',
     `Requests a run sends, at most: ${plan.total}.`,
     `  Workers AI: ${plan.workersAi.total} = ${plan.workersAi.embeddings} question embeddings + ${plan.workersAi.modelCalls} model calls (${plan.questions} x ${plan.candidates}).`,
     `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
-    `  Each model call asks for at most ${modelInput(CANDIDATES[0], [], '').max_tokens} output tokens.`,
+    `  Each model call asks for at most ${modelInput(scored[0], [], '').max_tokens} output tokens.`,
   ].join('\n'),
 );
 
@@ -261,7 +278,7 @@ const startedAt = new Date().toISOString();
  */
 function summary() {
   const byId = new Map(results.map((r) => [r.id, r]));
-  const tallies = CANDIDATES.map((model) => ({
+  const tallies = scored.map((model) => ({
     ...tally(model, set.questions.map((q) => byId.get(q.id)?.answers[model]?.score ?? null)),
     overDeadline: results.filter((r) => r.answers[model]?.answer != null && !r.answers[model].withinDeadline).length,
   }));
@@ -275,7 +292,7 @@ function summary() {
 function save() {
   writeFileSync(
     outFile,
-    `${JSON.stringify({ corpusDate, indexCorpusDate: meta.corpusDate, startedAt, stoppedAt, candidates: CANDIDATES, ...summary(), questions: results }, null, 2)}\n`,
+    `${JSON.stringify({ corpusDate, indexCorpusDate: meta.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
   );
 }
 
@@ -326,7 +343,7 @@ run: for (const q of set.questions) {
     stoppedAt = `${q.id}, retrieval: no entries, so the Worker would answer 503 and no candidate can pass`;
     break;
   }
-  for (const model of CANDIDATES) {
+  for (const model of scored) {
     await pause(SPACING_MS);
     const t1 = Date.now();
     try {
