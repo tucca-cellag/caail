@@ -33,12 +33,14 @@
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
  * gives no entries, since no candidate can answer it.
  * The output file is rewritten after every question, so a run cut short keeps
- * what it reached.
+ * what it reached. A run refused before it writes anything (either index
+ * check, or a failed read of the index) removes the empty file it created, so
+ * the name can be used again; it never removes a file it did not create.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
  */
-import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildCorpus, corpusDateOf, type ApiFiles, type CorpusEntry } from '../src/corpus.ts';
 import { buildLookup } from '../src/lookup.ts';
@@ -47,6 +49,7 @@ import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from '
 import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS } from '../src/settings.ts';
 import { callWorkersAi, workersAiCode } from '../src/workers-ai.ts';
 import { vectorId } from '../src/ids.ts';
+import { createOutFile, type OutFile } from '../src/out-file.ts';
 import {
   CANDIDATES,
   ENTRY_READ_BATCH,
@@ -145,12 +148,25 @@ if (!outPath || outPath.startsWith('--') || !accountId || !apiToken) {
 // the command was typed (INIT_CWD), not inside the repo. The file is created
 // now, before anything is sent, and must not exist yet, so an earlier run's
 // results are never overwritten; it is rewritten after every question, so a
-// run cut short keeps what it reached.
+// run cut short keeps what it reached. A run refused before its first question
+// removes it again while it is still empty (refuse, below).
 const outFile = resolve(process.env.INIT_CWD ?? process.cwd(), outPath);
+let out: OutFile;
 try {
-  closeSync(openSync(outFile, 'wx'));
+  out = createOutFile(outFile);
 } catch (err) {
   console.error(`\n--out ${outFile}: cannot be created, or already exists (${(err as Error).message}). Name a new file. Nothing was sent.`);
+  process.exit(1);
+}
+
+/**
+ * Stop a run refused after the output file was created and before anything
+ * was written to it, removing that file while it is still the empty one this
+ * run created (out-file.ts), so its name can be used again.
+ */
+function refuse(message: string): never {
+  const removed = out.discardIfEmpty();
+  console.error(`${message}${removed ? ` ${outFile} was removed, as nothing was written to it.` : ''}`);
   process.exit(1);
 }
 
@@ -251,13 +267,15 @@ const isLimit = (err: unknown) =>
 const errorLine = (err: unknown) => (err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const record = await env.INDEX.getByIds([CORPUS_RECORD_ID]);
+let record: StoredVector[];
+try {
+  record = await env.INDEX.getByIds([CORPUS_RECORD_ID]);
+} catch (err) {
+  refuse(`\nReading the index's corpus record failed: ${errorLine(err)}. One request was sent; nothing more.`);
+}
 const meta = record.find((vector) => vector.id === CORPUS_RECORD_ID)?.metadata ?? null;
 const recordProblem = corpusRecordProblem(meta, { corpusDate, documents: corpus.length });
-if (recordProblem !== null) {
-  console.error(`\n${recordProblem} One request was sent; nothing more.`);
-  process.exit(1);
-}
+if (recordProblem !== null) refuse(`\n${recordProblem} One request was sent; nothing more.`);
 
 // The corpus record names the corpus date, the embedding settings and the
 // document count, not what each entry holds, so an index built before a change
@@ -278,17 +296,10 @@ try {
     storedEntries.push(...(await env.INDEX.getByIds(batch)));
   }
 } catch (err) {
-  console.error(
-    `\nReading the expected entries from the index failed: ${errorLine(err)}. ` +
-      `${1 + entryReadsSent} requests were sent; nothing more.`,
-  );
-  process.exit(1);
+  refuse(`\nReading the expected entries from the index failed: ${errorLine(err)}. ${1 + entryReadsSent} requests were sent; nothing more.`);
 }
 const stale = staleEntriesProblem(staleEntries(expected, storedEntries));
-if (stale !== null) {
-  console.error(`\n${stale} ${1 + entryReadsSent} requests were sent; nothing more.`);
-  process.exit(1);
-}
+if (stale !== null) refuse(`\n${stale} ${1 + entryReadsSent} requests were sent; nothing more.`);
 
 interface AnswerRecord {
   answer: string | null;
@@ -335,8 +346,7 @@ function summary() {
 }
 
 function save() {
-  writeFileSync(
-    outFile,
+  out.write(
     `${JSON.stringify({ corpusDate, indexCorpusDate: meta?.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
   );
 }
