@@ -25,9 +25,9 @@
  *
  * Before any question is embedded it checks the index twice, and stops on a
  * mismatch: its corpus record must name this checkout's corpus date,
- * embedding settings and document count (corpusRecordProblem), and every entry the set expects must be stored, field
- * for field, as this checkout builds it, which the record cannot vouch for
- * (staleEntries).
+ * embedding settings and document count (corpusRecordProblem), and every
+ * entry the set expects must be stored, field for field, as this checkout
+ * builds it, which the record cannot vouch for (staleEntries).
  *
  * Stops at the first Workers AI limit (3036, the daily allocation; 3040,
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
