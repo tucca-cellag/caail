@@ -35,6 +35,10 @@
  *   from the cache file on disk, and the run names it, so its badge, license and
  *   edges do not vanish without an error. A DOI no longer asked for is not kept.
  *
+ * Every guard above compares against the cache file on disk, so the run refuses to
+ * start when that file is unreadable, and when it is missing unless
+ * `--no-previous-cache` says to fetch without one (`loadPreviousCache`).
+ *
  * The testable core (fetchCitationCache) is importable and side-effect-free;
  * the file write + DOI gathering happen only under the isMain CLI guard.
  */
@@ -117,6 +121,71 @@ const DROP_MIN = 5;
 export const CITATION_CACHE_PATH: string = fileURLToPath(
   new URL('./citation-cache.json', import.meta.url),
 );
+
+/** How to put the committed cache back, from the repository root. */
+const RESTORE_CACHE = 'git checkout origin/main -- site/scripts/parser/citation-cache.json';
+
+/**
+ * Read the cache file the guards compare against.
+ *
+ * - A file that is not JSON, or not a citation cache, throws a message naming the file
+ *   and how to restore it, whatever `allowMissing` says.
+ * - A missing file throws unless `allowMissing` (the `--no-previous-cache` flag). With it,
+ *   `warn` says loudly that nothing will be compared, and null is returned.
+ * - `allowMissing` with a file present throws too: the flag is for running without a
+ *   file, and accepting it beside one would switch the guards off for nothing.
+ */
+export function loadPreviousCache(
+  path: string,
+  {
+    allowMissing = false,
+    warn = () => {},
+  }: { allowMissing?: boolean; warn?: (msg: string) => void } = {},
+): CitationCache | null {
+  if (!existsSync(path)) {
+    if (!allowMissing) {
+      throw new Error(
+        `no cache file at ${path}, so the refresh would have nothing to compare against and ` +
+          `every guard would be off. Restore it from the repository root with ` +
+          `${RESTORE_CACHE}, or re-run with --no-previous-cache to fetch without one.`,
+      );
+    }
+    warn(
+      `WARNING: no cache file at ${path} and --no-previous-cache is set, so nothing is ` +
+        `compared: no changed record or falling count is caught, and no DOI OpenAlex leaves ` +
+        `out keeps a previous record.`,
+    );
+    return null;
+  }
+  if (allowMissing) {
+    throw new Error(
+      `--no-previous-cache is set but a cache file exists at ${path}. Drop the flag so the ` +
+        `refresh is compared against it.`,
+    );
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf-8'));
+  } catch (err) {
+    throw new Error(
+      `the cache file at ${path} is not valid JSON ` +
+        `(${err instanceof Error ? err.message : String(err)}). ` +
+        `Restore it from the repository root with ${RESTORE_CACHE} and re-run.`,
+    );
+  }
+  const parsed = CitationCacheSchema.safeParse(raw);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .slice(0, 3)
+      .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+      .join('; ');
+    throw new Error(
+      `the cache file at ${path} is not a valid citation cache (${issues}). ` +
+        `Restore it from the repository root with ${RESTORE_CACHE} and re-run.`,
+    );
+  }
+  return parsed.data;
+}
 
 /** `&mailto=…` query fragment when OPENALEX_MAILTO is set, else ''. */
 function mailtoParam(): string {
@@ -419,9 +488,11 @@ if (isMain) {
         `fetch:citations — querying OpenAlex for ${withDoi} DOIs (papers + catalog + dataset entries + related versions) ` +
           `(${process.env.OPENALEX_MAILTO ? 'polite pool' : 'common pool; set OPENALEX_MAILTO for the polite pool'})`,
       );
-      const previous = existsSync(CITATION_CACHE_PATH)
-        ? CitationCacheSchema.parse(JSON.parse(readFileSync(CITATION_CACHE_PATH, 'utf-8')))
-        : null;
+      const previous = loadPreviousCache(CITATION_CACHE_PATH, {
+        allowMissing: process.argv.slice(2).includes('--no-previous-cache'),
+        // eslint-disable-next-line no-console
+        warn: (m) => console.warn(m),
+      });
       const acceptChanges = new Set(
         process.argv.slice(2).flatMap((arg) => {
           const m = /^--accept-change=(.+)$/.exec(arg);

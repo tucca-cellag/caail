@@ -3,12 +3,17 @@
  * stubbed network. Nothing here contacts OpenAlex.
  */
 
-import { describe, it, expect } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 
 import { doiKey, type CitationCache, type CitationCacheWork } from './citations.js';
 import {
   compareRecords,
   fetchCitationCache,
+  loadPreviousCache,
   refreshChanges,
   type FetchLike,
 } from './fetch-citations.js';
@@ -28,6 +33,18 @@ const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: 
  * says why when the code under test resolves.
  */
 const rejection = (p: Promise<unknown>): Promise<unknown> => p.then(() => null, (e: unknown) => e);
+
+/** What a call throws, or null when it returns: the synchronous twin of `rejection`. */
+const thrown = (f: () => unknown): unknown => {
+  try {
+    f();
+    return null;
+  } catch (e) {
+    return e;
+  }
+};
+
+const RESTORE = 'git checkout origin/main -- site/scripts/parser/citation-cache.json';
 
 /**
  * A stand-in for OpenAlex's works endpoint over a fixed set of records. It answers a
@@ -357,5 +374,71 @@ describe('refreshChanges', () => {
 
   it('reports nothing without a previous cache', () => {
     expect(refreshChanges(null, cacheOf({ '10.1/a': 2 }).works)).toEqual([]);
+  });
+});
+
+describe('loadPreviousCache', () => {
+  let dir = '';
+  let path = '';
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'caail-fetch-citations-'));
+    path = join(dir, 'citation-cache.json');
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const valid: CitationCache = {
+    generatedAt: '2026-01-01T00:00:00.000Z',
+    works: { '10.1/dup': entry(work) },
+  };
+
+  it('reads a valid cache file', () => {
+    writeFileSync(path, JSON.stringify(valid));
+    expect(loadPreviousCache(path)).toEqual(valid);
+  });
+
+  it('refuses a file that is not JSON, naming the file and how to restore it', () => {
+    writeFileSync(path, '{ "generatedAt": ');
+    const err = thrown(() => loadPreviousCache(path));
+    expect(err, 'a broken cache file must stop the run').toBeInstanceOf(Error);
+    expect(String(err), 'the message must name the file and say it is not JSON').toContain(
+      `the cache file at ${path} is not valid JSON`,
+    );
+    expect(String(err), 'the message must say how to restore the file').toContain(RESTORE);
+  });
+
+  it('refuses JSON that is not a citation cache, naming the file, the field and how to restore it', () => {
+    writeFileSync(
+      path,
+      JSON.stringify({ generatedAt: 'x', works: { '10.1/a': { openalexId: '', referencedWorks: [] } } }),
+    );
+    const err = thrown(() => loadPreviousCache(path));
+    expect(err, 'a cache file that fails the schema must stop the run').toBeInstanceOf(Error);
+    expect(String(err), 'the message must name the file and the field').toContain(
+      `the cache file at ${path} is not a valid citation cache (works.10.1/a.openalexId:`,
+    );
+    expect(String(err), 'the message must say how to restore the file').toContain(RESTORE);
+  });
+
+  it('refuses a missing file unless --no-previous-cache is given', () => {
+    const err = thrown(() => loadPreviousCache(path));
+    expect(err, 'a missing cache must not switch the guards off silently').toBeInstanceOf(Error);
+    expect(String(err)).toContain(`no cache file at ${path}`);
+    expect(String(err)).toContain('--no-previous-cache');
+    expect(String(err)).toContain(RESTORE);
+  });
+
+  it('runs without a file under --no-previous-cache, and says so loudly', () => {
+    const warnings: string[] = [];
+    expect(loadPreviousCache(path, { allowMissing: true, warn: (m) => warnings.push(m) })).toBeNull();
+    expect(warnings).toEqual([
+      expect.stringContaining(`WARNING: no cache file at ${path} and --no-previous-cache is set`),
+    ]);
+  });
+
+  it('refuses --no-previous-cache beside a cache file that exists', () => {
+    writeFileSync(path, JSON.stringify(valid));
+    const err = thrown(() => loadPreviousCache(path, { allowMissing: true }));
+    expect(err, 'the flag must not switch the guards off while a cache file exists').toBeInstanceOf(Error);
+    expect(String(err)).toContain(`--no-previous-cache is set but a cache file exists at ${path}`);
   });
 });
