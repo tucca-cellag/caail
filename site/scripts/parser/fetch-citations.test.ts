@@ -1,0 +1,239 @@
+/**
+ * fetch-citations.test.ts: the OpenAlex lookups behind citation-cache.json, against a
+ * stubbed network. Nothing here contacts OpenAlex.
+ */
+
+import { describe, it, expect } from 'vitest';
+
+import { doiKey, type CitationCache, type CitationCacheWork } from './citations.js';
+import {
+  compareRecords,
+  countDrops,
+  fetchCitationCache,
+  type FetchLike,
+} from './fetch-citations.js';
+
+type OpenAlexRecord = {
+  id: string;
+  doi: string;
+  cited_by_count?: number;
+  referenced_works?: string[];
+};
+
+const ok = (body: unknown) => ({ ok: true, status: 200, statusText: 'OK', json: async () => body });
+
+/**
+ * What a promise rejects with, or null when it resolves. Used instead of `.rejects`, whose
+ * failure does not print the assertion's message, so a test that expects a throw still
+ * says why when the code under test resolves.
+ */
+const rejection = (p: Promise<unknown>): Promise<unknown> => p.then(() => null, (e: unknown) => e);
+
+/**
+ * A stand-in for OpenAlex's works endpoint over a fixed set of records. It answers a
+ * `doi:` OR-filter with every matching record in the order given, cut to the page size
+ * the request asked for, and reports the full number of matches in `meta.count`, as
+ * OpenAlex does. Records every URL asked.
+ */
+function openAlex(records: OpenAlexRecord[]) {
+  const urls: string[] = [];
+  const fetchImpl: FetchLike = async (url) => {
+    urls.push(url);
+    const params = new URL(url).searchParams;
+    const wanted = new Set((params.get('filter') ?? '').replace(/^doi:/, '').split('|'));
+    const matches = records.filter((r) => wanted.has(doiKey(r.doi) ?? ''));
+    const perPage = Number(params.get('per-page') ?? 25);
+    return ok({ meta: { count: matches.length }, results: matches.slice(0, perPage) });
+  };
+  return { urls, fetchImpl };
+}
+
+/** The cache entry a record becomes. */
+const entry = (r: OpenAlexRecord): CitationCacheWork => ({
+  openalexId: r.id,
+  referencedWorks: r.referenced_works ?? [],
+  citedByCount: r.cited_by_count ?? null,
+  isOa: null,
+  license: null,
+});
+
+/** A cache holding one record per DOI with the given counts. */
+const cacheOf = (counts: Record<string, number>): CitationCache => ({
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  works: Object.fromEntries(
+    Object.entries(counts).map(([doi, n], k) => [
+      doi,
+      entry({ id: `https://openalex.org/W${k + 1}`, doi, cited_by_count: n }),
+    ]),
+  ),
+});
+
+// Two OpenAlex records for one DOI: the work itself, and a stub. The stub has the lower
+// id, so only the citation count can pick the work over it.
+const work: OpenAlexRecord = {
+  id: 'https://openalex.org/W200',
+  doi: 'https://doi.org/10.1/dup',
+  cited_by_count: 74,
+  referenced_works: ['https://openalex.org/W9'],
+};
+const stub: OpenAlexRecord = {
+  id: 'https://openalex.org/W100',
+  doi: 'https://doi.org/10.1/DUP',
+  cited_by_count: 2,
+  referenced_works: [],
+};
+
+describe('fetchCitationCache', () => {
+  it('keeps the most-cited of several records for one DOI, whichever order they come back in', async () => {
+    for (const order of [[stub, work], [work, stub]]) {
+      const { fetchImpl } = openAlex(order);
+      const logs: string[] = [];
+      const cache = await fetchCitationCache(['10.1/dup'], {
+        fetchImpl,
+        delayMs: 0,
+        log: (m) => logs.push(m),
+      });
+      expect(
+        cache.works,
+        `duplicate records for one DOI must resolve to the most-cited, not to the last one ` +
+          `written (returned as ${order.map((r) => r.id).join(', ')})`,
+      ).toEqual({ '10.1/dup': entry(work) });
+      expect(logs).toContain(
+        '2 OpenAlex records for 10.1/dup: https://openalex.org/W200 (cited by 74), ' +
+          'https://openalex.org/W100 (cited by 2); kept https://openalex.org/W200',
+      );
+    }
+  });
+
+  it('keeps a duplicate that lands past the 50th result of a 50-DOI batch', async () => {
+    const singles: OpenAlexRecord[] = Array.from({ length: 49 }, (_, k) => ({
+      id: `https://openalex.org/W${1000 + k}`,
+      doi: `https://doi.org/10.1/s${k}`,
+      cited_by_count: 1,
+    }));
+    // 50 DOIs, 51 records, and the work is the 51st.
+    const { urls, fetchImpl } = openAlex([...singles, stub, work]);
+    const cache = await fetchCitationCache([...singles.map((s) => s.doi), '10.1/dup'], {
+      fetchImpl,
+      delayMs: 0,
+    });
+    expect(urls).toHaveLength(1);
+    expect(
+      cache.works['10.1/dup']?.openalexId,
+      'a page no larger than the batch cuts the 51st record, which here is the work itself',
+    ).toBe(work.id);
+    expect(Object.keys(cache.works)).toHaveLength(50);
+  });
+
+  it('throws when meta.count says more records match than came back, so none is cut silently', async () => {
+    const fetchImpl: FetchLike = async () => ok({ meta: { count: 3 }, results: [work, stub] });
+    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0 }));
+    expect(err, 'a page shorter than meta.count must fail the run, not write a partial cache').toBeInstanceOf(Error);
+    expect(String(err)).toContain('OpenAlex batch 1/1: meta.count is 3 but 2 came back');
+  });
+
+  it('throws when a response carries no meta.count, since the page cannot be checked', async () => {
+    const fetchImpl: FetchLike = async () => ok({ results: [work] });
+    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0 }));
+    expect(err, 'a page with no meta.count cannot be checked, so it must fail the run').toBeInstanceOf(Error);
+    expect(String(err)).toContain('OpenAlex batch 1/1: meta.count is missing but 1 came back');
+  });
+
+  it('checks every batch, and names the one that is short', async () => {
+    const dois = Array.from({ length: 51 }, (_, k) => `10.1/b${k}`);
+    let call = 0;
+    const fetchImpl: FetchLike = async () =>
+      ++call === 1 ? ok({ meta: { count: 0 }, results: [] }) : ok({ meta: { count: 1 }, results: [] });
+    const err = await rejection(fetchCitationCache(dois, { fetchImpl, delayMs: 0 }));
+    expect(err, 'a short second batch must fail the run like a short first one').toBeInstanceOf(Error);
+    expect(String(err)).toContain('OpenAlex batch 2/2: meta.count is 1 but 0 came back');
+    expect(call).toBe(2);
+  });
+
+  it('throws on a non-OK response, naming the batch', async () => {
+    const fetchImpl: FetchLike = async () => ({
+      ok: false,
+      status: 503,
+      statusText: 'Busy',
+      json: async () => ({}),
+    });
+    await expect(fetchCitationCache(['10.1/a'], { fetchImpl, delayMs: 0 })).rejects.toThrow(
+      'OpenAlex 503 Busy on batch 1/1',
+    );
+  });
+
+  it('fails the refresh when a count falls sharply against the committed cache, naming both records', async () => {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    // The work no longer answers for the DOI; only the stub does.
+    const { fetchImpl } = openAlex([stub]);
+    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, previous }));
+    expect(err, 'a fall from 74 to 2 must stop the refresh before anything is written').toBeInstanceOf(Error);
+    expect(String(err)).toContain(
+      '10.1/dup: 74 (https://openalex.org/W200) -> 2 (https://openalex.org/W100)',
+    );
+  });
+
+  it('lets a sharp fall through for a DOI named in acceptDrops', async () => {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    const { fetchImpl } = openAlex([stub]);
+    const cache = await fetchCitationCache(['10.1/dup'], {
+      fetchImpl,
+      delayMs: 0,
+      previous,
+      acceptDrops: new Set(['10.1/dup']),
+    });
+    expect(cache.works).toEqual({ '10.1/dup': entry(stub) });
+  });
+});
+
+describe('compareRecords', () => {
+  const base: CitationCacheWork = {
+    openalexId: '',
+    referencedWorks: [],
+    citedByCount: 5,
+    isOa: null,
+    license: null,
+  };
+
+  it('puts the most-cited first, and a record with no count after one counted at zero', () => {
+    const many = { ...base, openalexId: 'https://openalex.org/W3', citedByCount: 40 };
+    const zero = { ...base, openalexId: 'https://openalex.org/W1', citedByCount: 0 };
+    const unknown = { ...base, openalexId: 'https://openalex.org/W2', citedByCount: null };
+    expect([unknown, zero, many].sort(compareRecords)).toEqual([many, zero, unknown]);
+  });
+
+  it('breaks a tie on the longer reference list, then on the lower OpenAlex id by number', () => {
+    const refs = { ...base, openalexId: 'https://openalex.org/W300', referencedWorks: ['W9'] };
+    const w20 = { ...base, openalexId: 'https://openalex.org/W20' };
+    const w100 = { ...base, openalexId: 'https://openalex.org/W100' };
+    // "W100" sorts before "W20" as text, so this also checks the ids compare as numbers.
+    expect([w100, w20, refs].sort(compareRecords)).toEqual([refs, w20, w100]);
+    expect([refs, w100, w20].sort(compareRecords)).toEqual([refs, w20, w100]);
+  });
+});
+
+describe('countDrops', () => {
+  it('reports a fall of at least 5 to under half the old count, and nothing smaller', () => {
+    const previous = cacheOf({ '10.1/a': 74, '10.1/b': 10, '10.1/c': 100, '10.1/d': 4, '10.1/e': 10 });
+    const next = cacheOf({ '10.1/a': 2, '10.1/b': 4, '10.1/c': 60, '10.1/d': 0, '10.1/e': 5, '10.1/new': 0 });
+    // c falls by 40 but keeps more than half; d falls to zero but by only 4; e lands on
+    // exactly half; new has nothing to compare against.
+    expect(countDrops(previous, next.works).map((d) => [d.doi, d.before, d.after])).toEqual([
+      ['10.1/a', 74, 2],
+      ['10.1/b', 10, 4],
+    ]);
+  });
+
+  it('leaves out an accepted DOI, and reports nothing without a previous cache', () => {
+    const previous = cacheOf({ '10.1/a': 74 });
+    const next = cacheOf({ '10.1/a': 2 }).works;
+    expect(countDrops(previous, next, new Set(['10.1/a']))).toEqual([]);
+    expect(countDrops(null, next)).toEqual([]);
+  });
+});

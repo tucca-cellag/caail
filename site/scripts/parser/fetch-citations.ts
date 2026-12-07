@@ -11,9 +11,23 @@
  * `pnpm parse` / `pnpm build` stay deterministic and network-free, and you only
  * re-run this when papers/DOIs are added.
  *
- * Politeness: queries are batched ~50 DOIs per request (≈4 requests for the
- * whole corpus). Set OPENALEX_MAILTO=<contact> to use OpenAlex's faster "polite
- * pool"; without it we fall back to the common pool (no email is hardcoded).
+ * Politeness: queries are batched 50 DOIs per request, so a run sends one request
+ * per 50 DOIs and logs each batch. Set OPENALEX_MAILTO=<contact> to use OpenAlex's
+ * faster "polite pool"; without it we fall back to the common pool (no email is
+ * hardcoded).
+ *
+ * One DOI can match more than one OpenAlex record. Three things follow, and each
+ * fails closed or is decided by rule rather than by the order results arrive in:
+ *
+ * - A batch can return more records than it asked for DOIs, so each request asks
+ *   for OpenAlex's largest page (PER_PAGE) and throws unless the response's
+ *   `meta.count` equals the results returned, so no record is cut off a page.
+ * - Duplicates for one DOI are resolved by `compareRecords`: the most-cited record
+ *   is kept, whatever position it came back in.
+ * - A refresh that would cut a DOI's `cited_by_count` sharply against the committed
+ *   cache throws and writes nothing (`countDrops`), since that is what a swap to a
+ *   stub record looks like. A fall checked and found real is let through with
+ *   `--accept-drop=<doi>`, once per DOI.
  *
  * The testable core (fetchCitationCache) is importable and side-effect-free;
  * the file write + DOI gathering happen only under the isMain CLI guard.
@@ -23,7 +37,12 @@ import { writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { buildPapersModel } from './papers.js';
-import { doiKey, type CitationCache } from './citations.js';
+import {
+  CitationCacheSchema,
+  doiKey,
+  type CitationCache,
+  type CitationCacheWork,
+} from './citations.js';
 
 /**
  * Read the `doi` column from a committed NDJSON table (catalog / dataset_entries), so
@@ -67,8 +86,22 @@ function ndjsonRelatedDois(file: string): string[] {
 const OPENALEX_WORKS = 'https://api.openalex.org/works';
 /** DOIs per OR-filter request (OpenAlex accepts up to 50 values per OR). */
 const BATCH_SIZE = 50;
+/**
+ * Results asked for per request: OpenAlex's largest page. It is larger than BATCH_SIZE
+ * because a batch's DOIs can match more records than there are DOIs; a page of exactly
+ * BATCH_SIZE dropped whatever came after the 50th record, and which record that was
+ * depended on OpenAlex's ordering. `meta.count` is checked so a batch that still does not
+ * fit fails instead of being cut.
+ */
+const PER_PAGE = 200;
 /** Polite delay between batches (ms). */
 const BATCH_DELAY_MS = 1100;
+/**
+ * The smallest fall in a DOI's `cited_by_count`, against the committed cache, that fails
+ * a refresh, provided the new count is also under half the old one. Both conditions
+ * together let small movements in a count through and stop a swap to a stub record.
+ */
+const DROP_MIN = 5;
 
 /** Absolute path to the committed cache this script writes. */
 export const CITATION_CACHE_PATH: string = fileURLToPath(
@@ -89,6 +122,12 @@ function userAgent(): string {
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The minimal slice of `fetch` this script uses, so tests can stub the network. */
+export type FetchLike = (
+  url: string,
+  init: { headers: Record<string, string> },
+) => Promise<{ ok: boolean; status: number; statusText: string; json(): Promise<unknown> }>;
+
 type OpenAlexWork = {
   id: string;
   doi: string | null;
@@ -100,45 +139,140 @@ type OpenAlexWork = {
   best_oa_location?: { license?: string | null } | null;
 };
 
+/** The number in an OpenAlex work id (`https://openalex.org/W123` gives 123), else NaN. */
+function workNumber(id: string): number {
+  const m = /W(\d+)$/i.exec(id.trim());
+  return m ? Number(m[1]) : Number.NaN;
+}
+
+/**
+ * Order two OpenAlex records for one DOI, best first: negative when `a` is kept over `b`.
+ *
+ * The most-cited record comes first. A record's `cited_by_count` counts the works whose
+ * `referenced_works` name its id, so it is the count the "cited by N" badge should show
+ * (citation-counts.ts), and the id that citations.ts's join matches most often when
+ * another CAAIL paper cites this DOI. Ties go to the longer reference list, which carries
+ * the paper's outgoing edges, then to the lower OpenAlex id. The order is total, so the
+ * record kept never depends on the order OpenAlex returned the records in.
+ */
+export function compareRecords(a: CitationCacheWork, b: CitationCacheWork): number {
+  const byCount = (b.citedByCount ?? -1) - (a.citedByCount ?? -1);
+  if (byCount !== 0) return byCount;
+  const byRefs = b.referencedWorks.length - a.referencedWorks.length;
+  if (byRefs !== 0) return byRefs;
+  const na = workNumber(a.openalexId);
+  const nb = workNumber(b.openalexId);
+  if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+  return a.openalexId < b.openalexId ? -1 : a.openalexId > b.openalexId ? 1 : 0;
+}
+
+/** A DOI whose `cited_by_count` a refresh would cut sharply, with each side's record id. */
+export type CountDrop = {
+  doi: string;
+  before: number;
+  after: number;
+  beforeId: string;
+  afterId: string;
+};
+
+/**
+ * The DOIs whose `cited_by_count` falls from `previous` to `works` by at least DROP_MIN
+ * and to under half its old value, leaving out any DOI in `accepted`. A DOI absent from
+ * either side, or with no count on either side, is not compared.
+ */
+export function countDrops(
+  previous: CitationCache | null,
+  works: CitationCache['works'],
+  accepted: ReadonlySet<string> = new Set(),
+): CountDrop[] {
+  if (!previous) return [];
+  const drops: CountDrop[] = [];
+  for (const [doi, next] of Object.entries(works)) {
+    const prior = previous.works[doi];
+    if (!prior || prior.citedByCount == null || next.citedByCount == null) continue;
+    if (accepted.has(doi)) continue;
+    const before = prior.citedByCount;
+    const after = next.citedByCount;
+    if (before - after >= DROP_MIN && after * 2 < before) {
+      drops.push({ doi, before, after, beforeId: prior.openalexId, afterId: next.openalexId });
+    }
+  }
+  return drops;
+}
+
 /**
  * Query OpenAlex for the given DOIs and assemble a CitationCache. DOIs are
  * normalized + de-duplicated (doiKey); DOIs OpenAlex doesn't return are simply
- * absent from the cache. Throws on a non-OK HTTP response.
+ * absent from the cache. Where OpenAlex returns more than one record for a DOI,
+ * the one `compareRecords` puts first is kept, and the run logs every candidate.
  *
- * @param dois  raw DOI strings (bare or URL form) from the corpus
- * @param log   optional progress sink (defaults to no-op)
- * @param now   ISO timestamp for `generatedAt` (injectable for determinism in tests)
+ * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
+ * `meta.count` differs from the number of results returned, and when `countDrops`
+ * reports any DOI against `previous`.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
-  log: (msg: string) => void = () => {},
-  now: string = new Date().toISOString(),
+  {
+    fetchImpl = fetch as unknown as FetchLike,
+    delayMs = BATCH_DELAY_MS,
+    log = () => {},
+    now = new Date().toISOString(),
+    previous = null,
+    acceptDrops = new Set<string>(),
+  }: {
+    /** stands in for `fetch` (tests) */
+    fetchImpl?: FetchLike;
+    /** pause between batches, in ms */
+    delayMs?: number;
+    /** progress sink (defaults to no-op) */
+    log?: (msg: string) => void;
+    /** ISO timestamp for `generatedAt` (injectable for determinism in tests) */
+    now?: string;
+    /** the committed cache, which the count-drop guard compares against */
+    previous?: CitationCache | null;
+    /** bare lowercase DOIs (doiKey) whose count may fall without failing the run */
+    acceptDrops?: ReadonlySet<string>;
+  } = {},
 ): Promise<CitationCache> {
-  const works: CitationCache['works'] = {};
+  // Every record returned for each DOI, keyed in the order the DOIs first came back.
+  const records = new Map<string, CitationCacheWork[]>();
   const unique = [
     ...new Set(dois.map(doiKey).filter((d): d is string => d !== null)),
   ];
   const batches = Math.ceil(unique.length / BATCH_SIZE);
 
   for (let i = 0; i < unique.length; i += BATCH_SIZE) {
+    const n = i / BATCH_SIZE + 1;
     const batch = unique.slice(i, i + BATCH_SIZE);
     const filter = encodeURIComponent(`doi:${batch.join('|')}`);
     const url =
       `${OPENALEX_WORKS}?filter=${filter}` +
       `&select=id,doi,referenced_works,cited_by_count,open_access,best_oa_location` +
-      `&per-page=${BATCH_SIZE}${mailtoParam()}`;
+      `&per-page=${PER_PAGE}${mailtoParam()}`;
 
-    const res = await fetch(url, { headers: { 'User-Agent': userAgent() } });
+    const res = await fetchImpl(url, { headers: { 'User-Agent': userAgent() } });
     if (!res.ok) {
       throw new Error(
-        `OpenAlex ${res.status} ${res.statusText} on batch ${i / BATCH_SIZE + 1}/${batches}`,
+        `OpenAlex ${res.status} ${res.statusText} on batch ${n}/${batches}`,
       );
     }
-    const json = (await res.json()) as { results?: OpenAlexWork[] };
-    for (const w of json.results ?? []) {
+    const json = (await res.json()) as {
+      results?: OpenAlexWork[];
+      meta?: { count?: number };
+    };
+    const results = json.results ?? [];
+    const count = json.meta?.count;
+    if (count !== results.length) {
+      throw new Error(
+        `OpenAlex batch ${n}/${batches}: meta.count is ${count ?? 'missing'} but ` +
+          `${results.length} came back, so records for these DOIs may be missing`,
+      );
+    }
+    for (const w of results) {
       const key = doiKey(w.doi);
       if (!key) continue;
-      works[key] = {
+      const list = records.get(key) ?? [];
+      list.push({
         openalexId: w.id,
         referencedWorks: w.referenced_works ?? [],
         citedByCount: w.cited_by_count ?? null,
@@ -147,13 +281,39 @@ export async function fetchCitationCache(
         // carries `""`. licenseByDoi also rejects blanks at read time; this keeps the
         // artifact clean rather than relying on the reader to compensate.
         license: w.best_oa_location?.license?.trim() || null,
-      };
+      });
+      records.set(key, list);
     }
     log(
-      `batch ${i / BATCH_SIZE + 1}/${batches}: ${json.results?.length ?? 0} works ` +
-        `(${Object.keys(works).length} cached so far)`,
+      `batch ${n}/${batches}: ${results.length} works ` +
+        `(${records.size} cached so far)`,
     );
-    if (i + BATCH_SIZE < unique.length) await sleep(BATCH_DELAY_MS);
+    if (i + BATCH_SIZE < unique.length) await sleep(delayMs);
+  }
+
+  const works: CitationCache['works'] = {};
+  for (const [doi, list] of records) {
+    const ranked = [...list].sort(compareRecords);
+    works[doi] = ranked[0];
+    if (ranked.length > 1) {
+      const seen = ranked
+        .map((r) => `${r.openalexId} (cited by ${r.citedByCount ?? 'unknown'})`)
+        .join(', ');
+      log(`${ranked.length} OpenAlex records for ${doi}: ${seen}; kept ${ranked[0].openalexId}`);
+    }
+  }
+
+  const drops = countDrops(previous, works, acceptDrops);
+  if (drops.length > 0) {
+    const lines = drops.map(
+      (d) => `  ${d.doi}: ${d.before} (${d.beforeId}) -> ${d.after} (${d.afterId})`,
+    );
+    throw new Error(
+      `cited_by_count would fall sharply for ${drops.length} DOI(s) against the committed ` +
+        `cache, which is what a swap to another OpenAlex record for the DOI looks like:\n` +
+        `${lines.join('\n')}\n` +
+        `Check each on OpenAlex; where the fall is real, re-run with --accept-drop=<doi> for it.`,
+    );
   }
 
   return { generatedAt: now, works };
@@ -182,10 +342,22 @@ if (isMain) {
         `fetch:citations — querying OpenAlex for ${withDoi} DOIs (papers + catalog + dataset entries + related versions) ` +
           `(${process.env.OPENALEX_MAILTO ? 'polite pool' : 'common pool; set OPENALEX_MAILTO for the polite pool'})`,
       );
-      const cache = await fetchCitationCache(dois, (m) =>
-        // eslint-disable-next-line no-console
-        console.log('  ' + m),
+      const previous = existsSync(CITATION_CACHE_PATH)
+        ? CitationCacheSchema.parse(JSON.parse(readFileSync(CITATION_CACHE_PATH, 'utf-8')))
+        : null;
+      const acceptDrops = new Set(
+        process.argv.slice(2).flatMap((arg) => {
+          const m = /^--accept-drop=(.+)$/.exec(arg);
+          const key = m ? doiKey(m[1]) : null;
+          return key ? [key] : [];
+        }),
       );
+      const cache = await fetchCitationCache(dois, {
+        // eslint-disable-next-line no-console
+        log: (m) => console.log('  ' + m),
+        previous,
+        acceptDrops,
+      });
       writeFileSync(
         CITATION_CACHE_PATH,
         JSON.stringify(cache, null, 2) + '\n',
