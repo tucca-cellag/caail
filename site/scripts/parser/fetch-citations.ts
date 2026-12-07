@@ -143,10 +143,27 @@ type OpenAlexWork = {
   best_oa_location?: { license?: string | null } | null;
 };
 
-/** The number in an OpenAlex work id (`https://openalex.org/W123` gives 123), else NaN. */
-function workNumber(id: string): number {
+/**
+ * The number at the end of an OpenAlex work id that ends in `W` and digits (as
+ * `https://openalex.org/W123` does, giving 123n), read exactly as a BigInt; null for any
+ * other id.
+ */
+function workNumber(id: string): bigint | null {
   const m = /W(\d+)$/i.exec(id.trim());
-  return m ? Number(m[1]) : Number.NaN;
+  return m ? BigInt(m[1]) : null;
+}
+
+/**
+ * Order two OpenAlex ids: ids that end in `W` and digits first, by that number and then by
+ * their text; every other id after those, by its text.
+ */
+function compareIds(a: string, b: string): number {
+  const na = workNumber(a);
+  const nb = workNumber(b);
+  if (na !== null && nb === null) return -1;
+  if (na === null && nb !== null) return 1;
+  if (na !== null && nb !== null && na !== nb) return na < nb ? -1 : 1;
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
@@ -155,19 +172,28 @@ function workNumber(id: string): number {
  * The most-cited record comes first. A record's `cited_by_count` counts the works whose
  * `referenced_works` name its id, so it is the count the "cited by N" badge should show
  * (citation-counts.ts), and the id that citations.ts's join matches most often when
- * another CAAIL paper cites this DOI. Ties go to the longer reference list, which carries
- * the paper's outgoing edges, then to the lower OpenAlex id. The order is total, so the
- * record kept never depends on the order OpenAlex returned the records in.
+ * another CAAIL paper cites this DOI.
+ *
+ * The keys, each consulted only when every key before it ties:
+ * 1. `cited_by_count`, highest first; a record with no count comes after every record
+ *    with one, including a count of 0.
+ * 2. The length of `referenced_works` (the paper's outgoing edges), longest first.
+ * 3. The id: an id that ends in `W` and digits comes before any id that does not; two
+ *    such ids compare by that number, read exactly, smallest first, then by their text;
+ *    two other ids compare by their text.
+ *
+ * Each key is compared exactly, so this is a total order: it is transitive, and it returns
+ * 0 only for two records with the same count, the same number of references and the same
+ * id string. The record kept therefore depends on the order OpenAlex returned the records
+ * in only when two of them agree on all three, which two different OpenAlex records cannot,
+ * since their ids differ.
  */
 export function compareRecords(a: CitationCacheWork, b: CitationCacheWork): number {
   const byCount = (b.citedByCount ?? -1) - (a.citedByCount ?? -1);
   if (byCount !== 0) return byCount;
   const byRefs = b.referencedWorks.length - a.referencedWorks.length;
   if (byRefs !== 0) return byRefs;
-  const na = workNumber(a.openalexId);
-  const nb = workNumber(b.openalexId);
-  if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
-  return a.openalexId < b.openalexId ? -1 : a.openalexId > b.openalexId ? 1 : 0;
+  return compareIds(a.openalexId, b.openalexId);
 }
 
 /** A DOI whose `cited_by_count` a refresh would cut sharply, with each side's record id. */

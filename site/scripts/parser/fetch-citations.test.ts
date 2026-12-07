@@ -217,6 +217,44 @@ describe('compareRecords', () => {
     expect([w100, w20, refs].sort(compareRecords)).toEqual([refs, w20, w100]);
     expect([refs, w100, w20].sort(compareRecords)).toEqual([refs, w20, w100]);
   });
+
+  it('stays a total order when some ids do not end in W and digits', () => {
+    // W20 < W100 by number, but "W100" < "W15x" < "W20" as text: comparing a pair by
+    // number only when both parse would make these three a cycle.
+    const ids = [
+      'https://openalex.org/W20',
+      'https://openalex.org/W15x',
+      'not-an-openalex-id',
+      'https://openalex.org/W100',
+      'https://openalex.org/W3',
+    ];
+    const recs = ids.map((openalexId) => ({ ...base, openalexId }));
+    for (const a of recs) {
+      for (const b of recs) {
+        const ab = Math.sign(compareRecords(a, b));
+        const ba = Math.sign(compareRecords(b, a));
+        expect(ab + ba, `antisymmetric for ${a.openalexId} and ${b.openalexId}`).toBe(0);
+        expect(ab === 0, `0 only for the same id: ${a.openalexId}, ${b.openalexId}`).toBe(a === b);
+        for (const c of recs) {
+          if (compareRecords(a, b) < 0 && compareRecords(b, c) < 0) {
+            expect(
+              compareRecords(a, c),
+              `${a.openalexId} < ${b.openalexId} < ${c.openalexId} must give ${a.openalexId} < ${c.openalexId}`,
+            ).toBeLessThan(0);
+          }
+        }
+      }
+    }
+    const order = [
+      'https://openalex.org/W3',
+      'https://openalex.org/W20',
+      'https://openalex.org/W100',
+      'https://openalex.org/W15x',
+      'not-an-openalex-id',
+    ];
+    expect([...recs].sort(compareRecords).map((r) => r.openalexId)).toEqual(order);
+    expect([...recs].reverse().sort(compareRecords).map((r) => r.openalexId)).toEqual(order);
+  });
 });
 
 describe('countDrops', () => {
