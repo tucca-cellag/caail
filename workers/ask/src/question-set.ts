@@ -181,6 +181,18 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
 }
 
 /**
+ * What every refusal over a mismatched index tells the reader, after saying
+ * what disagrees. A mismatch does not say which side is stale: the checkout
+ * running the scorer may be the old one, so the advice never assumes it is the
+ * newer side and never says to rebuild from it unconditionally.
+ */
+export const INDEX_DISAGREEMENT_ADVICE =
+  'The index and this checkout disagree, and either may be the stale side. Two likely causes: ' +
+  'the index was built from other code (another branch, or main after a change); or a rebuild has not ' +
+  'become visible yet, since Vectorize applies writes with a delay, measured at 8 to 27 minutes. ' +
+  'Rebuild the index (index:plan, then index:build) only from the code that should be live; otherwise wait and re-run.';
+
+/**
  * What a scoring run says when the index's corpus record does not match this
  * checkout, or null when it does. `record` is the record's metadata, or null
  * when the index holds none. Three things must agree: the embedding settings
@@ -194,7 +206,7 @@ export function corpusRecordProblem(
   record: Record<string, unknown> | null,
   checkout: { corpusDate: string; documents: number },
 ): string | null {
-  if (record === null) return 'The index holds no corpus record.';
+  if (record === null) return `The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`;
   const parts: string[] = [];
   if (!builtWithTheseSettings(record)) {
     const prompts = record.embeddingPrompts === EMBEDDING_PROMPTS ? '' : ' with other prompts';
@@ -207,7 +219,8 @@ export function corpusRecordProblem(
     const held = record.documents === undefined ? 'no document count' : `${String(record.documents)} documents`;
     parts.push(`${held}, where this checkout builds ${checkout.documents}`);
   }
-  return parts.length === 0 ? null : `The index's corpus record does not match this checkout: ${parts.join('; ')}.`;
+  if (parts.length === 0) return null;
+  return `The index's corpus record does not match this checkout: ${parts.join('; ')}. ${INDEX_DISAGREEMENT_ADVICE}`;
 }
 
 /**
@@ -290,7 +303,7 @@ export function staleEntriesProblem(stale: StaleEntries): string | null {
       `stores other values than this checkout builds for ${stale.differing.map((d) => `${d.id} (${d.fields.join(', ')})`).join('; ')}`,
   ].filter((part): part is string => typeof part === 'string');
   if (parts.length === 0) return null;
-  return `The index ${parts.join(', and ')}. Rebuild it from this checkout (index:plan, then index:build) before scoring.`;
+  return `The index ${parts.join(', and ')}. ${INDEX_DISAGREEMENT_ADVICE}`;
 }
 
 /**

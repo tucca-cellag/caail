@@ -11,6 +11,7 @@ import type { RetrievedEntry } from './retrieval.ts';
 import {
   CANDIDATES,
   ENTRY_READ_BATCH,
+  INDEX_DISAGREEMENT_ADVICE,
   SHAPES,
   candidatesArg,
   corpusRecordProblem,
@@ -302,13 +303,14 @@ describe('corpusRecordProblem', () => {
   it('refuses a record whose document count differs from buildCorpus, naming both counts', async () => {
     const record = { ...(await built()), documents: corpus.length - 1 };
     expect(corpusRecordProblem(record, checkout)).toBe(
-      `The index's corpus record does not match this checkout: ${corpus.length - 1} documents, where this checkout builds ${corpus.length}.`,
+      `The index's corpus record does not match this checkout: ${corpus.length - 1} documents, where this checkout builds ${corpus.length}. ` +
+        INDEX_DISAGREEMENT_ADVICE,
     );
   });
 
   it('refuses a record with no document count', async () => {
     const { documents: _dropped, ...record } = await built();
-    expect(corpusRecordProblem(record, checkout)).toMatch(/: no document count, where this checkout builds \d+\.$/);
+    expect(corpusRecordProblem(record, checkout)).toMatch(/: no document count, where this checkout builds \d+\. The index and/);
   });
 
   it.each<[string, Record<string, unknown>, RegExp]>([
@@ -326,7 +328,29 @@ describe('corpusRecordProblem', () => {
   });
 
   it('refuses an index with no corpus record', () => {
-    expect(corpusRecordProblem(null, checkout)).toBe('The index holds no corpus record.');
+    expect(corpusRecordProblem(null, checkout)).toBe(`The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`);
+  });
+});
+
+// A mismatch does not say which side is stale, so no refusal may tell the
+// reader to rebuild from the checkout that happens to be running the scorer.
+describe('the advice every index refusal gives', () => {
+  it('says the two disagree and gives both likely causes', () => {
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/^The index and this checkout disagree, and either may be the stale side\./);
+    expect(INDEX_DISAGREEMENT_ADVICE).toContain('the index was built from other code (another branch, or main after a change)');
+    expect(INDEX_DISAGREEMENT_ADVICE).toContain('a rebuild has not become visible yet');
+    expect(INDEX_DISAGREEMENT_ADVICE).toContain('measured at 8 to 27 minutes');
+    expect(INDEX_DISAGREEMENT_ADVICE).toContain('only from the code that should be live; otherwise wait and re-run.');
+  });
+
+  it.each<[string, () => string | null]>([
+    ['a corpus-record mismatch', () => corpusRecordProblem({ corpusDate: 'x' }, { corpusDate: 'y', documents: 1 })],
+    ['a missing corpus record', () => corpusRecordProblem(null, { corpusDate: 'y', documents: 1 })],
+    ['a stale entry', () => staleEntriesProblem({ missing: ['sw:x'], differing: [] })],
+  ])('ends %s with it, and never says to rebuild from this checkout', (_label, refusal) => {
+    const message = refusal() ?? '';
+    expect(message.endsWith(INDEX_DISAGREEMENT_ADVICE)).toBe(true);
+    expect(message).not.toMatch(/rebuild it from this checkout/i);
   });
 });
 
@@ -437,7 +461,7 @@ describe('staleEntries', () => {
     const stale = staleEntries(expected, [storedOf(goat, { ...goat.entry, text: 'x', link: 'y' })]);
     expect(staleEntriesProblem(stale)).toBe(
       'The index holds no vector for sw:cellpose, term:scaffolding, and stores other values than this checkout builds for ds:prjca049754 (link, text). ' +
-        'Rebuild it from this checkout (index:plan, then index:build) before scoring.',
+        INDEX_DISAGREEMENT_ADVICE,
     );
   });
 
