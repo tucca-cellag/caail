@@ -100,19 +100,22 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
           ))}
         </p>
         <p class="visually-hidden">{statSentence}</p>
-        {/* The reader's control over the typing and the caret (WCAG 2.2.2), which otherwise
-            run without end. It has its own row, so its width never adds to the caption's
+        {/* The reader's control over every animation in the hero (WCAG 2.2.2): the counter's
+            typing and caret, and the graphic's loops, which otherwise run without end. One
+            control with one meaning, through one state on `.hero` (`data-paused`). It has
+            its own row, so its width never adds to the caption's
             in a row that cannot wrap. Served `data-pending`, which keeps its row but hides it (and takes it out of
             the tab order and the accessibility tree), and enabled by the script only when it
             starts the loop (and removed when the loop will not start): so the page does not
             shift when it appears, and no reader is offered a control over nothing. Under
             reduced motion CSS removes it at first paint; a reader who turns reduced motion on
             later keeps it, with the loop paused.
-            Its name says what it acts on, since the counter itself is hidden from AT. */}
+            Its visible name says what it covers, since it sits under the counter and also
+            stops the graphic beside it, and the counter itself is hidden from AT. */}
         <a class="tick-cap" href={`${base}/by-the-numbers/`}>Counted at build time <span aria-hidden="true">→</span></a>
         <button type="button" class="tick-pause" data-pending>
           <span class="tick-pause-ic" aria-hidden="true"><Icon name="lucide:pause" class="ic-pause" /><Icon name="lucide:play" class="ic-play" /></span>
-          <span class="tick-pause-label">Pause</span><span class="visually-hidden"> the counter</span>
+          <span class="tick-pause-label">Pause animations</span>
         </button>
       </div>
 
@@ -372,7 +375,8 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
 
   /* Caret. A drawn block rather than a "|" glyph, so it keeps its weight at any font
      and sits on the same baseline as the number it trails. It shows and blinks only once
-     the script has started the loop (`data-live`): with no script there is no control
+     the script has started the loop and offered the pause control (`data-live` on
+     `.hero`, which also lets the graphic's loops run): with no script there is no control
      to stop it, and nothing for it to promise (WCAG 2.2.2). Hidden rather than removed,
      so its arrival moves nothing. */
   .tick-caret {
@@ -380,7 +384,7 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
     background: var(--caail-link);
     visibility: hidden;
   }
-  .tick[data-live] .tick-caret { visibility: visible; animation: tick-blink 1.06s step-end infinite; }
+  .hero[data-live] .tick-caret { visibility: visible; animation: tick-blink 1.06s step-end infinite; }
   @keyframes tick-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
   /* Counted at build time, linking to where that can be checked. The claim and the
@@ -403,8 +407,8 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
   .tick-pause:focus-visible { outline: 2px solid var(--caail-link); outline-offset: 1px; }
   .tick-pause-ic { display: inline-flex; }
   .tick-pause [data-icon] { width: .9rem; height: .9rem; }
-  .tick-pause .ic-play, .tick-pause[data-paused] .ic-pause { display: none; }
-  .tick-pause[data-paused] .ic-play { display: inline; }
+  .tick-pause .ic-play, .hero[data-paused] .tick-pause .ic-pause { display: none; }
+  .hero[data-paused] .tick-pause .ic-play { display: inline; }
 
   /* The three ways in. Stacked below the counter on one column; beside it above 68rem. */
   .ways { list-style: none; margin: var(--caail-space-4) 0 0; padding: 0; display: grid; gap: .35rem; }
@@ -461,8 +465,9 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
   @media (prefers-reduced-motion: reduce) {
     .tick-caret { display: none; animation: none; }
   }
-  /* Paused by the reader: the caret goes for the same reason it goes under reduced motion. */
-  .tick[data-paused] .tick-caret { display: none; animation: none; }
+  /* Paused by the reader: the caret goes for the same reason it goes under reduced motion.
+     HeroGraphic reads the same `data-paused` to hold its loops. */
+  .hero[data-paused] .tick-caret { display: none; animation: none; }
 
   /* TUCCA attribution — sits under the stat row, left-aligned with the hero. */
   .hero-attrib { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; margin: 0 0 0 auto; }
@@ -474,14 +479,10 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
   /* Capped. At its natural 400px width the bioreactor stood 453px tall and became the
      tallest thing in row 1 — so it, not the text, set the row height and pushed the
      router strip out of the fold. Scaling it down costs nothing: it is decoration with
-     no detail that needs the extra pixels.
-     The graphic's pause row takes the same cap, so its control centres under the
-     drawing rather than under the wider column. Capped by class, not by `svg`, which
-     would also reach the control's icons. */
+     no detail that needs the extra pixels. */
   @media (min-width: 60rem) {
     .hero-art { display: flex; justify-content: center; align-items: center; }
-    .hero-art :global(.hg-svg) { max-width: 19rem; height: auto; }
-    .hero-art :global(.hg-ctl) { max-width: 19rem; }
+    .hero-art :global(svg) { max-width: 19rem; height: auto; }
   }
 
   /* Setup block. Full width, hairline above — the same rule that separates the counter,
@@ -509,12 +510,13 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
   // Number and label are two elements for typographic reasons, but one string for
   // typing purposes: a single character budget is spent across the pair, so the effect
   // reads as one continuous line rather than two fields filling independently.
-  const tick = document.querySelector<HTMLElement>('.hero .tick');
+  const hero = document.querySelector<HTMLElement>('.hero');
+  const tick = hero?.querySelector<HTMLElement>('.tick');
   const nEl = tick?.querySelector<HTMLElement>('.tick-n');
   const lEl = tick?.querySelector<HTMLElement>('.tick-l');
   const still = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  if (tick && nEl && lEl && !still.matches) {
+  if (hero && tick && nEl && lEl && !still.matches) {
     let entries: [string, string][] = [];
     try {
       entries = JSON.parse(tick.dataset.stats ?? '[]');
@@ -590,8 +592,10 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
         else start();
       });
 
-      const button = document.querySelector<HTMLButtonElement>('.hero .tick-pause');
+      const button = hero.querySelector<HTMLButtonElement>('.tick-pause');
       const label = button?.querySelector<HTMLElement>('.tick-pause-label');
+      // One state on `.hero` for everything the control covers: the caret and the icon
+      // swap read it here, and HeroGraphic reads it to hold its loops and its parallax.
       const setPaused = (next: boolean) => {
         paused = next;
         if (paused) {
@@ -603,9 +607,8 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
           erasing = false;
           paint();
         }
-        tick.toggleAttribute('data-paused', paused);
-        button?.toggleAttribute('data-paused', paused);
-        if (label) label.textContent = paused ? 'Play' : 'Pause';
+        hero.toggleAttribute('data-paused', paused);
+        if (label) label.textContent = paused ? 'Play animations' : 'Pause animations';
         start();
       };
       if (button && label) {
@@ -619,12 +622,15 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
       still.addEventListener('change', () => {
         if (still.matches && !paused) setPaused(true);
       });
-      tick.dataset.live = '';
+      // Starts the caret, and lets the graphic's loops run: they start only once the
+      // control that stops them is offered.
+      hero.dataset.live = '';
       start();
     }
   }
   // The loop did not start on this page view (reduced motion at load, or nothing to
-  // rotate), so nothing here will ever move: drop the control. Left pending, a later
-  // change of preference would open its reserved row and shift the hero for nothing.
-  if (!tick?.hasAttribute('data-live')) document.querySelector('.hero .tick-pause')?.remove();
+  // rotate), so nothing here will ever move, the graphic included: drop the control.
+  // Left pending, a later change of preference would open its reserved row and shift
+  // the hero for nothing.
+  if (!hero?.hasAttribute('data-live')) document.querySelector('.hero .tick-pause')?.remove();
 </script>

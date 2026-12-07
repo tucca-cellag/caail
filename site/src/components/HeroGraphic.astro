@@ -1,6 +1,4 @@
 ---
-import { Icon } from 'astro-icon/components';
-
 /**
  * HeroGraphic — a reactive, on-brand SVG for the homepage hero.
  *   variant="bioreactor": stirred-tank vessel with rising sparged bubbles,
@@ -9,8 +7,8 @@ import { Icon } from 'astro-icon/components';
  * Ambient animation loops in CSS; a tiny inline script adds subtle pointer
  * parallax via the --hgx/--hgy custom props, each updated at most once per frame,
  * and pauses the loops and rests the parallax while the graphic is off-screen.
- * A Pause/Play control under the drawing stops both for as long as the reader
- * wants (WCAG 2.2.2), and the loops run only once the script has offered it.
+ * The enclosing hero's pause control holds both (`data-paused` on `.hero`), and
+ * the loops run only once the hero has offered that control (`data-live`).
  * All of it is disabled under prefers-reduced-motion. SSR-rendered inline SVG,
  * with no canvas and no deps.
  *
@@ -68,21 +66,6 @@ const show = (v: string) => both || variant === v;
       ))}
     </svg>
   )}
-
-  {/* The reader's control over the loops (WCAG 2.2.2), modelled on the hero counter's
-      `.tick-pause` so the two behave alike. Its own row under the drawing, served
-      `data-pending`, which keeps the row but hides the button (and takes it out of the
-      tab order and the accessibility tree); the script enables it when it starts the
-      loops, so nothing shifts when it appears, and removes the row when they will not
-      start. Under reduced motion CSS removes it at first paint; a reader who turns
-      reduced motion on later keeps it, with the loops paused. Its name says what it acts
-      on, since the hero holds a second Pause control. */}
-  <div class="hg-ctl">
-    <button type="button" class="hg-pause" data-pending>
-      <span class="hg-pause-ic" aria-hidden="true"><Icon name="lucide:pause" class="ic-pause" /><Icon name="lucide:play" class="ic-play" /></span>
-      <span class="hg-pause-label">Pause</span><span class="hg-vh"> the graphic</span>
-    </button>
-  </div>
 </div>
 
 <style>
@@ -133,39 +116,22 @@ const show = (v: string) => both || variant === v;
   .hg-o3 { animation: hg-float 9s ease-in-out infinite 0.3s; }
   .hg-o4 { animation: hg-float 7.8s ease-in-out infinite 1.6s; }
 
-  /* The two rules below must outrank every animation rule above, since an `animation`
+  /* The rules below must outrank every animation rule above, since an `animation`
    * shorthand resets play-state; the strongest is `.hg-impeller .hg-blade`, and the e2e
-   * tests in hero-graphic.spec.ts fail if any loop keeps running. `*` reaches further
-   * loops on this component's own SVG children, not the <svg> root, child components or
-   * set:html.
+   * pause tests in hero-graphic.spec.ts fail if any loop keeps running. `*` reaches
+   * further loops on this component's own SVG children, not the <svg> root, child
+   * components or set:html.
    *
-   * No loop runs until the script has started them and offered the pause control
-   * (`data-live`). With no script there is no control to stop them, so nothing moves
-   * (WCAG 2.2.2); the same holds after reduced motion at load is turned off again. */
-  .hg:not([data-live]) .hg-svg * { animation: none; }
+   * No loop runs until the enclosing hero has offered its pause control (`data-live` on
+   * `.hero`, set by Hero.astro's script). With no script, or on a page view where the
+   * hero offers no control (reduced motion at load, even once it is turned off again),
+   * there is nothing to stop the loops, so they do not start (WCAG 2.2.2). Astro leaves
+   * the selector inside `:not()` unscoped, which is what lets it name the hero. */
+  .hg:not(.hero[data-live] .hg) .hg-svg * { animation: none; }
   /* Off-screen every loop pauses rather than runs unseen; the script sets data-offscreen.
-   * Paused by the reader, every loop holds where it is until they press Play, whether or
-   * not the graphic has left the screen and come back in the meantime. */
-  .hg[data-offscreen] .hg-svg *, .hg[data-paused] .hg-svg * { animation-play-state: paused; }
-
-  /* The pause control copies the hero counter's `.tick-pause` declaration for declaration,
-   * so the two read as one kind of control; hero-graphic.spec.ts compares their computed
-   * styles, so a change to one that misses the other fails there. At least 24px each
-   * way, WCAG 2.5.8's target size. The row's margin is set here rather than left to
-   * Starlight's prose spacing (`--sl-content-gap-y` between sibling blocks). */
-  .hg-ctl { display: flex; justify-content: center; margin: 0; }
-  .hg-pause { display: inline-flex; align-items: center; gap: .3rem; min-height: 24px; min-width: 24px; margin: .3rem 0 0; padding: 0 .35rem; font: inherit; font-size: var(--caail-fs-xs); color: var(--caail-muted); background: none; border: 0; border-radius: 4px; cursor: pointer; }
-  .hg-pause[data-pending] { visibility: hidden; }
-  /* Pending only: once offered, the control stays, so a reader who turns reduced motion
-     on mid-page keeps it (and keeps focus on it). */
-  @media (prefers-reduced-motion: reduce) { .hg-pause[data-pending] { display: none; } }
-  .hg-pause:hover, .hg-pause:focus-visible { color: var(--caail-link); }
-  .hg-pause:focus-visible { outline: 2px solid var(--caail-link); outline-offset: 1px; }
-  .hg-pause-ic { display: inline-flex; }
-  .hg-pause [data-icon] { width: .9rem; height: .9rem; }
-  .hg-pause .ic-play, .hg-pause[data-paused] .ic-pause { display: none; }
-  .hg-pause[data-paused] .ic-play { display: inline; }
-  .hg-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+   * And while the reader holds the hero's pause control (`data-paused` on `.hero`), every
+   * loop holds where it is, whether or not the graphic leaves the screen and returns. */
+  .hg[data-offscreen] .hg-svg *, :global(.hero[data-paused]) .hg-svg * { animation-play-state: paused; }
 
   @media (prefers-reduced-motion: reduce) {
     .hg-svg { transform: none; transition: none; }
@@ -178,91 +144,61 @@ const show = (v: string) => both || variant === v;
 <script>
   // Subtle pointer parallax: map cursor position within the hero to --hgx/--hgy.
   // However many moves arrive, each frame reads the hero's box once, before
-  // writing either property. While the graphic is hidden the parallax rests at 0.
-  //
-  // And the reader's pause (WCAG 2.2.2), which holds every loop where it is and rests
-  // the parallax until they press Play. The loops run only once this script has offered
-  // that control (`data-live`), so with no script, or reduced motion at load, nothing
-  // moves and no control is offered.
-  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
-  document.querySelectorAll<HTMLElement>('.hg').forEach((hg) => {
-    // Nothing here will move on this page view, so drop the control's row. Left
-    // pending, a later change of preference would offer a control over nothing.
-    // (Under reduced motion the pending control is already display:none, so the row
-    // is empty and removing it moves nothing.)
-    if (still.matches) {
-      hg.querySelector('.hg-ctl')?.remove();
-      return;
-    }
+  // writing either property. While the graphic is hidden, or the reader holds the
+  // hero's pause control (`data-paused` on `.hero`), the parallax rests at 0.
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll<HTMLElement>('.hg').forEach((hg) => {
+      const zone = hg.closest<HTMLElement>('.hero') ?? hg;
+      let x = 0;
+      let y = 0;
+      let shown = true; // false while the graphic is off-screen or not rendered
+      let moved = false; // true once a frame has shifted the parallax off rest
+      let frame = 0;
 
-    const zone = hg.closest<HTMLElement>('.hero') ?? hg;
-    let x = 0;
-    let y = 0;
-    let shown = true; // false while the graphic is off-screen or not rendered
-    let paused = false; // true while the reader has paused the graphic
-    let moved = false; // true once a frame has shifted the parallax off rest
-    let frame = 0;
+      const apply = () => {
+        frame = 0;
+        const r = zone.getBoundingClientRect();
+        if (!r.width || !r.height) return;
+        hg.style.setProperty('--hgx', String((x - r.left) / r.width - 0.5));
+        hg.style.setProperty('--hgy', String((y - r.top) / r.height - 0.5));
+        moved = true;
+      };
+      // Drop any pending frame and return the graphic to rest, writing only if it moved.
+      const rest = () => {
+        if (frame) cancelAnimationFrame(frame);
+        frame = 0;
+        if (!moved) return;
+        moved = false;
+        hg.style.setProperty('--hgx', '0');
+        hg.style.setProperty('--hgy', '0');
+      };
 
-    const apply = () => {
-      frame = 0;
-      const r = zone.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      hg.style.setProperty('--hgx', String((x - r.left) / r.width - 0.5));
-      hg.style.setProperty('--hgy', String((y - r.top) / r.height - 0.5));
-      moved = true;
-    };
-    // Drop any pending frame and return the graphic to rest, writing only if it moved.
-    const rest = () => {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      if (!moved) return;
-      moved = false;
-      hg.style.setProperty('--hgx', '0');
-      hg.style.setProperty('--hgy', '0');
-    };
+      const held = () => zone.hasAttribute('data-paused');
 
-    zone.addEventListener('pointermove', (e) => {
-      x = e.clientX;
-      y = e.clientY;
-      // While the graphic is off-screen, display:none or paused there is nothing to move.
-      if (!frame && shown && !paused) frame = requestAnimationFrame(apply);
-    }, { passive: true });
-    zone.addEventListener('pointerleave', rest);
+      zone.addEventListener('pointermove', (e) => {
+        x = e.clientX;
+        y = e.clientY;
+        // While the graphic is off-screen, display:none or paused there is nothing to move.
+        if (!frame && shown && !held()) frame = requestAnimationFrame(apply);
+      }, { passive: true });
+      zone.addEventListener('pointerleave', rest);
 
-    // Mark the graphic while it is off-screen or not rendered: its loops pause (see
-    // the stylesheet) and the parallax rests until the pointer moves after it returns.
-    // Without the observer nothing pauses and the parallax still works.
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver((entries) => {
-        shown = entries[entries.length - 1].isIntersecting;
-        hg.toggleAttribute('data-offscreen', !shown);
-        if (!shown) rest();
-      }).observe(hg);
-    }
+      // The hero's pause control holds the parallax as well as the loops, so rest it the
+      // moment the hero is paused. Play needs nothing here: the next move applies.
+      new MutationObserver(() => {
+        if (held()) rest();
+      }).observe(zone, { attributes: true, attributeFilter: ['data-paused'] });
 
-    // No control, no loops: they start only together with the control that stops them.
-    const button = hg.querySelector<HTMLButtonElement>('.hg-pause');
-    const label = button?.querySelector<HTMLElement>('.hg-pause-label');
-    if (!button || !label) return;
-
-    // The reader's pause. Only the control lifts it: the graphic returning on screen
-    // clears `data-offscreen` and leaves `data-paused` standing.
-    const setPaused = (next: boolean) => {
-      paused = next;
-      if (paused) rest();
-      hg.toggleAttribute('data-paused', paused);
-      button.toggleAttribute('data-paused', paused);
-      label.textContent = paused ? 'Play' : 'Pause';
-    };
-    button.addEventListener('click', () => setPaused(!paused));
-    // `still` was read once, above. A reader who turns reduced motion on after load has
-    // asked for less motion, so the graphic pauses; the control stays (its CSS hide
-    // applies only before it is offered) and offers Play. Turning reduced motion off
-    // again leaves the pause standing until the reader presses Play.
-    still.addEventListener('change', () => {
-      if (still.matches && !paused) setPaused(true);
+      // Mark the graphic while it is off-screen or not rendered: its loops pause (see
+      // the stylesheet) and the parallax rests until the pointer moves after it returns.
+      // Without the observer nothing pauses and the parallax still works.
+      if ('IntersectionObserver' in window) {
+        new IntersectionObserver((entries) => {
+          shown = entries[entries.length - 1].isIntersecting;
+          hg.toggleAttribute('data-offscreen', !shown);
+          if (!shown) rest();
+        }).observe(hg);
+      }
     });
-    delete button.dataset.pending;
-    hg.dataset.live = '';
-  });
+  }
 </script>
