@@ -374,6 +374,25 @@ export function refreshChanges(
   return changes;
 }
 
+/** `works` with its DOIs in sorted order. */
+function sortedWorks(works: CitationCache['works']): CitationCache['works'] {
+  const out: CitationCache['works'] = {};
+  for (const k of Object.keys(works).sort()) out[k] = works[k];
+  return out;
+}
+
+/**
+ * The cache as written to citation-cache.json: two-space JSON with `works` sorted by DOI,
+ * as fetch-authors.ts sorts its cache, so a refresh shows in review as entries changed in
+ * place rather than entries moved by the order OpenAlex returned them in.
+ */
+export function serializeCitationCache(cache: CitationCache): string {
+  return (
+    JSON.stringify({ generatedAt: cache.generatedAt, works: sortedWorks(cache.works) }, null, 2) +
+    '\n'
+  );
+}
+
 /** One line naming a change: the DOI, what changed, and both records. */
 function describeChange(c: RefreshChange): string {
   const what = [c.recordChanged && 'record changed', c.countFell && 'count fell sharply']
@@ -384,10 +403,11 @@ function describeChange(c: RefreshChange): string {
 
 /**
  * Query OpenAlex for the given DOIs and assemble a CitationCache. DOIs are
- * normalized + de-duplicated (doiKey). A DOI OpenAlex doesn't return keeps its record
- * from `previous` when it has one, and the run logs every such DOI; otherwise it is
- * absent from the cache. Where OpenAlex returns more than one record for a DOI, the
- * one `compareRecords` puts first is kept, and the run logs every candidate.
+ * normalized + de-duplicated (doiKey), and `works` comes back sorted by DOI. A DOI
+ * OpenAlex doesn't return keeps its record from `previous` when it has one, and the run
+ * logs every such DOI; otherwise it is absent from the cache. Where OpenAlex returns more
+ * than one record for a DOI, the one `compareRecords` puts first is kept, and the run
+ * logs every candidate.
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
  * `meta.count` differs from the number of results returned, and when `refreshChanges`
@@ -521,7 +541,7 @@ export async function fetchCitationCache(
     );
   }
 
-  return { generatedAt: now, works };
+  return { generatedAt: now, works: sortedWorks(works) };
 }
 
 // ---------------------------------------------------------------------------
@@ -559,11 +579,7 @@ if (isMain) {
         previous,
         acceptChanges,
       });
-      writeFileSync(
-        CITATION_CACHE_PATH,
-        JSON.stringify(cache, null, 2) + '\n',
-        'utf-8',
-      );
+      writeFileSync(CITATION_CACHE_PATH, serializeCitationCache(cache), 'utf-8');
       // eslint-disable-next-line no-console
       console.log(
         `fetch:citations — wrote citation-cache.json (${Object.keys(cache.works).length} works). ` +

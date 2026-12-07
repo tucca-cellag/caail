@@ -16,6 +16,7 @@ import {
   loadPreviousCache,
   parseArgs,
   refreshChanges,
+  serializeCitationCache,
   type FetchLike,
 } from './fetch-citations.js';
 
@@ -277,6 +278,43 @@ describe('fetchCitationCache', () => {
       'accepted by --accept-change:\n  10.1/dup [record changed; count fell sharply]: ' +
         'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
     );
+  });
+});
+
+describe("the order of the cache's DOIs", () => {
+  const rec = (doi: string, n: number): OpenAlexRecord => ({
+    id: `https://openalex.org/W${n}`,
+    doi: `https://doi.org/${doi}`,
+    cited_by_count: n,
+  });
+
+  it('comes back sorted by DOI, whatever order OpenAlex returned them in', async () => {
+    const { fetchImpl } = openAlex([rec('10.1/c', 3), rec('10.1/a', 1), rec('10.1/b', 2)]);
+    const cache = await fetchCitationCache(['10.1/c', '10.1/a', '10.1/b'], { fetchImpl, delayMs: 0 });
+    expect(Object.keys(cache.works), 'works must be sorted by DOI').toEqual(['10.1/a', '10.1/b', '10.1/c']);
+  });
+
+  it('is sorted in the file text, which reads back to the same cache', () => {
+    const cache: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: {
+        '10.2/z': entry(rec('10.2/z', 3)),
+        '10.1/a': entry(rec('10.1/a', 1)),
+        '10.1/m': entry(rec('10.1/m', 2)),
+      },
+    };
+    const text = serializeCitationCache(cache);
+    expect(JSON.parse(text)).toEqual(cache);
+    const keys = text
+      .split('\n')
+      .filter((l) => /^ {4}"10\./.test(l))
+      .map((l) => l.trim().split('"')[1]);
+    expect(keys, 'the file must list works sorted by DOI, so a flip shows up in review').toEqual([
+      '10.1/a',
+      '10.1/m',
+      '10.2/z',
+    ]);
+    expect(text.endsWith('}\n')).toBe(true);
   });
 });
 
