@@ -155,11 +155,8 @@ export function linksIn(answer: string): string[] {
  * citing `[Entry 1](link)` scores as right, and only this shows whether a model
  * cites by name as the system prompt asks. A link is read as the Worker reads
  * citations (LINK_CHARS, then LINK_TRAILING) and mapped to its entry by
- * linkKey, so a percent-encoded link still names its entry. The name is
- * compared exactly, by the characters just before the link: an opening
- * bracket, the name and `](`, and after it a `)`, or a Markdown title opening
- * with ` "`. So a name holding balanced brackets is matched whole, and nothing
- * is parsed or scanned: the work per link is the length of one name.
+ * linkKey, so a percent-encoded link still names its entry. Whether a citation
+ * carries the name is namedAt's to say.
  */
 export function misnamedCitations(answer: string, entries: RetrievedEntry[]): string[] {
   const byKey = new Map<string, RetrievedEntry>();
@@ -169,18 +166,45 @@ export function misnamedCitations(answer: string, entries: RetrievedEntry[]): st
   }
   const misnamed = new Set<string>();
   for (const match of answer.matchAll(new RegExp(`https?://[${LINK_CHARS}]+`, 'gi'))) {
-    const at = match.index;
     const link = trimTrailing(match[0], LINK_TRAILING);
     const key = linkKey(link);
     const entry = key === null ? undefined : byKey.get(key);
-    if (entry === undefined) continue;
-    const opening = `[${entry.name}](`;
-    const end = at + link.length;
-    const closed = answer[end] === ')' || answer.startsWith(' "', end);
-    const named = at >= opening.length && answer.slice(at - opening.length, at) === opening && closed;
-    if (!named) misnamed.add(entry.id);
+    if (entry !== undefined && !namedAt(answer, match.index, link, entry.name)) misnamed.add(entry.id);
   }
   return entries.map((entry) => entry.id).filter((id) => misnamed.has(id));
+}
+
+/** What a Markdown link title opens with, after the destination and some space. */
+const TITLE_OPENERS: ReadonlySet<string> = new Set(['"', "'", '(']);
+
+/**
+ * Whether the link found at `at` is written as a Markdown link whose text is
+ * exactly `name`. The name is compared by the characters just before the
+ * link, `[`, the name and `](`, so a name holding balanced brackets is matched
+ * whole, and a shortened or altered name is not. Harmless forms of the same
+ * link count as named: an angle-bracket destination, `[name](<link>)`;
+ * punctuation the link reader strips from a link's end (LINK_TRAILING) before
+ * the closing parenthesis; and a title in double quotes, single quotes or
+ * parentheses after the destination. Nothing is parsed: the work per link is
+ * the length of the name and of the runs of punctuation and space after it,
+ * which lie between this link and the next, so an answer is read in linear
+ * time.
+ */
+function namedAt(answer: string, at: number, link: string, name: string): boolean {
+  const angled = answer[at - 1] === '<';
+  const start = angled ? at - 1 : at;
+  const opening = `[${name}](`;
+  if (start < opening.length || answer.slice(start - opening.length, start) !== opening) return false;
+  let end = at + link.length;
+  while (end < answer.length && LINK_TRAILING.has(answer[end])) end += 1;
+  if (angled) {
+    if (answer[end] !== '>') return false;
+    end += 1;
+  }
+  if (answer[end] === ')') return true;
+  let title = end;
+  while (title < answer.length && (answer[title] === ' ' || answer[title] === '\t')) title += 1;
+  return title > end && TITLE_OPENERS.has(answer[title]);
 }
 
 export interface AnswerScore {

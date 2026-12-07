@@ -198,6 +198,20 @@ describe('misnamedCitations', () => {
     ['the name inside longer link text', `[the ${cellpose.name} tool](${cellpose.link})`, ['sw:cellpose']],
     ['the name, with a Markdown title after the link', `[${cellpose.name}](${cellpose.link} "Cellpose")`, []],
     ['the name with the link never closed', `[${cellpose.name}](${cellpose.link} and more`, ['sw:cellpose']],
+    // Harmless forms of the same citation, which the rule's exact name allows.
+    ['an angle-bracket destination', `[${cellpose.name}](<${cellpose.link}>)`, []],
+    ['an angle-bracket destination with a title', `[${cellpose.name}](<${cellpose.link}> "Cellpose")`, []],
+    ['a title in single quotes', `[${cellpose.name}](${cellpose.link} 'Cellpose')`, []],
+    ['a title in parentheses', `[${cellpose.name}](${cellpose.link} (Cellpose))`, []],
+    ['a full stop the link reader strips, before the closing parenthesis', `[${cellpose.name}](${cellpose.link}.)`, []],
+    ['a comma the link reader strips, before the closing parenthesis', `[${paper.name}](${paper.link},)`, []],
+    ['emphasis the link reader strips, inside angle brackets', `[${cellpose.name}](<${cellpose.link}*>)`, []],
+    // Still misnamed: the rule asks for the exact name, and a closed link.
+    ['a shortened name', `[${paper.name.slice(0, 20)}](${paper.link})`, ['paper:21']],
+    ['an altered name', `[${cellpose.name}s](${cellpose.link})`, ['sw:cellpose']],
+    ['an angle bracket never closed', `[${cellpose.name}](<${cellpose.link})`, ['sw:cellpose']],
+    ['a title with no space before it', `[${cellpose.name}](${cellpose.link}"Cellpose")`, ['sw:cellpose']],
+    ['the name as a bare autolink', `${cellpose.name}: <${cellpose.link}>`, ['sw:cellpose']],
     ['one entry by name and once more not', `[${cellpose.name}](${cellpose.link}), also ${cellpose.link}`, ['sw:cellpose']],
     ['nothing cited', 'CAAIL holds nothing on that.', []],
     ['only an outside link', '[Cellpose](https://www.cellpose.org)', []],
@@ -212,6 +226,15 @@ describe('misnamedCitations', () => {
 
   it('is read in linear time from an answer with many links', () => {
     const answer = `[Entry 1](${cellpose.link}) `.repeat(5_000);
+    const { result, ms } = fastestRun(() => misnamedCitations(answer, entries), 200);
+    expect(result).toEqual(['sw:cellpose']);
+    expect(ms, `reading link text took ${ms.toFixed(0)} ms`).toBeLessThan(200);
+  });
+
+  // The runs of stripped punctuation and of space after a link are walked, so
+  // long ones must not make the reading quadratic.
+  it('is read in linear time past long runs of punctuation and space after links', () => {
+    const answer = `[${cellpose.name}](${cellpose.link}${'.'.repeat(20_000)}${' '.repeat(20_000)}x `.repeat(5);
     const { result, ms } = fastestRun(() => misnamedCitations(answer, entries), 200);
     expect(result).toEqual(['sw:cellpose']);
     expect(ms, `reading link text took ${ms.toFixed(0)} ms`).toBeLessThan(200);
