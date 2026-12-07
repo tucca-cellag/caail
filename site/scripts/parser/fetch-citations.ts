@@ -175,6 +175,16 @@ export function parseArgs(argv: readonly string[]): CliOptions {
 /** How to put the committed cache back, from the repository root. */
 const RESTORE_CACHE = 'git checkout origin/main -- site/scripts/parser/citation-cache.json';
 
+/** The first few ways `value` fails CitationCacheSchema, as `path: message`, else null. */
+function schemaProblems(value: unknown): string | null {
+  const parsed = CitationCacheSchema.safeParse(value);
+  if (parsed.success) return null;
+  return parsed.error.issues
+    .slice(0, 3)
+    .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+    .join('; ');
+}
+
 /**
  * Read the cache file the guards compare against.
  *
@@ -223,18 +233,14 @@ export function loadPreviousCache(
         `Restore it from the repository root with ${RESTORE_CACHE} and re-run.`,
     );
   }
-  const parsed = CitationCacheSchema.safeParse(raw);
-  if (!parsed.success) {
-    const issues = parsed.error.issues
-      .slice(0, 3)
-      .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
-      .join('; ');
+  const problems = schemaProblems(raw);
+  if (problems !== null) {
     throw new Error(
-      `the cache file at ${path} is not a valid citation cache (${issues}). ` +
+      `the cache file at ${path} is not a valid citation cache (${problems}). ` +
         `Restore it from the repository root with ${RESTORE_CACHE} and re-run.`,
     );
   }
-  return parsed.data;
+  return CitationCacheSchema.parse(raw);
 }
 
 /** `&mailto=…` query fragment when OPENALEX_MAILTO is set, else ''. */
@@ -385,12 +391,28 @@ function sortedWorks(works: CitationCache['works']): CitationCache['works'] {
  * The cache as written to citation-cache.json: two-space JSON with `works` sorted by DOI,
  * as fetch-authors.ts sorts its cache, so a refresh shows in review as entries changed in
  * place rather than entries moved by the order OpenAlex returned them in.
+ *
+ * The cache is checked against CitationCacheSchema first, the schema the parser reads it
+ * with, and a cache that fails it throws rather than being serialized, so a malformed
+ * record from OpenAlex never reaches the file.
  */
 export function serializeCitationCache(cache: CitationCache): string {
+  const problems = schemaProblems(cache);
+  if (problems !== null) {
+    throw new Error(
+      `the refreshed cache is not a valid citation cache (${problems}), so nothing was written`,
+    );
+  }
+  const valid = CitationCacheSchema.parse(cache);
   return (
-    JSON.stringify({ generatedAt: cache.generatedAt, works: sortedWorks(cache.works) }, null, 2) +
+    JSON.stringify({ generatedAt: valid.generatedAt, works: sortedWorks(valid.works) }, null, 2) +
     '\n'
   );
+}
+
+/** Write the cache to `path` as serializeCitationCache renders it; a cache it refuses writes nothing. */
+export function writeCitationCache(cache: CitationCache, path: string = CITATION_CACHE_PATH): void {
+  writeFileSync(path, serializeCitationCache(cache), 'utf-8');
 }
 
 /** One line naming a change: the DOI, what changed, and both records. */
@@ -579,7 +601,7 @@ if (isMain) {
         previous,
         acceptChanges,
       });
-      writeFileSync(CITATION_CACHE_PATH, serializeCitationCache(cache), 'utf-8');
+      writeCitationCache(cache);
       // eslint-disable-next-line no-console
       console.log(
         `fetch:citations — wrote citation-cache.json (${Object.keys(cache.works).length} works). ` +

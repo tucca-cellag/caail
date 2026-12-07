@@ -3,7 +3,7 @@
  * stubbed network. Nothing here contacts OpenAlex.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -17,6 +17,7 @@ import {
   parseArgs,
   refreshChanges,
   serializeCitationCache,
+  writeCitationCache,
   type FetchLike,
 } from './fetch-citations.js';
 
@@ -536,5 +537,37 @@ describe('loadPreviousCache', () => {
     const err = thrown(() => loadPreviousCache(path, { allowMissing: true }));
     expect(err, 'the flag must not switch the guards off while a cache file exists').toBeInstanceOf(Error);
     expect(String(err)).toContain(`--no-previous-cache is set but a cache file exists at ${path}`);
+  });
+});
+
+describe('writeCitationCache', () => {
+  let dir = '';
+  let path = '';
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'caail-fetch-citations-'));
+    path = join(dir, 'citation-cache.json');
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('writes a valid cache as serializeCitationCache renders it', () => {
+    const cache: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    writeCitationCache(cache, path);
+    expect(readFileSync(path, 'utf-8')).toBe(serializeCitationCache(cache));
+  });
+
+  it('refuses a cache that fails the schema, naming the field, and leaves the file as it was', async () => {
+    writeFileSync(path, 'the file before\n');
+    // OpenAlex returning a record with no id gives a cache entry with no openalexId.
+    const { fetchImpl } = openAlex([{ ...work, id: undefined as unknown as string }]);
+    const cache = await fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0 });
+    const err = thrown(() => writeCitationCache(cache, path));
+    expect(err, 'a cache that fails CitationCacheSchema must not be written').toBeInstanceOf(Error);
+    expect(String(err), 'the message must name the field at fault').toContain(
+      'the refreshed cache is not a valid citation cache (works.10.1/dup.openalexId:',
+    );
+    expect(readFileSync(path, 'utf-8'), 'nothing may be written on a refusal').toBe('the file before\n');
   });
 });
