@@ -3,7 +3,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { KIND_PHRASES, buildCorpus, type ApiFiles } from './corpus.ts';
+import { KINDS, KIND_PHRASES, buildCorpus, type ApiFiles } from './corpus.ts';
 import { MAX_TOKENS, SYSTEM_PROMPT, TEMPERATURE, answerText, citedEntryIds, entriesBlock, modelInput } from './model.ts';
 import { TYPOGRAPHIC_PUNCTUATION } from './text.ts';
 import { ENTRIES, ORIGIN, chatOutput, fastestRun } from './test-env.ts';
@@ -35,26 +35,33 @@ describe('the system prompt', () => {
     expect(SYSTEM_PROMPT).toMatch(pattern);
   });
 
-  // Read from the corpus the committed API builds, so a kind the corpus serves
-  // that the prompt does not name fails here, whatever KIND_PHRASES holds.
-  describe('names every kind of entry the corpus serves', () => {
-    const kinds = [...new Set(corpus.map((entry) => entry.kind))];
+  // Nothing type-checks the Workers, so KIND_PHRASES' Record type guards
+  // nothing at run time; these do, against the runtime list KINDS.
+  describe('names every kind of entry', () => {
+    const served = [...new Set(corpus.map((entry) => entry.kind))];
 
-    // Both ways: a phrase for a kind the corpus does not serve would tell the
-    // model CAAIL holds something it does not.
-    it('has a phrase for exactly the kinds it serves', () => {
-      expect(new Set(Object.keys(KIND_PHRASES))).toEqual(new Set(kinds));
+    it('has a phrase for every kind in KINDS, and for nothing else', () => {
+      expect(Object.keys(KIND_PHRASES).sort()).toEqual([...KINDS].sort());
+      expect(new Set(KINDS).size).toBe(KINDS.length);
     });
 
-    it.each(kinds)('%s', (kind) => {
+    // A subset, not equality: a kind with no entries today (an emptied list on
+    // a dataset page, say) is still one the corpus builds, and its phrase stays.
+    it('knows every kind the committed corpus serves', () => {
+      expect(served.filter((kind) => !(KINDS as readonly string[]).includes(kind))).toEqual([]);
+    });
+
+    it.each(served)('names %s, a kind the corpus serves, in the prompt', (kind) => {
       const phrase = (KIND_PHRASES as Record<string, string | undefined>)[kind];
       expect(phrase, `no reader phrase for the kind "${kind}"`).toBeTruthy();
       expect(SYSTEM_PROMPT).toContain(phrase);
     });
 
-    it('in the first paragraph, which says what CAAIL holds', () => {
+    it('names every kind in KINDS, in its order, in the first paragraph, which says what CAAIL holds', () => {
       const [first] = SYSTEM_PROMPT.split('\n\n');
-      for (const phrase of Object.values(KIND_PHRASES)) expect(first).toContain(phrase);
+      const at = KINDS.map((kind) => first.indexOf(KIND_PHRASES[kind]));
+      expect(at.every((n) => n >= 0)).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
     });
   });
 

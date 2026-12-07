@@ -100,11 +100,19 @@ export interface ApiFiles {
   reports: { corpusDate: string; reports: Report[] };
 }
 
+/**
+ * Every kind of entry the corpus builds, as a list that exists at run time, in
+ * the order the system prompt names them (model.ts). The kind type is derived
+ * from it, so the two cannot drift.
+ */
+export const KINDS = ['paper', 'software', 'database', 'dataset', 'study', 'term', 'report'] as const;
+export type CorpusKind = (typeof KINDS)[number];
+
 /** One indexed item, as embedded and as stored in its vector's metadata. */
 export interface CorpusEntry {
   /** The entry id (see ids.ts). */
   id: string;
-  kind: 'software' | 'database' | 'paper' | 'dataset' | 'study' | 'term' | 'report';
+  kind: CorpusKind;
   name: string;
   /** The absolute site URL an answer cites for this entry. */
   link: string;
@@ -113,16 +121,21 @@ export interface CorpusEntry {
 }
 
 /**
- * Every kind of entry, in a reader's words, in the order the system prompt
- * lists them (model.ts). Keyed by the kind union, so a kind added to it does
- * not compile until it has a phrase, and the prompt never calls CAAIL an index
- * of fewer kinds than it serves: a prompt naming only papers, software,
+ * Every kind of entry, in a reader's words, so the prompt never calls CAAIL an
+ * index of fewer kinds than it serves: a prompt naming only papers, software,
  * databases and datasets primes a model to answer a question about a field
- * report as though CAAIL held none. Each phrase says what the entries are,
- * never whether the work in them succeeds, and holds no comma, since the
- * prompt joins them into one list.
+ * report as though CAAIL held none.
+ *
+ * The Record type says every kind needs a phrase, but nothing type-checks the
+ * Workers (test.yml runs their tests and a wrangler dry run, neither of which
+ * checks types), so it guards nothing on its own. model.test.ts is the guard:
+ * it holds these keys to KINDS exactly, and every kind the committed corpus
+ * serves to KINDS.
+ *
+ * Each phrase says what the entries are, never whether the work in them
+ * succeeds, and holds no comma, since the prompt joins them into one list.
  */
-export const KIND_PHRASES: Record<CorpusEntry['kind'], string> = {
+export const KIND_PHRASES: Record<CorpusKind, string> = {
   paper: 'research papers and reviews',
   software: 'software tools',
   database: 'databases',

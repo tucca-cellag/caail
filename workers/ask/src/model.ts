@@ -7,7 +7,7 @@
  * but the model.
  */
 import type { RetrievedEntry } from './retrieval.ts';
-import { KIND_PHRASES, entryBody } from './corpus.ts';
+import { KINDS, KIND_PHRASES, entryBody } from './corpus.ts';
 import { trimTrailing } from './text.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 
@@ -17,11 +17,11 @@ function listOf(items: string[]): string {
 }
 
 /**
- * What the model is told CAAIL holds: every kind of entry the corpus serves,
- * read from KIND_PHRASES rather than written out here, so the prompt names a
- * kind as soon as the corpus serves one.
+ * What the model is told CAAIL holds: every kind of entry in KINDS, in its
+ * order, by its phrase in KIND_PHRASES, rather than written out here, so the
+ * prompt names a kind as soon as the corpus builds one.
  */
-const HOLDINGS = listOf(Object.values(KIND_PHRASES));
+const HOLDINGS = listOf(KINDS.map((kind) => KIND_PHRASES[kind]));
 
 export const SYSTEM_PROMPT = [
   `You answer questions about CAAIL, the Cellular Agriculture AI Library: a curated index of AI and machine learning for cellular agriculture. Its entries are ${HOLDINGS}.`,
