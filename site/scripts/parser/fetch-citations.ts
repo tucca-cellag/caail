@@ -178,8 +178,11 @@ export function parseArgs(argv: readonly string[]): CliOptions {
   return { acceptChanges, noPreviousCache };
 }
 
-/** How to put the committed cache back, from the repository root. */
-const RESTORE_CACHE = 'git checkout origin/main -- site/scripts/parser/citation-cache.json';
+/**
+ * How to put the committed cache back, from the repository root: the copy committed on the
+ * checked-out branch, not main's, which can differ from it.
+ */
+const RESTORE_CACHE = 'git checkout HEAD -- site/scripts/parser/citation-cache.json';
 
 /** The first few ways `value` fails CitationCacheSchema, as `path: message`, else null. */
 function schemaProblems(value: unknown): string | null {

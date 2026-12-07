@@ -47,7 +47,8 @@ const thrown = (f: () => unknown): unknown => {
   }
 };
 
-const RESTORE = 'git checkout origin/main -- site/scripts/parser/citation-cache.json';
+/** The branch's own committed copy, not main's, which may differ from it. */
+const RESTORE = 'git checkout HEAD -- site/scripts/parser/citation-cache.json';
 
 /**
  * A stand-in for OpenAlex's works endpoint over a fixed set of records. It answers a
