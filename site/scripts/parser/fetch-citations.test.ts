@@ -177,6 +177,32 @@ describe('fetchCitationCache', () => {
     );
   });
 
+  it('keeps the previous record for a requested DOI that came back with nothing, and names it', async () => {
+    const gone: OpenAlexRecord = {
+      id: 'https://openalex.org/W300',
+      doi: 'https://doi.org/10.1/gone',
+      cited_by_count: 12,
+      referenced_works: ['https://openalex.org/W9'],
+    };
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/gone': entry(gone), '10.1/left-the-corpus': entry(work) },
+    };
+    const { fetchImpl } = openAlex([]);
+    const logs: string[] = [];
+    const cache = await fetchCitationCache(['https://doi.org/10.1/gone', '10.1/never-cached'], {
+      fetchImpl,
+      delayMs: 0,
+      log: (m) => logs.push(m),
+      previous,
+    });
+    expect(
+      cache.works,
+      'a requested DOI OpenAlex left out keeps its previous record; a DOI not requested is not brought back',
+    ).toEqual({ '10.1/gone': entry(gone) });
+    expect(logs).toContain('not returned this run, so the previous record is kept: 10.1/gone');
+  });
+
   it('lets a sharp fall through for a DOI named in acceptDrops', async () => {
     const previous: CitationCache = {
       generatedAt: '2026-01-01T00:00:00.000Z',

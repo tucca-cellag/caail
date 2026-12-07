@@ -28,6 +28,9 @@
  *   on disk (normally the committed one) throws and writes nothing (`countDrops`),
  *   since that is what a swap to a stub record looks like. A fall checked and found
  *   real is let through with `--accept-drop=<doi>`, once per DOI.
+ * - A DOI asked for this run that comes back with no record at all keeps its record
+ *   from the cache file on disk, and the run names it, so its badge, license and
+ *   edges do not vanish without an error. A DOI no longer asked for is not kept.
  *
  * The testable core (fetchCitationCache) is importable and side-effect-free;
  * the file write + DOI gathering happen only under the isMain CLI guard.
@@ -232,9 +235,10 @@ export function countDrops(
 
 /**
  * Query OpenAlex for the given DOIs and assemble a CitationCache. DOIs are
- * normalized + de-duplicated (doiKey); DOIs OpenAlex doesn't return are simply
- * absent from the cache. Where OpenAlex returns more than one record for a DOI,
- * the one `compareRecords` puts first is kept, and the run logs every candidate.
+ * normalized + de-duplicated (doiKey). A DOI OpenAlex doesn't return keeps its record
+ * from `previous` when it has one, and the run logs every such DOI; otherwise it is
+ * absent from the cache. Where OpenAlex returns more than one record for a DOI, the
+ * one `compareRecords` puts first is kept, and the run logs every candidate.
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
  * `meta.count` differs from the number of results returned, and when `countDrops`
@@ -331,6 +335,15 @@ export async function fetchCitationCache(
         .join(', ');
       log(`${ranked.length} OpenAlex records for ${doi}: ${seen}; kept ${ranked[0].openalexId}`);
     }
+  }
+
+  // A DOI asked for this run that OpenAlex returned nothing for keeps its previous record,
+  // as fetch-authors.ts does, rather than losing its badge, license and edges silently.
+  // Only DOIs asked for this run qualify, so a DOI removed from the corpus drops out.
+  const kept = unique.filter((d) => !works[d] && previous?.works[d]);
+  for (const d of kept) works[d] = previous!.works[d];
+  if (kept.length > 0) {
+    log(`not returned this run, so the previous record is kept: ${kept.join(' ')}`);
   }
 
   const drops = countDrops(previous, works, acceptDrops);
