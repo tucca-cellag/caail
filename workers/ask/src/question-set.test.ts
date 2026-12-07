@@ -13,6 +13,7 @@ import {
   ENTRY_READ_BATCH,
   SHAPES,
   candidatesArg,
+  corpusRecordProblem,
   entryReadBatches,
   linksIn,
   mustCiteIds,
@@ -28,7 +29,7 @@ import {
   type Question,
   type QuestionSet,
 } from './question-set.ts';
-import { planBuild } from './index-build.ts';
+import { corpusRecord, planBuild } from './index-build.ts';
 import { vectorId } from './ids.ts';
 import { WORD_LIMIT } from './words.ts';
 
@@ -284,6 +285,48 @@ describe('the --model argument', () => {
 
   it('names every candidate in its refusal, so the right id is on the page', () => {
     expect(() => candidatesArg(['--model', 'x'])).toThrow(CANDIDATES.join(', '));
+  });
+});
+
+describe('corpusRecordProblem', () => {
+  const checkout = { corpusDate: api.index.corpusDate, documents: corpus.length };
+  // A record as this checkout's index build writes it (index-build.ts).
+  const built = async () => ({ ...corpusRecord(await planBuild(api)).metadata });
+
+  it("accepts the record this checkout's index build writes", async () => {
+    expect(corpusRecordProblem(await built(), checkout)).toBeNull();
+  });
+
+  // The count is the only field that tells apart two corpora of one date, and
+  // it is in the record the run has read already.
+  it('refuses a record whose document count differs from buildCorpus, naming both counts', async () => {
+    const record = { ...(await built()), documents: corpus.length - 1 };
+    expect(corpusRecordProblem(record, checkout)).toBe(
+      `The index's corpus record does not match this checkout: ${corpus.length - 1} documents, where this checkout builds ${corpus.length}.`,
+    );
+  });
+
+  it('refuses a record with no document count', async () => {
+    const { documents: _dropped, ...record } = await built();
+    expect(corpusRecordProblem(record, checkout)).toMatch(/: no document count, where this checkout builds \d+\.$/);
+  });
+
+  it.each<[string, Record<string, unknown>, RegExp]>([
+    ['another corpus date', { corpusDate: '1999-01-01' }, /corpus date 1999-01-01, where this checkout bundles /],
+    ['another embedding model', { embeddingModel: '@cf/other/model' }, /embedding model @cf\/other\/model, where this checkout embeds with /],
+    ['other embedding prompts', { embeddingPrompts: 'other' }, /with other prompts, where this checkout embeds with /],
+  ])('refuses a record with %s', async (_label, change, message) => {
+    expect(corpusRecordProblem({ ...(await built()), ...change }, checkout)).toMatch(message);
+  });
+
+  it('names every disagreement in one refusal', async () => {
+    const problem = corpusRecordProblem({ ...(await built()), corpusDate: '1999-01-01', documents: 1 }, checkout);
+    expect(problem).toContain('corpus date 1999-01-01');
+    expect(problem).toContain('1 documents');
+  });
+
+  it('refuses an index with no corpus record', () => {
+    expect(corpusRecordProblem(null, checkout)).toBe('The index holds no corpus record.');
   });
 });
 

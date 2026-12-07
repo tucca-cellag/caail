@@ -24,8 +24,8 @@
  * nothing in the Worker's dataset.
  *
  * Before any question is embedded it checks the index twice, and stops on a
- * mismatch: its corpus record must name this checkout's corpus date and
- * embedding settings, and every entry the set expects must be stored, field
+ * mismatch: its corpus record must name this checkout's corpus date,
+ * embedding settings and document count (corpusRecordProblem), and every entry the set expects must be stored, field
  * for field, as this checkout builds it, which the record cannot vouch for
  * (staleEntries).
  *
@@ -44,13 +44,14 @@ import { buildCorpus, corpusDateOf, type ApiFiles, type CorpusEntry } from '../s
 import { buildLookup } from '../src/lookup.ts';
 import { answerText, modelInput } from '../src/model.ts';
 import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from '../src/retrieval.ts';
-import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS, builtWithTheseSettings } from '../src/settings.ts';
+import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS } from '../src/settings.ts';
 import { callWorkersAi, workersAiCode } from '../src/workers-ai.ts';
 import { vectorId } from '../src/ids.ts';
 import {
   CANDIDATES,
   ENTRY_READ_BATCH,
   candidatesArg,
+  corpusRecordProblem,
   entryReadBatches,
   mustCiteIds,
   questionSetProblems,
@@ -251,12 +252,10 @@ const errorLine = (err: unknown) => (err instanceof Error ? (err.cause instanceo
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const record = await env.INDEX.getByIds([CORPUS_RECORD_ID]);
-const meta = record.find((vector) => vector.id === CORPUS_RECORD_ID)?.metadata ?? {};
-if (!builtWithTheseSettings(meta) || meta.corpusDate !== corpusDate) {
-  console.error(
-    `\nThe index does not match: built from ${String(meta.corpusDate)} with ${String(meta.embeddingModel)}; ` +
-      `this checkout embeds questions as the Worker does and bundles ${corpusDate}. One request was sent; nothing more.`,
-  );
+const meta = record.find((vector) => vector.id === CORPUS_RECORD_ID)?.metadata ?? null;
+const recordProblem = corpusRecordProblem(meta, { corpusDate, documents: corpus.length });
+if (recordProblem !== null) {
+  console.error(`\n${recordProblem} One request was sent; nothing more.`);
   process.exit(1);
 }
 
@@ -338,7 +337,7 @@ function summary() {
 function save() {
   writeFileSync(
     outFile,
-    `${JSON.stringify({ corpusDate, indexCorpusDate: meta.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
+    `${JSON.stringify({ corpusDate, indexCorpusDate: meta?.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
   );
 }
 

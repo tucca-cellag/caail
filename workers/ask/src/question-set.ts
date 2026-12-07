@@ -22,6 +22,7 @@
 import type { CorpusEntry } from './corpus.ts';
 import type { RetrievedEntry, StoredVector } from './retrieval.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
+import { EMBEDDING_MODEL, EMBEDDING_PROMPTS, builtWithTheseSettings } from './settings.ts';
 import { trimTrailing } from './text.ts';
 import { WORD_LIMIT, wordCount } from './words.ts';
 
@@ -177,6 +178,36 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
     cited,
     outsideLinks,
   };
+}
+
+/**
+ * What a scoring run says when the index's corpus record does not match this
+ * checkout, or null when it does. `record` is the record's metadata, or null
+ * when the index holds none. Three things must agree: the embedding settings
+ * (so questions are embedded the way the entries were), the corpus date, and
+ * the document count, which the build writes as the number of entries it
+ * indexed and this checkout builds as `buildCorpus(api).length`. The count
+ * catches an index built from a corpus of another size under the same date,
+ * at no cost: it is in the record already read.
+ */
+export function corpusRecordProblem(
+  record: Record<string, unknown> | null,
+  checkout: { corpusDate: string; documents: number },
+): string | null {
+  if (record === null) return 'The index holds no corpus record.';
+  const parts: string[] = [];
+  if (!builtWithTheseSettings(record)) {
+    const prompts = record.embeddingPrompts === EMBEDDING_PROMPTS ? '' : ' with other prompts';
+    parts.push(`embedding model ${String(record.embeddingModel)}${prompts}, where this checkout embeds with ${EMBEDDING_MODEL}`);
+  }
+  if (record.corpusDate !== checkout.corpusDate) {
+    parts.push(`corpus date ${String(record.corpusDate)}, where this checkout bundles ${checkout.corpusDate}`);
+  }
+  if (record.documents !== checkout.documents) {
+    const held = record.documents === undefined ? 'no document count' : `${String(record.documents)} documents`;
+    parts.push(`${held}, where this checkout builds ${checkout.documents}`);
+  }
+  return parts.length === 0 ? null : `The index's corpus record does not match this checkout: ${parts.join('; ')}.`;
 }
 
 /**
