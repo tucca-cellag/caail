@@ -76,7 +76,9 @@ for (const scheme of ['light', 'dark'] as const) {
 test('each Papers Explorer area option shows how many papers it holds', async ({ page }) => {
   await page.goto('./papers/explorer/');
   await awaitHydrated(page, 'PapersExplorer');
-  // The menu's name says what its counts are, apart from the search panel's matching papers.
+  // The menu's visible label says what its counts are, apart from the search panel's
+  // matching papers, and is the menu's accessible name.
+  await expect(page.locator('label[for="px-area"]')).toHaveText('Research area (papers in the matrix)');
   const menu = page.getByRole('combobox', { name: 'Research area (papers in the matrix)' });
   await expect(menu).toHaveCount(1);
   const options = menu.locator('option');
@@ -91,27 +93,48 @@ test('each Papers Explorer area option shows how many papers it holds', async ({
   for (const text of await options.allTextContents()) expect(trailingNumber(text), text).toBe(0);
 });
 
+for (const scheme of ['light', 'dark'] as const) {
+  test(`the explorer's area menu and its label have no axe violations in the ${scheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('./papers/explorer/');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+    await awaitHydrated(page, 'PapersExplorer');
+    const results = await new AxeBuilder({ page }).include('.px-field').analyze();
+    expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
+  });
+}
+
 test('a topic sub-tag count follows the active tier filter, and its link opens that many items', async ({ page }) => {
-  const theme = (topics.themes as { slug: string; tags?: string[] }[]).find((t) => (t.tags ?? []).length > 0);
-  expect(theme, 'a theme with sub-tags').toBeDefined();
-  await page.goto(`./topics/?t=${theme!.slug}&tier=permissive`);
-  // The filter bar renders once the island has applied the query string.
-  await expect(page.locator('.hf-bar')).toBeVisible();
-  const links = page.locator('.th-subtag');
-  await expect(links).toHaveCount(theme!.tags!.length);
-  const counts = (await page.locator('.th-subtag .th-subcount').allTextContents()).map(Number);
-  const pick = counts.findIndex((n) => n > 0);
-  expect(pick, 'a sub-tag with permissive items').toBeGreaterThanOrEqual(0);
-  const link = links.nth(pick);
+  // Any theme will do, as long as one of its sub-tags holds a permissive item; which one
+  // does is curation, so look across them rather than assume the first.
+  const themes = (topics.themes as { slug: string; tags?: string[] }[]).filter((t) => (t.tags ?? []).length > 0);
+  expect(themes.length, 'a theme with sub-tags').toBeGreaterThan(0);
+  let found: { slug: string; pick: number; count: number } | null = null;
+  for (const t of themes) {
+    await page.goto(`./topics/?t=${t.slug}&tier=permissive`);
+    // The filter bar renders once the island has applied the query string.
+    await expect(page.locator('.hf-bar')).toBeVisible();
+    await expect(page.locator('.th-subtag')).toHaveCount(t.tags!.length);
+    const counts = (await page.locator('.th-subtag .th-subcount').allTextContents()).map(Number);
+    const pick = counts.findIndex((n) => n > 0);
+    if (pick >= 0) {
+      found = { slug: t.slug, pick, count: counts[pick] };
+      break;
+    }
+  }
+  expect(found, 'no theme has a sub-tag holding a permissive item').not.toBeNull();
+  const { slug, pick, count } = found!;
+  // The page is still on the theme where the loop stopped.
+  const link = page.locator('.th-subtag').nth(pick);
   await expect(link).toHaveAttribute('href', /[?&]tier=permissive(&|$)/);
   const label = (await link.textContent())!.replace(/\s*\d+\s*$/, '');
   await link.click();
   await expect(page.locator('.th-title')).toHaveText(label);
   await expect(page.locator('.hf-bar')).toBeVisible();
-  await expect(page.locator('.th-items > li')).toHaveCount(counts[pick]);
+  await expect(page.locator('.th-items > li')).toHaveCount(count);
   // The crumb back to the theme keeps the filter too; the one to the index does not.
   const crumbs = page.locator('.th-crumbs a');
-  await expect(crumbs.nth(1)).toHaveAttribute('href', new RegExp(`[?&]t=${theme!.slug}(&|$)`));
+  await expect(crumbs.nth(1)).toHaveAttribute('href', new RegExp(`[?&]t=${slug}(&|$)`));
   await expect(crumbs.nth(1)).toHaveAttribute('href', /[?&]tier=permissive(&|$)/);
   await expect(crumbs.nth(0)).not.toHaveAttribute('href', /tier=/);
 });

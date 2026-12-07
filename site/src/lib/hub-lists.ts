@@ -31,8 +31,10 @@ type Data = Record<string, any>;
 /** No secondary filter: what a hub's index applies. */
 export const NO_SECONDARY: Secondary = { t: null, tier: null, band: null };
 
-// Every site link joins the base the same way, trailing slash or not: '/' and '/sub/' give
-// '/papers/...' and '/sub/papers/...', and so does '/sub'.
+// Every site link this module builds joins the base the same way, trailing slash or not:
+// '/' and '/sub/' give '/papers/...' and '/sub/papers/...', and so does '/sub'. The topic
+// hub's field-report links are not built here: they come from `reportHubItems` in
+// report-groups.ts.
 const trim = (base: string) => base.replace(/\/$/, '');
 const datasetPageUrl = (base: string, e: any) => `${trim(base)}/datasets/${String(e.page).toLowerCase()}/#${e.anchor}`;
 const explorerUrl = (base: string) => `${trim(base)}/papers/explorer/`;

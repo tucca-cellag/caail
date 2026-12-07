@@ -5,7 +5,11 @@
  * width. Unlayered, so it beats Starlight's layered .sl-container rule. */
 .sl-container:has(.px) { max-width: none; }
 
-.px-controls { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .6rem; }
+.px-controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: .6rem; }
+/* The area menu with its small label above it; flex-end above lines the search box up with
+ * the menu rather than stretching it to the label's height too. */
+.px-field { display: flex; flex-direction: column; gap: .2rem; }
+.px-field-label { font-size: .68rem; font-weight: 600; color: var(--caail-muted); }
 .px-search { flex: 1; min-width: 220px; padding: .5rem .7rem; border: 1px solid var(--caail-control-edge); border-radius: 8px; font: inherit; background: var(--caail-bg); color: var(--caail-ink); }
 .px-select { padding: .5rem .7rem; border: 1px solid var(--caail-control-edge); border-radius: 8px; font: inherit; background: var(--caail-bg); color: var(--caail-ink); }
 .px-legend { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .8rem; }

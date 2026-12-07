@@ -203,10 +203,16 @@ export default function PapersExplorer() {
     <div class="px">
       <div class="px-controls">
         <input class="px-search" placeholder="Search authors, titles, DOIs…" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-        <select class="px-select" aria-label="Research area (papers in the matrix)" value={areaFilter} onChange={(e) => setAreaFilter((e.target as HTMLSelectElement).value)}>
-          <option value="">{withCount('All areas', areaCounts.get('') ?? 0)}</option>
-          {areas.map((a) => <option value={a.key}>{withCount(a.label, areaCounts.get(a.key) ?? 0)}</option>)}
-        </select>
+        {/* The label says what the option counts are: papers in the matrix, unlike the search
+            panel's count of every matching reference. not-content keeps Starlight's prose
+            margin off the select below the label. */}
+        <div class="px-field not-content">
+          <label class="px-field-label" for="px-area">Research area (papers in the matrix)</label>
+          <select id="px-area" class="px-select" value={areaFilter} onChange={(e) => setAreaFilter((e.target as HTMLSelectElement).value)}>
+            <option value="">{withCount('All areas', areaCounts.get('') ?? 0)}</option>
+            {areas.map((a) => <option value={a.key}>{withCount(a.label, areaCounts.get(a.key) ?? 0)}</option>)}
+          </select>
+        </div>
       </div>
 
       <div class="px-legend">
