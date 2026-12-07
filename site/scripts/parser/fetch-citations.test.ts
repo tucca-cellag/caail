@@ -14,6 +14,7 @@ import {
   compareRecords,
   fetchCitationCache,
   loadPreviousCache,
+  parseArgs,
   refreshChanges,
   type FetchLike,
 } from './fetch-citations.js';
@@ -276,6 +277,63 @@ describe('fetchCitationCache', () => {
       'accepted by --accept-change:\n  10.1/dup [record changed; count fell sharply]: ' +
         'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
     );
+  });
+});
+
+describe('the --accept-change warning', () => {
+  it('warns when an accepted DOI matched no change, and names it', async () => {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work) },
+    };
+    const { fetchImpl } = openAlex([stub]);
+    const logs: string[] = [];
+    await fetchCitationCache(['10.1/dup'], {
+      fetchImpl,
+      delayMs: 0,
+      log: (m) => logs.push(m),
+      previous,
+      acceptChanges: new Set(['10.1/dup', '10.1/no-change', '10.1/also-none']),
+    });
+    expect(logs, 'an --accept-change that matched nothing must be named, not dropped').toContain(
+      'WARNING: --accept-change names DOI(s) with no change to accept, so it did nothing ' +
+        'for them: 10.1/also-none 10.1/no-change',
+    );
+  });
+});
+
+describe('parseArgs', () => {
+  it('reads every form it knows, and skips a lone --', () => {
+    expect(parseArgs([])).toEqual({ acceptChanges: new Set(), noPreviousCache: false });
+    expect(
+      parseArgs(['--', '--accept-change=https://doi.org/10.1/A', '--accept-change=10.1/b', '--no-previous-cache']),
+    ).toEqual({ acceptChanges: new Set(['10.1/a', '10.1/b']), noPreviousCache: true });
+  });
+
+  it('refuses unknown arguments and malformed forms, naming each one', () => {
+    const err = thrown(() =>
+      parseArgs([
+        '--accept-change',
+        '10.1/space-separated',
+        '--accept-change=',
+        '--accept-change=not-a-doi',
+        '--no-previous-cache=yes',
+        '--accept-drop=10.1/y',
+      ]),
+    );
+    expect(err, 'malformed and unknown arguments must stop the run, not be ignored').toBeInstanceOf(Error);
+    const message = String(err);
+    for (const problem of [
+      '--accept-change needs a DOI, written --accept-change=<doi> with no space',
+      'unknown argument: 10.1/space-separated',
+      '--accept-change= has an empty value',
+      '--accept-change=not-a-doi does not name a DOI',
+      '--no-previous-cache takes no value: --no-previous-cache=yes',
+      'unknown argument: --accept-drop=10.1/y',
+      'usage: pnpm --dir site fetch:citations',
+    ]) {
+      expect(message, `the message must name: ${problem}`).toContain(problem);
+    }
   });
 });
 

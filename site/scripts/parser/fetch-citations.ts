@@ -122,6 +122,56 @@ export const CITATION_CACHE_PATH: string = fileURLToPath(
   new URL('./citation-cache.json', import.meta.url),
 );
 
+/** What the command line asks for. */
+export type CliOptions = {
+  /** bare lowercase DOIs (doiKey) named by `--accept-change=<doi>` */
+  acceptChanges: Set<string>;
+  /** `--no-previous-cache`: run with no cache file to compare against */
+  noPreviousCache: boolean;
+};
+
+const USAGE =
+  'usage: pnpm --dir site fetch:citations [--accept-change=<doi> ...] [--no-previous-cache]';
+
+/** The shape of a bare lowercase DOI: `10.`, a registrant, a slash, and a suffix. */
+const DOI_SHAPE = /^10\.[^\s/]+\/\S+$/;
+
+/**
+ * Read the command-line arguments, refusing anything it cannot read exactly. It throws,
+ * naming every problem at once, on:
+ * - any argument it does not know (which is also how a DOI written after a space, as in
+ *   `--accept-change 10.1/x`, shows up, beside the bare flag);
+ * - `--accept-change` with no `=<doi>`, with an empty value, or with a value that is not
+ *   a DOI;
+ * - `--no-previous-cache` given a value.
+ * A lone `--`, the conventional end of options, is skipped.
+ */
+export function parseArgs(argv: readonly string[]): CliOptions {
+  const acceptChanges = new Set<string>();
+  let noPreviousCache = false;
+  const problems: string[] = [];
+  for (const arg of argv) {
+    if (arg === '--') continue;
+    if (arg === '--no-previous-cache') {
+      noPreviousCache = true;
+    } else if (arg === '--accept-change') {
+      problems.push('--accept-change needs a DOI, written --accept-change=<doi> with no space');
+    } else if (arg.startsWith('--accept-change=')) {
+      const value = arg.slice('--accept-change='.length);
+      const key = doiKey(value);
+      if (!value.trim()) problems.push(`${arg} has an empty value; write --accept-change=<doi>`);
+      else if (!key || !DOI_SHAPE.test(key)) problems.push(`${arg} does not name a DOI`);
+      else acceptChanges.add(key);
+    } else if (arg.startsWith('--no-previous-cache=')) {
+      problems.push(`--no-previous-cache takes no value: ${arg}`);
+    } else {
+      problems.push(`unknown argument: ${arg}`);
+    }
+  }
+  if (problems.length > 0) throw new Error(`${problems.join('\n')}\n${USAGE}`);
+  return { acceptChanges, noPreviousCache };
+}
+
 /** How to put the committed cache back, from the repository root. */
 const RESTORE_CACHE = 'git checkout origin/main -- site/scripts/parser/citation-cache.json';
 
@@ -341,7 +391,8 @@ function describeChange(c: RefreshChange): string {
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
  * `meta.count` differs from the number of results returned, and when `refreshChanges`
- * reports any DOI against `previous` that `acceptChanges` does not name.
+ * reports any DOI against `previous` that `acceptChanges` does not name. A DOI in
+ * `acceptChanges` that matched no change is named in a logged warning.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
@@ -450,6 +501,14 @@ export async function fetchCitationCache(
   if (accepted.length > 0) {
     log(`accepted by --accept-change:\n${accepted.map(describeChange).join('\n')}`);
   }
+  const matched = new Set(changes.map((c) => c.doi));
+  const unused = [...acceptChanges].filter((d) => !matched.has(d)).sort();
+  if (unused.length > 0) {
+    log(
+      `WARNING: --accept-change names DOI(s) with no change to accept, so it did nothing ` +
+        `for them: ${unused.join(' ')}`,
+    );
+  }
   const blocked = changes.filter((c) => !acceptChanges.has(c.doi));
   if (blocked.length > 0) {
     throw new Error(
@@ -474,6 +533,12 @@ const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
 if (isMain) {
   (async () => {
     try {
+      const { acceptChanges, noPreviousCache } = parseArgs(process.argv.slice(2));
+      const previous = loadPreviousCache(CITATION_CACHE_PATH, {
+        allowMissing: noPreviousCache,
+        // eslint-disable-next-line no-console
+        warn: (m) => console.warn(m),
+      });
       const model = buildPapersModel();
       const dois = [
         ...model.references.map((r) => r.doi),
@@ -487,18 +552,6 @@ if (isMain) {
       console.log(
         `fetch:citations — querying OpenAlex for ${withDoi} DOIs (papers + catalog + dataset entries + related versions) ` +
           `(${process.env.OPENALEX_MAILTO ? 'polite pool' : 'common pool; set OPENALEX_MAILTO for the polite pool'})`,
-      );
-      const previous = loadPreviousCache(CITATION_CACHE_PATH, {
-        allowMissing: process.argv.slice(2).includes('--no-previous-cache'),
-        // eslint-disable-next-line no-console
-        warn: (m) => console.warn(m),
-      });
-      const acceptChanges = new Set(
-        process.argv.slice(2).flatMap((arg) => {
-          const m = /^--accept-change=(.+)$/.exec(arg);
-          const key = m ? doiKey(m[1]) : null;
-          return key ? [key] : [];
-        }),
       );
       const cache = await fetchCitationCache(dois, {
         // eslint-disable-next-line no-console
