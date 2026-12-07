@@ -108,8 +108,20 @@ export interface CorpusEntry {
   name: string;
   /** The absolute site URL an answer cites for this entry. */
   link: string;
-  /** What is embedded, and what the model reads. */
+  /** What is embedded, and what the model reads. Its first line is `name`. */
   text: string;
+}
+
+/**
+ * An entry's text after its first line, which is its name. The index build
+ * embeds the name as the document's title and this as its text, and the model
+ * is given the name on a line of its own above this, so neither repeats the
+ * name. A text that is only the name has no body, and one that does not start
+ * with its name is all body.
+ */
+export function entryBody(entry: { name: string; text: string }): string {
+  if (entry.text === entry.name) return '';
+  return entry.text.startsWith(`${entry.name}\n`) ? entry.text.slice(entry.name.length + 1) : entry.text;
 }
 
 /** The longest a summary, description or definition runs in a document. */

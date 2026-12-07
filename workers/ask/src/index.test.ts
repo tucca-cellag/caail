@@ -292,7 +292,8 @@ describe('an answered question', () => {
     expect(spy.fetchedIds).toEqual([[CORPUS_RECORD_ID], [await vectorId(ENTRIES[2].id)]]);
     const user = (spy.aiCalls[1].inputs.messages as { content: string }[])[1].content;
     expect(user.indexOf(ENTRIES[2].link)).toBeLessThan(user.indexOf(ENTRIES[0].link));
-    expect(user.match(/^Entry \d+$/gm)).toHaveLength(ENTRIES.length);
+    // Each entry once: the named one is not given again by the search by meaning.
+    expect(user.match(/^Name: /gm)).toHaveLength(ENTRIES.length);
   });
 
   it('writes no log line', async () => {
