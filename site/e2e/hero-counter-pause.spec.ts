@@ -82,6 +82,29 @@ test('only the live counter shows a caret: the width reserve keeps its carets hi
   expect(reserve, 'a width-reserve caret shows or blinks while the counter runs').toEqual(reserve.map(() => 'hidden none'));
 });
 
+test('pausing and playing keep the counter column its width, so the routes beside it stay put', async ({ page }) => {
+  // The reserve sizes the column. Pausing hides the live caret only; a reserve that lost
+  // its carets too would narrow the column and move the routes beside it.
+  await page.goto('./');
+  const button = page.locator(BUTTON);
+  await expect(button).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const width = () => page.locator('.hero .tick-col').evaluate((el) => el.getBoundingClientRect().width);
+  const running = await width();
+
+  await button.click();
+  await expect(button).toHaveAccessibleName('Play animations');
+  const paused = await width();
+  expect(paused, `the counter column went from ${running}px to ${paused}px on Pause`).toBe(running);
+
+  await button.click();
+  await expect(button).toHaveAccessibleName('Pause animations');
+  const played = await width();
+  expect(played, `the counter column went from ${running}px to ${played}px on Play`).toBe(running);
+});
+
 test('no control is offered when nothing moves: reduced motion, or no script', async ({ page, request, browser, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');

@@ -468,8 +468,10 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
     .tick-caret { display: none; animation: none; }
   }
   /* Paused by the reader: the caret goes for the same reason it goes under reduced motion.
-     HeroGraphic reads the same `data-paused` to hold its loops. */
-  .hero[data-paused] .tick-caret { display: none; animation: none; }
+     HeroGraphic reads the same `data-paused` to hold its loops. Only the live counter's
+     caret: the reserve keeps its carets, so the column it sizes keeps its width and the
+     routes beside it do not move on Pause. */
+  .hero[data-paused] .tick .tick-caret { display: none; animation: none; }
 
   /* TUCCA attribution — sits under the stat row, left-aligned with the hero. */
   .hero-attrib { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; margin: 0 0 0 auto; }
