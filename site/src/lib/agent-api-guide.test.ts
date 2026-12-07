@@ -92,7 +92,9 @@ describe('the /agent-api/ page prose', () => {
   // endpoint the manifest lists: a renamed file fails here rather than leaving the page
   // pointing an agent's reader at a file that no longer exists.
   const listed = new Set(agentIndex.endpoints.map((e) => e.path));
-  const namedFiles = (text: string) => [...text.matchAll(/`([\w.-]+\.json)`/g)].map((m) => m[1]);
+  // A name in a code span, or the target of a link into the API directory.
+  const namedFiles = (text: string) =>
+    [...text.matchAll(/`([\w.-]+\.json)`|\(\/api\/([\w.-]+\.json)\)/g)].map((m) => m[1] ?? m[2]);
   const unlisted = (text: string) => namedFiles(text).filter((f) => !listed.has(f));
 
   it('names only files the manifest lists', () => {
@@ -103,6 +105,7 @@ describe('the /agent-api/ page prose', () => {
 
   it('would catch a file the manifest does not list', () => {
     expect(unlisted('read `index.json`, then `no-such-file.json`')).toEqual(['no-such-file.json']);
+    expect(unlisted('[the shapes](/api/openapi.json), [gone](/api/gone.json)')).toEqual(['gone.json']);
   });
 });
 

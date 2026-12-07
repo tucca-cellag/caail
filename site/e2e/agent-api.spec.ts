@@ -112,6 +112,17 @@ test('a folded note opens to show the text an agent reads', async ({ page }) => 
   await expect(note.locator('p')).toBeVisible();
 });
 
+test('the page links to setup.md, the OpenAPI document and the install paths', async ({ page }) => {
+  await page.goto(PAGE);
+  const body = page.locator('.sl-markdown-content');
+  // setup.md and the OpenAPI document carry the agent-side detail; the page links to them
+  // rather than repeating it. Each is asserted outside the endpoint list, which links
+  // openapi.json too and would otherwise satisfy this on its own.
+  await expect(body.locator(`li:not(.ep) a[href="${SITE_BASE}/setup.md"]`)).toHaveCount(1);
+  await expect(body.locator(`li:not(.ep) a[href="${SITE_BASE}/api/openapi.json"]`)).toHaveCount(1);
+  await expect(body.locator(`a[href="${SITE_BASE}/#connect"]`).first()).toBeVisible();
+});
+
 test('every in-site link in the page body resolves', async ({ page, request }) => {
   await page.goto(PAGE);
   const hrefs = await page
