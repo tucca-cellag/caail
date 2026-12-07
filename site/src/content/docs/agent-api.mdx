@@ -67,7 +67,7 @@ In the order the manifest lists them. Each name links to the file itself. Under 
 The manifest's notes and the CAAIL skill give an agent this order:
 
 1. **The manifest first.** `index.json` is small, carries the corpus date and the counts above, and lists every other file.
-2. **A compact index next:** {startPoints.map((e, i) => <>{i === 0 ? '' : i === startPoints.length - 1 ? ' and ' : ', '}<code>{e.path}</code> for {e.startHere}</>)}. Each holds one short row per item, so an agent can see everything that is there before it fetches anything large.
+2. **A compact index next:** {startPoints.map((e, i) => <>{i === 0 ? '' : i === startPoints.length - 1 ? ' and ' : ', '}<code>{e.path}</code> for {e.startHere}</>)}. Each holds one short row per item it covers, so an agent can see all of those items before it fetches their full records.
 3. **Full records only for what it picked.** The full-record files are large. A fetch tool that summarises a page rather than returning it whole can drop part of one without saying so, which is why the compact indexes exist, and why an agent is asked to check the counts it read against the manifest's.
 4. **Definitions before placements.** `taxonomy.json` says what each method, research area and subject theme means in CAAIL, including what each one leaves out. `openapi.json` describes the shape of every file.
 
