@@ -226,13 +226,22 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
  * What every refusal over a mismatched index tells the reader, after saying
  * what disagrees. A mismatch does not say which side is stale: the checkout
  * running the scorer may be the old one, so the advice never assumes it is the
- * newer side and never says to rebuild from it unconditionally.
+ * newer side and never says to rebuild from it.
+ *
+ * Three causes, each with its own remedy, since no one remedy fits all three.
+ * For a checkout that changes entries on purpose (an unmerged branch editing
+ * corpus.ts), waiting never helps and rebuilding from the live code changes
+ * nothing; it can be scored only once its change is live, and the Worker is
+ * redeployed before the index is rebuilt, the order a corpus change takes.
  */
 export const INDEX_DISAGREEMENT_ADVICE =
-  'The index and this checkout disagree, and either may be the stale side. Two likely causes: ' +
-  'the index was built from other code (another branch, or main after a change); or a rebuild has not ' +
-  'become visible yet, since Vectorize applies writes with a delay that can run to tens of minutes. ' +
-  'Rebuild the index (index:plan, then index:build) only from the code that should be live; otherwise wait and re-run.';
+  'The index and this checkout disagree, and either may be the stale side. ' +
+  'If the index was built from other code (another branch, or main after a change), rebuild it ' +
+  '(index:plan, then index:build) only from the code that should be live. ' +
+  'If a rebuild has not become visible yet, since Vectorize applies writes with a delay that can run to ' +
+  'tens of minutes, wait and re-run. ' +
+  'If this checkout changes entry text or links that are not live yet, score it after it merges: ' +
+  'redeploy the Worker, then rebuild the index from main (index:plan, then index:build), then re-run.';
 
 /**
  * What a scoring run says when the index's corpus record does not match this

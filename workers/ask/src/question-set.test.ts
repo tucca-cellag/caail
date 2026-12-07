@@ -393,10 +393,26 @@ describe('corpusRecordProblem', () => {
 // A mismatch does not say which side is stale, so no refusal may tell the
 // reader to rebuild from the checkout that happens to be running the scorer.
 describe('the advice every index refusal gives', () => {
-  it('says the two disagree and gives both likely causes', () => {
+  it('says the two disagree, and that either may be stale', () => {
     expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/^The index and this checkout disagree, and either may be the stale side\./);
-    expect(INDEX_DISAGREEMENT_ADVICE).toContain('the index was built from other code (another branch, or main after a change)');
-    expect(INDEX_DISAGREEMENT_ADVICE).toContain('only from the code that should be live; otherwise wait and re-run.');
+  });
+
+  it('gives each of the three causes its own remedy', () => {
+    expect(INDEX_DISAGREEMENT_ADVICE).toContain(
+      'If the index was built from other code (another branch, or main after a change), rebuild it (index:plan, then index:build) only from the code that should be live.',
+    );
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If a rebuild has not become visible yet, [^.]*, wait and re-run\./);
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If this checkout changes entry text or links that are not live yet, score it after it merges: /);
+  });
+
+  // An unmerged branch that changes entries on purpose: waiting never helps,
+  // and rebuilding from the live code changes nothing. Deploy, then rebuild.
+  it('tells a checkout whose changes are not live to redeploy the Worker, then rebuild from main, then re-run, in that order', () => {
+    const [, third] = INDEX_DISAGREEMENT_ADVICE.split('If this checkout changes');
+    expect(third).toBeDefined();
+    const at = ['redeploy the Worker', 'rebuild the index from main (index:plan, then index:build)', 'then re-run'].map((step) => third.indexOf(step));
+    expect(at.every((n) => n >= 0), `missing a step: ${third}`).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
   // The meaning, not a figure: Vectorize applies writes late, so waiting is a
