@@ -405,6 +405,26 @@ describe('corpusRecordProblem', () => {
   });
 });
 
+/**
+ * Every refusal a mismatched index can produce, built by the functions the
+ * scorer calls, from a record as this checkout's index build writes it.
+ */
+const indexRefusals: [string, string | null][] = await (async () => {
+  const checkout = { corpusDate: api.index.corpusDate, documents: corpus.length };
+  const plan = await planBuild(api);
+  const record = { ...corpusRecord(plan).metadata };
+  return [
+    ['another corpus date', corpusRecordProblem({ ...record, corpusDate: '1999-01-01' }, checkout)],
+    ['another document count', corpusRecordProblem({ ...record, documents: 1 }, checkout)],
+    ['another embedding model', corpusRecordProblem({ ...record, embeddingModel: '@cf/other/model' }, checkout)],
+    ['other embedding prompts', corpusRecordProblem({ ...record, embeddingPrompts: 'other' }, checkout)],
+    ['a missing corpus record', corpusRecordProblem(null, checkout)],
+    ['a rebuild in progress', corpusRecordProblem({ ...refusingRecord(plan).metadata }, checkout)],
+    ['a missing entry', staleEntriesProblem({ missing: ['sw:x'], differing: [] })],
+    ['a differing entry', staleEntriesProblem({ missing: [], differing: [{ id: 'sw:x', fields: ['link', 'text'] }] })],
+  ];
+})();
+
 // A mismatch does not say which side is stale, so no refusal may tell the
 // reader to rebuild from the checkout that happens to be running the scorer.
 describe('the advice every index refusal gives', () => {
@@ -439,15 +459,25 @@ describe('the advice every index refusal gives', () => {
     expect(INDEX_DISAGREEMENT_ADVICE).not.toMatch(/\d/);
   });
 
-  it.each<[string, () => string | null]>([
-    ['a corpus-record mismatch', () => corpusRecordProblem({ corpusDate: 'x' }, { corpusDate: 'y', documents: 1 })],
-    ['a missing corpus record', () => corpusRecordProblem(null, { corpusDate: 'y', documents: 1 })],
-    ['a stale entry', () => staleEntriesProblem({ missing: ['sw:x'], differing: [] })],
-  ])('ends %s with it, and never says to rebuild from this checkout', (_label, refusal) => {
-    const message = refusal() ?? '';
-    expect(message.endsWith(INDEX_DISAGREEMENT_ADVICE)).toBe(true);
-    expect(message).not.toMatch(/rebuild it from this checkout/i);
+  const refusals = indexRefusals;
+
+  it.each(refusals)('refuses %s, so each case below is a real refusal', (_label, message) => {
+    expect(message).not.toBeNull();
   });
+
+  // The rebuild in progress carries its own remedy instead (finishing it).
+  it.each(refusals.filter(([label]) => label !== 'a rebuild in progress'))('ends the refusal for %s with it', (_label, message) => {
+    expect((message ?? '').endsWith(INDEX_DISAGREEMENT_ADVICE)).toBe(true);
+  });
+
+  // In any wording, in any sentence: "rebuild" and then "from this checkout"
+  // before the sentence ends.
+  it.each([['the advice itself', INDEX_DISAGREEMENT_ADVICE] as [string, string | null], ...refusals])(
+    'never tells the reader to rebuild from this checkout, in %s',
+    (_label, message) => {
+      expect(message ?? '').not.toMatch(/rebuild[^.]*from this checkout/i);
+    },
+  );
 });
 
 /** An entry of this checkout's corpus, whole. */
