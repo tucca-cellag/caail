@@ -161,14 +161,15 @@ describe('an inventory row says where its data are', () => {
 
   // Every unavailable row, not the first: a row can be unavailable under a dated
   // embargo or because its repository lists it as not released with no date,
-  // so the Data line may claim only what holds for both.
+  // so the Data line may claim only what holds for both. Only the Data line is
+  // checked: the description is curated prose, and may well say where the data
+  // are deposited (one already does), which is the row's to say.
   it('says every unavailable row is not yet public, and nothing more, and keeps what its description says about its release', () => {
     const unavailable = rows.filter((r) => r.dataStatus === 'unavailable');
     expect(unavailable.length).toBeGreaterThan(0);
     for (const row of unavailable) {
       expect(dataLines(row.id), row.id).toEqual(['Data: not yet public; the description says what is known about its release.']);
       expect(dataLines(row.id)[0], row.id).not.toMatch(/embargo|lifts|deposit/i);
-      expect(textOf(row.id), row.id).not.toMatch(/deposited in a repository/);
       // The description is where the row says what is known about its release, so none of it is cut.
       const description = (row.columns.Description ?? '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').replace(/\s+/g, ' ').trim();
       expect(textOf(row.id), row.id).toContain(description);
