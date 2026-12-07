@@ -12,7 +12,6 @@ import { TOPIC_CONTENT_TYPES, type TopicCounts } from '../lib/topic-types';
 import HubFilterBar from './HubFilterBar';
 import { readSecondary, type Secondary } from '../lib/hub-filters';
 import {
-  NO_SECONDARY,
   topicCounts,
   topicInventoryRows,
   topicItems,
@@ -43,8 +42,6 @@ const items = topicItems(
   reportHubItems(reports.reports as unknown as ReportRecord[], BASE),
   BASE,
 );
-// The index applies no tier or band filter, so each theme card counts its theme's whole view.
-const themeCounts = topicCounts(items, themes, NO_SECONDARY);
 
 /**
  * Per-type counts, INCLUDING the zeros.
@@ -144,7 +141,9 @@ function ThemeIndex() {
         {themes.map((t) => (
           <li class="th-theme-card" data-theme-card data-theme={t.slug} style={chipStyle(t.slug)}>
             <a class="th-theme-link" href={topicHref(BASE, t.slug)}>{t.label}</a>
-            <div class="th-total">{themeCounts.get(t.slug) ?? 0} items</div>
+            {/* The parser's tally, the same source as the pills below it. hub-lists.test.ts
+                holds it equal to what the theme's view lists. */}
+            <div class="th-total">{t.counts.total} items</div>
             <CountPills c={t.counts} />
             <LeadLine slug={t.slug} />
           </li>

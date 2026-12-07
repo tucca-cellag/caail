@@ -1,11 +1,13 @@
 /**
- * hub-lists.ts — what the topic, license and citation hubs list, and the count on each of
+ * hub-lists.ts: what the topic, license and citation hubs list, and the count on each of
  * their filter options.
  *
  * Each hub builds its items here and renders one option's view with the matching list
- * function (`tierList`, `bandList`, `topicList`). Its option counts, the index cards and
- * the topic view's sub-tag links, come from `countOptions` over those same functions (see
+ * function (`tierList`, `bandList`, `topicList`). The license and citation index cards and
+ * the topic view's sub-tag links count with `countOptions` over those same functions (see
  * filter-counts.ts for the rule), so a card cannot promise a number its view does not show.
+ * The theme cards print the parser's tally beside its per-type pills; the test holds that
+ * tally equal to `topicTotal`, what each theme's view lists.
  *
  * A hub's index applies none of the secondary filters (`?t=`, `?tier=`, `?band=`): they are
  * read only on a single tier, band or topic view. So an index card counts its whole view,
@@ -240,7 +242,7 @@ export function topicInventoryRows(items: readonly TopicItem[], node: TopicNode,
 export const topicTotal = (items: readonly TopicItem[], node: TopicNode, sec: Secondary): number =>
   topicList(items, node, sec).length + topicInventoryRows(items, node, sec);
 
-/** Each node's count by slug, as a theme card or a sub-tag link shows it. */
+/** Each node's count by slug, as a sub-tag link shows it. */
 export const topicCounts = (
   items: readonly TopicItem[],
   nodes: readonly TopicNode[],

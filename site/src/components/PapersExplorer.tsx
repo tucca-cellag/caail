@@ -203,7 +203,7 @@ export default function PapersExplorer() {
     <div class="px">
       <div class="px-controls">
         <input class="px-search" placeholder="Search authors, titles, DOIs…" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
-        <select class="px-select" value={areaFilter} onChange={(e) => setAreaFilter((e.target as HTMLSelectElement).value)}>
+        <select class="px-select" aria-label="Research area (papers in the matrix)" value={areaFilter} onChange={(e) => setAreaFilter((e.target as HTMLSelectElement).value)}>
           <option value="">{withCount('All areas', areaCounts.get('') ?? 0)}</option>
           {areas.map((a) => <option value={a.key}>{withCount(a.label, areaCounts.get(a.key) ?? 0)}</option>)}
         </select>

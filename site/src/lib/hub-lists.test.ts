@@ -1,11 +1,12 @@
 /**
- * hub-lists.test.ts — the topic, license and citation hubs' option counts, held to what
+ * hub-lists.test.ts: the topic, license and citation hubs' option counts, held to what
  * each option's view lists.
  *
  * Runs over the generated JSON (written by `pnpm parse`) through the same builders and
  * list functions the hub islands render. The index cards are checked against their views
- * and against the parser's own tallies (metrics.json, topics.json), and the topic view's
- * sub-tag counts against their views under each tier and band filter.
+ * and against the parser's own tallies (metrics.json, topics.json; the theme cards print
+ * topics.json's), and the topic view's sub-tag counts against their views under each tier
+ * and band filter.
  */
 import { describe, it, expect } from 'vitest';
 import catalog from '../content/data/catalog.json';
@@ -121,12 +122,18 @@ describe('/topics/ theme and sub-tag counts', () => {
   const viewSize = (node: TopicNode, sec: Secondary) =>
     topicList(items, node, sec).length + topicInventoryRows(items, node, sec);
 
-  it('reads the real topic axis', () => {
-    expect(themes.length).toBe(8);
+  it('reads the real topic axis, the same themes and tags the dashboard counts', () => {
+    // A floor, and a check that the hub reads the axis the parser tallied rather than a typed size.
+    expect(themes.length).toBeGreaterThan(0);
     expect(tags.length).toBeGreaterThan(0);
+    expect(themes.length).toBe(metrics.topics.themes);
+    expect(tags.length).toBe(metrics.topics.tags);
+    expect(themes.map((t) => t.slug).sort()).toEqual(metrics.topics.perTheme.map((t) => t.slug).sort());
   });
 
-  it('each theme card counts what its view shows, which is what the parser counted', () => {
+  it('each theme card prints the parser\'s tally, which is what its view shows', () => {
+    // The card shows topics.json's counts.total beside its per-type pills. The hub's own
+    // count of the theme's view must agree with it, or the card promises a different list.
     const counts = topicCounts(items, themes, NO_SECONDARY);
     expect([...counts.keys()]).toEqual(themes.map((t) => t.slug));
     expect(countMismatches(counts, (slug) => viewSize(bySlug.get(slug)!, NO_SECONDARY))).toEqual([]);

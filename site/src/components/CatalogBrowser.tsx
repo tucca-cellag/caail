@@ -63,7 +63,7 @@ function OptionCount({ n }: { n: number }) {
 export default function CatalogBrowser({ kind }: Props) {
   const entries = (catalog[kind] ?? []) as Entry[];
   // Distinct group labels in first-appearance (document) order.
-  const groups = useMemo(() => catalogAreas(entries), [entries]);
+  const groups = useMemo(() => catalogAreas(kind), [kind]);
 
   const [q, setQ] = useState('');
   const [group, setGroup] = useState('');

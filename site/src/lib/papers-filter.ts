@@ -1,5 +1,5 @@
 /**
- * papers-filter.ts — the Papers Explorer's search and area filter, and the count beside
+ * papers-filter.ts: the Papers Explorer's search and area filter, and the count beside
  * each area option.
  *
  * PapersExplorer draws its matrix from `shownAreasFor`, `searchMatches` and `cellCount`,

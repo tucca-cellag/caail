@@ -1,5 +1,5 @@
 /**
- * papers-filter.test.ts — the Papers Explorer's area option counts, held to the papers
+ * papers-filter.test.ts: the Papers Explorer's area option counts, held to the papers
  * each option puts in the matrix.
  *
  * Runs over the generated papers.json (written by `pnpm parse`). An area option's papers

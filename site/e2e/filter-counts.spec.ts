@@ -17,7 +17,9 @@ const trailingNumber = (text: string | null): number => {
   return Number(m[1]);
 };
 
-test('a catalog license toggle shows how many entries it holds, and clicking it lists that many', async ({ page }) => {
+test('a catalog license toggle counts the entries at its tier, and switching it on alone lists that many', async ({ page }) => {
+  // The tier toggles add together, so a toggle's count is its tier alone under the other
+  // filters; with no other tier on, switching it on lists exactly that many.
   await page.goto('./software/');
   await awaitHydrated(page, 'CatalogBrowser');
   // A screen reader hears the toggle as "Restricted (N)".
@@ -73,7 +75,10 @@ for (const scheme of ['light', 'dark'] as const) {
 test('each Papers Explorer area option shows how many papers it holds', async ({ page }) => {
   await page.goto('./papers/explorer/');
   await awaitHydrated(page, 'PapersExplorer');
-  const options = page.locator('.px-select option');
+  // The menu's name says what its counts are, apart from the search panel's matching papers.
+  const menu = page.getByRole('combobox', { name: 'Research area (papers in the matrix)' });
+  await expect(menu).toHaveCount(1);
+  const options = menu.locator('option');
   await expect(options).toHaveCount(papers.areas.length + 1);
   // Every primary-research reference sits in at least one matrix cell, and nothing else does.
   const primary = papers.references.filter((r) => r.section === 'References').length;

@@ -1,10 +1,12 @@
 /**
- * catalog-filter.test.ts — the Software and Databases browsers' option counts, held to
+ * catalog-filter.test.ts: the Software and Databases browsers' option counts, held to
  * the entries each option actually returns.
  *
  * Runs over the generated catalog.json (written by `pnpm parse`), through the same
  * `filterCatalog` CatalogBrowser renders, across a spread of filter states: a count that
- * drifts from its option's list fails here whichever filter it forgot.
+ * drifts from its option's list fails here whichever filter it forgot. A license tier's
+ * list is that tier switched on alone: the toggles add together, and a count is what one
+ * tier holds.
  */
 import { describe, it, expect } from 'vitest';
 import catalog from '../content/data/catalog.json';
@@ -20,12 +22,13 @@ import {
 import { countMismatches } from './filter-counts';
 
 const KINDS = ['software', 'databases'] as const;
-const entriesOf = (kind: (typeof KINDS)[number]) => catalog[kind] as unknown as FilterableEntry[];
+type Kind = (typeof KINDS)[number];
+const entriesOf = (kind: Kind) => catalog[kind] as unknown as FilterableEntry[];
 
 /** Filter states worth counting under: each group alone, and the groups combined. */
-function statesFor(entries: FilterableEntry[]): [string, CatalogFilters][] {
-  const areas = catalogAreas(entries);
-  const tier = entries[0].tier;
+function statesFor(kind: Kind): [string, CatalogFilters][] {
+  const areas = catalogAreas(kind);
+  const tier = entriesOf(kind)[0].tier;
   return [
     ['no filter', NO_CATALOG_FILTERS],
     ['a search', { ...NO_CATALOG_FILTERS, q: 'protein' }],
@@ -38,7 +41,8 @@ function statesFor(entries: FilterableEntry[]): [string, CatalogFilters][] {
 }
 
 /** The mismatches across all three groups, for one kind and one filter state. */
-function allMismatches(entries: FilterableEntry[], f: CatalogFilters, counts = catalogOptionCounts(entries, catalogAreas(entries), f)) {
+function allMismatches(kind: Kind, f: CatalogFilters, counts = catalogOptionCounts(entriesOf(kind), catalogAreas(kind), f)) {
+  const entries = entriesOf(kind);
   return [
     ...countMismatches(counts.area, (group) => filterCatalog(entries, { ...f, group })),
     ...countMismatches(counts.tier, (t) => filterCatalog(entries, { ...f, tiers: new Set([t]) })),
@@ -48,7 +52,7 @@ function allMismatches(entries: FilterableEntry[], f: CatalogFilters, counts = c
 
 describe.each(KINDS)('%s browser option counts', (kind) => {
   const entries = entriesOf(kind);
-  const areas = catalogAreas(entries);
+  const areas = catalogAreas(kind);
 
   it('reads a real catalog', () => {
     // A floor: an empty catalog would make every agreement below pass by counting nothing.
@@ -56,8 +60,13 @@ describe.each(KINDS)('%s browser option counts', (kind) => {
     expect(areas.length).toBeGreaterThan(3);
   });
 
-  it.each(statesFor(entries))('each count equals what its option lists, under %s', (_label, f) => {
-    expect(allMismatches(entries, f)).toEqual([]);
+  it('offers every area the entries belong to, once each, in document order', () => {
+    const firstSeen = entries.map((e) => e.group).filter((g, i, all) => all.indexOf(g) === i);
+    expect(areas).toEqual(firstSeen);
+  });
+
+  it.each(statesFor(kind))('each count equals what its option lists, under %s', (_label, f) => {
+    expect(allMismatches(kind, f)).toEqual([]);
   });
 
   it('counts an option without its own group\'s selection', () => {
@@ -80,7 +89,7 @@ describe.each(KINDS)('%s browser option counts', (kind) => {
 
   it('splits "All areas" exactly across the areas, and every entry across the tiers', () => {
     // Each entry has one area and one tier, so the options of either group partition the list.
-    for (const [, f] of statesFor(entries)) {
+    for (const [, f] of statesFor(kind)) {
       const c = catalogOptionCounts(entries, areas, f);
       const all = filterCatalog(entries, { ...f, group: '' }).length;
       expect(areas.reduce((sum, g) => sum + c.area.get(g)!, 0)).toBe(all);
@@ -102,13 +111,13 @@ describe.each(KINDS)('%s browser option counts', (kind) => {
 
 describe('the agreement check fails on a wrong count', () => {
   const entries = entriesOf('software');
-  const areas = catalogAreas(entries);
+  const areas = catalogAreas('software');
 
   it('catches a count that is off by one', () => {
     const counts = catalogOptionCounts(entries, areas, NO_CATALOG_FILTERS);
     const area = new Map(counts.area);
     area.set(areas[0], area.get(areas[0])! + 1);
-    expect(allMismatches(entries, NO_CATALOG_FILTERS, { ...counts, area })).toEqual([
+    expect(allMismatches('software', NO_CATALOG_FILTERS, { ...counts, area })).toEqual([
       `${areas[0]}: counted ${counts.area.get(areas[0])! + 1}, lists ${counts.area.get(areas[0])}`,
     ]);
   });
@@ -116,6 +125,6 @@ describe('the agreement check fails on a wrong count', () => {
   it('catches counts that ignore the search box', () => {
     const f = { ...NO_CATALOG_FILTERS, q: 'protein' };
     const stale = catalogOptionCounts(entries, areas, NO_CATALOG_FILTERS);
-    expect(allMismatches(entries, f, stale).length).toBeGreaterThan(0);
+    expect(allMismatches('software', f, stale).length).toBeGreaterThan(0);
   });
 });
