@@ -263,7 +263,7 @@ The per-entry summaries in the `Datasets/` pages, `Databases.md`, `Software.md`,
 
 CAAIL indexes what has been researched. It is **not opinionated about whether AI will solve any given problem in cellular agriculture**, and it must never be written as though it were. A research area is a *classification rule* saying which work belongs in that column, not a thesis that the approach works. Read `Taxonomy.md`'s definitions: they are overwhelmingly scope and exclusion criteria rather than claims about what succeeds.
 
-Where one slips, that is a defect in the definition rather than a licence to write more of them. The test is whether a definition states a result or a boundary: saying that methods "transfer directly" to bioreactor scale-up asserts that the transfer works, while saying their authors present them as applicable to it leaves that the paper's own claim. Write the second.
+Where one slips, that is a defect in the definition rather than a licence to write more of them. The test is whether a definition states a result or a boundary: saying that methods "transfer directly" to bioreactor scale-up asserts that the transfer works, while saying their authors present them as applicable to it leaves the transfer as the paper's own claim. Write the second.
 
 So, when writing any curated entry or summary:
 
