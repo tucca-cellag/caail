@@ -440,6 +440,10 @@ for (const t of tallies) {
       `${t.meetsMechanicalBar ? '; meets the mechanical bar' : ''}. ` +
       `Over the ${REQUEST_DEADLINE_MS} ms deadline: ${t.overDeadline}, timed over REST from here, so not part of the bar.`,
   );
+  console.log(
+    `${t.model}: cited an entry other than as [entry name](link) in ${t.misnamed} of the ${t.citing} answers that cite one ` +
+      "(each answer's misnamed entries are in the output file); not part of the bar.",
+  );
 }
 console.log(
   '\nRead each answer against its entries before taking a candidate: no outside http(s) link is not the same as linking only to entries, or as staying inside them.',

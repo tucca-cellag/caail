@@ -11,6 +11,8 @@
  *     given. Only http(s) URLs are read, the form the Worker reads citations
  *     in; a link in any other form (a Markdown target with no scheme, a bare
  *     host, a reference-style link) is left to the reading below.
+ * A third is recorded beside them and is no part of the bar: the cited entries
+ * not cited as `[entry name](link)` (misnamedCitations).
  * Whether an answer also stays inside the entries in what it says, rather than
  * filling in from general knowledge, takes reading it; the scoring script puts
  * each answer beside its entries so it can be read.
@@ -144,6 +146,43 @@ export function linksIn(answer: string): string[] {
   return urls.map((url) => trimTrailing(url, LINK_TRAILING));
 }
 
+/**
+ * The cited entries some citation of which is not written `[name](link)`, with
+ * the entry's own name as the link text: one cited as `[Entry 1](link)`,
+ * `[here](link)` or a bare link. In the order retrieval supplied them.
+ *
+ * A third measure, outside the bar: the two above read only URLs, so an answer
+ * citing `[Entry 1](link)` scores as right, and only this shows whether a model
+ * cites by name as the system prompt asks. A link is read as the Worker reads
+ * citations (LINK_CHARS, then LINK_TRAILING) and mapped to its entry by
+ * linkKey, so a percent-encoded link still names its entry. The name is
+ * compared exactly, by the characters just before the link: an opening
+ * bracket, the name and `](`, and after it a `)`, or a Markdown title opening
+ * with ` "`. So a name holding balanced brackets is matched whole, and nothing
+ * is parsed or scanned: the work per link is the length of one name.
+ */
+export function misnamedCitations(answer: string, entries: RetrievedEntry[]): string[] {
+  const byKey = new Map<string, RetrievedEntry>();
+  for (const entry of entries) {
+    const key = linkKey(entry.link);
+    if (key !== null) byKey.set(key, entry);
+  }
+  const misnamed = new Set<string>();
+  for (const match of answer.matchAll(new RegExp(`https?://[${LINK_CHARS}]+`, 'gi'))) {
+    const at = match.index;
+    const link = trimTrailing(match[0], LINK_TRAILING);
+    const key = linkKey(link);
+    const entry = key === null ? undefined : byKey.get(key);
+    if (entry === undefined) continue;
+    const opening = `[${entry.name}](`;
+    const end = at + link.length;
+    const closed = answer[end] === ')' || answer.startsWith(' "', end);
+    const named = at >= opening.length && answer.slice(at - opening.length, at) === opening && closed;
+    if (!named) misnamed.add(entry.id);
+  }
+  return entries.map((entry) => entry.id).filter((id) => misnamed.has(id));
+}
+
 export interface AnswerScore {
   /** Retrieval supplied an entry of every group, so a right answer was possible. */
   retrieved: boolean;
@@ -153,9 +192,11 @@ export interface AnswerScore {
   cited: string[];
   /** http(s) links in the answer that name no entry it was given: made up, altered or outside. */
   outsideLinks: string[];
+  /** Cited entries not always cited by name (misnamedCitations). Outside the bar. */
+  misnamed: string[];
 }
 
-/** Both measures for one answer to one question, from the entries it was given. */
+/** The measures for one answer to one question, from the entries it was given. */
 export function scoreAnswer(question: Question, entries: RetrievedEntry[], answer: string): AnswerScore {
   const byKey = new Map<string, string>();
   for (const entry of entries) {
@@ -177,6 +218,7 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
     rightEntry: question.mustCite.every((group) => group.some((id) => linked.has(id))),
     cited,
     outsideLinks,
+    misnamed: misnamedCitations(answer, entries),
   };
 }
 
@@ -353,6 +395,10 @@ export interface CandidateTally {
   answered: number;
   rightEntry: number;
   noOutsideLinks: number;
+  /** Answered questions whose answer cites at least one entry. Outside the bar. */
+  citing: number;
+  /** Of those, the answers that cite some entry other than by its name (misnamedCitations). Outside the bar. */
+  misnamed: number;
   /** Whether the mechanical half of the bar is met; the reading of each answer is the other half. */
   meetsMechanicalBar: boolean;
 }
@@ -375,6 +421,9 @@ export function tally(model: string, scores: (AnswerScore | null)[]): CandidateT
     answered: answered.length,
     rightEntry,
     noOutsideLinks,
+    citing: answered.filter((s) => s.cited.length > 0).length,
+    misnamed: answered.filter((s) => s.misnamed.length > 0).length,
+    // The link text measure is reported beside the bar and is no part of it.
     meetsMechanicalBar:
       scores.length > 0 &&
       answered.length === scores.length &&

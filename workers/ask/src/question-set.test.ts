@@ -17,6 +17,7 @@ import {
   corpusRecordProblem,
   entryReadBatches,
   linksIn,
+  misnamedCitations,
   mustCiteIds,
   questionSetProblems,
   requestPlan,
@@ -33,6 +34,7 @@ import {
 import { corpusRecord, planBuild, runBuild, type CloudflareApi, type IndexVector } from './index-build.ts';
 import { EMBEDDING_DIMENSIONS } from './settings.ts';
 import { vectorId } from './ids.ts';
+import { fastestRun } from './test-env.ts';
 import { WORD_LIMIT } from './words.ts';
 
 const apiFile = (name: string) => JSON.parse(readFileSync(new URL(`../../../site/public/api/${name}`, import.meta.url), 'utf8'));
@@ -165,6 +167,54 @@ describe('scoreAnswer', () => {
 
   it('says when retrieval never supplied a right entry, so the miss is not the model', () => {
     expect(scoreAnswer(segmentation, [stardist, fcs], 'CAAIL holds nothing on this.').retrieved).toBe(false);
+  });
+
+  // The link text measure is recorded, and changes neither of the others.
+  it('records the entries cited other than by name, and still counts an answer citing [Entry 1](link) as right', () => {
+    const score = scoreAnswer(segmentation, entries, `Use [Entry 1](${cellpose.link}) or [StarDist](${stardist.link}).`);
+    expect(score).toMatchObject({ rightEntry: true, cited: ['sw:cellpose', 'sw:stardist'], outsideLinks: [], misnamed: ['sw:cellpose'] });
+  });
+});
+
+describe('misnamedCitations', () => {
+  const cellpose = entry('sw:cellpose');
+  const paper = entry('paper:21');
+  // A name holding balanced brackets, with a link of the corpus's own form.
+  const bracketed: RetrievedEntry = { ...entry('sw:stardist'), id: 'sw:bracketed', name: 'StarDist [2D] (nuclei)' };
+  const entries = [cellpose, paper, bracketed];
+
+  it.each<[string, string, string[]]>([
+    ['every entry cited as [name](link)', `[${cellpose.name}](${cellpose.link}) and [${paper.name}](${paper.link}).`, []],
+    ['a name with balanced brackets, written whole', `See [${bracketed.name}](${bracketed.link}).`, []],
+    ['a citation at the very start of the answer', `[${cellpose.name}](${cellpose.link}) segments cells.`, []],
+    // The link is percent-encoded and still names the paper.
+    ['a percent-encoded link with the name', `[${paper.name}](${paper.link.replace('paper:21', 'paper%3A21')})`, []],
+    ['[Entry 1](link)', `Yes: [Entry 1](${cellpose.link}).`, ['sw:cellpose']],
+    ['[here](link)', `See [here](${paper.link}).`, ['paper:21']],
+    ['a bare link', `See ${cellpose.link}.`, ['sw:cellpose']],
+    ['a bare link at the very start of the answer', `${cellpose.link} segments cells.`, ['sw:cellpose']],
+    ['the inner part of a bracketed name', `See [2D] (nuclei)](${bracketed.link}).`, ['sw:bracketed']],
+    ['the name in other case', `[${cellpose.name.toUpperCase()}](${cellpose.link})`, ['sw:cellpose']],
+    ['the name inside longer link text', `[the ${cellpose.name} tool](${cellpose.link})`, ['sw:cellpose']],
+    ['the name, with a Markdown title after the link', `[${cellpose.name}](${cellpose.link} "Cellpose")`, []],
+    ['the name with the link never closed', `[${cellpose.name}](${cellpose.link} and more`, ['sw:cellpose']],
+    ['one entry by name and once more not', `[${cellpose.name}](${cellpose.link}), also ${cellpose.link}`, ['sw:cellpose']],
+    ['nothing cited', 'CAAIL holds nothing on that.', []],
+    ['only an outside link', '[Cellpose](https://www.cellpose.org)', []],
+  ])('for %s', (_label, answer, expected) => {
+    expect(misnamedCitations(answer, entries)).toEqual(expected);
+  });
+
+  it('lists entries in the order retrieval supplied them, each once', () => {
+    const answer = `[here](${bracketed.link}) [Entry 1](${cellpose.link}) [Entry 1](${cellpose.link})`;
+    expect(misnamedCitations(answer, entries)).toEqual(['sw:cellpose', 'sw:bracketed']);
+  });
+
+  it('is read in linear time from an answer with many links', () => {
+    const answer = `[Entry 1](${cellpose.link}) `.repeat(5_000);
+    const { result, ms } = fastestRun(() => misnamedCitations(answer, entries), 200);
+    expect(result).toEqual(['sw:cellpose']);
+    expect(ms, `reading link text took ${ms.toFixed(0)} ms`).toBeLessThan(200);
   });
 });
 
@@ -493,16 +543,29 @@ describe('staleEntries', () => {
 });
 
 describe('tally', () => {
-  const score = (rightEntry: boolean, outside = 0): AnswerScore => ({
+  const score = (rightEntry: boolean, outside = 0, misnamed: string[] = []): AnswerScore => ({
     retrieved: true,
     rightEntry,
-    cited: [],
+    cited: rightEntry ? ['sw:x'] : [],
     outsideLinks: Array<string>(outside).fill('https://example.org'),
+    misnamed,
   });
   const of = (right: number, total: number) => [
     ...Array.from({ length: right }, () => score(true)),
     ...Array.from({ length: total - right }, () => score(false)),
   ];
+
+  it('counts the answers that cite an entry other than by name, out of those that cite one', () => {
+    const scores = [score(true, 0, ['sw:x']), score(true), score(true, 0, ['sw:x']), score(false), null];
+    expect(tally('m', scores)).toMatchObject({ answered: 4, citing: 3, misnamed: 2 });
+  });
+
+  // The link text measure is reported beside the bar, never as part of it.
+  it('meets the bar at 16 of 20 even when every answer cites by something other than the name', () => {
+    const everyMisnamed = of(16, 20).map((s) => ({ ...s, misnamed: s.cited }));
+    expect(tally('m', everyMisnamed)).toMatchObject({ misnamed: 16, meetsMechanicalBar: true });
+    expect(tally('m', of(15, 20).map((s) => ({ ...s, misnamed: [] }))).meetsMechanicalBar).toBe(false);
+  });
 
   it('meets the bar at 16 of 20 with no outside links', () => {
     expect(tally('m', of(16, 20)).meetsMechanicalBar).toBe(true);
