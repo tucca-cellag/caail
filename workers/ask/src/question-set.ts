@@ -19,6 +19,7 @@
  * files that need no build step, since the scoring script runs it under Node's
  * own type stripping.
  */
+import type { CorpusEntry } from './corpus.ts';
 import type { RetrievedEntry, StoredVector } from './retrieval.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 import { trimTrailing } from './text.ts';
@@ -179,7 +180,7 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
 }
 
 /**
- * Vector ids per read of the expected entries' stored text (see staleEntries).
+ * Vector ids per read of the expected entries as stored (see staleEntries).
  * Nothing in this code documents a per-request id limit for Vectorize's
  * get_by_ids, so 20 ids per request is a small batch chosen here rather than
  * a documented limit; the plan counts the reads by it.
@@ -203,39 +204,49 @@ export function entryReadBatches<T>(items: readonly T[]): T[][] {
 
 /** An entry a question expects, as this checkout's corpus builds it. */
 export interface ExpectedEntry {
-  id: string;
   /** The vector id the index stores it under (`vectorId`, ids.ts). */
   vectorId: string;
-  /** Its text, as `buildCorpus` makes it. */
-  text: string;
+  /** The whole entry, as `buildCorpus` makes it. */
+  entry: CorpusEntry;
 }
 
-/** Expected entries the index cannot be scored against, by entry id. */
+/** Expected entries the index cannot be scored against. */
 export interface StaleEntries {
-  /** The index holds no vector for them. */
+  /** The index holds no vector for them, by entry id. */
   missing: string[];
-  /** The index's vector for them holds other text than this checkout's, or names another entry. */
-  differing: string[];
+  /** The index's vector for them stores other values than this checkout builds, and in which fields. */
+  differing: { id: string; fields: string[] }[];
 }
 
 /**
  * The expected entries an index's vectors do not hold as this checkout builds
  * them. Each vector's metadata is the whole corpus entry the index was built
- * with (index-build.ts), and its text is what the model reads, while the
- * corpus record carries only the corpus date, the embedding settings and the
- * document count. A rebuild that changes only some entries' text leaves the
- * record as it was, so the record cannot tell an index built before such a
- * change from one built after it; reading the entries themselves can. Vectors
- * for entries not expected are ignored.
+ * with (index-build.ts), and the model reads it: the text it answers from, and
+ * the name and link it cites. The corpus record carries only the corpus date,
+ * the embedding settings and the document count, so a rebuild that changes
+ * only some entries (a text, or a link's route or form) leaves the record as
+ * it was, and the record cannot tell an index built before such a change from
+ * one built after it; reading the entries themselves can.
+ *
+ * Every field is compared, the union of the entry's and the stored metadata's,
+ * so a field the build adds is compared without this changing, and a stored
+ * field this checkout does not build is a difference too. Vectors for entries
+ * not expected are ignored.
  */
 export function staleEntries(expected: readonly ExpectedEntry[], stored: readonly StoredVector[]): StaleEntries {
   const byVector = new Map(stored.map((vector) => [vector.id, vector]));
   const missing: string[] = [];
-  const differing: string[] = [];
-  for (const entry of expected) {
-    const vector = byVector.get(entry.vectorId);
-    if (vector === undefined) missing.push(entry.id);
-    else if (vector.metadata?.text !== entry.text || vector.metadata?.id !== entry.id) differing.push(entry.id);
+  const differing: StaleEntries['differing'] = [];
+  for (const { vectorId, entry } of expected) {
+    const vector = byVector.get(vectorId);
+    if (vector === undefined) {
+      missing.push(entry.id);
+      continue;
+    }
+    const built = entry as unknown as Record<string, unknown>;
+    const held = vector.metadata ?? {};
+    const fields = [...new Set([...Object.keys(built), ...Object.keys(held)])].filter((field) => held[field] !== built[field]);
+    if (fields.length > 0) differing.push({ id: entry.id, fields });
   }
   return { missing, differing };
 }
@@ -244,7 +255,8 @@ export function staleEntries(expected: readonly ExpectedEntry[], stored: readonl
 export function staleEntriesProblem(stale: StaleEntries): string | null {
   const parts = [
     stale.missing.length > 0 && `holds no vector for ${stale.missing.join(', ')}`,
-    stale.differing.length > 0 && `holds other text than this checkout builds for ${stale.differing.join(', ')}`,
+    stale.differing.length > 0 &&
+      `stores other values than this checkout builds for ${stale.differing.map((d) => `${d.id} (${d.fields.join(', ')})`).join('; ')}`,
   ].filter((part): part is string => typeof part === 'string');
   if (parts.length === 0) return null;
   return `The index ${parts.join(', and ')}. Rebuild it from this checkout (index:plan, then index:build) before scoring.`;
@@ -260,13 +272,13 @@ export function staleEntriesProblem(stale: StaleEntries): string | null {
  * offline, so this count is exact), then one model call per question per
  * candidate scored. Two checks come first, before any question is embedded:
  * one read of the corpus record, to check the index was built the way
- * questions are embedded, then reads of every expected entry's stored text,
- * ENTRY_READ_BATCH ids each, to check it holds the text this checkout builds.
+ * questions are embedded, then reads of every expected entry as stored,
+ * ENTRY_READ_BATCH ids each, to check it holds the entry this checkout builds.
  */
 export interface RequestPlan {
   questions: number;
   candidates: number;
-  /** How many distinct entries the set expects, whose stored text is read. */
+  /** How many distinct entries the set expects, each read back as stored. */
   expectedEntries: number;
   workersAi: { embeddings: number; modelCalls: number; total: number };
   vectorize: { corpusRecordReads: number; entryReads: number; searches: number; fetchesById: number; total: number };

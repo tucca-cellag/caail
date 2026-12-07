@@ -5,7 +5,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildCorpus, type ApiFiles } from './corpus.ts';
+import { buildCorpus, type ApiFiles, type CorpusEntry } from './corpus.ts';
 import { citedEntryIds, modelInput } from './model.ts';
 import type { RetrievedEntry } from './retrieval.ts';
 import {
@@ -287,8 +287,14 @@ describe('the --model argument', () => {
   });
 });
 
+/** An entry of this checkout's corpus, whole. */
+const corpusEntry = (id: string): CorpusEntry => {
+  const found = corpus.find((e) => e.id === id);
+  if (!found) throw new Error(`fixture: ${id} is not in the corpus`);
+  return found;
+};
 /** An entry the set could expect, as this checkout builds it. */
-const expectedOf = async (id: string): Promise<ExpectedEntry> => ({ id, vectorId: await vectorId(id), text: entry(id).text });
+const expectedOf = async (id: string): Promise<ExpectedEntry> => ({ vectorId: await vectorId(id), entry: corpusEntry(id) });
 const staleIds = ['sw:cellpose', 'ds:prjca049754', 'term:scaffolding'];
 const staleExpected = await Promise.all(staleIds.map(expectedOf));
 
@@ -297,20 +303,57 @@ describe('staleEntries', () => {
   const expected = staleExpected;
   // What the index build stores for an entry: its vector id, and the whole
   // corpus entry as metadata (index-build.ts).
-  const storedOf = (e: ExpectedEntry, metadata: Record<string, unknown> = { ...entry(e.id) }) => ({ id: e.vectorId, namespace: 'entries', metadata });
+  const storedOf = (e: ExpectedEntry, metadata: Record<string, unknown> = { ...e.entry }) => ({ id: e.vectorId, namespace: 'entries', metadata });
+  const allFields = (e: ExpectedEntry) => Object.keys(e.entry);
 
-  it('finds nothing stale in an index holding this checkout\'s text', () => {
+  it("finds nothing stale in an index holding this checkout's entries", () => {
     const stale = staleEntries(expected, expected.map((e) => storedOf(e)));
     expect(stale).toEqual({ missing: [], differing: [] });
     expect(staleEntriesProblem(stale)).toBeNull();
   });
 
-  it('names an entry whose stored text differs', () => {
+  // One case per field the corpus builds, read from the entry so a field added
+  // to CorpusEntry gets a case without this changing. The model reads every
+  // one of them: the text it answers from, the name and link it cites.
+  it.each(Object.keys(staleExpected[1].entry))('names an entry whose stored %s alone differs, and that field', (field) => {
     const [cellpose, goat, scaffolding] = expected;
-    const stored = [storedOf(cellpose), storedOf(goat, { ...entry(goat.id), text: `${goat.text} (old)` }), storedOf(scaffolding)];
+    const built = goat.entry as unknown as Record<string, unknown>;
+    const stored = [storedOf(cellpose), storedOf(goat, { ...built, [field]: `${String(built[field])}-old` }), storedOf(scaffolding)];
     const stale = staleEntries(expected, stored);
-    expect(stale).toEqual({ missing: [], differing: ['ds:prjca049754'] });
-    expect(staleEntriesProblem(stale)).toMatch(/holds other text than this checkout builds for ds:prjca049754\./);
+    expect(stale).toEqual({ missing: [], differing: [{ id: 'ds:prjca049754', fields: [field] }] });
+    expect(staleEntriesProblem(stale)).toContain(`for ds:prjca049754 (${field})`);
+  });
+
+  it('has a case above for every field CorpusEntry has', () => {
+    expect(Object.keys(staleExpected[1].entry).sort()).toEqual(['id', 'kind', 'link', 'name', 'text']);
+  });
+
+  // A link-only change: the same entry, its text unchanged, cited at a link
+  // this checkout no longer builds (here, another form of the item query).
+  it('names an entry whose stored link alone differs, as when the ?item= form changes', () => {
+    const goat = expected[1];
+    const old = goat.entry.link.replace('?item=', '?entry=');
+    expect(old).not.toBe(goat.entry.link);
+    const stale = staleEntries([goat], [storedOf(goat, { ...goat.entry, link: old })]);
+    expect(stale.differing).toEqual([{ id: goat.entry.id, fields: ['link'] }]);
+  });
+
+  // The same text under another id: the vector holds another entry's identity,
+  // though what the model would read is the same.
+  it('names a vector holding the same text under another id', () => {
+    const cellpose = expected[0];
+    const stale = staleEntries([cellpose], [storedOf(cellpose, { ...cellpose.entry, id: 'sw:cellpose-old' })]);
+    expect(stale.differing).toEqual([{ id: 'sw:cellpose', fields: ['id'] }]);
+  });
+
+  it('names a field the stored entry lacks, and one this checkout does not build', () => {
+    const [cellpose, goat] = expected;
+    const { kind: _dropped, ...withoutKind } = cellpose.entry;
+    const stored = [storedOf(cellpose, withoutKind), storedOf(goat, { ...goat.entry, topics: 'x' })];
+    expect(staleEntries([cellpose, goat], stored).differing).toEqual([
+      { id: 'sw:cellpose', fields: ['kind'] },
+      { id: 'ds:prjca049754', fields: ['topics'] },
+    ]);
   });
 
   // The case the check exists for: a rebuild that changes only some entries'
@@ -318,12 +361,12 @@ describe('staleEntries', () => {
   // as it was. An index still holding the old line is refused by its entries.
   it("catches an index still holding an unavailable row's former Data line", () => {
     const goat = expected[1];
-    const old = goat.text.replace(
+    const old = goat.entry.text.replace(
       /^Data: .*$/m,
       'Data: a repository deposit exists but is embargoed and not yet public; the description says what lifts the embargo.',
     );
-    expect(old).not.toBe(goat.text);
-    expect(staleEntries([goat], [storedOf(goat, { ...entry(goat.id), text: old })]).differing).toEqual([goat.id]);
+    expect(old).not.toBe(goat.entry.text);
+    expect(staleEntries([goat], [storedOf(goat, { ...goat.entry, text: old })]).differing).toEqual([{ id: goat.entry.id, fields: ['text'] }]);
   });
 
   it('names an entry the index holds no vector for', () => {
@@ -334,14 +377,23 @@ describe('staleEntries', () => {
 
   it('names a vector whose metadata is another entry, or no entry', () => {
     const [cellpose, goat, scaffolding] = expected;
-    const stored = [storedOf(cellpose, { ...entry('sw:stardist') }), storedOf(goat, {}), { id: scaffolding.vectorId }];
-    expect(staleEntries(expected, stored)).toEqual({ missing: [], differing: ids });
+    const stored = [storedOf(cellpose, { ...corpusEntry('sw:stardist') }), storedOf(goat, {}), { id: scaffolding.vectorId }];
+    expect(staleEntries(expected, stored)).toEqual({
+      missing: [],
+      differing: [
+        // Both are software, so the kind alone agrees.
+        { id: ids[0], fields: ['id', 'name', 'link', 'text'] },
+        { id: ids[1], fields: allFields(goat) },
+        { id: ids[2], fields: allFields(scaffolding) },
+      ],
+    });
   });
 
   it('names both kinds in one refusal', () => {
-    const stale = staleEntries(expected, [storedOf(expected[1], { ...entry(expected[1].id), text: 'x' })]);
+    const goat = expected[1];
+    const stale = staleEntries(expected, [storedOf(goat, { ...goat.entry, text: 'x', link: 'y' })]);
     expect(staleEntriesProblem(stale)).toBe(
-      'The index holds no vector for sw:cellpose, term:scaffolding, and holds other text than this checkout builds for ds:prjca049754. ' +
+      'The index holds no vector for sw:cellpose, term:scaffolding, and stores other values than this checkout builds for ds:prjca049754 (link, text). ' +
         'Rebuild it from this checkout (index:plan, then index:build) before scoring.',
     );
   });

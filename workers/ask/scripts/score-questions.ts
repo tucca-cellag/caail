@@ -25,8 +25,9 @@
  *
  * Before any question is embedded it checks the index twice, and stops on a
  * mismatch: its corpus record must name this checkout's corpus date and
- * embedding settings, and every entry the set expects must hold the text this
- * checkout builds, which the record cannot vouch for (staleEntries).
+ * embedding settings, and every entry the set expects must be stored, field
+ * for field, as this checkout builds it, which the record cannot vouch for
+ * (staleEntries).
  *
  * Stops at the first Workers AI limit (3036, the daily allocation; 3040,
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
@@ -39,7 +40,7 @@
  */
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildCorpus, corpusDateOf, type ApiFiles } from '../src/corpus.ts';
+import { buildCorpus, corpusDateOf, type ApiFiles, type CorpusEntry } from '../src/corpus.ts';
 import { buildLookup } from '../src/lookup.ts';
 import { answerText, modelInput } from '../src/model.ts';
 import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from '../src/retrieval.ts';
@@ -120,8 +121,8 @@ console.log(
     '',
     `Requests a run sends, at most: ${plan.total}.`,
     `  Workers AI: ${plan.workersAi.total} = ${plan.workersAi.embeddings} question embeddings + ${plan.workersAi.modelCalls} model calls (${plan.questions} x ${plan.candidates}).`,
-    `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.entryReads} stored-text reads + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
-    `    The stored-text reads fetch the ${plan.expectedEntries} entries the set expects, ${ENTRY_READ_BATCH} ids per read, and stop the run before any question is embedded when one is missing or holds other text than this checkout builds.`,
+    `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.entryReads} stored-entry reads + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
+    `    The stored-entry reads fetch the ${plan.expectedEntries} entries the set expects, ${ENTRY_READ_BATCH} ids per read, and stop the run before any question is embedded when one is missing or stores any field other than this checkout builds.`,
     `  Each model call asks for at most ${modelInput(scored[0], [], '').max_tokens} output tokens.`,
   ].join('\n'),
 );
@@ -259,15 +260,16 @@ if (!builtWithTheseSettings(meta) || meta.corpusDate !== corpusDate) {
   process.exit(1);
 }
 
-// The corpus record names the corpus date and the embedding settings, not the
-// text each entry holds, so an index built before a change to some entries'
-// text passes the check above. The model reads the text stored in the index,
-// so every entry the set expects is read back and compared with what this
-// checkout builds (staleEntries), before any question is embedded or any
-// model called.
-const textOf = new Map(corpus.map((entry) => [entry.id, entry.text]));
+// The corpus record names the corpus date, the embedding settings and the
+// document count, not what each entry holds, so an index built before a change
+// to some entries (a text, or a link) passes the check above. The model reads
+// the entries stored in the index, so every entry the set expects is read back
+// and compared, field by field, with what this checkout builds (staleEntries),
+// before any question is embedded or any model called. questionSetProblems
+// has already checked that the corpus holds every one.
+const corpusById = new Map(corpus.map((entry) => [entry.id, entry]));
 const expected: ExpectedEntry[] = await Promise.all(
-  mustCiteIds(set.questions).map(async (id) => ({ id, vectorId: await vectorId(id), text: textOf.get(id) ?? '' })),
+  mustCiteIds(set.questions).map(async (id) => ({ vectorId: await vectorId(id), entry: corpusById.get(id) as CorpusEntry })),
 );
 const storedEntries: StoredVector[] = [];
 let entryReadsSent = 0;
