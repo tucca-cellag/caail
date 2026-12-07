@@ -1,0 +1,190 @@
+/**
+ * hub-lists.test.ts — the topic, license and citation hubs' option counts, held to what
+ * each option's view lists.
+ *
+ * Runs over the generated JSON (written by `pnpm parse`) through the same builders and
+ * list functions the hub islands render. The index cards are checked against their views
+ * and against the parser's own tallies (metrics.json, topics.json), and the topic view's
+ * sub-tag counts against their views under each tier and band filter.
+ */
+import { describe, it, expect } from 'vitest';
+import catalog from '../content/data/catalog.json';
+import datasets from '../content/data/datasets.json';
+import metrics from '../content/data/metrics.json';
+import papers from '../content/data/papers.json';
+import reports from '../content/data/reports.json';
+import topicsData from '../content/data/topics.json';
+import { CITATION_BANDS } from './citation-bands';
+import { countMismatches } from './filter-counts';
+import { matchesBand, matchesTier, type Secondary } from './hub-filters';
+import {
+  bandCounts,
+  bandList,
+  citationItems,
+  licenseItems,
+  NO_SECONDARY,
+  tierCounts,
+  tierList,
+  topicCounts,
+  topicInventoryRows,
+  topicItems,
+  topicList,
+  topicViewHref,
+  type TopicNode,
+} from './hub-lists';
+import { LICENSE_TIERS } from './licenses';
+import { reportHubItems, type ReportRecord } from './report-groups';
+
+const BASE = '/';
+const themes = topicsData.themes as TopicNode[];
+const tags = topicsData.tags as TopicNode[];
+const bySlug = new Map([...themes, ...tags].map((n) => [n.slug, n]));
+
+// A topic every item kind can carry, so the secondary filters below have something to narrow.
+const busiestTheme = [...themes].sort((a, b) => b.counts.total - a.counts.total)[0];
+
+/** The secondary filters a single view can carry, alone and together. */
+const SECONDARIES: [string, Secondary][] = [
+  ['no filter', NO_SECONDARY],
+  ['a topic', { ...NO_SECONDARY, t: busiestTheme.slug }],
+  ['a tier', { ...NO_SECONDARY, tier: 'permissive' }],
+  ['a band', { ...NO_SECONDARY, band: '100to999' }],
+  ['a topic, a tier and a band', { t: busiestTheme.slug, tier: 'unknown', band: '10to99' }],
+];
+
+describe('/licenses/ tier counts', () => {
+  const items = licenseItems(catalog, datasets, BASE);
+
+  it('reads a real catalog', () => {
+    expect(items.length).toBeGreaterThan(200);
+  });
+
+  it.each(SECONDARIES)('each tier count equals its view, under %s', (_label, sec) => {
+    const counts = tierCounts(items, sec);
+    expect([...counts.keys()]).toEqual([...LICENSE_TIERS]);
+    expect(countMismatches(counts, (tier) => tierList(items, tier, sec))).toEqual([]);
+  });
+
+  it('shows on the index what the dashboard counts', () => {
+    const counts = tierCounts(items, NO_SECONDARY);
+    for (const t of metrics.licenses.tiers) expect(counts.get(t.tier as never), t.tier).toBe(t.count);
+  });
+
+  it('follows the topic and band filters', () => {
+    const all = tierCounts(items, NO_SECONDARY);
+    const narrowed = tierCounts(items, { ...NO_SECONDARY, t: busiestTheme.slug });
+    expect([...narrowed.values()].reduce((a, b) => a + b, 0)).toBeLessThan(
+      [...all.values()].reduce((a, b) => a + b, 0),
+    );
+  });
+
+  it('fails the agreement check on a wrong count', () => {
+    const counts = tierCounts(items, NO_SECONDARY);
+    const off = new Map(counts).set('copyleft', counts.get('copyleft')! - 1);
+    expect(countMismatches(off, (tier) => tierList(items, tier, NO_SECONDARY))).toEqual([
+      `copyleft: counted ${counts.get('copyleft')! - 1}, lists ${counts.get('copyleft')}`,
+    ]);
+  });
+});
+
+describe('/citations/ band counts', () => {
+  const items = citationItems(papers, catalog, datasets, BASE);
+
+  it.each(SECONDARIES)('each band count equals its view, under %s', (_label, sec) => {
+    const counts = bandCounts(items, sec);
+    expect([...counts.keys()]).toEqual([...CITATION_BANDS]);
+    expect(countMismatches(counts, (band) => bandList(items, band, sec))).toEqual([]);
+  });
+
+  it('shows on the index what the dashboard counts', () => {
+    const counts = bandCounts(items, NO_SECONDARY);
+    for (const b of metrics.citations.bands) expect(counts.get(b.band as never), b.band).toBe(b.count);
+    expect([...counts.values()].reduce((a, b) => a + b, 0)).toBe(metrics.citations.withCount);
+  });
+
+  it('fails the agreement check on counts that ignore the active filters', () => {
+    const sec: Secondary = { ...NO_SECONDARY, t: busiestTheme.slug };
+    const stale = bandCounts(items, NO_SECONDARY);
+    expect(countMismatches(stale, (band) => bandList(items, band, sec)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('/topics/ theme and sub-tag counts', () => {
+  const items = topicItems(
+    papers,
+    catalog,
+    datasets,
+    reportHubItems(reports.reports as unknown as ReportRecord[], BASE),
+    BASE,
+  );
+  /** What a topic's view shows: its list, plus the inventory-row line when unfiltered. */
+  const viewSize = (node: TopicNode, sec: Secondary) =>
+    topicList(items, node, sec).length + topicInventoryRows(items, node, sec);
+
+  it('reads the real topic axis', () => {
+    expect(themes.length).toBe(8);
+    expect(tags.length).toBeGreaterThan(0);
+  });
+
+  it('each theme card counts what its view shows, which is what the parser counted', () => {
+    const counts = topicCounts(items, themes, NO_SECONDARY);
+    expect([...counts.keys()]).toEqual(themes.map((t) => t.slug));
+    expect(countMismatches(counts, (slug) => viewSize(bySlug.get(slug)!, NO_SECONDARY))).toEqual([]);
+    for (const t of themes) {
+      expect(counts.get(t.slug), t.slug).toBe(t.counts.total);
+      // The card's per-type pills come from the parser; the listed kinds must agree with them.
+      const listed = topicList(items, t, NO_SECONDARY);
+      for (const kind of ['paper', 'software', 'database', 'report'] as const) {
+        expect(listed.filter((it) => it.kind === kind).length, `${t.slug} ${kind}`).toBe(t.counts[kind]);
+      }
+      expect(topicInventoryRows(items, t, NO_SECONDARY), `${t.slug} inventory rows`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it.each(SECONDARIES.filter(([, sec]) => sec.t === null))(
+    'each sub-tag counts what its view shows, under %s',
+    (_label, sec) => {
+      for (const theme of themes) {
+        const subtags = theme.tags.map((s) => bySlug.get(s)!);
+        const counts = topicCounts(items, subtags, sec);
+        expect([...counts.keys()]).toEqual(theme.tags);
+        expect(countMismatches(counts, (slug) => viewSize(bySlug.get(slug)!, sec))).toEqual([]);
+      }
+    },
+  );
+
+  it('narrows the sub-tag counts by the active tier and band, to the listed items alone', () => {
+    // Inventory rows carry no tier or band, so a narrowed count is the matching listed items.
+    const sec: Secondary = { ...NO_SECONDARY, tier: 'permissive', band: '10to99' };
+    let narrowedSomething = false;
+    for (const tag of tags) {
+      const n = topicCounts(items, [tag], sec).get(tag.slug)!;
+      const matching = items.filter(
+        (it) => it.topics.some((r) => r.slug === tag.slug) && matchesTier(it.tier, sec.tier) && matchesBand(it.citationCount, sec.band),
+      ).length;
+      expect(n, tag.slug).toBe(matching);
+      if (n < tag.counts.total) narrowedSomething = true;
+    }
+    expect(narrowedSomething).toBe(true);
+  });
+
+  it('keeps a sub-tag that holds nothing under the filters, at 0', () => {
+    const sec: Secondary = { ...NO_SECONDARY, tier: 'copyleft', band: '1000plus' };
+    const counts = topicCounts(items, tags, sec);
+    expect(counts.size).toBe(tags.length);
+    expect([...counts.values()]).toContain(0);
+  });
+
+  it('links a sub-tag to a view that keeps the tier and band its count follows', () => {
+    expect(topicViewHref('/', 'serum-free-media', { t: 'media-growth-factors', tier: 'permissive', band: '10to99' })).toBe(
+      '/topics/?t=serum-free-media&tier=permissive&band=10to99',
+    );
+    expect(topicViewHref('/', 'serum-free-media', NO_SECONDARY)).toBe('/topics/?t=serum-free-media');
+  });
+
+  it('fails the agreement check on a sub-tag count that ignores the filters', () => {
+    const sec: Secondary = { ...NO_SECONDARY, tier: 'permissive' };
+    const stale = topicCounts(items, tags, NO_SECONDARY);
+    expect(countMismatches(stale, (slug) => viewSize(bySlug.get(slug)!, sec)).length).toBeGreaterThan(0);
+  });
+});

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { awaitHydrated } from './hydration';
-import { papers } from './data';
+import { papers, topics } from './data';
 
 /**
  * Filter option counts, read off the rendered page and held to what choosing the option
@@ -83,4 +83,24 @@ test('each Papers Explorer area option shows how many papers it holds', async ({
   await expect(options.first()).toHaveText('All areas (0)');
   await expect(options).toHaveCount(papers.areas.length + 1);
   for (const text of await options.allTextContents()) expect(trailingNumber(text), text).toBe(0);
+});
+
+test('a topic sub-tag count follows the active tier filter, and its link opens that many items', async ({ page }) => {
+  const theme = (topics.themes as { slug: string; tags?: string[] }[]).find((t) => (t.tags ?? []).length > 0);
+  expect(theme, 'a theme with sub-tags').toBeDefined();
+  await page.goto(`./topics/?t=${theme!.slug}&tier=permissive`);
+  // The filter bar renders once the island has applied the query string.
+  await expect(page.locator('.hf-bar')).toBeVisible();
+  const links = page.locator('.th-subtag');
+  await expect(links).toHaveCount(theme!.tags!.length);
+  const counts = (await page.locator('.th-subtag .th-subcount').allTextContents()).map(Number);
+  const pick = counts.findIndex((n) => n > 0);
+  expect(pick, 'a sub-tag with permissive items').toBeGreaterThanOrEqual(0);
+  const link = links.nth(pick);
+  await expect(link).toHaveAttribute('href', /[?&]tier=permissive(&|$)/);
+  const label = (await link.textContent())!.replace(/\s*\d+\s*$/, '');
+  await link.click();
+  await expect(page.locator('.th-title')).toHaveText(label);
+  await expect(page.locator('.hf-bar')).toBeVisible();
+  await expect(page.locator('.th-items > li')).toHaveCount(counts[pick]);
 });
