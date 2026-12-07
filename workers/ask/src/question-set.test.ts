@@ -31,7 +31,7 @@ import {
   type Question,
   type QuestionSet,
 } from './question-set.ts';
-import { corpusRecord, planBuild, runBuild, type CloudflareApi, type IndexVector } from './index-build.ts';
+import { corpusRecord, planBuild, refusingRecord, runBuild, type CloudflareApi, type IndexVector } from './index-build.ts';
 import { EMBEDDING_DIMENSIONS } from './settings.ts';
 import { vectorId } from './ids.ts';
 import { fastestRun } from './test-env.ts';
@@ -387,6 +387,21 @@ describe('corpusRecordProblem', () => {
 
   it('refuses an index with no corpus record', () => {
     expect(corpusRecordProblem(null, checkout)).toBe(`The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`);
+  });
+
+  // The record a settings-changing rebuild writes first has no corpus date, so
+  // read as an ordinary record it reads "corpus date undefined".
+  it('names the record a rebuild with changed embedding settings writes first, and says only finishing it helps', async () => {
+    const rebuilding = { ...refusingRecord(await planBuild(api)).metadata };
+    expect(rebuilding.corpusDate).toBeUndefined();
+    const problem = refusalOf(rebuilding, 'the rebuild in progress');
+    expect(problem).toBe(
+      "The index's corpus record is the one a rebuild with changed embedding settings writes before its entries " +
+        `(rebuilding the corpus of ${api.index.corpusDate}), which no Worker accepts: that rebuild is under way, or stopped part way. ` +
+        'Only finishing it fixes this: if it is still running, let it finish and re-run; ' +
+        'if it stopped, run index:build again from the code that should be live, then re-run.',
+    );
+    expect(problem).not.toMatch(/undefined/);
   });
 });
 

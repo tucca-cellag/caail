@@ -252,12 +252,26 @@ export const INDEX_DISAGREEMENT_ADVICE =
  * indexed and this checkout builds as `buildCorpus(api).length`. The count
  * catches an index built from a corpus of another size under the same date,
  * at no cost: it is in the record already read.
+ *
+ * One record is named apart: the one a rebuild that changes the embedding
+ * settings writes before its entries (`refusingRecord`, index-build.ts), which
+ * carries `rebuilding` in place of `corpusDate` so that no Worker accepts it.
+ * Read as an ordinary record it would be "corpus date undefined", which hides
+ * the one thing that fixes it.
  */
 export function corpusRecordProblem(
   record: Record<string, unknown> | null,
   checkout: { corpusDate: string; documents: number },
 ): string | null {
   if (record === null) return `The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`;
+  if (record.rebuilding !== undefined && record.corpusDate === undefined) {
+    return (
+      `The index's corpus record is the one a rebuild with changed embedding settings writes before its entries ` +
+      `(rebuilding the corpus of ${String(record.rebuilding)}), which no Worker accepts: that rebuild is under way, ` +
+      'or stopped part way. Only finishing it fixes this: if it is still running, let it finish and re-run; ' +
+      'if it stopped, run index:build again from the code that should be live, then re-run.'
+    );
+  }
   const parts: string[] = [];
   if (!builtWithTheseSettings(record)) {
     const prompts = record.embeddingPrompts === EMBEDDING_PROMPTS ? '' : ' with other prompts';
