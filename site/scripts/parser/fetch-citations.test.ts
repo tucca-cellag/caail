@@ -69,7 +69,8 @@ const cacheOf = (counts: Record<string, number>): CitationCache => ({
 });
 
 // Two OpenAlex records for one DOI: the work itself, and a stub. The stub has the lower
-// id, so only the citation count can pick the work over it.
+// id and the longer reference list, so each tie-break after the count favours it, and
+// only the citation count can pick the work over it.
 const work: OpenAlexRecord = {
   id: 'https://openalex.org/W200',
   doi: 'https://doi.org/10.1/dup',
@@ -80,7 +81,7 @@ const stub: OpenAlexRecord = {
   id: 'https://openalex.org/W100',
   doi: 'https://doi.org/10.1/DUP',
   cited_by_count: 2,
-  referenced_works: [],
+  referenced_works: ['https://openalex.org/W7', 'https://openalex.org/W8'],
 };
 
 describe('fetchCitationCache', () => {
