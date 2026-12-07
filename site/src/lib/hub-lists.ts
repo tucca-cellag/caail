@@ -31,8 +31,11 @@ type Data = Record<string, any>;
 /** No secondary filter: what a hub's index applies. */
 export const NO_SECONDARY: Secondary = { t: null, tier: null, band: null };
 
+// Every site link joins the base the same way, trailing slash or not: '/' and '/sub/' give
+// '/papers/...' and '/sub/papers/...', and so does '/sub'.
 const trim = (base: string) => base.replace(/\/$/, '');
-const datasetPageUrl = (base: string, e: any) => `${base}datasets/${String(e.page).toLowerCase()}/#${e.anchor}`;
+const datasetPageUrl = (base: string, e: any) => `${trim(base)}/datasets/${String(e.page).toLowerCase()}/#${e.anchor}`;
+const explorerUrl = (base: string) => `${trim(base)}/papers/explorer/`;
 
 // ---------------------------------------------------------------------------------------
 // /licenses/
@@ -107,7 +110,7 @@ export function citationItems(papers: Data, catalog: Data, datasets: Data, base:
       .map((r) => ({
         kind: 'paper' as const,
         label: (r.title as string | null) ?? (r.authorsText as string),
-        url: r.doi ? `https://doi.org/${r.doi}` : `${trim(base)}/papers/explorer/`,
+        url: r.doi ? `https://doi.org/${r.doi}` : explorerUrl(base),
         count: r.citedByOpenAlex as number,
         sources: 1,
         topics: (r.topics ?? []) as TopicRef[],
@@ -124,7 +127,7 @@ export function citationItems(papers: Data, catalog: Data, datasets: Data, base:
       .map((e) => ({
         kind: 'dataset' as const,
         label: e.name,
-        url: worksUrl(e, e.url ?? `${trim(base)}/datasets/${String(e.page).toLowerCase()}/#${e.anchor}`),
+        url: worksUrl(e, e.url ?? datasetPageUrl(base, e)),
         count: e.citationCount as number,
         sources: (e.citationSources as number) ?? 1,
         topics: (e.topics ?? []) as TopicRef[],
@@ -196,17 +199,17 @@ export function topicItems(
   const listed: Record<TopicType, () => Listed[]> = {
     paper: () => (papers.references as any[]).filter((r) => r.topics?.length).map((r) => ({
       label: `${r.authorsText}${r.year != null ? ` (${r.year})` : ''}${r.title ? `. ${r.title}` : ''}`,
-      url: r.doi ? `https://doi.org/${r.doi}` : `${base}papers/explorer/`,
+      url: r.doi ? `https://doi.org/${r.doi}` : explorerUrl(base),
       topics: r.topics as TopicRef[],
       tier: null,
       citationCount: (r.citedByOpenAlex as number | null) ?? null,
     })),
-    software: () => (catalog.software as any[]).map((e) => ({ label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
-    database: () => (catalog.databases as any[]).map((e) => ({ label: e.name, url: e.url, topics: e.topics as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
+    software: () => (catalog.software as any[]).map((e) => ({ label: e.name, url: e.url, topics: (e.topics ?? []) as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
+    database: () => (catalog.databases as any[]).map((e) => ({ label: e.name, url: e.url, topics: (e.topics ?? []) as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
     dataset: () => (datasets.entries as any[]).map((e) => ({
       label: e.name,
       url: e.url ?? datasetPageUrl(base, e),
-      topics: e.topics as TopicRef[],
+      topics: (e.topics ?? []) as TopicRef[],
       tier: (e.tier as string) ?? null,
       citationCount: e.citationCount ?? null,
     })),

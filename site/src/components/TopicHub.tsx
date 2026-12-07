@@ -186,7 +186,9 @@ function TopicView({ node, sec }: { node: Node; sec: Secondary }) {
     <div class="th-view not-content" data-theme={node.tier === 'theme' ? node.slug : node.theme ?? undefined} style={chipStyle(node.slug)}>
       <nav class="th-crumbs">
         <a href={`${BASE.replace(/\/$/, '')}/topics/`}>All themes</a>
-        {parentTheme && <>{' / '}<a href={topicHref(BASE, parentTheme.slug)}>{parentTheme.label}</a></>}
+        {/* The parent theme keeps the active tier and band, like the sub-tag links; "All themes"
+            goes to the index, which applies neither. */}
+        {parentTheme && <>{' / '}<a href={topicViewHref(BASE, parentTheme.slug, sec)}>{parentTheme.label}</a></>}
       </nav>
       <h2 class="th-title caail-display">{node.label}</h2>
       {node.tier === 'theme' && <LeadFull slug={node.slug} />}

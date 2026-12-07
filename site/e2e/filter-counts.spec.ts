@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { awaitHydrated } from './hydration';
 import { papers, topics } from './data';
+import { LICENSE_TIERS } from '../src/lib/licenses';
 
 /**
  * Filter option counts, read off the rendered page and held to what choosing the option
@@ -52,7 +53,7 @@ test('a catalog option that holds nothing shows 0 and is still offered', async (
   await expect(options).toHaveCount(offered);
   await expect(options.first()).toHaveText('All areas (0)');
   for (const text of await options.allTextContents()) expect(trailingNumber(text), text).toBe(0);
-  await expect(page.locator('.cb-tier')).toHaveCount(4);
+  await expect(page.locator('.cb-tier')).toHaveCount(LICENSE_TIERS.length);
   for (const text of await page.locator('.cb-tier .cb-n').allTextContents()) expect(trailingNumber(text), text).toBe(0);
   await expect(page.locator('.cb-cited .cb-n')).toHaveText('(0)');
 });
@@ -108,4 +109,9 @@ test('a topic sub-tag count follows the active tier filter, and its link opens t
   await expect(page.locator('.th-title')).toHaveText(label);
   await expect(page.locator('.hf-bar')).toBeVisible();
   await expect(page.locator('.th-items > li')).toHaveCount(counts[pick]);
+  // The crumb back to the theme keeps the filter too; the one to the index does not.
+  const crumbs = page.locator('.th-crumbs a');
+  await expect(crumbs.nth(1)).toHaveAttribute('href', new RegExp(`[?&]t=${theme!.slug}(&|$)`));
+  await expect(crumbs.nth(1)).toHaveAttribute('href', /[?&]tier=permissive(&|$)/);
+  await expect(crumbs.nth(0)).not.toHaveAttribute('href', /tier=/);
 });

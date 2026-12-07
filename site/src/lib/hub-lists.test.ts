@@ -35,11 +35,16 @@ import {
 } from './hub-lists';
 import { LICENSE_TIERS } from './licenses';
 import { reportHubItems, type ReportRecord } from './report-groups';
+import { TOPIC_CONTENT_TYPES } from './topic-types';
 
 const BASE = '/';
 const themes = topicsData.themes as TopicNode[];
 const tags = topicsData.tags as TopicNode[];
 const bySlug = new Map([...themes, ...tags].map((n) => [n.slug, n]));
+
+// The content types whose items a topic view lists in full. Datasets are the exception: the
+// parser also counts their inventory rows, which the view gives as one line, not a list.
+const LISTED_KINDS = TOPIC_CONTENT_TYPES.map((t) => t.type).filter((type) => type !== 'dataset');
 
 // A topic every item kind can carry, so the secondary filters below have something to narrow.
 const busiestTheme = [...themes].sort((a, b) => b.counts.total - a.counts.total)[0];
@@ -141,10 +146,21 @@ describe('/topics/ theme and sub-tag counts', () => {
       expect(counts.get(t.slug), t.slug).toBe(t.counts.total);
       // The card's per-type pills come from the parser; the listed kinds must agree with them.
       const listed = topicList(items, t, NO_SECONDARY);
-      for (const kind of ['paper', 'software', 'database', 'report'] as const) {
+      for (const kind of LISTED_KINDS) {
         expect(listed.filter((it) => it.kind === kind).length, `${t.slug} ${kind}`).toBe(t.counts[kind]);
       }
       expect(topicInventoryRows(items, t, NO_SECONDARY), `${t.slug} inventory rows`).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('each sub-tag, with no tier or band on, counts what the parser counted for it', () => {
+    // Unfiltered, a sub-tag's count is its listed items plus its inventory-row line, and
+    // that has to come to the parser's tally for the tag.
+    const counts = topicCounts(items, tags, NO_SECONDARY);
+    expect([...counts.keys()]).toEqual(tags.map((t) => t.slug));
+    for (const tag of tags) {
+      expect(counts.get(tag.slug), tag.slug).toBe(tag.counts.total);
+      expect(topicInventoryRows(items, tag, NO_SECONDARY), `${tag.slug} inventory rows`).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -193,5 +209,40 @@ describe('/topics/ theme and sub-tag counts', () => {
     const sec: Secondary = { ...NO_SECONDARY, tier: 'permissive' };
     const stale = topicCounts(items, tags, NO_SECONDARY);
     expect(countMismatches(stale, (slug) => viewSize(bySlug.get(slug)!, sec)).length).toBeGreaterThan(0);
+  });
+});
+
+describe('hub item links and entries with no topics', () => {
+  // Small fixtures, so the links are checked whatever the generated data happens to hold:
+  // a paper with no DOI (it links to the explorer) and a dataset entry with no home of its
+  // own (it links to its card on its species page).
+  const ref = { slug: 'serum-free-media', label: 'Serum-free media', theme: 'media-growth-factors' };
+  const fixturePapers = { references: [{ authorsText: 'Doe, J.', year: 2024, title: 'A paper', doi: null, topics: [ref], citedByOpenAlex: 5 }] };
+  const fixtureDatasets = {
+    entries: [{ name: 'An atlas', url: null, page: 'Cow', anchor: 'an-atlas', topics: [ref], tier: 'permissive', license: 'CC-BY', citationCount: 3 }],
+  };
+  const noCatalog = { software: [], databases: [] };
+
+  it.each([
+    ['/', ''],
+    ['/sub', '/sub'],
+    ['/sub/', '/sub'],
+  ])('joins the base %j to a path with exactly one slash', (base, prefix) => {
+    const explorer = `${prefix}/papers/explorer/`;
+    const card = `${prefix}/datasets/cow/#an-atlas`;
+    const topic = topicItems(fixturePapers, noCatalog, fixtureDatasets, [], base);
+    expect(topic.find((it) => it.kind === 'paper')?.url).toBe(explorer);
+    expect(topic.find((it) => it.kind === 'dataset')?.url).toBe(card);
+    expect(licenseItems(noCatalog, fixtureDatasets, base)[0].url).toBe(card);
+    const cited = citationItems(fixturePapers, noCatalog, fixtureDatasets, base);
+    expect(cited.find((it) => it.kind === 'paper')?.url).toBe(explorer);
+    expect(cited.find((it) => it.kind === 'dataset')?.url).toBe(card);
+  });
+
+  it('lists an entry that carries no topics under no topic, rather than failing the view', () => {
+    const bare = { name: 'Untagged', url: 'https://example.org/', tier: 'unknown', license: null, citationCount: null };
+    const items = topicItems({ references: [] }, { software: [bare], databases: [bare] }, { entries: [{ ...bare, page: 'Cow', anchor: 'untagged' }] }, [], BASE);
+    expect(items).toHaveLength(3);
+    for (const node of [...themes, ...tags]) expect(topicList(items, node, NO_SECONDARY)).toEqual([]);
   });
 });
