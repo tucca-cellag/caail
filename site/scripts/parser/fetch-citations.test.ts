@@ -162,7 +162,7 @@ describe('fetchCitationCache', () => {
     );
   });
 
-  it('fails the refresh when a count falls sharply against the committed cache, naming both records', async () => {
+  it('fails the refresh when a count falls sharply against the cache file on disk, naming both records', async () => {
     const previous: CitationCache = {
       generatedAt: '2026-01-01T00:00:00.000Z',
       works: { '10.1/dup': entry(work) },

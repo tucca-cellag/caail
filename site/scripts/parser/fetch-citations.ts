@@ -24,10 +24,10 @@
  *   `meta.count` equals the results returned, so no record is cut off a page.
  * - Duplicates for one DOI are resolved by `compareRecords`: the most-cited record
  *   is kept, whatever position it came back in.
- * - A refresh that would cut a DOI's `cited_by_count` sharply against the committed
- *   cache throws and writes nothing (`countDrops`), since that is what a swap to a
- *   stub record looks like. A fall checked and found real is let through with
- *   `--accept-drop=<doi>`, once per DOI.
+ * - A refresh that would cut a DOI's `cited_by_count` sharply against the cache file
+ *   on disk (normally the committed one) throws and writes nothing (`countDrops`),
+ *   since that is what a swap to a stub record looks like. A fall checked and found
+ *   real is let through with `--accept-drop=<doi>`, once per DOI.
  *
  * The testable core (fetchCitationCache) is importable and side-effect-free;
  * the file write + DOI gathering happen only under the isMain CLI guard.
@@ -97,13 +97,17 @@ const PER_PAGE = 200;
 /** Polite delay between batches (ms). */
 const BATCH_DELAY_MS = 1100;
 /**
- * The smallest fall in a DOI's `cited_by_count`, against the committed cache, that fails
- * a refresh, provided the new count is also under half the old one. Both conditions
- * together let small movements in a count through and stop a swap to a stub record.
+ * The smallest fall in a DOI's `cited_by_count`, against the cache file on disk (normally
+ * the committed one), that fails a refresh, provided the new count is also under half the
+ * old one. Both conditions together let small movements in a count through and stop a
+ * swap to a stub record.
  */
 const DROP_MIN = 5;
 
-/** Absolute path to the committed cache this script writes. */
+/**
+ * Absolute path to the cache file this script compares against and writes (normally the
+ * committed one).
+ */
 export const CITATION_CACHE_PATH: string = fileURLToPath(
   new URL('./citation-cache.json', import.meta.url),
 );
@@ -228,7 +232,7 @@ export async function fetchCitationCache(
     log?: (msg: string) => void;
     /** ISO timestamp for `generatedAt` (injectable for determinism in tests) */
     now?: string;
-    /** the committed cache, which the count-drop guard compares against */
+    /** the cache file on disk (normally the committed one), which the guard compares against */
     previous?: CitationCache | null;
     /** bare lowercase DOIs (doiKey) whose count may fall without failing the run */
     acceptDrops?: ReadonlySet<string>;
@@ -309,8 +313,9 @@ export async function fetchCitationCache(
       (d) => `  ${d.doi}: ${d.before} (${d.beforeId}) -> ${d.after} (${d.afterId})`,
     );
     throw new Error(
-      `cited_by_count would fall sharply for ${drops.length} DOI(s) against the committed ` +
-        `cache, which is what a swap to another OpenAlex record for the DOI looks like:\n` +
+      `cited_by_count would fall sharply for ${drops.length} DOI(s) against the cache file ` +
+        `on disk (normally the committed one), which is what a swap to another OpenAlex ` +
+        `record for the DOI looks like:\n` +
         `${lines.join('\n')}\n` +
         `Check each on OpenAlex; where the fall is real, re-run with --accept-drop=<doi> for it.`,
     );
