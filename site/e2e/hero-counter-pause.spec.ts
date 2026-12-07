@@ -65,6 +65,23 @@ test('the pause control stops the typing and the caret, and play resumes them', 
   expect((await textsOver(page, 5000)).size, 'play did not resume the counter').toBeGreaterThan(1);
 });
 
+test('only the live counter shows a caret: the width reserve keeps its carets hidden while it runs', async ({ page }) => {
+  // The reserve repeats every entry, carets included, for their width alone. A caret
+  // shown there would sit on the live text, blinking.
+  await page.goto('./');
+  await expect(page.locator(BUTTON)).toBeVisible();
+  expect(await caretStill(page), 'the live caret is not blinking, so the hero is not live and this shows nothing').toBe(false);
+
+  const reserve = await page.locator('.hero .tick-reserve .tick-caret').evaluateAll((els) =>
+    els.map((el) => {
+      const s = getComputedStyle(el);
+      return `${s.visibility} ${s.animationName}`;
+    }),
+  );
+  expect(reserve.length, 'the width reserve holds no carets').toBeGreaterThan(0);
+  expect(reserve, 'a width-reserve caret shows or blinks while the counter runs').toEqual(reserve.map(() => 'hidden none'));
+});
+
 test('no control is offered when nothing moves: reduced motion, or no script', async ({ page, request, browser, baseURL }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');

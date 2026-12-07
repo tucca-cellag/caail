@@ -378,13 +378,15 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
      the script has started the loop and offered the pause control (`data-live` on
      `.hero`, which also lets the graphic's loops run): with no script there is no control
      to stop it, and nothing for it to promise (WCAG 2.2.2). Hidden rather than removed,
-     so its arrival moves nothing. */
+     so its arrival moves nothing. Only the live counter's caret: the width reserve's
+     carets are there for their width alone, and `visibility: visible` here would show
+     them through the reserve's own `hidden`, blinking on top of the live text. */
   .tick-caret {
     display: inline-block; width: 2px; height: 1.6rem; margin-left: -.25rem;
     background: var(--caail-link);
     visibility: hidden;
   }
-  .hero[data-live] .tick-caret { visibility: visible; animation: tick-blink 1.06s step-end infinite; }
+  .hero[data-live] .tick .tick-caret { visibility: visible; animation: tick-blink 1.06s step-end infinite; }
   @keyframes tick-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
 
   /* Counted at build time, linking to where that can be checked. The claim and the
