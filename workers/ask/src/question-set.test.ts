@@ -459,17 +459,20 @@ describe('the advice every index refusal gives', () => {
       'If the index was built from other code (another branch, or main after a change), rebuild it (index:plan, then index:build) only from the code that should be live.',
     );
     expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If a rebuild has not become visible yet, [^.]*, wait and re-run\./);
-    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If this checkout changes entry text or links that are not live yet, score it after it merges: /);
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If this checkout changes entry text or links that are not live yet, it can be scored only once /);
   });
 
   // An unmerged branch that changes entries on purpose: waiting never helps,
-  // and rebuilding from the live code changes nothing. Deploy, then rebuild.
-  it('tells a checkout whose changes are not live to redeploy the Worker, then rebuild from main, then re-run, in that order', () => {
+  // and rebuilding from the live code changes nothing. When its change goes
+  // live, and whether the Worker is deployed before or after a merge, is the
+  // ship procedure's to say; a copy here would go on saying the old thing
+  // after that changed.
+  it('tells a checkout whose changes are not live that it scores once they are, at the point the ship procedure sets, naming no deploy order or merge', () => {
     const [, third] = INDEX_DISAGREEMENT_ADVICE.split('If this checkout changes');
     expect(third).toBeDefined();
-    const at = ['redeploy the Worker', 'rebuild the index from main (index:plan, then index:build)', 'then re-run'].map((step) => third.indexOf(step));
-    expect(at.every((n) => n >= 0), `missing a step: ${third}`).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(third).toContain("Worker is deployed and the index rebuilt from that code, at the point the repo's ship procedure sets; then re-run.");
+    expect(third, 'the advice names when the change merges').not.toMatch(/merge|\bmain\b/i);
+    expect(third, 'the advice orders the deploy and the rebuild').not.toMatch(/(deploy|rebuil)[^.;]*\b(then|before|after|first)\b[^.;]*(deploy|rebuil)/i);
   });
 
   // The meaning, not a figure: Vectorize applies writes late, so waiting is a

@@ -255,8 +255,9 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
  * Three causes, each with its own remedy, since no one remedy fits all three.
  * For a checkout that changes entries on purpose (an unmerged branch editing
  * corpus.ts), waiting never helps and rebuilding from the live code changes
- * nothing; it can be scored only once its change is live, and the Worker is
- * redeployed before the index is rebuilt, the order a corpus change takes.
+ * nothing; it can be scored only once its Worker is deployed and the index
+ * rebuilt from its code. When that is, and in which order, is the repo's ship
+ * procedure's to say, so the advice points there and names neither.
  */
 export const INDEX_DISAGREEMENT_ADVICE =
   'The index and this checkout disagree, and either may be the stale side. ' +
@@ -264,8 +265,9 @@ export const INDEX_DISAGREEMENT_ADVICE =
   '(index:plan, then index:build) only from the code that should be live. ' +
   'If a rebuild has not become visible yet, since Vectorize applies writes with a delay that can run to ' +
   'tens of minutes, wait and re-run. ' +
-  'If this checkout changes entry text or links that are not live yet, score it after it merges: ' +
-  'redeploy the Worker, then rebuild the index from main (index:plan, then index:build), then re-run.';
+  'If this checkout changes entry text or links that are not live yet, it can be scored only once its ' +
+  "Worker is deployed and the index rebuilt from that code, at the point the repo's ship procedure sets; " +
+  'then re-run.';
 
 /**
  * What a scoring run says when the index's corpus record does not match this
