@@ -216,8 +216,9 @@ const RESEARCH_AREA_PAGES: Record<string, string> = {
  *
  * It asserts the pairing THROUGH `area_key` and never by comparing labels. That is
  * the whole point, not a stylistic preference: the two axes count different things
- * (a theme tags every content type, a column only matrix-eligible papers), so their
- * populations differ on every pair. A label comparison would therefore
+ * (a theme tags the types TOPIC_CONTENT_TYPES names in src/lib/topic-types.ts, a column
+ * only matrix-eligible papers), so their populations differ on every pair. A label
+ * comparison would therefore
  * pass in exactly the case the guard exists to catch — names that match while the
  * things behind them do not — and the labels are deliberately shaped so they never
  * match anyway (`Bioprocess & Manufacturing` the theme, `Bioprocess & Scale-Up` the

@@ -70,8 +70,17 @@ describe('listPhrase', () => {
  * An entry marked `sentence` is wrapped prose instead, where the list runs across a line
  * break: `anchor` matches exactly once in the file, read with each paragraph's line breaks
  * as spaces, and only the sentence it begins inside is read, from the match to its end.
+ * With `until` as well, the read stops where `until` first matches in that sentence, and
+ * fails when it matches nowhere there.
  */
-const HAND_TYPED_COPIES: { file: string; path: string; anchor: RegExp; what: string; sentence?: true }[] = [
+const HAND_TYPED_COPIES: {
+  file: string;
+  path: string;
+  anchor: RegExp;
+  what: string;
+  sentence?: true;
+  until?: RegExp;
+}[] = [
   {
     file: 'site/src/content/docs/topics.mdx',
     path: '../content/docs/topics.mdx',
@@ -91,10 +100,14 @@ const HAND_TYPED_COPIES: { file: string; path: string; anchor: RegExp; what: str
     what: 'the "use the subject index in topics.json" bullet',
   },
   {
+    // The sentence goes on to name four of the types again (what never enters the matrix),
+    // which would stand in for any of them the list itself dropped, so read only the list.
     file: 'Taxonomy.md',
     path: '../../../Taxonomy.md',
-    anchor: /^- \*\*Subject themes\*\* are the browse taxonomy/,
-    what: 'the Subject themes bullet of "Two axes, and how to tell which one you are reading"',
+    anchor: /They tag /,
+    sentence: true,
+    until: /, so they reach /,
+    what: 'the list in the Subject themes bullet of "Two axes, and how to tell which one you are reading"',
   },
   {
     file: 'Taxonomy.md',
@@ -132,8 +145,12 @@ function anchoredText(text: string, anchor: RegExp, file: string): string {
   return block.join(' ').replace(/\*+/g, '').replace(/\s+/g, ' ');
 }
 
-/** The sentence of `text` that `anchor` begins inside, line breaks read as spaces. Throws unless the anchor matches exactly once and the sentence ends. */
-function anchoredSentence(text: string, anchor: RegExp, file: string): string {
+/**
+ * The sentence of `text` that `anchor` begins inside, line breaks read as spaces, cut short
+ * where `until` first matches when it is given. Throws unless the anchor matches exactly
+ * once, the sentence ends, and `until` (if given) occurs in it.
+ */
+function anchoredSentence(text: string, anchor: RegExp, file: string, until?: RegExp): string {
   const everywhere = new RegExp(anchor.source, `${anchor.flags.replace('g', '')}g`);
   const hits = text
     .split(/\n\s*\n/)
@@ -142,17 +159,23 @@ function anchoredSentence(text: string, anchor: RegExp, file: string): string {
   if (hits.length !== 1) {
     throw new Error(`${file}: ${anchor} matches ${hits.length} times, expected exactly 1`);
   }
-  const end = hits[0].search(/[.!?](\s|$)/);
-  if (end === -1) throw new Error(`${file}: the sentence at ${anchor} has no end: ${hits[0]}`);
-  return hits[0].slice(0, end + 1).replace(/\*+/g, '');
+  // A stop may sit inside closing marks (`."`, `.)`, a code span, emphasis) before the space.
+  const end = /[.!?]["')\]`_*]*(?=\s|$)/.exec(hits[0]);
+  if (!end) throw new Error(`${file}: the sentence at ${anchor} has no end: ${hits[0]}`);
+  const sentence = hits[0].slice(0, end.index + end[0].length);
+  if (!until) return sentence.replace(/\*+/g, '');
+  const stop = sentence.search(until);
+  if (stop === -1) throw new Error(`${file}: ${until} does not occur in the sentence at ${anchor}: ${sentence}`);
+  return sentence.slice(0, stop).replace(/\*+/g, '');
 }
 
 describe('hand-typed copies of the type list', () => {
   for (const copy of HAND_TYPED_COPIES) {
     it(`${copy.file}: ${copy.what} names every content type on the topic axis`, () => {
       const text = readFileSync(fileURLToPath(new URL(copy.path, import.meta.url)), 'utf8');
+      if (copy.until && !copy.sentence) throw new Error(`${copy.file}: \`until\` is read only with \`sentence\``);
       const passage = copy.sentence
-        ? anchoredSentence(text, copy.anchor, copy.file)
+        ? anchoredSentence(text, copy.anchor, copy.file, copy.until)
         : anchoredText(text, copy.anchor, copy.file);
       const missing = TOPIC_CONTENT_TYPES.filter((t) => !new RegExp(`\\b${escapeRegExp(t.plural)}\\b`).test(passage));
       expect(
@@ -168,6 +191,18 @@ describe('anchoredSentence', () => {
 
   it('reads the one sentence across its line break, and nothing after it', () => {
     expect(anchoredSentence(prose, /The list names /, 'fixture')).toBe('The list names papers and software.');
+  });
+
+  it('ends a sentence whose stop sits inside a closing quote or bracket, and reads nothing after it', () => {
+    const quoted = 'The list said "papers and\nsoftware." It leaves out databases.\n';
+    expect(anchoredSentence(quoted, /The list said /, 'fixture')).toBe('The list said "papers and software."');
+    const bracketed = 'The list said (papers and software.) It leaves out databases.\n';
+    expect(anchoredSentence(bracketed, /The list said /, 'fixture')).toBe('The list said (papers and software.)');
+  });
+
+  it('stops at `until`, and refuses an `until` the sentence does not hold', () => {
+    expect(anchoredSentence(prose, /The list names /, 'fixture', / and /)).toBe('The list names papers');
+    expect(() => anchoredSentence(prose, /The list names /, 'fixture', /databases/)).toThrow(/does not occur/);
   });
 
   it('refuses an anchor that matches nowhere or more than once, and a sentence with no end', () => {

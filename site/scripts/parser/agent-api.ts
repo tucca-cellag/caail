@@ -18,8 +18,8 @@
  *
  *   topics.json  — an INVERTED index (topic → item ids across the tagged types). A
  *                  design question ("untargeted metabolomics on cultured bovine muscle")
- *                  does not arrive typed, so the useful answer spans every content type
- *                  on the topic axis at once (TOPIC_CONTENT_TYPES, topic-types.ts).
+ *                  does not arrive typed, so the useful answer spans all the types
+ *                  TOPIC_CONTENT_TYPES names (topic-types.ts) at once.
  *
  * Everything else is copied verbatim from the models the build already validated, so
  * the API cannot drift from what the site itself renders.
