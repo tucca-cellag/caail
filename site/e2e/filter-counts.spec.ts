@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { awaitHydrated } from './hydration';
+import { papers } from './data';
 
 /**
  * Filter option counts, read off the rendered page and held to what choosing the option
@@ -68,3 +69,18 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([]);
   });
 }
+
+test('each Papers Explorer area option shows how many papers it holds', async ({ page }) => {
+  await page.goto('./papers/explorer/');
+  await awaitHydrated(page, 'PapersExplorer');
+  const options = page.locator('.px-select option');
+  await expect(options).toHaveCount(papers.areas.length + 1);
+  // Every primary-research reference sits in at least one matrix cell, and nothing else does.
+  const primary = papers.references.filter((r) => r.section === 'References').length;
+  await expect(options.first()).toHaveText(`All areas (${primary})`);
+  // The counts follow the search box, and an area matching nothing stays offered at 0.
+  await page.getByPlaceholder(/Search authors/).fill('no paper says this zq');
+  await expect(options.first()).toHaveText('All areas (0)');
+  await expect(options).toHaveCount(papers.areas.length + 1);
+  for (const text of await options.allTextContents()) expect(trailingNumber(text), text).toBe(0);
+});
