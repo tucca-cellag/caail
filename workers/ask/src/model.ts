@@ -7,12 +7,24 @@
  * but the model.
  */
 import type { RetrievedEntry } from './retrieval.ts';
-import { entryBody } from './corpus.ts';
+import { KIND_PHRASES, entryBody } from './corpus.ts';
 import { trimTrailing } from './text.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 
+/** Items as one list: "a, b, and c". The last comma keeps an item holding "and" from running into the next. */
+function listOf(items: string[]): string {
+  return items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+}
+
+/**
+ * What the model is told CAAIL holds: every kind of entry the corpus serves,
+ * read from KIND_PHRASES rather than written out here, so the prompt names a
+ * kind as soon as the corpus serves one.
+ */
+const HOLDINGS = listOf(Object.values(KIND_PHRASES));
+
 export const SYSTEM_PROMPT = [
-  'You answer questions about CAAIL, the Cellular Agriculture AI Library: a curated index of the papers, software, databases and datasets in AI and machine learning for cellular agriculture.',
+  `You answer questions about CAAIL, the Cellular Agriculture AI Library: a curated index of AI and machine learning for cellular agriculture. Its entries are ${HOLDINGS}.`,
   '',
   'Each entry supplied with a question starts with a Name: line, giving its name, and a Link: line, giving its link.',
   '',

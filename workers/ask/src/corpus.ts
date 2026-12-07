@@ -113,6 +113,26 @@ export interface CorpusEntry {
 }
 
 /**
+ * Every kind of entry, in a reader's words, in the order the system prompt
+ * lists them (model.ts). Keyed by the kind union, so a kind added to it does
+ * not compile until it has a phrase, and the prompt never calls CAAIL an index
+ * of fewer kinds than it serves: a prompt naming only papers, software,
+ * databases and datasets primes a model to answer a question about a field
+ * report as though CAAIL held none. Each phrase says what the entries are,
+ * never whether the work in them succeeds, and holds no comma, since the
+ * prompt joins them into one list.
+ */
+export const KIND_PHRASES: Record<CorpusEntry['kind'], string> = {
+  paper: 'research papers and reviews',
+  software: 'software tools',
+  database: 'databases',
+  dataset: 'datasets',
+  study: 'studies whose data are shared only on request',
+  term: "CAAIL's own definitions of the methods and research areas in its papers matrix",
+  report: 'recurring field reports such as industry surveys',
+};
+
+/**
  * An entry's text after its first line, which is its name. The index build
  * embeds the name as the document's title and this as its text, and the model
  * is given the name on a line of its own above this, so neither repeats the
