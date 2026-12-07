@@ -63,6 +63,14 @@ import matrix from '../../public/api/matrix.json';
 import papers from '../../public/api/papers.json';
 import datasetsApi from '../../public/api/datasets.json';
 import catalog from '../../public/api/catalog.json';
+import {
+  acc,
+  col,
+  isCowRow,
+  isSerumFreeComparison,
+  notSuperSeries,
+  type InventoryRow,
+} from '../lib/ask-examples';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -95,14 +103,12 @@ if (!mediaBo) throw new Error('AskExamples: Bayesian Optimization × media cell 
 
 /* ---- Card 1: the bovine substrate a planned timecourse would have to join ----------------
    Every figure below is read from datasets.json rather than named, because the whole point of
-   the card is that the inventory is deeper than a browsing reader would guess. `columns` exists
-   only on inventory rows (curated entries have no table), hence the optional access. */
-type InventoryRow = { page: string; columns?: Record<string, string>; dataDoi?: string | null };
-const cowInventory = (datasetsApi.inventory as InventoryRow[]).filter((r) => r.page === 'Cow');
-const cowCurated = datasetsApi.entries.filter((e) => e.page === 'Cow');
+   the card is that the inventory is deeper than a browsing reader would guess. The row type and
+   the column helpers are in `../lib/ask-examples`, beside the serum-free matcher, which
+   `ask-examples.test.ts` runs. */
+const cowInventory = (datasetsApi.inventory as InventoryRow[]).filter(isCowRow);
+const cowCurated = datasetsApi.entries.filter(isCowRow);
 const cowTotal = cowInventory.length + cowCurated.length;
-const col = (r: InventoryRow, k: string) => r.columns?.[k] ?? '';
-const acc = (r: InventoryRow) => col(r, 'Data').replace(/\[`|`\]\(.*/g, '');
 
 /* This card said the opposite until tucca-cellag/caail-planning#226 landed, and the reversal is the point.
    `GSE173199` is a GEO SuperSeries, and CAAIL indexed only the parent, so the bulk
@@ -132,7 +138,6 @@ const only = (rows: InventoryRow[], what: string): InventoryRow => {
   }
   return rows[0]!;
 };
-const notSuperSeries = (r: InventoryRow) => !/superseries/i.test(col(r, 'Description'));
 const cowBulkTimecourse = only(
   cowInventory.filter(
     (r) => notSuperSeries(r)
@@ -142,14 +147,10 @@ const cowBulkTimecourse = only(
   ),
   'bulk quadruplicate timecourse',
 );
-/* The serum-free arm: bulk, but two points rather than a series. */
-const cowSerumFreeArm = only(
-  cowInventory.filter(
-    (r) => notSuperSeries(r)
-      && /^rna-seq/i.test(col(r, 'Type'))
-      && /serum-free arm/i.test(col(r, 'Description')),
-  ),
-  'bulk serum-free arm',
+/* The serum-free differentiation comparison: bulk, but two points rather than a series. */
+const cowSerumFreeComparison = only(
+  cowInventory.filter(isSerumFreeComparison),
+  'bulk serum-free differentiation comparison',
 );
 /* The one deposit that does cover the full grid under serum-free induction: a single
    multiplexed single-nucleus library (two animals per timepoint, assigned back by genotype),
@@ -162,17 +163,17 @@ const cowSingleNucleus = only(
   ),
   'single-nucleus deposit on the same grid',
 );
-/* The SuperSeries both arms belong to, taken from the inventory's structured `subseries` field:
-   exactly one Cow row must list both arms, so the tail names a parent the inventory records. */
+/* The SuperSeries both subseries belong to, taken from the inventory's structured `subseries` field:
+   exactly one Cow row must list both subseries, so the tail names a parent the inventory records. */
 type SeriesRow = InventoryRow & { subseries?: { accession: string }[] };
 const cowParents = (datasetsApi.inventory as SeriesRow[]).filter((r) => {
   const subs = new Set((r.subseries ?? []).map((s) => s.accession));
-  return r.page === 'Cow' && subs.has(acc(cowBulkTimecourse)) && subs.has(acc(cowSerumFreeArm));
+  return isCowRow(r) && subs.has(acc(cowBulkTimecourse)) && subs.has(acc(cowSerumFreeComparison));
 });
 if (cowParents.length !== 1) {
   throw new Error(
     `AskExamples card 1: ${cowParents.length} Cow rows list both ${acc(cowBulkTimecourse)} and ` +
-      `${acc(cowSerumFreeArm)} as subseries; the tail needs exactly one SuperSeries to name.`,
+      `${acc(cowSerumFreeComparison)} as subseries; the tail needs exactly one SuperSeries to name.`,
   );
 }
 const cowParentAcc = acc(cowParents[0]!);
@@ -201,11 +202,11 @@ if (
 }
 /* The three deposits must be three DIFFERENT rows. Two of the filters resolving to one row would
    render the same accession twice and read as a contradiction rather than a comparison. */
-if (new Set([cowBulkTimecourse, cowSerumFreeArm, cowSingleNucleus].map(acc)).size !== 3) {
+if (new Set([cowBulkTimecourse, cowSerumFreeComparison, cowSingleNucleus].map(acc)).size !== 3) {
   throw new Error(
-    'AskExamples card 1: the timecourse, the serum-free arm and the single-nucleus deposit did ' +
+    'AskExamples card 1: the timecourse, the serum-free comparison and the single-nucleus deposit did ' +
       `not resolve to three distinct accessions (${acc(cowBulkTimecourse)}, ` +
-      `${acc(cowSerumFreeArm)}, ${acc(cowSingleNucleus)}).`,
+      `${acc(cowSerumFreeComparison)}, ${acc(cowSingleNucleus)}).`,
   );
 }
 /* The head and row 1 say the full-grid timecourse was induced by serum starvation. */
@@ -216,13 +217,13 @@ if (!/serum starvation/i.test(col(cowBulkTimecourse, 'Description'))) {
   );
 }
 /* Row 2 states each deposit's design in words taken from that deposit's own row, so each phrase
-   is checked there: replication and the comparison for the serum-free arm, the medium for the
-   single-nucleus deposit. */
-if (!/triplicate/i.test(col(cowSerumFreeArm, 'Description'))
-    || !/serum-free/i.test(col(cowSerumFreeArm, 'Description'))
-    || !/2% FBS/.test(col(cowSerumFreeArm, 'Description'))) {
+   is checked there: replication, serum-free media and the 2% FBS control for the serum-free
+   differentiation comparison, the medium for the single-nucleus deposit. */
+if (!/triplicate/i.test(col(cowSerumFreeComparison, 'Description'))
+    || !/serum-free/i.test(col(cowSerumFreeComparison, 'Description'))
+    || !/2% FBS/.test(col(cowSerumFreeComparison, 'Description'))) {
   throw new Error(
-    `AskExamples card 1: ${acc(cowSerumFreeArm)}'s row no longer records triplicates, serum-free ` +
+    `AskExamples card 1: ${acc(cowSerumFreeComparison)}'s row no longer records triplicates, serum-free ` +
       'media and a 2% FBS comparison, so the "Serum-free differentiation" row is unsupported.',
   );
 }
@@ -235,10 +236,10 @@ if (!/serum-free differentiation medium/i.test(col(cowSingleNucleus, 'Descriptio
 /* The card's head says that in media described as serum-free, the bovine inventory holds bulk
    RNA-seq only at 0 h and 72 h. It says "described as" because that is what a check can read.
    The head names the inventory because curated entries carry no design text a check could read.
-   This is a vocabulary check, not a reading of each deposit: the serum-free arm must be the only
-   non-SuperSeries bulk RNA-seq row whose description uses one of the serum-free terms below,
-   and it must still sample only 0 h and 72 h. A row that names serum-free media in other words
-   would pass, so add the term here when a new medium appears. Type: "RNA-seq", "bulk RNA-seq",
+   This is a vocabulary check, not a reading of each deposit: the serum-free differentiation
+   comparison must be the only non-SuperSeries bulk RNA-seq row whose description uses one of
+   the serum-free terms below, and it must still sample only 0 h and 72 h. A row that names
+   serum-free media in other words would pass, so add the term here when a new medium appears. Type: "RNA-seq", "bulk RNA-seq",
    "mRNA-seq" and "RNA sequencing" count (not after a letter, so not "snRNA sequencing"); the single-cell and single-nucleus forms do not unless
    the row is also bulk. Medium: serum-free, SFM and the SF* abbreviations, FBS-free, chemically
    defined, without serum, B8, Beefy, Essential 8. */
@@ -250,13 +251,13 @@ const bulkSerumFree = cowInventory.filter((r) => {
     && /serum[- ]?free|\bSFM\b|\bSF(?:DM|GM|B)\b|FBS[- ]?free|chemically[- ]defined|without serum|\bB8\b|Beefy|Essential[- ]8/i
       .test(col(r, 'Description'));
 });
-if (bulkSerumFree.length !== 1 || bulkSerumFree[0] !== cowSerumFreeArm
-    || !/0 h and 72 h/.test(col(cowSerumFreeArm, 'Description'))
-    || /\b(?:24|48|96) h\b|0\/24/.test(col(cowSerumFreeArm, 'Description'))) {
+if (bulkSerumFree.length !== 1 || bulkSerumFree[0] !== cowSerumFreeComparison
+    || !/0 h and 72 h/.test(col(cowSerumFreeComparison, 'Description'))
+    || /\b(?:24|48|96) h\b|0\/24/.test(col(cowSerumFreeComparison, 'Description'))) {
   throw new Error(
     'AskExamples card 1: the head says that in media described as serum-free the bovine inventory holds bulk RNA-seq only at 0 h and 72 h, ' +
       `but the bulk serum-free rows are now ${bulkSerumFree.map(acc).join(', ') || 'none'} ` +
-      `(expected only ${acc(cowSerumFreeArm)}), or that row no longer samples only 0 h and 72 h. ` +
+      `(expected only ${acc(cowSerumFreeComparison)}), or that row no longer samples only 0 h and 72 h. ` +
       'Rewrite the card.',
   );
 }
@@ -464,11 +465,11 @@ const examples = [
     head: 'A bulk 0 to 96 h timecourse is public under serum starvation. In media described as serum-free, CAAIL\'s bovine inventory holds bulk RNA-seq only at 0 h and 72 h',
     rows: [
       { k: 'Public at the full grid', v: `${acc(cowBulkTimecourse)} is bulk RNA-seq at 0/24/48/72/96 h in biological quadruplicates, with differentiation induced by serum starvation` },
-      { k: 'Serum-free differentiation', v: `${acc(cowSerumFreeArm)} is bulk, sampled only at 0 h and 72 h in biological triplicates, and compares serum-free differentiation media with 2% FBS. ${acc(cowSingleNucleus)} is single-nucleus RNA-seq covering all five timepoints in serum-free differentiation medium` },
+      { k: 'Serum-free differentiation', v: `${acc(cowSerumFreeComparison)} is bulk, sampled only at 0 h and 72 h in biological triplicates, and compares serum-free differentiation media with 2% FBS. ${acc(cowSingleNucleus)} is single-nucleus RNA-seq covering all five timepoints in serum-free differentiation medium` },
       { k: 'Regulatory-element annotation', v: `The bovine FAANG epigenome atlas's processed annotations are open on Zenodo, but the accession IDs for its newly generated reads are withheld until manuscript acceptance` },
     ],
     tail:
-      `${acc(cowBulkTimecourse)} and ${acc(cowSerumFreeArm)} are subseries of one GEO SuperSeries, ${cowParentAcc}. ` +
+      `${acc(cowBulkTimecourse)} and ${acc(cowSerumFreeComparison)} are subseries of one GEO SuperSeries, ${cowParentAcc}. ` +
       `CAAIL holds ${cowTotal} bovine datasets as a curated selection, so a series missing here ` +
       'may still exist elsewhere.',
   },
