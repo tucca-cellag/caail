@@ -148,8 +148,9 @@ export function entryBody(entry: { name: string; text: string }): string {
 const SUMMARY_CHARS = 500;
 const DEFINITION_CHARS = 700;
 /**
- * An inventory row's description is kept longer: it is where an embargoed row
- * says what lifts the embargo, and where secondary deposits are named.
+ * An inventory row's description is kept longer: it is where a row whose data
+ * are not yet public says what is known about their release, and where
+ * secondary deposits are named.
  */
 const DESCRIPTION_CHARS = 1_000;
 
@@ -309,9 +310,14 @@ function paperEntries(papers: ApiFiles['papers']): CorpusEntry[] {
  * What an inventory row holds about its data and where they are, in the terms
  * of the dataset pages' own Data column (Datasets/CLAUDE.md): a repository
  * deposit, named by its accession, its DOI or its URL; a results table in the
- * paper's supplementary files; or a deposit that exists and is embargoed. A
- * status this does not know fails the build rather than being described as
- * something it is not.
+ * paper's supplementary files; or data that are not yet public. A status this
+ * does not know fails the build rather than being described as something it is
+ * not.
+ *
+ * A row can be `unavailable` under an embargo with a release date, or because
+ * its repository lists it as not released, with no date and nothing named that
+ * would release it. So the gloss says only what holds for every such row, and
+ * leaves the reason to the description.
  */
 function dataLine(row: InventoryRow): string {
   switch (row.dataStatus) {
@@ -329,7 +335,7 @@ function dataLine(row: InventoryRow): string {
     case 'supplementary':
       return "Data: a results table in the paper's supplementary files, not a repository deposit.";
     case 'unavailable':
-      return 'Data: a repository deposit exists but is embargoed and not yet public; the description says what lifts the embargo.';
+      return 'Data: not yet public; the description says what is known about its release.';
     case null:
       return 'Data: where the data are is not recorded.';
     default:
