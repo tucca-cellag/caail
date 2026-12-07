@@ -39,8 +39,14 @@
  * start when that file is unreadable, and when it is missing unless
  * `--no-previous-cache` says to fetch without one (`loadPreviousCache`).
  *
- * The testable core (fetchCitationCache) is importable and side-effect-free;
- * the file write + DOI gathering happen only under the isMain CLI guard.
+ * The command line is read strictly (`parseArgs`): an unknown or malformed argument
+ * stops the run before anything is fetched. The cache is written with its DOIs sorted,
+ * and only once it passes CitationCacheSchema (`serializeCitationCache`).
+ *
+ * Importing this module has no side effects: fetchCitationCache, parseArgs,
+ * loadPreviousCache, serializeCitationCache and writeCitationCache act only when
+ * called, and the DOI gathering and the run itself happen only under the isMain CLI
+ * guard.
  */
 
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
