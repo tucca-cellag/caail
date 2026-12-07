@@ -474,10 +474,14 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
   /* Capped. At its natural 400px width the bioreactor stood 453px tall and became the
      tallest thing in row 1 — so it, not the text, set the row height and pushed the
      router strip out of the fold. Scaling it down costs nothing: it is decoration with
-     no detail that needs the extra pixels. */
+     no detail that needs the extra pixels.
+     The graphic's pause row takes the same cap, so its control centres under the
+     drawing rather than under the wider column. Capped by class, not by `svg`, which
+     would also reach the control's icons. */
   @media (min-width: 60rem) {
     .hero-art { display: flex; justify-content: center; align-items: center; }
-    .hero-art :global(svg) { max-width: 19rem; height: auto; }
+    .hero-art :global(.hg-svg) { max-width: 19rem; height: auto; }
+    .hero-art :global(.hg-ctl) { max-width: 19rem; }
   }
 
   /* Setup block. Full width, hairline above — the same rule that separates the counter,
