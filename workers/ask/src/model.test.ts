@@ -57,8 +57,12 @@ describe('the system prompt', () => {
       expect(SYSTEM_PROMPT).toContain(phrase);
     });
 
+    // A missing phrase would reach the prompt as the word "undefined", which
+    // indexOf would then find, so each phrase is checked to be a string first.
     it('names every kind in KINDS, in its order, in the first paragraph, which says what CAAIL holds', () => {
       const [first] = SYSTEM_PROMPT.split('\n\n');
+      for (const kind of KINDS) expect(typeof KIND_PHRASES[kind], `no reader phrase for the kind "${kind}"`).toBe('string');
+      expect(first).not.toContain('undefined');
       const at = KINDS.map((kind) => first.indexOf(KIND_PHRASES[kind]));
       expect(at.every((n) => n >= 0)).toBe(true);
       expect([...at].sort((a, b) => a - b)).toEqual(at);
