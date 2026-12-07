@@ -307,17 +307,18 @@ function paperEntries(papers: ApiFiles['papers']): CorpusEntry[] {
 }
 
 /**
- * What an inventory row holds about its data and where they are, in the terms
- * of the dataset pages' own Data column (Datasets/CLAUDE.md): a repository
- * deposit, named by its accession, its DOI or its URL; a results table in the
- * paper's supplementary files; or data that are not yet public. A status this
- * does not know fails the build rather than being described as something it is
- * not.
+ * What an inventory row holds about its data and where they are, by the
+ * status the API serves for its Data column (`dataStatus`): `deposit`, a
+ * repository deposit named by its accession, its DOI or its URL;
+ * `supplementary`, a results table in the paper's supplementary files; or
+ * `unavailable`. A status this does not know fails the build rather than being
+ * described as something it is not.
  *
- * A row can be `unavailable` under an embargo with a release date, or because
- * its repository lists it as not released, with no date and nothing named that
- * would release it. So the gloss says only what holds for every such row, and
- * leaves the reason to the description.
+ * Some `unavailable` rows are under an embargo with a release date, and some
+ * are listed by their repository as not released, with no date and nothing
+ * named that would release them. So the gloss says only what holds for every
+ * such row, that the data are not yet public, and leaves the reason to the
+ * row's description.
  */
 function dataLine(row: InventoryRow): string {
   switch (row.dataStatus) {
