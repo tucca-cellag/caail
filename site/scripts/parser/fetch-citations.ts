@@ -33,6 +33,7 @@
  *   checked and found right is let through with `--accept-change=<doi>`, once per DOI;
  *   one found wrong is turned down with `--keep-previous=<doi>`, which keeps the DOI's
  *   record from the cache file on disk for this run. A DOI named by both is refused.
+ *   The error lists both flags for each DOI, quoted for the shell, ready to paste.
  * - A DOI asked for this run that comes back with no record at all keeps its record
  *   from the cache file on disk, and the run names it, so its badge, license and
  *   edges do not vanish without an error. A DOI no longer asked for is not kept.
@@ -466,6 +467,15 @@ export function writeCitationCache(cache: CitationCache, path: string = CITATION
   writeFileSync(path, serializeCitationCache(cache), 'utf-8');
 }
 
+/**
+ * `s` as one shell word: single-quoted, with each single quote in it written `'\''`, which
+ * bash, zsh and fish all read back as `s`. A DOI can hold characters none of them takes
+ * unquoted, such as the parentheses some cached DOIs carry.
+ */
+function shellWord(s: string): string {
+  return `'${s.replaceAll("'", `'\\''`)}'`;
+}
+
 /** One line naming a change: the DOI, what changed, and both records. */
 function describeChange(c: RefreshChange): string {
   const what = [c.recordChanged && 'record changed', c.countFell && 'count fell sharply']
@@ -486,7 +496,8 @@ function describeChange(c: RefreshChange): string {
  * `meta.count` differs from the number of results returned, on a returned record that
  * fails CitationCacheWorkSchema (naming its DOI and field), and when `refreshChanges`
  * reports any DOI against `previous` that neither `acceptChanges` nor `keepPrevious`
- * names. A DOI in `keepPrevious` with a change keeps its record from `previous`. A DOI in
+ * names; that error lists those DOIs sorted, each with both flags quoted for the shell.
+ * A DOI in `keepPrevious` with a change keeps its record from `previous`. A DOI in
  * either that matched no change is named in a logged warning.
  */
 export async function fetchCitationCache(
@@ -625,16 +636,22 @@ export async function fetchCitationCache(
       );
     }
   }
-  const blocked = changes.filter((c) => !acceptChanges.has(c.doi) && !keepPrevious.has(c.doi));
+  const blocked = changes
+    .filter((c) => !acceptChanges.has(c.doi) && !keepPrevious.has(c.doi))
+    .sort((a, b) => (a.doi < b.doi ? -1 : a.doi > b.doi ? 1 : 0));
   if (blocked.length > 0) {
+    const flags = blocked
+      .map((c) => `  --accept-change=${shellWord(c.doi)}  --keep-previous=${shellWord(c.doi)}`)
+      .join('\n');
     throw new Error(
       `the refresh would change ${blocked.length} DOI(s) against the cache file on disk ` +
         `(normally the committed one):\n` +
         `${blocked.map(describeChange).join('\n')}\n` +
         `A changed record moves every citation edge of its DOI, and a sharp fall in a count ` +
-        `is what a swap to a stub record looks like. Check each on OpenAlex; where the new ` +
-        `record is right, re-run with --accept-change=<doi> for it, and where it is wrong, ` +
-        `with --keep-previous=<doi>, which keeps the cached record for this run.`,
+        `is what a swap to a stub record looks like. Check each on OpenAlex, then re-run ` +
+        `with one of its two flags below for every DOI: --accept-change where the new ` +
+        `record is right, --keep-previous where it is wrong, which keeps the cached record ` +
+        `for this run.\n${flags}`,
     );
   }
 

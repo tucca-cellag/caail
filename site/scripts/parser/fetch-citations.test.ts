@@ -3,6 +3,7 @@
  * stubbed network. Nothing here contacts OpenAlex.
  */
 
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -232,7 +233,7 @@ describe('fetchCitationCache', () => {
       '10.1/flip [record changed]: ' +
         'https://openalex.org/W500 (cited by 41, 3 references) -> https://openalex.org/W501 (cited by 43, 0 references)',
     );
-    expect(String(err)).toContain('--accept-change=<doi>');
+    expect(String(err)).toContain("  --accept-change='10.1/flip'  --keep-previous='10.1/flip'");
   });
 
   it('keeps the previous record for a requested DOI that came back with nothing, and names it', async () => {
@@ -303,6 +304,67 @@ describe('fetchCitationCache', () => {
       'turned down by --keep-previous, so the cached record is kept:\n  10.1/dup [record changed; count fell sharply]: ' +
         'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
     );
+  });
+});
+
+describe('the flags printed for a blocked change', () => {
+  // Parentheses, as some cached DOIs carry, and a single quote: neither survives a shell
+  // unquoted. Sorted, the quoted DOI comes first ('/' sorts before '0').
+  const parens = '10.1016/s0309-1740(02)00328-5';
+  const quote = "10.1/o'brien";
+  const rec = (doi: string, id: string): OpenAlexRecord => ({
+    id: `https://openalex.org/${id}`,
+    doi: `https://doi.org/${doi}`,
+    cited_by_count: 10,
+  });
+
+  /** The flag lines of the error a refresh throws when both DOIs change record. */
+  async function flagLines(): Promise<string[]> {
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { [parens]: entry(rec(parens, 'W1')), [quote]: entry(rec(quote, 'W2')) },
+    };
+    // Returned in the reverse of sorted order, so the listing has to sort them.
+    const { fetchImpl } = openAlex([rec(parens, 'W4'), rec(quote, 'W3')]);
+    const err = await rejection(fetchCitationCache([parens, quote], { fetchImpl, delayMs: 0, previous }));
+    expect(err, 'a change of record must stop the refresh').toBeInstanceOf(Error);
+    return String(err)
+      .split('\n')
+      .filter((l) => l.startsWith('  --'));
+  }
+
+  it('lists each blocked DOI, sorted, with both flags single-quoted', async () => {
+    expect(await flagLines(), 'each blocked DOI needs its two flags, ready to paste').toEqual([
+      `  --accept-change='10.1/o'\\''brien'  --keep-previous='10.1/o'\\''brien'`,
+      `  --accept-change='10.1016/s0309-1740(02)00328-5'  --keep-previous='10.1016/s0309-1740(02)00328-5'`,
+    ]);
+  });
+
+  it('prints flags that bash, zsh and fish read back as the DOI, and parseArgs accepts', async () => {
+    const flags = (await flagLines()).join(' ');
+    const shells: Array<[string, string[]]> = [
+      ['bash', ['--norc', '--noprofile', '-c']],
+      ['zsh', ['-f', '-c']],
+      ['fish', ['--no-config', '-c']],
+    ];
+    for (const [shell, args] of shells) {
+      const run = spawnSync(shell, [...args, `printf '%s\\n' ${flags}`], { encoding: 'utf-8' });
+      // bash is required; zsh and fish are checked wherever they are installed.
+      if (shell !== 'bash' && (run.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') continue;
+      expect(run.error, `${shell} must start`).toBeUndefined();
+      expect(run.status, `${shell} must read the flags without error: ${run.stderr}`).toBe(0);
+      expect(run.stdout.split('\n').filter(Boolean), `${shell} must read each flag back exactly`).toEqual([
+        `--accept-change=${quote}`,
+        `--keep-previous=${quote}`,
+        `--accept-change=${parens}`,
+        `--keep-previous=${parens}`,
+      ]);
+    }
+    expect(parseArgs([`--accept-change=${quote}`, `--keep-previous=${parens}`])).toEqual({
+      acceptChanges: new Set([quote]),
+      keepPrevious: new Set([parens]),
+      noPreviousCache: false,
+    });
   });
 });
 
