@@ -701,6 +701,12 @@ describe('a whole run (runFetchCitations)', () => {
           '  "10.1/q\'s" is listed 2 times',
         ],
       ],
+      // Both of a blocked DOI's printed lines pasted, every entry well formed on its own:
+      // JSON.parse would keep the second line and choose the cached record unseen.
+      [
+        '{\n  "10.1/dup": "https://openalex.org/W300",\n  "10.1/dup": "https://openalex.org/W200"\n}\n',
+        ['  "10.1/dup" is listed 2 times; keep the one line naming the record checked'],
+      ],
     ];
     for (const [text, problems] of cases) {
       writeCache(cacheWith({ '10.1/dup': work }));
