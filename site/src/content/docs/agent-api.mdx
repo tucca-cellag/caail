@@ -8,8 +8,9 @@ import AgentApiEndpoints from '../../components/AgentApiEndpoints.astro';
 import { guideEndpoints, proseList, rawApiBase } from '../../lib/agent-api-guide';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from '../../../scripts/parser/corpus-date-format';
 
-{/* Every fact about the API on this page is read from the committed manifest at build
-    time: the date, versions, counts, addresses and the endpoint list. Prose names a file
+{/* These are read from the committed manifest at build time: the corpus date, status,
+    versions, counts and addresses, the license and scope sentences, the endpoint list
+    and each endpoint's note. The prose around them is written by hand. It names a file
     only where it explains how the files are used, and agent-api-guide.test.ts fails if
     one of those names is not an endpoint the manifest lists. */}
 

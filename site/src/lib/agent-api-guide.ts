@@ -2,12 +2,12 @@
  * agent-api-guide.ts — what the `/agent-api/` page shows, derived from the committed
  * agent manifest (`site/public/api/index.json`) rather than typed beside it.
  *
- * The page describes the agent API for people. Every fact it states about the API (the
- * corpus date, the versions, the counts, the endpoint list and what each endpoint is
- * for) is read from the manifest at build time, so a corpus change, a new endpoint or a
- * reworded endpoint note reaches the page with no edit to it. The manifest is the file
- * an agent reads first, so deriving from it also means the page cannot describe the API
- * differently from how the API describes itself.
+ * The page describes the agent API for people. The values it shows (the corpus date,
+ * status, versions, counts and addresses, the license and scope sentences, the endpoint
+ * list and each endpoint's note) are read from the manifest at build time, so a corpus
+ * change, a new endpoint or a reworded endpoint note reaches the page with no edit to
+ * it. The prose around those values is written by hand, so it is checked only where a
+ * test ties it to the file it restates.
  *
  * Pure: the caller passes the manifest in. `agent-api-guide.test.ts` runs these against
  * the committed manifest, so a change in its wording that these rules cannot read fails
