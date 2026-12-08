@@ -134,8 +134,11 @@ const show = (v: string) => both || variant === v;
   /* Until then the graphic holds the loops' first frame, so nothing jumps when they start:
    * the bubbles are hidden (opacity 0 on `.hg-bub`, above), and `.b-b`, whose -1.5s delay
    * starts it a quarter of the way into the 6s hg-spin, sits at that keyframe's
-   * scaleX(0.04). With no script that is the frame it keeps, so it shows no bubbles. Not
-   * under reduced motion, where the blades rest face-on (below). The no-script test in
+   * scaleX(0.04). Where the loops never start it keeps this frame and shows no bubbles:
+   * with no script, and on a page view where the hero never goes live, such as one loaded
+   * under reduced motion that is turned off later, or one whose control the script could
+   * not wire. Under reduced motion it shows its reduced-motion frame instead (below):
+   * bubbles at 0.7 opacity, both blades face-on. The no-script test in
    * hero-graphic.spec.ts checks this frame against the one the loops start on. */
   @media (prefers-reduced-motion: no-preference) {
     .hg:not(.hero[data-live] .hg) .hg-impeller .b-b { transform: scaleX(0.04); }
