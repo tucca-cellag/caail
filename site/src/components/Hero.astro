@@ -636,7 +636,7 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
   }
   // The hero is not live on this page view: the loop did not start (reduced motion at
   // load, or nothing to rotate), or its control could not be wired. Either way the
-  // graphic will never move, so drop the control. Left pending, a later change of
+  // graphic's loops do not start, so drop the control. Left pending, a later change of
   // preference would open its reserved row and shift the hero for nothing.
   if (!hero?.hasAttribute('data-live')) document.querySelector('.hero .tick-pause')?.remove();
 </script>

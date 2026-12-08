@@ -333,7 +333,7 @@ test.describe("the hero's pause control, as it acts on the graphic", () => {
     expect(await bubblesAndBlades(live), 'the frame held at rest is not the one the loops start on').toEqual(still);
   });
 
-  test('where the script cannot wire the control, the hero is not live and the graphic does not move', async ({ page }) => {
+  test("where the script cannot wire the control, the hero is not live and the graphic's loops do not start", async ({ page }) => {
     // Take the control's label away before the script runs, so it finds the button but
     // cannot wire it. Module scripts run after parsing, by which time this has fired.
     await page.addInitScript(() => {
