@@ -3,7 +3,8 @@
  * measures it scores answers by, in both directions: a scorer that counted
  * every answer right would pass a test that only fed it right answers.
  */
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildCorpus, type ApiFiles, type CorpusEntry } from './corpus.ts';
 import { citedEntryIds, modelInput } from './model.ts';
@@ -451,37 +452,17 @@ const indexRefusals: [string, string | null][] = await (async () => {
 // reader to rebuild from the checkout that happens to be running the scorer.
 describe('the advice every index refusal gives', () => {
   it('says the two disagree, and that either may be stale', () => {
-    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/^The index and this checkout disagree, and either may be the stale side\./);
+    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/^The index and this checkout disagree, and either may be the stale side;/);
   });
 
-  it('gives each of the three causes its own remedy', () => {
-    expect(INDEX_DISAGREEMENT_ADVICE).toContain(
-      'If the index was built from other code (another branch, or main after a change), rebuild it (index:plan, then index:build) only from the code that should be live.',
-    );
-    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If a rebuild has not become visible yet, [^.]*, wait and re-run\./);
-    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/If this checkout changes entry text or links that are not live yet, it can be scored only once /);
-  });
-
-  // An unmerged branch that changes entries on purpose: waiting never helps,
-  // and rebuilding from the live code changes nothing. When its change goes
-  // live, and whether the Worker is deployed before or after a merge, is the
-  // ship procedure's to say; a copy here would go on saying the old thing
-  // after that changed.
-  it('tells a checkout whose changes are not live that it scores once they are, at the point the ship procedure sets, naming no deploy order or merge', () => {
-    const [, third] = INDEX_DISAGREEMENT_ADVICE.split('If this checkout changes');
-    expect(third).toBeDefined();
-    expect(third).toContain("Worker is deployed and the index rebuilt from that code, at the point the repo's ship procedure sets; then re-run.");
-    expect(third, 'the advice names when the change merges').not.toMatch(/merge|\bmain\b/i);
-    expect(third, 'the advice orders the deploy and the rebuild').not.toMatch(/(deploy|rebuil)[^.;]*\b(then|before|after|first)\b[^.;]*(deploy|rebuil)/i);
-  });
-
-  // The meaning, not a figure: Vectorize applies writes late, so waiting is a
-  // remedy. A measured range belongs where its date and source can be given,
-  // which is not public code.
-  it('says a rebuild can be late to show because Vectorize applies writes with a delay, and that waiting is the remedy', () => {
-    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/a rebuild has not become visible yet, since Vectorize applies writes with a delay/);
-    expect(INDEX_DISAGREEMENT_ADVICE).toMatch(/wait and re-run/);
-    expect(INDEX_DISAGREEMENT_ADVICE).not.toMatch(/\d/);
+  // The advice restates nothing from the skill file it names, so the name is
+  // all a reader has; a renamed or moved file would leave every refusal
+  // pointing at nothing, with nothing else failing.
+  it('names a skill file that exists at that path in the repo', () => {
+    const named = INDEX_DISAGREEMENT_ADVICE.match(/\.claude\/skills\/\S+\.md/)?.[0];
+    expect(named, 'the advice names no file under .claude/skills/').toBeDefined();
+    const path = fileURLToPath(new URL(`../../../${named}`, import.meta.url));
+    expect(existsSync(path), `the advice names ${named}, which does not exist in the repo`).toBe(true);
   });
 
   const refusals = indexRefusals;

@@ -252,22 +252,15 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
  * running the scorer may be the old one, so the advice never assumes it is the
  * newer side and never says to rebuild from it.
  *
- * Three causes, each with its own remedy, since no one remedy fits all three.
- * For a checkout that changes entries on purpose (an unmerged branch editing
- * corpus.ts), waiting never helps and rebuilding from the live code changes
- * nothing; it can be scored only once its Worker is deployed and the index
- * rebuilt from its code. When that is, and in which order, is the repo's ship
- * procedure's to say, so the advice points there and names neither.
+ * It lists no causes or remedies. The refusal before it already names what
+ * disagrees, and when the Worker is deployed and the index rebuilt is the ship
+ * skill's to say, so the advice names that file and restates none of it; a
+ * copy here would go on saying the old thing after the file changed.
  */
 export const INDEX_DISAGREEMENT_ADVICE =
-  'The index and this checkout disagree, and either may be the stale side. ' +
-  'If the index was built from other code (another branch, or main after a change), rebuild it ' +
-  '(index:plan, then index:build) only from the code that should be live. ' +
-  'If a rebuild has not become visible yet, since Vectorize applies writes with a delay that can run to ' +
-  'tens of minutes, wait and re-run. ' +
-  'If this checkout changes entry text or links that are not live yet, it can be scored only once its ' +
-  "Worker is deployed and the index rebuilt from that code, at the point the repo's ship procedure sets; " +
-  'then re-run.';
+  'The index and this checkout disagree, and either may be the stale side; the precondition for a branch ' +
+  'that touches workers/** in .claude/skills/caail-pr-wrapup/SKILL.md sets out when the Worker is deployed ' +
+  'and the index rebuilt.';
 
 /**
  * What a scoring run says when the index's corpus record does not match this
@@ -283,7 +276,9 @@ export const INDEX_DISAGREEMENT_ADVICE =
  * (`refusingRecord`; runBuild in index-build.ts says when), which carries
  * `rebuilding` in place of `corpusDate` so that no Worker accepts it. Read as
  * an ordinary record it would be "corpus date undefined", so its refusal says
- * what it is, and then gives the same advice as every other.
+ * what it is. Every refusal here ends with INDEX_DISAGREEMENT_ADVICE, which
+ * says only that the two disagree, that either may be stale, and which file
+ * sets out when the Worker is deployed and the index rebuilt.
  */
 export function corpusRecordProblem(
   record: Record<string, unknown> | null,
