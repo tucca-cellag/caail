@@ -33,8 +33,11 @@
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
  * gives no entries, since no candidate can answer it.
  * The output file is rewritten after every question, so a run cut short keeps
- * what it reached. It is created before anything is sent, so a run refused
- * before its first question leaves it empty, and says so.
+ * what it reached. It is created, under a name not yet in use, before anything
+ * is sent. A run refused before that (a bad --model, a problem in the question
+ * set, no --out or no credentials, or an --out name already in use or one that
+ * cannot be created) creates no file and leaves an existing one as it was; a
+ * run refused after it, during the index checks, leaves it empty, and says so.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
