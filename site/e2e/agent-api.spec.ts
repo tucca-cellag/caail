@@ -3,15 +3,21 @@ import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { SITE_BASE } from '../src/content/site-config';
-import { guideEndpoints, rawApiBase } from '../src/lib/agent-api-guide';
+import { RATE_LIMIT_SENTENCE, guideEndpoints, rawApiBase } from '../src/lib/agent-api-guide';
 
 /**
  * /agent-api/ — the agent API described for people, and the homepage link to it.
  *
- * The page imports the committed manifest (`public/api/index.json`) at build time, and
- * these read the same file, so each assertion is "the page shows what the manifest says"
- * rather than a pin on today's numbers. A content merge that moves a count or adds an
- * endpoint therefore changes the page and these expectations together.
+ * The page imports the committed manifest (`public/api/index.json`) at build time. Where
+ * these check a value the page shows from it, they read the value from the same file
+ * rather than pinning today's numbers, so a content merge that moves a count or adds an
+ * endpoint changes the page and those expectations together. The rate-limit sentence is
+ * likewise read from `RATE_LIMIT_SENTENCE`, the constant the page renders it from.
+ *
+ * The rest of the wording checked here is the page's own, typed by hand both there and
+ * here, so it has to change in both places: the labels around those values (such as
+ * "Corpus date:"), the title, the "Start here for" label, the Terms anchor, and the line
+ * saying GitHub rate-limits unauthenticated requests to its commits API.
  */
 type Manifest = {
   corpusDate: string;
@@ -58,7 +64,7 @@ test('the page states the corpus date, status, versions and counts the manifest 
 test('the page states its terms: access, the one GitHub address, and both licenses', async ({ page }) => {
   await page.goto(PAGE);
   const main = page.locator('main');
-  await expect(main).toContainText('CAAIL sets no rate limit');
+  await expect(main).toContainText(RATE_LIMIT_SENTENCE);
   // The manifest's one address that is not a CAAIL file is named as GitHub's, so the
   // no-rate-limit term is not read as covering it.
   await expect(main).toContainText(manifest.repositoryActivity.url);
