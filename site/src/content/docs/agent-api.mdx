@@ -70,7 +70,7 @@ The manifest's notes and the CAAIL skill give an agent this order:
 1. **The manifest first.** `index.json` is small, carries the corpus date and the counts above, and lists every other file.
 2. **A compact index next:** {startPoints.map((e, i) => <>{i === 0 ? '' : i === startPoints.length - 1 ? ' and ' : ', '}<code>{e.path}</code> for {e.startHere}</>)}. Each holds one short row per item it covers, so an agent can see all of those items before it fetches their full records.
 3. **Full records only for what it picked.** The full-record files are large. A fetch tool that summarises a page rather than returning it whole can drop part of one without saying so, which is why the compact indexes exist, and why an agent is asked to check the counts it read against the manifest's.
-4. **Definitions before placements.** `taxonomy.json` says what each method, research area and subject theme means in CAAIL. `openapi.json` describes the shape of every file.
+4. **Definitions before placements.** `taxonomy.json` says what each method, research area and subject theme means in CAAIL. `openapi.json` describes the shape of every other file.
 
 ## What an answer can and cannot show
 
@@ -85,7 +85,7 @@ The manifest states this limit, and an agent is asked to pass it on:
 ## Other ways in
 
 - [Set up an agent](/#connect): the install paths on the home page, from a prompt that lasts one conversation to a skill that persists.
-- [`setup.md`](/setup.md), the install guide an agent follows to set CAAIL up in whichever client it is running in, and the [OpenAPI document](/api/openapi.json), which describes the shape of every file. Those two carry the agent-side detail this page leaves out.
+- [`setup.md`](/setup.md), the install guide an agent follows to set CAAIL up in whichever client it is running in, and the [OpenAPI document](/api/openapi.json), which describes the shape of every other file. Those two carry the agent-side detail this page leaves out.
 - [`llms.txt`](/llms.txt), an index of this site written for language models, and [`llms-full.txt`](/llms-full.txt), the library's canonical Markdown in one file.
 - The <a href={agentIndex.canonical}>GitHub repository</a>, which holds the sources these files are generated from. The catalog's records are authored there in `site/db/ndjson/`, and the catalog in the library's Markdown is generated from them.
 - If an answer rests on an entry that looks wrong, the [correction form](/report/) reaches the maintainers.
