@@ -12,7 +12,18 @@
  * Pure: the caller passes the manifest in. `agent-api-guide.test.ts` runs these against
  * the committed manifest, so a change in its wording that these rules cannot read fails
  * there by name instead of rendering a broken summary.
+ *
+ * One sentence is typed here rather than derived: `RATE_LIMIT_SENTENCE`, which the page
+ * shares word for word with the install guide.
  */
+
+/**
+ * CAAIL's rate-limit term, as the one sentence the page renders and the install guide
+ * (`skills/caail-install/SKILL.md`, republished as `public/setup.md`) carries word for
+ * word. The hosts that serve the files set their own limits, so neither file says "no
+ * rate limit" anywhere outside this sentence; `agent-api-guide.test.ts` checks both.
+ */
+export const RATE_LIMIT_SENTENCE = "CAAIL sets no rate limit of its own, and the hosts' own limits apply.";
 
 /** One entry of the manifest's `endpoints` list. */
 export interface ManifestEndpoint {

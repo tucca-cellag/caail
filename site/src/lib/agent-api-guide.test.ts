@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import agentIndex from '../../public/api/index.json';
-import { codeSegments, firstSentence, guideEndpoints, proseList, rawApiBase } from './agent-api-guide';
+import { RATE_LIMIT_SENTENCE, codeSegments, firstSentence, guideEndpoints, proseList, rawApiBase } from './agent-api-guide';
 
 const QUERY_SKILL = fileURLToPath(new URL('../../../plugin/skills/caail/SKILL.md', import.meta.url));
 /** The install guide, which `pnpm parse` republishes as `public/setup.md`. */
@@ -115,35 +115,35 @@ describe('the /agent-api/ page terms', () => {
   // and names which, rather than the two drifting apart in silence.
   // Whitespace collapsed first: both files are hand-wrapped Markdown, and the guide breaks
   // its lines inside these terms.
-  const words = (file: string) => readFileSync(file, 'utf-8').replace(/\s+/g, ' ').toLowerCase();
-
-  // CAAIL sets no rate limit, but GitHub Pages and raw.githubusercontent.com serve the files
-  // and set their own. A bare "no rate limit" reads as a promise no host makes, so every
-  // one must say whose limit it is, and the hosts' limits must be named as applying.
-  const flatNoRateLimits = (text: string) => text.match(/\bno rate[ -]?limits?\b(?! of (?:its|caail's) own\b)/g) ?? [];
-  const saysOwnNoRateLimit = (text: string) => /\bno rate[ -]?limits? of (?:its|caail's) own\b/.test(text);
-  const saysHostLimitsApply = (text: string) => /\bhosts?\b[^.]*\blimits?\b[^.]*\bappl(?:y|ies)\b/.test(text);
+  const text = (file: string) => readFileSync(file, 'utf-8').replace(/\s+/g, ' ');
 
   it('states the same access terms as the install guide', () => {
-    const files = [
-      ['install guide', words(INSTALL_SKILL)],
-      ['page', words(PAGE)],
-    ] as const;
-    for (const [name, text] of files) {
+    for (const [name, file] of [
+      ['install guide', INSTALL_SKILL],
+      ['page', PAGE],
+    ] as const) {
       for (const term of ['no account', 'no authentication']) {
-        expect(text, `the ${name} no longer says "${term}"`).toContain(term);
+        expect(text(file).toLowerCase(), `the ${name} no longer says "${term}"`).toContain(term);
       }
-      expect(saysOwnNoRateLimit(text), `the ${name} no longer says CAAIL sets no rate limit of its own`).toBe(true);
-      expect(flatNoRateLimits(text), `the ${name} says "no rate limit" without saying it is CAAIL's own`).toEqual([]);
-      expect(saysHostLimitsApply(text), `the ${name} no longer says the hosts' own limits apply`).toBe(true);
     }
   });
 
-  it('would catch a bare "no rate limit" or a missing word on the hosts', () => {
-    expect(flatNoRateLimits('no account, no rate limit and no server')).toEqual(['no rate limit']);
-    expect(flatNoRateLimits("caail sets no rate limit of its own; no rate limit of caail's own")).toEqual([]);
-    expect(saysHostLimitsApply("caail sets no rate limit of its own (the hosts' own limits apply)")).toBe(true);
-    expect(saysHostLimitsApply('caail sets no rate limit of its own.')).toBe(false);
+  // The rate-limit term is one sentence, which the page renders from the module and the
+  // install guide carries word for word. Any other "no rate limit" in either file is a
+  // second wording of the same term, free to drift from the first, so there is none.
+  it('words the rate-limit term as the one sentence the page and the install guide share', () => {
+    expect(text(PAGE).includes('{RATE_LIMIT_SENTENCE}'), 'the page no longer renders RATE_LIMIT_SENTENCE').toBe(true);
+    expect(
+      text(INSTALL_SKILL).includes(RATE_LIMIT_SENTENCE),
+      'the install guide no longer carries RATE_LIMIT_SENTENCE word for word',
+    ).toBe(true);
+    for (const [name, file] of [
+      ['install guide', INSTALL_SKILL],
+      ['page', PAGE],
+    ] as const) {
+      const outside = text(file).split(RATE_LIMIT_SENTENCE).join(' ').toLowerCase().split('no rate limit').length - 1;
+      expect(outside, `the ${name} says "no rate limit" outside RATE_LIMIT_SENTENCE`).toBe(0);
+    }
   });
 
   // The page names one address in the manifest as GitHub's rather than CAAIL's, and says
