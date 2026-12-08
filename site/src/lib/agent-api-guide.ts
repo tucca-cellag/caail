@@ -22,7 +22,7 @@
  * (`skills/caail-install/SKILL.md`, republished as `public/setup.md`) carries word for
  * word. GitHub serves both copies of the files (GitHub Pages the site's, GitHub the raw
  * one) and sets its own limits, so neither file says "no rate limit" anywhere outside
- * this sentence; `agent-api-guide.test.ts` checks both.
+ * this sentence; `agent-api-guide.test.ts` checks both, and what the sentence says.
  */
 export const RATE_LIMIT_SENTENCE = "CAAIL sets no rate limit of its own, and GitHub's own limits apply.";
 

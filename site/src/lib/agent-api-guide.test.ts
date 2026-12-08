@@ -146,6 +146,19 @@ describe('the /agent-api/ page terms', () => {
     }
   });
 
+  // The check above ties both files to one sentence and says nothing about what it says,
+  // so a flat "CAAIL sets no rate limit." in both would pass it. This reads the sentence:
+  // the limit CAAIL disclaims is its own, and GitHub, which serves both copies of the
+  // files, still applies its limits.
+  it("says CAAIL sets no rate limit of its own and that GitHub's own limits apply", () => {
+    expect(RATE_LIMIT_SENTENCE, 'RATE_LIMIT_SENTENCE does not say CAAIL sets no rate limit of its own').toContain(
+      'CAAIL sets no rate limit of its own',
+    );
+    expect(RATE_LIMIT_SENTENCE, "RATE_LIMIT_SENTENCE does not say GitHub's own limits apply").toContain(
+      "GitHub's own limits apply",
+    );
+  });
+
   // The page names one address in the manifest as GitHub's rather than CAAIL's, and says
   // GitHub rate-limits it, so the no-rate-limit term is not read as covering it.
   it('calls rate-limited a GitHub API address the manifest itself says GitHub rate-limits', () => {
