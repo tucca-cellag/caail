@@ -20,10 +20,11 @@
 /**
  * CAAIL's rate-limit term, as the one sentence the page renders and the install guide
  * (`skills/caail-install/SKILL.md`, republished as `public/setup.md`) carries word for
- * word. The hosts that serve the files set their own limits, so neither file says "no
- * rate limit" anywhere outside this sentence; `agent-api-guide.test.ts` checks both.
+ * word. GitHub serves both copies of the files (GitHub Pages the site's, GitHub the raw
+ * one) and sets its own limits, so neither file says "no rate limit" anywhere outside
+ * this sentence; `agent-api-guide.test.ts` checks both.
  */
-export const RATE_LIMIT_SENTENCE = "CAAIL sets no rate limit of its own, and the hosts' own limits apply.";
+export const RATE_LIMIT_SENTENCE = "CAAIL sets no rate limit of its own, and GitHub's own limits apply.";
 
 /** One entry of the manifest's `endpoints` list. */
 export interface ManifestEndpoint {
