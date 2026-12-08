@@ -3,7 +3,6 @@
  * stubbed network. Nothing here contacts OpenAlex.
  */
 
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,11 +11,14 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest';
 
 import { doiKey, type CitationCache, type CitationCacheWork } from './citations.js';
 import {
+  CITATION_CHOICES_PATH,
   compareRecords,
   fetchCitationCache,
+  loadCitationChoices,
   loadPreviousCache,
   parseArgs,
   refreshChanges,
+  runFetchCitations,
   serializeCitationCache,
   writeCitationCache,
   type FetchLike,
@@ -50,6 +52,9 @@ const thrown = (f: () => unknown): unknown => {
 
 /** The branch's own committed copy, not main's, which may differ from it. */
 const RESTORE = 'git checkout HEAD -- site/scripts/parser/citation-cache.json';
+
+/** The choices file as the run's messages name it, from the repository root. */
+const CHOICES = 'site/scripts/parser/citation-choices.json';
 
 /**
  * A stand-in for OpenAlex's works endpoint over a fixed set of records. It answers a
@@ -233,7 +238,10 @@ describe('fetchCitationCache', () => {
       '10.1/flip [record changed]: ' +
         'https://openalex.org/W500 (cited by 41, 3 references) -> https://openalex.org/W501 (cited by 43, 0 references)',
     );
-    expect(String(err)).toContain("  --accept-change='10.1/flip'  --keep-previous='10.1/flip'");
+    expect(String(err)).toContain(
+      '  10.1/flip, to keep the new record:\n    "10.1/flip": "https://openalex.org/W501"\n' +
+        '  10.1/flip, to keep the cached record:\n    "10.1/flip": "https://openalex.org/W500"',
+    );
   });
 
   it('keeps the previous record for a requested DOI that came back with nothing, and names it', async () => {
@@ -261,110 +269,132 @@ describe('fetchCitationCache', () => {
     ).toEqual({ '10.1/gone': entry(gone) });
     expect(logs).toContain('not returned this run, so the previous record is kept: 10.1/gone');
   });
+});
 
-  it('lets a change through for a DOI named in acceptChanges, and logs it', async () => {
-    const previous: CitationCache = {
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      works: { '10.1/dup': entry(work) },
+/** A cache holding, for each DOI, the entry the given record becomes. */
+const cacheWith = (records: Record<string, OpenAlexRecord>): CitationCache => ({
+  generatedAt: '2026-01-01T00:00:00.000Z',
+  works: Object.fromEntries(Object.entries(records).map(([doi, r]) => [doi, entry(r)])),
+});
+
+/** Choices as loadCitationChoices returns them. */
+const choicesOf = (choices: Record<string, string>): Map<string, string> => new Map(Object.entries(choices));
+
+/** A third record for `work`'s DOI, more cited than either `work` or `stub`. */
+const w300: OpenAlexRecord = { id: 'https://openalex.org/W300', doi: work.doi, cited_by_count: 95 };
+
+describe('a choice in fetchCitationCache', () => {
+  it("keeps this run's copy of the chosen record, not the cached copy, when OpenAlex returns it", async () => {
+    // The cache holds W200 at 74 citations; this run returns W200 at 80 with one more
+    // reference, beside W300, which is more cited and would be kept without the choice.
+    const fresh: OpenAlexRecord = {
+      ...work,
+      cited_by_count: 80,
+      referenced_works: ['https://openalex.org/W9', 'https://openalex.org/W10'],
     };
-    const { fetchImpl } = openAlex([stub]);
+    for (const chosen of ['https://openalex.org/W200', 'W200']) {
+      const logs: string[] = [];
+      const cache = await fetchCitationCache(['10.1/dup'], {
+        fetchImpl: openAlex([w300, fresh]).fetchImpl,
+        delayMs: 0,
+        log: (m) => logs.push(m),
+        previous: cacheWith({ '10.1/dup': work }),
+        choices: choicesOf({ '10.1/dup': chosen }),
+      });
+      expect(
+        cache.works,
+        `a choice naming the cached record (written ${chosen}) must keep the copy OpenAlex ` +
+          `returned this run, at 80 citations and 2 references, not freeze the cached copy at 74`,
+      ).toEqual({ '10.1/dup': entry(fresh) });
+      expect(logs).toContain(
+        '2 OpenAlex records for 10.1/dup: https://openalex.org/W300 (cited by 95, 0 references), ' +
+          `https://openalex.org/W200 (cited by 80, 2 references); kept https://openalex.org/W200, as ${CHOICES} names it`,
+      );
+    }
+  });
+
+  it('keeps the cached copy of the chosen record when OpenAlex does not return it, and names it', async () => {
+    for (const returned of [[w300], []]) {
+      const logs: string[] = [];
+      const cache = await fetchCitationCache(['10.1/dup'], {
+        fetchImpl: openAlex(returned).fetchImpl,
+        delayMs: 0,
+        log: (m) => logs.push(m),
+        previous: cacheWith({ '10.1/dup': work }),
+        choices: choicesOf({ '10.1/dup': 'https://openalex.org/W200' }),
+      });
+      expect(
+        cache.works,
+        `with ${returned.length} other record(s) returned, the chosen record's cached copy must be kept`,
+      ).toEqual({ '10.1/dup': entry(work) });
+      expect(logs, 'the run must name the DOI whose chosen record came from the cache').toContain(
+        `${CHOICES} names a record OpenAlex did not return this run, so its copy in the cache ` +
+          'file on disk is kept:\n  10.1/dup: https://openalex.org/W200 (cited by 74, 1 reference)',
+      );
+    }
+  });
+
+  it('lets a change through when the choice names the new record, and logs it', async () => {
     const logs: string[] = [];
     const cache = await fetchCitationCache(['10.1/dup'], {
-      fetchImpl,
+      fetchImpl: openAlex([stub]).fetchImpl,
       delayMs: 0,
       log: (m) => logs.push(m),
-      previous,
-      acceptChanges: new Set(['10.1/dup']),
+      previous: cacheWith({ '10.1/dup': work }),
+      choices: choicesOf({ '10.1/dup': 'https://openalex.org/W100' }),
     });
     expect(cache.works).toEqual({ '10.1/dup': entry(stub) });
     expect(logs).toContain(
-      'accepted by --accept-change:\n  10.1/dup [record changed; count fell sharply]: ' +
+      `resolved by ${CHOICES}, which names the record kept:\n  10.1/dup [record changed; count fell sharply]: ` +
         'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
     );
   });
 
-  it('keeps the cached record for a changed DOI named in keepPrevious, and logs it', async () => {
-    const previous: CitationCache = {
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      works: { '10.1/dup': entry(work) },
-    };
-    const { fetchImpl } = openAlex([stub]);
+  it('names a choice for a DOI not requested this run as stale, and it does nothing', async () => {
     const logs: string[] = [];
     const cache = await fetchCitationCache(['10.1/dup'], {
-      fetchImpl,
+      fetchImpl: openAlex([work]).fetchImpl,
       delayMs: 0,
       log: (m) => logs.push(m),
-      previous,
-      keepPrevious: new Set(['10.1/dup']),
+      previous: cacheWith({ '10.1/dup': work, '10.1/not-asked': stub }),
+      choices: choicesOf({
+        '10.1/dup': 'https://openalex.org/W200',
+        '10.1/not-asked': 'https://openalex.org/W100',
+        '10.1/also-not-asked': 'W7',
+      }),
     });
-    expect(cache.works, 'a change turned down by --keep-previous must leave the cached record').toEqual({
+    expect(logs, 'a stale choice must be named, not dropped').toContain(
+      `WARNING: stale choice(s) in ${CHOICES}, for DOI(s) not requested this run, so they do ` +
+        'nothing: 10.1/also-not-asked 10.1/not-asked',
+    );
+    expect(cache.works, 'a stale choice must not bring its DOI back into the cache').toEqual({
       '10.1/dup': entry(work),
     });
-    expect(logs).toContain(
-      'turned down by --keep-previous, so the cached record is kept:\n  10.1/dup [record changed; count fell sharply]: ' +
-        'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W100 (cited by 2, 2 references)',
-    );
   });
 });
 
-describe('the flags printed for a blocked change', () => {
-  // Parentheses, as some cached DOIs carry, and a single quote: neither survives a shell
-  // unquoted. Sorted, the quoted DOI comes first ('/' sorts before '0').
-  const parens = '10.1016/s0309-1740(02)00328-5';
-  const quote = "10.1/o'brien";
-  const rec = (doi: string, id: string): OpenAlexRecord => ({
-    id: `https://openalex.org/${id}`,
-    doi: `https://doi.org/${doi}`,
-    cited_by_count: 10,
-  });
-
-  /** The flag lines of the error a refresh throws when both DOIs change record. */
-  async function flagLines(): Promise<string[]> {
-    const previous: CitationCache = {
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      works: { [parens]: entry(rec(parens, 'W1')), [quote]: entry(rec(quote, 'W2')) },
-    };
-    // Returned in the reverse of sorted order, so the listing has to sort them.
-    const { fetchImpl } = openAlex([rec(parens, 'W4'), rec(quote, 'W3')]);
-    const err = await rejection(fetchCitationCache([parens, quote], { fetchImpl, delayMs: 0, previous }));
-    expect(err, 'a change of record must stop the refresh').toBeInstanceOf(Error);
-    return String(err)
-      .split('\n')
-      .filter((l) => l.startsWith('  --'));
-  }
-
-  it('lists each blocked DOI, sorted, with both flags single-quoted', async () => {
-    expect(await flagLines(), 'each blocked DOI needs its two flags, ready to paste').toEqual([
-      `  --accept-change='10.1/o'\\''brien'  --keep-previous='10.1/o'\\''brien'`,
-      `  --accept-change='10.1016/s0309-1740(02)00328-5'  --keep-previous='10.1016/s0309-1740(02)00328-5'`,
-    ]);
-  });
-
-  it('prints flags that bash, zsh and fish read back as the DOI, and parseArgs accepts', async () => {
-    const flags = (await flagLines()).join(' ');
-    const shells: Array<[string, string[]]> = [
-      ['bash', ['--norc', '--noprofile', '-c']],
-      ['zsh', ['-f', '-c']],
-      ['fish', ['--no-config', '-c']],
-    ];
-    for (const [shell, args] of shells) {
-      const run = spawnSync(shell, [...args, `printf '%s\\n' ${flags}`], { encoding: 'utf-8' });
-      // bash is required; zsh and fish are checked wherever they are installed.
-      if (shell !== 'bash' && (run.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') continue;
-      expect(run.error, `${shell} must start`).toBeUndefined();
-      expect(run.status, `${shell} must read the flags without error: ${run.stderr}`).toBe(0);
-      expect(run.stdout.split('\n').filter(Boolean), `${shell} must read each flag back exactly`).toEqual([
-        `--accept-change=${quote}`,
-        `--keep-previous=${quote}`,
-        `--accept-change=${parens}`,
-        `--keep-previous=${parens}`,
-      ]);
-    }
-    expect(parseArgs([`--accept-change=${quote}`, `--keep-previous=${parens}`])).toEqual({
-      acceptChanges: new Set([quote]),
-      keepPrevious: new Set([parens]),
-      noPreviousCache: false,
-    });
+describe('the lines printed for a blocked change', () => {
+  it('prints one line when the new and cached record are the same, and that line resolves the change', async () => {
+    const fell: OpenAlexRecord = { ...work, cited_by_count: 2 };
+    const ask = (choices: Map<string, string>) =>
+      fetchCitationCache(['10.1/dup'], {
+        fetchImpl: openAlex([fell]).fetchImpl,
+        delayMs: 0,
+        previous: cacheWith({ '10.1/dup': work }),
+        choices,
+      });
+    const err = await rejection(ask(new Map()));
+    expect(err, 'a sharp fall must stop the refresh').toBeInstanceOf(Error);
+    const message = String(err);
+    expect(message).toContain(
+      '  10.1/dup, to keep its record (the new and the cached record are the same one):\n' +
+        '    "10.1/dup": "https://openalex.org/W200"',
+    );
+    const lines = message.split('\n').filter((l) => l.startsWith('    "'));
+    expect(lines, 'one record, so one line').toHaveLength(1);
+    const chosen = JSON.parse(`{${lines[0]}}`) as Record<string, string>;
+    const cache = await ask(choicesOf(chosen));
+    expect(cache.works, "the line keeps the record, at this run's count").toEqual({ '10.1/dup': entry(fell) });
   });
 });
 
@@ -435,106 +465,272 @@ describe("the order of the cache's DOIs", () => {
   });
 });
 
-describe('the warning for a DOI flag that matched no change', () => {
-  it('warns when an accepted DOI matched no change, and names it', async () => {
-    const previous: CitationCache = {
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      works: { '10.1/dup': entry(work) },
-    };
-    const { fetchImpl } = openAlex([stub]);
-    const logs: string[] = [];
-    await fetchCitationCache(['10.1/dup'], {
-      fetchImpl,
-      delayMs: 0,
-      log: (m) => logs.push(m),
-      previous,
-      acceptChanges: new Set(['10.1/dup', '10.1/no-change', '10.1/also-none']),
-    });
-    expect(logs, 'an --accept-change that matched nothing must be named, not dropped').toContain(
-      'WARNING: --accept-change names DOI(s) with no change to accept, so it did nothing ' +
-        'for them: 10.1/also-none 10.1/no-change',
-    );
-  });
-
-  it('warns the same way when a --keep-previous DOI matched no change', async () => {
-    const previous: CitationCache = {
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      works: { '10.1/dup': entry(work) },
-    };
-    const { fetchImpl } = openAlex([work]);
-    const logs: string[] = [];
-    await fetchCitationCache(['10.1/dup'], {
-      fetchImpl,
-      delayMs: 0,
-      log: (m) => logs.push(m),
-      previous,
-      keepPrevious: new Set(['10.1/dup', '10.1/not-requested']),
-    });
-    expect(logs, 'a --keep-previous that matched nothing must be named, not dropped').toContain(
-      'WARNING: --keep-previous names DOI(s) with no change to turn down, so it did nothing ' +
-        'for them: 10.1/dup 10.1/not-requested',
-    );
-  });
-});
-
 describe('parseArgs', () => {
-  it('reads every form it knows, and skips a lone --', () => {
-    expect(parseArgs([])).toEqual({ acceptChanges: new Set(), keepPrevious: new Set(), noPreviousCache: false });
-    expect(
-      parseArgs([
-        '--',
-        '--accept-change=https://doi.org/10.1/A',
-        '--accept-change=10.1/b',
-        '--keep-previous=https://doi.org/10.1/C',
-        '--keep-previous=10.1/d',
-        '--no-previous-cache',
-      ]),
-    ).toEqual({
-      acceptChanges: new Set(['10.1/a', '10.1/b']),
-      keepPrevious: new Set(['10.1/c', '10.1/d']),
-      noPreviousCache: true,
-    });
+  it('reads --no-previous-cache, and skips a lone --', () => {
+    expect(parseArgs([])).toEqual({ noPreviousCache: false });
+    expect(parseArgs(['--', '--no-previous-cache'])).toEqual({ noPreviousCache: true });
   });
 
-  it('refuses unknown arguments and malformed forms, naming each one', () => {
+  it('refuses every other argument, naming each one', () => {
     const err = thrown(() =>
-      parseArgs([
-        '--accept-change',
-        '10.1/space-separated',
-        '--accept-change=',
-        '--accept-change=not-a-doi',
-        '--keep-previous',
-        '--keep-previous=',
-        '--keep-previous=not-a-doi',
-        '--no-previous-cache=yes',
-        '--accept-drop=10.1/y',
-      ]),
+      parseArgs(['--accept-change=10.1/x', '--keep-previous=10.1/y', '10.1/z', '--no-previous-cache=yes']),
     );
-    expect(err, 'malformed and unknown arguments must stop the run, not be ignored').toBeInstanceOf(Error);
+    expect(err, 'unknown and malformed arguments must stop the run, not be ignored').toBeInstanceOf(Error);
     const message = String(err);
     for (const problem of [
-      '--accept-change needs a DOI, written --accept-change=<doi> with no space',
-      'unknown argument: 10.1/space-separated',
-      '--accept-change= has an empty value',
-      '--accept-change=not-a-doi does not name a DOI',
-      '--keep-previous needs a DOI, written --keep-previous=<doi> with no space',
-      '--keep-previous= has an empty value; write --keep-previous=<doi>',
-      '--keep-previous=not-a-doi does not name a DOI',
+      'unknown argument: --accept-change=10.1/x',
+      'unknown argument: --keep-previous=10.1/y',
+      'unknown argument: 10.1/z',
       '--no-previous-cache takes no value: --no-previous-cache=yes',
-      'unknown argument: --accept-drop=10.1/y',
-      'usage: pnpm --dir site fetch:citations [--accept-change=<doi> ...] [--keep-previous=<doi> ...]',
+      'usage: pnpm --dir site fetch:citations [--no-previous-cache]',
+      `A changed record is resolved in ${CHOICES}, not on the command line.`,
     ]) {
       expect(message, `the message must name: ${problem}`).toContain(problem);
     }
   });
+});
 
-  it('refuses a DOI named by both --accept-change and --keep-previous, however it is spelled', () => {
-    const err = thrown(() =>
-      parseArgs(['--accept-change=10.1/both', '--keep-previous=https://doi.org/10.1/BOTH', '--keep-previous=10.1/one']),
+describe('loadCitationChoices', () => {
+  let dir = '';
+  let path = '';
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'caail-fetch-citations-'));
+    path = join(dir, 'citation-choices.json');
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('reads each DOI and the work id chosen for it, in either form', () => {
+    writeFileSync(path, '{\n  "10.1/a": "https://openalex.org/W1",\n  "10.1/o\'brien": "W22"\n}\n');
+    expect(loadCitationChoices(path)).toEqual(
+      new Map([
+        ['10.1/a', 'https://openalex.org/W1'],
+        ["10.1/o'brien", 'W22'],
+      ]),
     );
-    expect(err, 'accepting and turning down one change at once must stop the run').toBeInstanceOf(Error);
-    expect(String(err)).toContain('10.1/both is named by both --accept-change and --keep-previous; choose one');
-    expect(String(err), 'a DOI named by one flag only is not a problem').not.toContain('10.1/one');
+  });
+
+  it('reads the committed choices file without a problem', () => {
+    expect(loadCitationChoices(CITATION_CHOICES_PATH)).toBeInstanceOf(Map);
+  });
+
+  it('reads an absent file as no choices, and says so', () => {
+    const warnings: string[] = [];
+    expect(loadCitationChoices(path, { warn: (m) => warnings.push(m) })).toEqual(new Map());
+    expect(warnings).toEqual([
+      `WARNING: no choices file at ${path}, so no choice applies and every changed record fails ` +
+        `the refresh. Restore it from the repository root with git checkout HEAD -- ${CHOICES}.`,
+    ]);
+  });
+});
+
+describe('a whole run (runFetchCitations)', () => {
+  let dir = '';
+  let cachePath = '';
+  let choicesPath = '';
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'caail-fetch-citations-'));
+    cachePath = join(dir, 'citation-cache.json');
+    choicesPath = join(dir, 'citation-choices.json');
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const writeCache = (cache: CitationCache) => writeFileSync(cachePath, serializeCitationCache(cache));
+  const readCache = () => JSON.parse(readFileSync(cachePath, 'utf-8')) as CitationCache;
+
+  /**
+   * One run against a stubbed OpenAlex holding `records`, asking for `dois`, with the cache
+   * and choices files in a temporary directory. `err` is what it threw, or null.
+   */
+  async function run(records: OpenAlexRecord[], dois: string[], argv: string[] = []) {
+    const api = openAlex(records);
+    const out: string[] = [];
+    const warnings: string[] = [];
+    const err = await rejection(
+      runFetchCitations({
+        argv,
+        gatherDois: () => dois,
+        cachePath,
+        choicesPath,
+        fetchImpl: api.fetchImpl,
+        delayMs: 0,
+        now: '2026-02-01T00:00:00.000Z',
+        out: (m) => out.push(m),
+        warn: (m) => warnings.push(m),
+      }),
+    );
+    return { err, urls: api.urls, out, warnings };
+  }
+
+  it('fails, writing nothing, when the chosen record is neither returned nor cached', async () => {
+    // The cache holds W100 and the choice names W200, which OpenAlex no longer returns: the
+    // run would keep W300, a record nobody checked.
+    writeCache(cacheWith({ '10.1/dup': stub }));
+    writeFileSync(choicesPath, '{\n  "10.1/dup": "https://openalex.org/W200"\n}\n');
+    const before = readFileSync(cachePath, 'utf-8');
+    const { err } = await run([w300], ['10.1/dup']);
+    expect(err, 'a choice whose record is not available must stop the run').toBeInstanceOf(Error);
+    expect(String(err), 'the message must name the DOI, the chosen id and what was there').toContain(
+      `${CHOICES} names a record for 1 DOI(s) that OpenAlex did not return this run and the ` +
+        'cache file on disk does not hold, so the record that was checked is not available:\n' +
+        '  10.1/dup: chose https://openalex.org/W200; OpenAlex returned https://openalex.org/W300 ' +
+        '(cited by 95, 0 references); cached https://openalex.org/W100 (cited by 2, 2 references)',
+    );
+    expect(readFileSync(cachePath, 'utf-8'), 'nothing may be written').toBe(before);
+  });
+
+  it('fails the same way for a choice whose DOI the cache does not hold, where no change is caught', async () => {
+    // With no cached record there is no change to compare, so only this check stops the
+    // record nobody checked.
+    writeCache(cacheWith({}));
+    writeFileSync(choicesPath, '{\n  "10.1/dup": "https://openalex.org/W200"\n}\n');
+    const fresh = await run([w300], ['10.1/dup']);
+    expect(
+      fresh.err,
+      'a choice for a DOI new to the cache must not let a different record land unchecked',
+    ).toBeInstanceOf(Error);
+    expect(String(fresh.err)).toContain(
+      '  10.1/dup: chose https://openalex.org/W200; OpenAlex returned https://openalex.org/W300 ' +
+        '(cited by 95, 0 references); the cache holds no record',
+    );
+    expect(readCache().works, 'nothing may be written').toEqual({});
+  });
+
+  it('honours a choice on every later refresh, with no flag', async () => {
+    const a: OpenAlexRecord = {
+      id: 'https://openalex.org/W500',
+      doi: 'https://doi.org/10.1/flip',
+      cited_by_count: 41,
+      referenced_works: ['https://openalex.org/W1', 'https://openalex.org/W2', 'https://openalex.org/W3'],
+    };
+    const b: OpenAlexRecord = { id: 'https://openalex.org/W501', doi: a.doi, cited_by_count: 43 };
+    writeCache(cacheWith({ '10.1/flip': a }));
+    writeFileSync(choicesPath, '{\n  "10.1/flip": "https://openalex.org/W501"\n}\n');
+
+    const first = await run([a, b], ['10.1/flip']);
+    expect(first.err, 'the choice resolves the change from W500 to W501').toBeNull();
+    expect(readCache().works).toEqual({ '10.1/flip': entry(b) });
+
+    // On the next refresh the counts cross back, so W500 is the more cited again.
+    const crossed: OpenAlexRecord = { ...a, cited_by_count: 44 };
+    const second = await run([crossed, b], ['10.1/flip']);
+    expect(
+      second.err,
+      'the same choice must hold on the next refresh, with no flag: W501 stays kept though W500 is now more cited',
+    ).toBeNull();
+    expect(readCache().works).toEqual({ '10.1/flip': entry(b) });
+
+    writeFileSync(choicesPath, '{}\n');
+    const third = await run([crossed, b], ['10.1/flip']);
+    expect(third.err, 'without the choice, the crossing back to W500 is a change to check').toBeInstanceOf(Error);
+  });
+
+  it('prints, per blocked DOI sorted, a JSON line for each record, and adding the chosen lines resolves the block', async () => {
+    // Parentheses, as some cached DOIs carry, and a single quote. Sorted, the quoted DOI
+    // comes first ('/' sorts before '0').
+    const parens = '10.1016/s0309-1740(02)00328-5';
+    const quote = "10.1/o'brien";
+    const rec = (doi: string, id: string): OpenAlexRecord => ({
+      id: `https://openalex.org/${id}`,
+      doi: `https://doi.org/${doi}`,
+      cited_by_count: 10,
+    });
+    writeCache(cacheWith({ [parens]: rec(parens, 'W1'), [quote]: rec(quote, 'W2') }));
+    writeFileSync(choicesPath, '{}\n');
+    // Returned in the reverse of sorted order, and neither cached record comes back.
+    const records = [rec(parens, 'W4'), rec(quote, 'W3')];
+    const { err } = await run(records, [parens, quote]);
+    expect(err, 'a change of record must stop the refresh').toBeInstanceOf(Error);
+    const message = String(err);
+    expect(message).toContain(
+      `  ${quote} [record changed]: https://openalex.org/W2 (cited by 10, 0 references) -> ` +
+        'https://openalex.org/W3 (cited by 10, 0 references)\n' +
+        `  ${parens} [record changed]: https://openalex.org/W1 (cited by 10, 0 references) -> ` +
+        'https://openalex.org/W4 (cited by 10, 0 references)',
+    );
+    const lines = message.split('\n');
+    const jsonLines = lines.filter((l) => l.startsWith('    "'));
+    expect(
+      jsonLines.map((l) => JSON.parse(`{${l}}`) as Record<string, string>),
+      'each blocked DOI, sorted, needs a line naming the new record and one naming the cached record',
+    ).toEqual([
+      { [quote]: 'https://openalex.org/W3' },
+      { [quote]: 'https://openalex.org/W2' },
+      { [parens]: 'https://openalex.org/W4' },
+      { [parens]: 'https://openalex.org/W1' },
+    ]);
+    for (const [doi, k] of [
+      [quote, 0],
+      [parens, 2],
+    ] as const) {
+      expect(lines[lines.indexOf(jsonLines[k]) - 1]).toBe(`  ${doi}, to keep the new record:`);
+      expect(lines[lines.indexOf(jsonLines[k + 1]) - 1]).toBe(`  ${doi}, to keep the cached record:`);
+    }
+
+    // The new record for one, the cached record for the other, pasted as printed.
+    writeFileSync(choicesPath, `{\n${jsonLines[0]},\n${jsonLines[3]}\n}\n`);
+    const again = await run(records, [parens, quote]);
+    expect(again.err, 'the printed lines, added to the choices file, must resolve the block').toBeNull();
+    expect(readCache().works).toEqual({
+      [parens]: entry(rec(parens, 'W1')),
+      [quote]: entry(rec(quote, 'W3')),
+    });
+  });
+
+  it('refuses a malformed choices file before sending any request, naming the file and each entry', async () => {
+    const cases: Array<[string, string[]]> = [
+      ['{ "10.1/dup": "W200", }', [`the choices file at ${choicesPath} is not valid JSON`]],
+      ['["10.1/dup"]', [`the choices file at ${choicesPath} is not a JSON object`]],
+      [
+        '{\n' +
+          '  "not-a-doi": "W1",\n' +
+          '  "https://doi.org/10.1/A": "W2",\n' +
+          '  "10.1/count": 123,\n' +
+          '  "10.1/author": "https://openalex.org/A5",\n' +
+          '  "10.1/twice": "W3",\n' +
+          '  "10.1/twice": "W4",\n' +
+          '  "10.1/q\\u0027s": "W5",\n' +
+          '  "10.1/q\'s": "W6"\n' +
+          '}\n',
+        [
+          `the choices file at ${choicesPath} has entries the refresh cannot use, so it stops before sending any request:`,
+          '  "not-a-doi" is not a DOI',
+          '  "https://doi.org/10.1/A" is not written as a bare lowercase DOI; write it "10.1/a"',
+          '  "10.1/count": 123 is not an OpenAlex work id; write it https://openalex.org/W<digits>',
+          '  "10.1/author": "https://openalex.org/A5" is not an OpenAlex work id',
+          '  "10.1/twice" is listed 2 times; keep the one line naming the record checked',
+          '  "10.1/q\'s" is listed 2 times',
+        ],
+      ],
+    ];
+    for (const [text, problems] of cases) {
+      writeCache(cacheWith({ '10.1/dup': work }));
+      writeFileSync(choicesPath, text);
+      const before = readFileSync(cachePath, 'utf-8');
+      const { err, urls } = await run([work], ['10.1/dup']);
+      expect(err, `a choices file reading ${JSON.stringify(text)} must stop the run`).toBeInstanceOf(Error);
+      for (const problem of problems) {
+        expect(String(err), `the message must name: ${problem}`).toContain(problem);
+      }
+      expect(urls, 'no request may be sent before the choices file is read and refused').toEqual([]);
+      expect(readFileSync(cachePath, 'utf-8'), 'nothing may be written').toBe(before);
+    }
+  });
+
+  it('reads the arguments and the cache file before sending any request', async () => {
+    writeFileSync(choicesPath, '{}\n');
+    const unknown = await run([work], ['10.1/dup'], ['--accept-change=10.1/dup']);
+    expect(String(unknown.err)).toContain('unknown argument: --accept-change=10.1/dup');
+    expect(unknown.urls, 'no request may be sent past an unknown argument').toEqual([]);
+
+    const missing = await run([work], ['10.1/dup']);
+    expect(String(missing.err)).toContain(`no cache file at ${cachePath}`);
+    expect(missing.urls, 'no request may be sent with no cache file to compare against').toEqual([]);
+
+    const allowed = await run([work], ['10.1/dup'], ['--no-previous-cache']);
+    expect(allowed.err, '--no-previous-cache runs without a cache file').toBeNull();
+    expect(allowed.urls).toHaveLength(1);
+    expect(readCache()).toEqual({ generatedAt: '2026-02-01T00:00:00.000Z', works: { '10.1/dup': entry(work) } });
+    expect(allowed.out).toContain('fetch:citations — wrote citation-cache.json (1 works). Run `pnpm parse` to regenerate graph.json.');
   });
 });
 

@@ -23,36 +23,48 @@
  *   for OpenAlex's largest page (PER_PAGE) and throws unless the response's
  *   `meta.count` equals the results returned, so no record is cut off a page.
  * - Duplicates for one DOI are resolved by `compareRecords`: the most-cited record
- *   is kept, whatever position it came back in.
+ *   is kept, whatever position it came back in, unless the choices file below names
+ *   another.
  * - A refresh that would change a DOI's kept record against the cache file on disk
  *   (normally the committed one) throws and writes nothing (`refreshChanges`). That is
  *   either a different OpenAlex record, which moves every citation edge of the DOI, or
  *   a `cited_by_count` cut sharply, which is what a swap to a stub record looks like.
- *   The guard does not prefer the cached record: the most-cited record is still the
- *   one chosen, and the guard asks for a decision whenever that choice moves. A change
- *   checked and found right is let through with `--accept-change=<doi>`, once per DOI;
- *   one found wrong is turned down with `--keep-previous=<doi>`, which keeps the DOI's
- *   record from the cache file on disk for this run. A DOI named by both is refused.
- *   The error lists both flags for each DOI, quoted for the shell, ready to paste.
- * - A DOI asked for this run that comes back with no record at all keeps its record
- *   from the cache file on disk, and the run names it, so its badge, license and
- *   edges do not vanish without an error. A DOI no longer asked for is not kept.
+ *   The guard does not prefer the cached record.
+ * - A curator resolves such a change in the committed choices file,
+ *   citation-choices.json (`loadCitationChoices`): one JSON object mapping a DOI,
+ *   written as doiKey writes it, to the OpenAlex work id the curator checked. One rule
+ *   resolves every change: it passes when the DOI's choice names the record the run
+ *   keeps. A choice also selects that record, on this run and on every later one until
+ *   its line is removed: this run's copy when OpenAlex returned it, else the cache
+ *   file's copy when that holds the same id; when neither does, the refresh fails
+ *   naming the DOI and the chosen id, so a record nobody checked never lands. The
+ *   error for a blocked change prints, for each DOI, the lines that would resolve it,
+ *   as JSON: one naming the new record and one the cached record (a single line when
+ *   the two are the same record).
+ * - A DOI asked for this run that comes back with no record at all, and has no choice,
+ *   keeps its record from the cache file on disk, and the run names it, so its badge,
+ *   license and edges do not vanish without an error. A DOI no longer asked for is not
+ *   kept.
  *
  * Every guard above compares against the cache file on disk, so the run refuses to
  * start when that file is unreadable, and when it is missing unless
  * `--no-previous-cache` says to fetch without one (`loadPreviousCache`).
  *
- * The command line is read strictly (`parseArgs`): an unknown or malformed argument
- * stops the run before anything is fetched. Each record OpenAlex returns is checked
- * against CitationCacheWorkSchema when it is read, before it is ranked or compared with
- * the cache, and a record that fails stops the run naming its DOI and field
- * (`checkedRecord`). The cache is written with its DOIs sorted, and only once it passes
- * CitationCacheSchema (`serializeCitationCache`).
+ * The command line is read strictly (`parseArgs`): its one flag is
+ * `--no-previous-cache`, and any other argument stops the run before anything is
+ * fetched. The choices file is read before any request too, and a file that is not a
+ * JSON object, a key that is not a DOI written as doiKey writes it, a value that is not
+ * an OpenAlex work id, or a DOI listed twice stops the run naming the file and the
+ * entry. A choice for a DOI not asked for this run is named as stale and does nothing.
+ * Each record OpenAlex returns is checked against CitationCacheWorkSchema when it is
+ * read, before it is ranked or compared with the cache, and a record that fails stops
+ * the run naming its DOI and field (`checkedRecord`). The cache is written with its
+ * DOIs sorted, and only once it passes CitationCacheSchema (`serializeCitationCache`).
  *
  * Importing this module has no side effects: fetchCitationCache, parseArgs,
- * loadPreviousCache, serializeCitationCache and writeCitationCache act only when
- * called, and the DOI gathering and the run itself happen only under the isMain CLI
- * guard.
+ * loadPreviousCache, loadCitationChoices, serializeCitationCache, writeCitationCache
+ * and runFetchCitations act only when called, and the CLI run, with its DOI gathering
+ * (`corpusDois`), happens only under the isMain guard.
  */
 
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
@@ -121,8 +133,9 @@ const PER_PAGE = 200;
 const BATCH_DELAY_MS = 1100;
 /**
  * The smallest fall in a DOI's `cited_by_count`, against the cache file on disk (normally
- * the committed one), that fails a refresh on its own, provided the new count is also under
- * half the old one. (A change of kept record fails a refresh whatever the counts.) Both
+ * the committed one), that the guard lists as a change on its own, provided the new count is
+ * also under half the old one. (A change of kept record is listed whatever the counts, and a
+ * listed change fails the refresh unless the DOI's choice names the record kept.) Both
  * conditions together let small movements in a count through and stop a sharp one.
  */
 const DROP_MIN = 5;
@@ -135,56 +148,42 @@ export const CITATION_CACHE_PATH: string = fileURLToPath(
   new URL('./citation-cache.json', import.meta.url),
 );
 
+/**
+ * Absolute path to the committed choices file: the curator's record, per DOI, of the
+ * OpenAlex work checked and found right (`loadCitationChoices`).
+ */
+export const CITATION_CHOICES_PATH: string = fileURLToPath(
+  new URL('./citation-choices.json', import.meta.url),
+);
+
+/** The choices file as named from the repository root, in the run's messages. */
+const CHOICES_FILE = 'site/scripts/parser/citation-choices.json';
+
 /** What the command line asks for. */
 export type CliOptions = {
-  /** bare lowercase DOIs (doiKey) named by `--accept-change=<doi>` */
-  acceptChanges: Set<string>;
-  /** bare lowercase DOIs (doiKey) named by `--keep-previous=<doi>` */
-  keepPrevious: Set<string>;
   /** `--no-previous-cache`: run with no cache file to compare against */
   noPreviousCache: boolean;
 };
 
 const USAGE =
-  'usage: pnpm --dir site fetch:citations [--accept-change=<doi> ...] ' +
-  '[--keep-previous=<doi> ...] [--no-previous-cache]';
+  'usage: pnpm --dir site fetch:citations [--no-previous-cache]\n' +
+  `A changed record is resolved in ${CHOICES_FILE}, not on the command line.`;
 
 /** The shape of a bare lowercase DOI: `10.`, a registrant, a slash, and a suffix. */
 const DOI_SHAPE = /^10\.[^\s/]+\/\S+$/;
 
-/** The flags that each name one DOI, written `<flag>=<doi>`; parseArgs reads them all one way. */
-const DOI_FLAGS = ['--accept-change', '--keep-previous'] as const;
-
 /**
  * Read the command-line arguments, refusing anything it cannot read exactly. It throws,
- * naming every problem at once, on:
- * - any argument it does not know (which is also how a DOI written after a space, as in
- *   `--accept-change 10.1/x`, shows up, beside the bare flag);
- * - `--accept-change` or `--keep-previous` with no `=<doi>`, with an empty value, or with
- *   a value that is not a DOI;
- * - a DOI named by both `--accept-change` and `--keep-previous`;
- * - `--no-previous-cache` given a value.
- * A lone `--`, the conventional end of options, is skipped.
+ * naming every problem at once, on any argument other than `--no-previous-cache`,
+ * including that flag given a value. A lone `--`, the conventional end of options, is
+ * skipped.
  */
 export function parseArgs(argv: readonly string[]): CliOptions {
-  const named: Record<(typeof DOI_FLAGS)[number], Set<string>> = {
-    '--accept-change': new Set(),
-    '--keep-previous': new Set(),
-  };
   let noPreviousCache = false;
   const problems: string[] = [];
   for (const arg of argv) {
     if (arg === '--') continue;
-    const flag = DOI_FLAGS.find((f) => arg === f || arg.startsWith(`${f}=`));
-    if (flag === arg) {
-      problems.push(`${flag} needs a DOI, written ${flag}=<doi> with no space`);
-    } else if (flag) {
-      const value = arg.slice(`${flag}=`.length);
-      const key = doiKey(value);
-      if (!value.trim()) problems.push(`${arg} has an empty value; write ${flag}=<doi>`);
-      else if (!key || !DOI_SHAPE.test(key)) problems.push(`${arg} does not name a DOI`);
-      else named[flag].add(key);
-    } else if (arg === '--no-previous-cache') {
+    if (arg === '--no-previous-cache') {
       noPreviousCache = true;
     } else if (arg.startsWith('--no-previous-cache=')) {
       problems.push(`--no-previous-cache takes no value: ${arg}`);
@@ -192,13 +191,8 @@ export function parseArgs(argv: readonly string[]): CliOptions {
       problems.push(`unknown argument: ${arg}`);
     }
   }
-  const acceptChanges = named['--accept-change'];
-  const keepPrevious = named['--keep-previous'];
-  for (const doi of [...acceptChanges].filter((d) => keepPrevious.has(d)).sort()) {
-    problems.push(`${doi} is named by both --accept-change and --keep-previous; choose one`);
-  }
   if (problems.length > 0) throw new Error(`${problems.join('\n')}\n${USAGE}`);
-  return { acceptChanges, keepPrevious, noPreviousCache };
+  return { noPreviousCache };
 }
 
 /**
@@ -293,6 +287,115 @@ export function loadPreviousCache(
     );
   }
   return CitationCacheSchema.parse(raw);
+}
+
+/**
+ * The curator's choices: each bare lowercase DOI (doiKey) mapped to the OpenAlex work id
+ * checked for it, as the choices file writes it.
+ */
+export type CitationChoices = ReadonlyMap<string, string>;
+
+/**
+ * An OpenAlex work id as a choice may write it: `https://openalex.org/W<digits>`, the form
+ * the cache holds and the blocked-change message prints, or the bare `W<digits>`. The two
+ * forms match one record, compared by `openalexKey`.
+ */
+const WORK_ID_SHAPE = /^(?:https:\/\/openalex\.org\/)?W\d+$/;
+
+/** How to put the committed choices file back, from the repository root. */
+const RESTORE_CHOICES = `git checkout HEAD -- ${CHOICES_FILE}`;
+
+/**
+ * Every key of the JSON object written in `text`, in order and with repeats, which
+ * JSON.parse keeps only the last of. Call it only on text JSON.parse has accepted: in
+ * valid JSON every quote outside a string opens one, so scanning string tokens from the
+ * start stays aligned, and a string token followed by a colon is a key.
+ */
+function objectKeys(text: string): string[] {
+  const keys: string[] = [];
+  const token = /"(?:[^"\\]|\\.)*"/g;
+  const colon = /\s*:/y;
+  for (let m = token.exec(text); m !== null; m = token.exec(text)) {
+    colon.lastIndex = token.lastIndex;
+    if (colon.test(text)) keys.push(JSON.parse(m[0]) as string);
+  }
+  return keys;
+}
+
+/**
+ * Read the choices file: a JSON object mapping a DOI, written as doiKey writes it (bare and
+ * lowercase), to the OpenAlex work id the curator checked for it, either as the cache
+ * writes ids (`https://openalex.org/W<digits>`) or bare (`W<digits>`). Read the way the
+ * repository's other curated side files are: one JSON object, an absent file meaning no
+ * entries. Here that is said in a warning, since without choices every changed record
+ * fails the refresh.
+ *
+ * It throws, naming the file, on text that is not JSON or not a JSON object, and, naming
+ * every bad entry at once, on a key that is not a DOI or not written as doiKey writes it, a
+ * value that is not an OpenAlex work id, and a DOI listed more than once (JSON.parse would
+ * keep the last silently, so pasting both of a blocked DOI's lines would choose one
+ * unseen). The CLI reads it before it sends any request.
+ */
+export function loadCitationChoices(
+  path: string,
+  { warn = () => {} }: { warn?: (msg: string) => void } = {},
+): Map<string, string> {
+  if (!existsSync(path)) {
+    warn(
+      `WARNING: no choices file at ${path}, so no choice applies and every changed ` +
+        `record fails the refresh. Restore it from the repository root with ${RESTORE_CHOICES}.`,
+    );
+    return new Map();
+  }
+  const text = readFileSync(path, 'utf-8');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch (err) {
+    throw new Error(
+      `the choices file at ${path} is not valid JSON ` +
+        `(${err instanceof Error ? err.message : String(err)}). Fix it, or restore it from ` +
+        `the repository root with ${RESTORE_CHOICES}, and re-run.`,
+    );
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error(
+      `the choices file at ${path} is not a JSON object mapping each DOI to an OpenAlex ` +
+        `work id. Fix it, or restore it from the repository root with ${RESTORE_CHOICES}, ` +
+        `and re-run.`,
+    );
+  }
+  const problems: string[] = [];
+  const times = new Map<string, number>();
+  for (const key of objectKeys(text)) times.set(key, (times.get(key) ?? 0) + 1);
+  for (const [key, n] of times) {
+    if (n > 1) {
+      problems.push(`${JSON.stringify(key)} is listed ${n} times; keep the one line naming the record checked`);
+    }
+  }
+  const choices = new Map<string, string>();
+  for (const [key, value] of Object.entries(raw)) {
+    const bare = doiKey(key);
+    if (!bare || !DOI_SHAPE.test(bare)) {
+      problems.push(`${JSON.stringify(key)} is not a DOI`);
+    } else if (bare !== key) {
+      problems.push(`${JSON.stringify(key)} is not written as a bare lowercase DOI; write it ${JSON.stringify(bare)}`);
+    } else if (typeof value !== 'string' || !WORK_ID_SHAPE.test(value)) {
+      problems.push(
+        `${JSON.stringify(key)}: ${JSON.stringify(value)} is not an OpenAlex work id; ` +
+          `write it https://openalex.org/W<digits>`,
+      );
+    } else {
+      choices.set(key, value);
+    }
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `the choices file at ${path} has entries the refresh cannot use, so it stops before ` +
+        `sending any request:\n${problems.map((p) => `  ${p}`).join('\n')}`,
+    );
+  }
+  return choices;
 }
 
 /** `&mailto=…` query fragment when OPENALEX_MAILTO is set, else ''. */
@@ -467,13 +570,9 @@ export function writeCitationCache(cache: CitationCache, path: string = CITATION
   writeFileSync(path, serializeCitationCache(cache), 'utf-8');
 }
 
-/**
- * `s` as one shell word: single-quoted, with each single quote in it written `'\''`, which
- * bash, zsh and fish all read back as `s`. A DOI can hold characters none of them takes
- * unquoted, such as the parentheses some cached DOIs carry.
- */
-function shellWord(s: string): string {
-  return `'${s.replaceAll("'", `'\\''`)}'`;
+/** Whether two OpenAlex ids name one record, compared as citations.ts joins ids. */
+function sameRecord(a: string, b: string): boolean {
+  return openalexKey(a) === openalexKey(b);
 }
 
 /** One line naming a change: the DOI, what changed, and both records. */
@@ -485,20 +584,75 @@ function describeChange(c: RefreshChange): string {
 }
 
 /**
+ * The line that chooses `id` for `doi`, as one member of the choices file's JSON object,
+ * indented as the file indents its members.
+ */
+function choiceLine(doi: string, id: string): string {
+  return `    ${JSON.stringify(doi)}: ${JSON.stringify(id)}`;
+}
+
+/** The lines a curator could add to the choices file to resolve change `c`. */
+function choiceLines(c: RefreshChange): string {
+  if (sameRecord(c.before.openalexId, c.after.openalexId)) {
+    return (
+      `  ${c.doi}, to keep its record (the new and the cached record are the same one):\n` +
+      choiceLine(c.doi, c.after.openalexId)
+    );
+  }
+  return (
+    `  ${c.doi}, to keep the new record:\n${choiceLine(c.doi, c.after.openalexId)}\n` +
+    `  ${c.doi}, to keep the cached record:\n${choiceLine(c.doi, c.before.openalexId)}`
+  );
+}
+
+/** A DOI whose choice names a record neither this run nor the cache file on disk holds. */
+type UnavailableChoice = {
+  doi: string;
+  /** the work id the choices file names */
+  chosen: string;
+  /** the records OpenAlex returned for the DOI this run, best first */
+  returned: CitationCacheWork[];
+  /** the DOI's record in the cache file on disk, if any */
+  cached: CitationCacheWork | undefined;
+};
+
+/** One line naming an unavailable choice, with what the run and the cache did hold. */
+function describeUnavailable(u: UnavailableChoice): string {
+  const returned =
+    u.returned.length > 0
+      ? `OpenAlex returned ${u.returned.map(describeRecord).join(', ')}`
+      : 'OpenAlex returned no record';
+  const cached = u.cached ? `cached ${describeRecord(u.cached)}` : 'the cache holds no record';
+  return `  ${u.doi}: chose ${u.chosen}; ${returned}; ${cached}`;
+}
+
+/** Order by DOI, for every list the run prints. */
+const byDoi = (a: { doi: string }, b: { doi: string }): number =>
+  a.doi < b.doi ? -1 : a.doi > b.doi ? 1 : 0;
+
+/**
  * Query OpenAlex for the given DOIs and assemble a CitationCache. DOIs are
- * normalized + de-duplicated (doiKey), and `works` comes back sorted by DOI. A DOI
- * OpenAlex doesn't return keeps its record from `previous` when it has one, and the run
- * logs every such DOI; otherwise it is absent from the cache. Where OpenAlex returns more
- * than one record for a DOI, the one `compareRecords` puts first is kept, and the run
- * logs every candidate.
+ * normalized + de-duplicated (doiKey), and `works` comes back sorted by DOI.
+ *
+ * Each DOI asked for keeps one record:
+ * - with a choice in `choices`, the record that choice names: this run's copy when
+ *   OpenAlex returned it, else `previous`'s copy when that holds the same id, which the run
+ *   logs; when neither does, the DOI is reported in the error below;
+ * - without one, the record `compareRecords` puts first, or, when OpenAlex returned none,
+ *   its record from `previous` if it has one, which the run logs; otherwise it is absent
+ *   from the cache.
+ * Where OpenAlex returns more than one record for a DOI the run logs every candidate and
+ * the one kept. A choice for a DOI not asked for is logged as stale and does nothing.
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
- * `meta.count` differs from the number of results returned, on a returned record that
- * fails CitationCacheWorkSchema (naming its DOI and field), and when `refreshChanges`
- * reports any DOI against `previous` that neither `acceptChanges` nor `keepPrevious`
- * names; that error lists those DOIs sorted, each with both flags quoted for the shell.
- * A DOI in `keepPrevious` with a change keeps its record from `previous`. A DOI in
- * either that matched no change is named in a logged warning.
+ * `meta.count` differs from the number of results returned, and on a returned record
+ * that fails CitationCacheWorkSchema (naming its DOI and field). After every batch is in,
+ * it throws once for both of these, each listed sorted by DOI: a choice whose record
+ * neither this run nor `previous` holds (naming the chosen id and the records that were
+ * there), and a change `refreshChanges` reports against `previous` that the DOI's choice
+ * does not resolve, a change passing only when the choice names the record kept. Each
+ * blocked change is printed with both records, followed by the lines that would resolve
+ * it in the choices file.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
@@ -508,8 +662,7 @@ export async function fetchCitationCache(
     log = () => {},
     now = new Date().toISOString(),
     previous = null,
-    acceptChanges = new Set<string>(),
-    keepPrevious = new Set<string>(),
+    choices = new Map<string, string>(),
   }: {
     /** stands in for `fetch` (tests) */
     fetchImpl?: FetchLike;
@@ -521,10 +674,8 @@ export async function fetchCitationCache(
     now?: string;
     /** the cache file on disk (normally the committed one), which the guard compares against */
     previous?: CitationCache | null;
-    /** bare lowercase DOIs (doiKey) whose record or count may change without failing the run */
-    acceptChanges?: ReadonlySet<string>;
-    /** bare lowercase DOIs (doiKey) whose changed record is turned down, keeping `previous`'s */
-    keepPrevious?: ReadonlySet<string>;
+    /** the curator's choices, as loadCitationChoices reads them from the choices file */
+    choices?: CitationChoices;
   } = {},
 ): Promise<CitationCache> {
   // Every record returned for each DOI, keyed in the order the DOIs first came back.
@@ -532,6 +683,17 @@ export async function fetchCitationCache(
   const unique = [
     ...new Set(dois.map(doiKey).filter((d): d is string => d !== null)),
   ];
+  const requested = new Set(unique);
+  /** The work id chosen for `doi`, counting only DOIs asked for this run. */
+  const choiceFor = (doi: string): string | undefined =>
+    requested.has(doi) ? choices.get(doi) : undefined;
+  const stale = [...choices.keys()].filter((d) => !requested.has(d)).sort();
+  if (stale.length > 0) {
+    log(
+      `WARNING: stale choice(s) in ${CHOICES_FILE}, for DOI(s) not requested this run, so ` +
+        `they do nothing: ${stale.join(' ')}`,
+    );
+  }
   const batches = Math.ceil(unique.length / BATCH_SIZE);
 
   for (let i = 0; i < unique.length; i += BATCH_SIZE) {
@@ -589,73 +751,178 @@ export async function fetchCitationCache(
   }
 
   const works: CitationCache['works'] = {};
-  for (const [doi, list] of records) {
-    const ranked = [...list].sort(compareRecords);
-    works[doi] = ranked[0];
-    if (ranked.length > 1) {
-      const seen = ranked
-        .map(describeRecord)
-        .join(', ');
-      log(`${ranked.length} OpenAlex records for ${doi}: ${seen}; kept ${ranked[0].openalexId}`);
+  // Requested DOIs OpenAlex returned nothing for, kept from `previous` with no choice.
+  const notReturned: string[] = [];
+  // Chosen records OpenAlex did not return, kept from `previous`.
+  const chosenFromCache: Array<{ doi: string; record: CitationCacheWork }> = [];
+  const unavailable: UnavailableChoice[] = [];
+  for (const doi of new Set([...records.keys(), ...unique])) {
+    const ranked = [...(records.get(doi) ?? [])].sort(compareRecords);
+    const cached = previous?.works[doi];
+    const chosen = choiceFor(doi);
+    if (chosen === undefined) {
+      if (ranked.length > 0) {
+        works[doi] = ranked[0];
+      } else if (cached) {
+        // As fetch-authors.ts does, rather than losing the DOI's badge, license and edges
+        // silently. Only DOIs asked for this run get here, so a DOI removed from the corpus
+        // drops out.
+        works[doi] = cached;
+        notReturned.push(doi);
+      }
+    } else {
+      // The chosen record, this run's copy first, so its count and references move with
+      // OpenAlex rather than staying as they were cached.
+      const fresh = ranked.find((r) => sameRecord(r.openalexId, chosen));
+      if (fresh) {
+        works[doi] = fresh;
+      } else if (cached && sameRecord(cached.openalexId, chosen)) {
+        works[doi] = cached;
+        chosenFromCache.push({ doi, record: cached });
+      } else {
+        unavailable.push({ doi, chosen, returned: ranked, cached });
+      }
+    }
+    if (ranked.length > 1 && works[doi]) {
+      const seen = ranked.map(describeRecord).join(', ');
+      const why = chosen === undefined ? '' : `, as ${CHOICES_FILE} names it`;
+      log(`${ranked.length} OpenAlex records for ${doi}: ${seen}; kept ${works[doi].openalexId}${why}`);
     }
   }
-
-  // A DOI asked for this run that OpenAlex returned nothing for keeps its previous record,
-  // as fetch-authors.ts does, rather than losing its badge, license and edges silently.
-  // Only DOIs asked for this run qualify, so a DOI removed from the corpus drops out.
-  const kept = unique.filter((d) => !works[d] && previous?.works[d]);
-  for (const d of kept) works[d] = previous!.works[d];
-  if (kept.length > 0) {
-    log(`not returned this run, so the previous record is kept: ${kept.join(' ')}`);
+  if (notReturned.length > 0) {
+    log(`not returned this run, so the previous record is kept: ${notReturned.join(' ')}`);
   }
-
-  const changes = refreshChanges(previous, works);
-  const accepted = changes.filter((c) => acceptChanges.has(c.doi));
-  if (accepted.length > 0) {
-    log(`accepted by --accept-change:\n${accepted.map(describeChange).join('\n')}`);
-  }
-  const turnedDown = changes.filter((c) => keepPrevious.has(c.doi));
-  for (const c of turnedDown) works[c.doi] = c.before;
-  if (turnedDown.length > 0) {
+  if (chosenFromCache.length > 0) {
     log(
-      `turned down by --keep-previous, so the cached record is kept:\n` +
-        `${turnedDown.map(describeChange).join('\n')}`,
+      `${CHOICES_FILE} names a record OpenAlex did not return this run, so its copy in ` +
+        `the cache file on disk is kept:\n` +
+        chosenFromCache
+          .sort(byDoi)
+          .map((c) => `  ${c.doi}: ${describeRecord(c.record)}`)
+          .join('\n'),
     );
   }
-  const matched = new Set(changes.map((c) => c.doi));
-  for (const [flag, named] of [
-    ['--accept-change', acceptChanges],
-    ['--keep-previous', keepPrevious],
-  ] as const) {
-    const unused = [...named].filter((d) => !matched.has(d)).sort();
-    if (unused.length > 0) {
-      log(
-        `WARNING: ${flag} names DOI(s) with no change to ` +
-          `${flag === '--accept-change' ? 'accept' : 'turn down'}, so it did nothing ` +
-          `for them: ${unused.join(' ')}`,
-      );
-    }
+
+  // One rule resolves a change: the DOI's choice names the record kept.
+  const changes = refreshChanges(previous, works);
+  const resolves = (c: RefreshChange): boolean => {
+    const chosen = choiceFor(c.doi);
+    return chosen !== undefined && sameRecord(chosen, c.after.openalexId);
+  };
+  const resolved = changes.filter(resolves);
+  if (resolved.length > 0) {
+    log(
+      `resolved by ${CHOICES_FILE}, which names the record kept:\n` +
+        `${resolved.map(describeChange).join('\n')}`,
+    );
   }
-  const blocked = changes
-    .filter((c) => !acceptChanges.has(c.doi) && !keepPrevious.has(c.doi))
-    .sort((a, b) => (a.doi < b.doi ? -1 : a.doi > b.doi ? 1 : 0));
+  const blocked = changes.filter((c) => !resolves(c)).sort(byDoi);
+
+  const problems: string[] = [];
+  if (unavailable.length > 0) {
+    problems.push(
+      `${CHOICES_FILE} names a record for ${unavailable.length} DOI(s) that OpenAlex did ` +
+        `not return this run and the cache file on disk does not hold, so the record that ` +
+        `was checked is not available:\n` +
+        `${unavailable.sort(byDoi).map(describeUnavailable).join('\n')}\n` +
+        `Check each on OpenAlex, then change or remove its line in ${CHOICES_FILE}.`,
+    );
+  }
   if (blocked.length > 0) {
-    const flags = blocked
-      .map((c) => `  --accept-change=${shellWord(c.doi)}  --keep-previous=${shellWord(c.doi)}`)
-      .join('\n');
-    throw new Error(
+    problems.push(
       `the refresh would change ${blocked.length} DOI(s) against the cache file on disk ` +
         `(normally the committed one):\n` +
         `${blocked.map(describeChange).join('\n')}\n` +
         `A changed record moves every citation edge of its DOI, and a sharp fall in a count ` +
-        `is what a swap to a stub record looks like. Check each on OpenAlex, then re-run ` +
-        `with one of its two flags below for every DOI: --accept-change where the new ` +
-        `record is right, --keep-previous where it is wrong, which keeps the cached record ` +
-        `for this run.\n${flags}`,
+        `is what a swap to a stub record looks like. Check each on OpenAlex, then add to ` +
+        `${CHOICES_FILE}, inside its braces and with a comma between entries, the one line ` +
+        `below for each DOI that names the right record. Every refresh from then on keeps ` +
+        `the record a line names, until the line is removed.\n` +
+        `${blocked.map(choiceLines).join('\n')}`,
     );
   }
+  if (problems.length > 0) throw new Error(problems.join('\n\n'));
 
   return { generatedAt: now, works: sortedWorks(works) };
+}
+
+/**
+ * One run of the fetch:citations command, from its arguments to the written cache, with
+ * the network and every path passed in so it can run against a stub. In order, each step
+ * before any request: read the arguments (`parseArgs`), the cache file at `cachePath`
+ * (`loadPreviousCache`) and the choices file at `choicesPath` (`loadCitationChoices`),
+ * any of which can stop the run; then gather the DOIs, fetch (`fetchCitationCache`), and
+ * write the cache to `cachePath`. Anything that throws writes nothing. Returns the cache
+ * written.
+ */
+export async function runFetchCitations({
+  argv,
+  gatherDois,
+  cachePath,
+  choicesPath,
+  fetchImpl,
+  delayMs,
+  now,
+  out,
+  warn,
+}: {
+  /** the command-line arguments, without node and the script */
+  argv: readonly string[];
+  /** every DOI to look up; called once the arguments and both files have been read */
+  gatherDois: () => ReadonlyArray<string | null | undefined>;
+  /** the cache file compared against and written (CITATION_CACHE_PATH on the CLI) */
+  cachePath: string;
+  /** the choices file (CITATION_CHOICES_PATH on the CLI) */
+  choicesPath: string;
+  /** the network (`fetch` on the CLI) */
+  fetchImpl: FetchLike;
+  /** pause between batches, in ms (fetchCitationCache's default when absent) */
+  delayMs?: number;
+  /** ISO timestamp for `generatedAt` (the time of the run when absent) */
+  now?: string;
+  /** where progress goes */
+  out: (msg: string) => void;
+  /** where warnings about the files read go */
+  warn: (msg: string) => void;
+}): Promise<CitationCache> {
+  const { noPreviousCache } = parseArgs(argv);
+  const previous = loadPreviousCache(cachePath, { allowMissing: noPreviousCache, warn });
+  const choices = loadCitationChoices(choicesPath, { warn });
+  const dois = gatherDois();
+  const withDoi = dois.filter((d) => d != null).length;
+  out(
+    `fetch:citations — querying OpenAlex for ${withDoi} DOIs (papers + catalog + dataset entries + related versions) ` +
+      `(${process.env.OPENALEX_MAILTO ? 'polite pool' : 'common pool; set OPENALEX_MAILTO for the polite pool'})`,
+  );
+  const cache = await fetchCitationCache(dois, {
+    fetchImpl,
+    delayMs,
+    now,
+    log: (m) => out('  ' + m),
+    previous,
+    choices,
+  });
+  writeCitationCache(cache, cachePath);
+  out(
+    `fetch:citations — wrote citation-cache.json (${Object.keys(cache.works).length} works). ` +
+      `Run \`pnpm parse\` to regenerate graph.json.`,
+  );
+  return cache;
+}
+
+/**
+ * Every DOI the corpus asks OpenAlex about: Papers.md references, the associated-publication
+ * DOIs on catalog and dataset entries, and their sibling version DOIs. Reads local files only.
+ */
+function corpusDois(): Array<string | null | undefined> {
+  const model = buildPapersModel();
+  return [
+    ...model.references.map((r) => r.doi),
+    ...ndjsonDois('catalog.ndjson'),
+    ...ndjsonDois('dataset_entries.ndjson'),
+    ...ndjsonRelatedDois('catalog.ndjson'),
+    ...ndjsonRelatedDois('dataset_entries.ndjson'),
+  ];
 }
 
 // ---------------------------------------------------------------------------
@@ -665,48 +932,22 @@ export async function fetchCitationCache(
 const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
 
 if (isMain) {
-  (async () => {
-    try {
-      const { acceptChanges, keepPrevious, noPreviousCache } = parseArgs(process.argv.slice(2));
-      const previous = loadPreviousCache(CITATION_CACHE_PATH, {
-        allowMissing: noPreviousCache,
-        // eslint-disable-next-line no-console
-        warn: (m) => console.warn(m),
-      });
-      const model = buildPapersModel();
-      const dois = [
-        ...model.references.map((r) => r.doi),
-        ...ndjsonDois('catalog.ndjson'),
-        ...ndjsonDois('dataset_entries.ndjson'),
-        ...ndjsonRelatedDois('catalog.ndjson'),
-        ...ndjsonRelatedDois('dataset_entries.ndjson'),
-      ];
-      const withDoi = dois.filter((d) => d != null).length;
-      // eslint-disable-next-line no-console
-      console.log(
-        `fetch:citations — querying OpenAlex for ${withDoi} DOIs (papers + catalog + dataset entries + related versions) ` +
-          `(${process.env.OPENALEX_MAILTO ? 'polite pool' : 'common pool; set OPENALEX_MAILTO for the polite pool'})`,
-      );
-      const cache = await fetchCitationCache(dois, {
-        // eslint-disable-next-line no-console
-        log: (m) => console.log('  ' + m),
-        previous,
-        acceptChanges,
-        keepPrevious,
-      });
-      writeCitationCache(cache);
-      // eslint-disable-next-line no-console
-      console.log(
-        `fetch:citations — wrote citation-cache.json (${Object.keys(cache.works).length} works). ` +
-          `Run \`pnpm parse\` to regenerate graph.json.`,
-      );
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error(
-        'fetch:citations — FAILED:',
-        err instanceof Error ? err.message : String(err),
-      );
-      process.exitCode = 1;
-    }
-  })();
+  runFetchCitations({
+    argv: process.argv.slice(2),
+    gatherDois: corpusDois,
+    cachePath: CITATION_CACHE_PATH,
+    choicesPath: CITATION_CHOICES_PATH,
+    fetchImpl: fetch as unknown as FetchLike,
+    // eslint-disable-next-line no-console
+    out: (m) => console.log(m),
+    // eslint-disable-next-line no-console
+    warn: (m) => console.warn(m),
+  }).catch((err: unknown) => {
+    // eslint-disable-next-line no-console
+    console.error(
+      'fetch:citations — FAILED:',
+      err instanceof Error ? err.message : String(err),
+    );
+    process.exitCode = 1;
+  });
 }
