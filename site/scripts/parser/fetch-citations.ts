@@ -26,28 +26,34 @@
  *   is kept, whatever position it came back in, unless the choices file below names
  *   another.
  * - A refresh that would change a DOI's kept record against the cache file on disk
- *   (normally the committed one) throws and writes nothing (`refreshChanges`). That is
- *   either a different OpenAlex record, which moves every citation edge of the DOI, or
- *   a `cited_by_count` cut sharply, which is what a swap to a stub record looks like.
- *   The guard does not prefer the cached record.
- * - A curator resolves such a change in the committed choices file,
+ *   (normally the committed one), keeping a different OpenAlex record, throws and writes
+ *   nothing (`refreshChanges`). A different record moves every citation edge of the
+ *   DOI, and a swap to a stub record is one. The guard does not prefer the cached
+ *   record.
+ * - A `cited_by_count` cut sharply on the record kept before does not stop the refresh:
+ *   the run prints a warning naming the DOI, the record and both counts, and writes the
+ *   new count.
+ * - A curator resolves a change of record in the committed choices file,
  *   citation-choices.json (`loadCitationChoices`): one JSON object mapping a DOI,
- *   written as doiKey writes it, to the OpenAlex work id the curator checked. One rule
- *   resolves every change: it passes when the DOI's choice names the record the run
- *   keeps. A choice also selects that record, on this run and on every later one until
- *   its line is removed: this run's copy when OpenAlex returned it, else the cache
- *   file's copy when that holds the same id; when neither does, the refresh fails
- *   naming the DOI and the chosen id, so a record nobody checked never lands. The
- *   error for a blocked change prints, for each DOI, the lines that would resolve it,
- *   as JSON: one naming the new record and one the cached record (a single line when
- *   the two are the same record).
+ *   written as doiKey writes it, to the OpenAlex work id the curator checked. A choice
+ *   pins a record and never acknowledges a count: a change of record passes only when
+ *   the DOI's choice names the record the run keeps, and a count that falls on a chosen
+ *   record is warned about like any other. A choice also selects that record, on this
+ *   run and on every later one until its line is removed: this run's copy when OpenAlex
+ *   returned it, else the cache file's copy when that holds the same id; when neither
+ *   holds it, the refresh fails naming the DOI and the chosen id, so a record nobody
+ *   checked never lands. Wherever a choice keeps a record other than the
+ *   one `compareRecords` puts first among those OpenAlex returned, every run prints a
+ *   warning naming both, so a choice holding a record over a better one is seen. The
+ *   error for a blocked change prints, for each DOI, the two lines that would resolve
+ *   it, as JSON: one naming the new record and one the cached record.
  * - A DOI asked for this run that comes back with no record at all, and has no choice,
  *   keeps its record from the cache file on disk, and the run names it, so its badge,
  *   license and edges do not vanish without an error. A DOI no longer asked for is not
  *   kept.
  *
- * Every guard above compares against the cache file on disk, so the run refuses to
- * start when that file is unreadable, and when it is missing unless
+ * Every guard and warning above compares against the cache file on disk, so the run
+ * refuses to start when that file is unreadable, and when it is missing unless
  * `--no-previous-cache` says to fetch without one (`loadPreviousCache`).
  *
  * The command line is read strictly (`parseArgs`): its one flag is
@@ -133,10 +139,11 @@ const PER_PAGE = 200;
 const BATCH_DELAY_MS = 1100;
 /**
  * The smallest fall in a DOI's `cited_by_count`, against the cache file on disk (normally
- * the committed one), that the guard lists as a change on its own, provided the new count is
- * also under half the old one. (A change of kept record is listed whatever the counts, and a
- * listed change fails the refresh unless the DOI's choice names the record kept.) Both
- * conditions together let small movements in a count through and stop a sharp one.
+ * the committed one), that the run warns about, provided the new count is also under half
+ * the old one. Both conditions together pass small movements in a count without a word and
+ * name a sharp one. A sharp fall only warns: the new count is written. (A change of kept
+ * record is what fails the refresh, whatever the counts, unless the DOI's choice names the
+ * record kept.)
  */
 const DROP_MIN = 5;
 
@@ -258,8 +265,8 @@ export function loadPreviousCache(
     }
     warn(
       `WARNING: no cache file at ${path} and --no-previous-cache is set, so nothing is ` +
-        `compared: no changed record or falling count is caught, and no DOI OpenAlex leaves ` +
-        `out keeps a previous record.`,
+        `compared: no changed record is caught, no falling count is warned about, and no DOI ` +
+        `OpenAlex leaves out keeps a previous record.`,
     );
     return null;
   }
@@ -497,7 +504,10 @@ function openalexKey(id: string): string {
   return (trimmed.split('/').pop() ?? trimmed).toLowerCase();
 }
 
-/** A DOI whose kept record a refresh would change, with the record on each side. */
+/**
+ * A DOI whose kept record a refresh would change, or whose count would fall sharply, with
+ * the record on each side.
+ */
 export type RefreshChange = {
   doi: string;
   /** the kept OpenAlex record is a different one from the cache file's */
@@ -513,7 +523,8 @@ export type RefreshChange = {
  * committed one) to `works`: every DOI kept under a different OpenAlex id, and every DOI
  * whose `cited_by_count` falls by at least DROP_MIN and to under half its old value. A DOI
  * absent from either side is not compared, and a count that is null on either side is not
- * compared either.
+ * compared either. The caller decides what each means: a change of record fails the refresh
+ * unless the DOI's choice names the record kept, and a fall on the same record is a warning.
  */
 export function refreshChanges(
   previous: CitationCache | null,
@@ -591,17 +602,36 @@ function choiceLine(doi: string, id: string): string {
   return `    ${JSON.stringify(doi)}: ${JSON.stringify(id)}`;
 }
 
-/** The lines a curator could add to the choices file to resolve change `c`. */
+/**
+ * The lines a curator could add to the choices file to resolve change `c`, a change of
+ * record: one keeping the new record, one keeping the cached record.
+ */
 function choiceLines(c: RefreshChange): string {
-  if (sameRecord(c.before.openalexId, c.after.openalexId)) {
-    return (
-      `  ${c.doi}, to keep its record (the new and the cached record are the same one):\n` +
-      choiceLine(c.doi, c.after.openalexId)
-    );
-  }
   return (
     `  ${c.doi}, to keep the new record:\n${choiceLine(c.doi, c.after.openalexId)}\n` +
     `  ${c.doi}, to keep the cached record:\n${choiceLine(c.doi, c.before.openalexId)}`
+  );
+}
+
+/** One line naming a sharp fall on an unchanged record: the DOI, the record and both counts. */
+function describeDrop(c: RefreshChange): string {
+  return `  ${c.doi}: ${c.after.openalexId}, cited by ${c.before.citedByCount} -> ${c.after.citedByCount}`;
+}
+
+/** A DOI whose choice keeps a record other than the one `compareRecords` puts first. */
+type Override = {
+  doi: string;
+  /** the record the choice keeps */
+  kept: CitationCacheWork;
+  /** the record kept without the choice: the first of those OpenAlex returned, ranked */
+  ranked: CitationCacheWork;
+};
+
+/** One line naming an override: the record the choice keeps and the one kept without it. */
+function describeOverride(o: Override): string {
+  return (
+    `  ${o.doi}: the choice keeps ${describeRecord(o.kept)}; without it the run would keep ` +
+    describeRecord(o.ranked)
   );
 }
 
@@ -642,17 +672,22 @@ const byDoi = (a: { doi: string }, b: { doi: string }): number =>
  *   its record from `previous` if it has one, which the run logs; otherwise it is absent
  *   from the cache.
  * Where OpenAlex returns more than one record for a DOI the run logs every candidate and
- * the one kept. A choice for a DOI not asked for is logged as stale and does nothing.
+ * the one kept. Where a choice keeps a record other than the one `compareRecords` puts
+ * first among those OpenAlex returned, the run warns naming both. A choice for a DOI not
+ * asked for is logged as stale and does nothing. Where `refreshChanges` reports a sharp
+ * fall in count on the record `previous` holds, chosen or not, the run warns naming the
+ * DOI, the record and both counts, and keeps the new count.
  *
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
  * `meta.count` differs from the number of results returned, and on a returned record
  * that fails CitationCacheWorkSchema (naming its DOI and field). After every batch is in,
  * it throws once for both of these, each listed sorted by DOI: a choice whose record
  * neither this run nor `previous` holds (naming the chosen id and the records that were
- * there), and a change `refreshChanges` reports against `previous` that the DOI's choice
- * does not resolve, a change passing only when the choice names the record kept. Each
- * blocked change is printed with both records, followed by the lines that would resolve
- * it in the choices file.
+ * there), and a change of record
+ * `refreshChanges` reports against `previous` that the DOI's choice does not resolve, a
+ * change of record passing only when the choice names the record kept. Each blocked change
+ * is printed with both records, followed by the two lines that would resolve it in the
+ * choices file.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
@@ -756,6 +791,7 @@ export async function fetchCitationCache(
   // Chosen records OpenAlex did not return, kept from `previous`.
   const chosenFromCache: Array<{ doi: string; record: CitationCacheWork }> = [];
   const unavailable: UnavailableChoice[] = [];
+  const overrides: Override[] = [];
   for (const doi of new Set([...records.keys(), ...unique])) {
     const ranked = [...(records.get(doi) ?? [])].sort(compareRecords);
     const cached = previous?.works[doi];
@@ -782,6 +818,12 @@ export async function fetchCitationCache(
       } else {
         unavailable.push({ doi, chosen, returned: ranked, cached });
       }
+      // Without the choice the run would keep ranked[0], or the cached copy when OpenAlex
+      // returned nothing, which is then the chosen record.
+      const kept = works[doi];
+      if (kept && ranked.length > 0 && !sameRecord(ranked[0].openalexId, kept.openalexId)) {
+        overrides.push({ doi, kept, ranked: ranked[0] });
+      }
     }
     if (ranked.length > 1 && works[doi]) {
       const seen = ranked.map(describeRecord).join(', ');
@@ -802,21 +844,41 @@ export async function fetchCitationCache(
           .join('\n'),
     );
   }
+  if (overrides.length > 0) {
+    log(
+      `WARNING: for ${overrides.length} DOI(s), ${CHOICES_FILE} keeps a record other than ` +
+        `the one the run would keep without it. Check on OpenAlex that each choice still ` +
+        `names the right record:\n` +
+        overrides.sort(byDoi).map(describeOverride).join('\n'),
+    );
+  }
 
-  // One rule resolves a change: the DOI's choice names the record kept.
   const changes = refreshChanges(previous, works);
+  // A sharp fall on the record kept before only warns, chosen or not: a choice pins a
+  // record and never acknowledges a count.
+  const drops = changes.filter((c) => !c.recordChanged).sort(byDoi);
+  if (drops.length > 0) {
+    log(
+      `WARNING: cited_by_count fell by ${DROP_MIN} or more, to under half, for ` +
+        `${drops.length} DOI(s) whose record is unchanged, so the new count is written. ` +
+        `Check each on OpenAlex:\n` +
+        drops.map(describeDrop).join('\n'),
+    );
+  }
+  // One rule resolves a change of record: the DOI's choice names the record kept.
+  const recordChanges = changes.filter((c) => c.recordChanged);
   const resolves = (c: RefreshChange): boolean => {
     const chosen = choiceFor(c.doi);
     return chosen !== undefined && sameRecord(chosen, c.after.openalexId);
   };
-  const resolved = changes.filter(resolves);
+  const resolved = recordChanges.filter(resolves);
   if (resolved.length > 0) {
     log(
       `resolved by ${CHOICES_FILE}, which names the record kept:\n` +
         `${resolved.map(describeChange).join('\n')}`,
     );
   }
-  const blocked = changes.filter((c) => !resolves(c)).sort(byDoi);
+  const blocked = recordChanges.filter((c) => !resolves(c)).sort(byDoi);
 
   const problems: string[] = [];
   if (unavailable.length > 0) {
@@ -830,11 +892,11 @@ export async function fetchCitationCache(
   }
   if (blocked.length > 0) {
     problems.push(
-      `the refresh would change ${blocked.length} DOI(s) against the cache file on disk ` +
-        `(normally the committed one):\n` +
+      `the refresh would change the record kept for ${blocked.length} DOI(s) against the ` +
+        `cache file on disk (normally the committed one):\n` +
         `${blocked.map(describeChange).join('\n')}\n` +
-        `A changed record moves every citation edge of its DOI, and a sharp fall in a count ` +
-        `is what a swap to a stub record looks like. Check each on OpenAlex, then add to ` +
+        `A changed record moves every citation edge of its DOI, and a swap to a stub record ` +
+        `is one. Check each on OpenAlex, then add to ` +
         `${CHOICES_FILE}, inside its braces and with a comma between entries, the one line ` +
         `below for each DOI that names the right record. Every refresh from then on keeps ` +
         `the record a line names, until the line is removed.\n` +

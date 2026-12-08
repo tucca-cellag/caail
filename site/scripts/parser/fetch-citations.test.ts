@@ -205,20 +205,6 @@ describe('fetchCitationCache', () => {
     );
   });
 
-  it('fails the refresh when the same record\'s count falls sharply against the cache file on disk', async () => {
-    const previous: CitationCache = {
-      generatedAt: '2026-01-01T00:00:00.000Z',
-      works: { '10.1/dup': entry(work) },
-    };
-    const { fetchImpl } = openAlex([{ ...work, cited_by_count: 2 }]);
-    const err = await rejection(fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, previous }));
-    expect(err, 'a fall from 74 to 2 must stop the refresh before anything is written').toBeInstanceOf(Error);
-    expect(String(err)).toContain(
-      '10.1/dup [count fell sharply]: ' +
-        'https://openalex.org/W200 (cited by 74, 1 reference) -> https://openalex.org/W200 (cited by 2, 1 reference)',
-    );
-  });
-
   it('fails the refresh when close counts flip which record is kept, though no count fell', async () => {
     const a: OpenAlexRecord = {
       id: 'https://openalex.org/W500',
@@ -334,6 +320,44 @@ describe('a choice in fetchCitationCache', () => {
     }
   });
 
+  it('keeps the chosen record when a better-ranked record appears, and warns naming both, every run', async () => {
+    const previous = cacheWith({ '10.1/dup': work });
+    const choices = choicesOf({ '10.1/dup': 'https://openalex.org/W200' });
+    const quiet: string[] = [];
+    await fetchCitationCache(['10.1/dup'], {
+      fetchImpl: openAlex([work]).fetchImpl,
+      delayMs: 0,
+      log: (m) => quiet.push(m),
+      previous,
+      choices,
+    });
+    expect(
+      quiet.filter((m) => m.startsWith('WARNING')),
+      'no warning while the chosen record is the one the run would keep anyway',
+    ).toEqual([]);
+
+    // W300 now answers for the DOI too, and outranks the chosen W200.
+    for (const run of [1, 2]) {
+      const logs: string[] = [];
+      const cache = await fetchCitationCache(['10.1/dup'], {
+        fetchImpl: openAlex([w300, work]).fetchImpl,
+        delayMs: 0,
+        log: (m) => logs.push(m),
+        previous,
+        choices,
+      });
+      expect(cache.works, `run ${run}: the choice keeps its record over a better-ranked one`).toEqual({
+        '10.1/dup': entry(work),
+      });
+      expect(logs, `run ${run}: a choice holding a record over a better-ranked one must be named`).toContain(
+        `WARNING: for 1 DOI(s), ${CHOICES} keeps a record other than the one the run would keep ` +
+          'without it. Check on OpenAlex that each choice still names the right record:\n' +
+          '  10.1/dup: the choice keeps https://openalex.org/W200 (cited by 74, 1 reference); ' +
+          'without it the run would keep https://openalex.org/W300 (cited by 95, 0 references)',
+      );
+    }
+  });
+
   it('lets a change through when the choice names the new record, and logs it', async () => {
     const logs: string[] = [];
     const cache = await fetchCitationCache(['10.1/dup'], {
@@ -370,31 +394,6 @@ describe('a choice in fetchCitationCache', () => {
     expect(cache.works, 'a stale choice must not bring its DOI back into the cache').toEqual({
       '10.1/dup': entry(work),
     });
-  });
-});
-
-describe('the lines printed for a blocked change', () => {
-  it('prints one line when the new and cached record are the same, and that line resolves the change', async () => {
-    const fell: OpenAlexRecord = { ...work, cited_by_count: 2 };
-    const ask = (choices: Map<string, string>) =>
-      fetchCitationCache(['10.1/dup'], {
-        fetchImpl: openAlex([fell]).fetchImpl,
-        delayMs: 0,
-        previous: cacheWith({ '10.1/dup': work }),
-        choices,
-      });
-    const err = await rejection(ask(new Map()));
-    expect(err, 'a sharp fall must stop the refresh').toBeInstanceOf(Error);
-    const message = String(err);
-    expect(message).toContain(
-      '  10.1/dup, to keep its record (the new and the cached record are the same one):\n' +
-        '    "10.1/dup": "https://openalex.org/W200"',
-    );
-    const lines = message.split('\n').filter((l) => l.startsWith('    "'));
-    expect(lines, 'one record, so one line').toHaveLength(1);
-    const chosen = JSON.parse(`{${lines[0]}}`) as Record<string, string>;
-    const cache = await ask(choicesOf(chosen));
-    expect(cache.works, "the line keeps the record, at this run's count").toEqual({ '10.1/dup': entry(fell) });
   });
 });
 
@@ -593,6 +592,64 @@ describe('a whole run (runFetchCitations)', () => {
         '(cited by 95, 0 references); the cache holds no record',
     );
     expect(readCache().works, 'nothing may be written').toEqual({});
+  });
+
+  /** The warning a fall from 74 to 2 on `work`'s unchanged record prints, as `out` holds it. */
+  const DROP_WARNING =
+    '  WARNING: cited_by_count fell by 5 or more, to under half, for 1 DOI(s) whose record is ' +
+    'unchanged, so the new count is written. Check each on OpenAlex:\n' +
+    '  10.1/dup: https://openalex.org/W200, cited by 74 -> 2';
+
+  it('writes the new count of an unchanged record whose count fell sharply, warning with both counts', async () => {
+    writeCache(cacheWith({ '10.1/dup': work }));
+    writeFileSync(choicesPath, '{}\n');
+    const fell: OpenAlexRecord = { ...work, cited_by_count: 2 };
+    const { err, out } = await run([fell], ['10.1/dup']);
+    expect(err, 'a sharp fall on an unchanged record must not stop the refresh').toBeNull();
+    expect(readCache().works, 'the new count must be written').toEqual({ '10.1/dup': entry(fell) });
+    expect(out, 'the fall must be named in a warning: DOI, record and both counts').toContain(DROP_WARNING);
+  });
+
+  it('warns about a sharp fall on a chosen record and writes the new count: the choice does not hide it', async () => {
+    writeCache(cacheWith({ '10.1/dup': work }));
+    writeFileSync(choicesPath, '{\n  "10.1/dup": "https://openalex.org/W200"\n}\n');
+    const fell: OpenAlexRecord = { ...work, cited_by_count: 2 };
+    const { err, out } = await run([fell], ['10.1/dup']);
+    expect(err, 'a sharp fall on a chosen record must not stop the refresh').toBeNull();
+    expect(readCache().works, "the chosen record must be written at this run's count").toEqual({
+      '10.1/dup': entry(fell),
+    });
+    expect(out, 'a choice pins a record and never acknowledges a count, so the fall must still be warned about').toContain(
+      DROP_WARNING,
+    );
+    expect(out.join('\n'), 'a fall on an unchanged record is not a change for a choice to resolve').not.toContain(
+      'resolved by',
+    );
+  });
+
+  it('blocks a change of record that has no choice, writing nothing, with choice lines for it alone', async () => {
+    const a: OpenAlexRecord = { id: 'https://openalex.org/W500', doi: 'https://doi.org/10.1/flip', cited_by_count: 41 };
+    const b: OpenAlexRecord = { id: 'https://openalex.org/W501', doi: a.doi, cited_by_count: 43 };
+    // Beside it, a sharp fall on 10.1/dup's unchanged record, which only warns.
+    writeCache(cacheWith({ '10.1/flip': a, '10.1/dup': work }));
+    writeFileSync(choicesPath, '{}\n');
+    const before = readFileSync(cachePath, 'utf-8');
+    const { err, out } = await run([a, b, { ...work, cited_by_count: 2 }], ['10.1/flip', '10.1/dup']);
+    expect(err, 'a change of record with no choice must stop the refresh').toBeInstanceOf(Error);
+    expect(readFileSync(cachePath, 'utf-8'), 'nothing may be written').toBe(before);
+    const message = String(err);
+    expect(message).toContain(
+      'the refresh would change the record kept for 1 DOI(s) against the cache file on disk ' +
+        '(normally the committed one):\n' +
+        '  10.1/flip [record changed]: https://openalex.org/W500 (cited by 41, 0 references) -> ' +
+        'https://openalex.org/W501 (cited by 43, 0 references)\n',
+    );
+    expect(
+      message.split('\n').filter((l) => l.startsWith('    "')),
+      'the message must print choice lines for the change of record and none for the fall in count',
+    ).toEqual(['    "10.1/flip": "https://openalex.org/W501"', '    "10.1/flip": "https://openalex.org/W500"']);
+    expect(message, 'a fall in count on an unchanged record must not block').not.toContain('10.1/dup');
+    expect(out, 'the fall is warned about even on a run that is blocked').toContain(DROP_WARNING);
   });
 
   it('honours a choice on every later refresh, with no flag', async () => {
