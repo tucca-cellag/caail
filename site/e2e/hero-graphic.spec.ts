@@ -114,6 +114,19 @@ function parallax(page: Page) {
   ]);
 }
 
+// The parts of the graphic whose resting look could differ from the frame their loops
+// start on: each bubble's computed opacity, and each impeller blade's horizontal scale
+// (1 where untransformed), rounded to three places.
+function bubblesAndBlades(page: Page) {
+  return page.evaluate(() => ({
+    bubbles: [...document.querySelectorAll('.hero .hg-bub')].map((el) => getComputedStyle(el).opacity),
+    blades: [...document.querySelectorAll('.hero .hg-impeller .hg-blade')].map((el) => {
+      const t = getComputedStyle(el).transform;
+      return t === 'none' ? 1 : Math.round(new DOMMatrixReadOnly(t).a * 1000) / 1000;
+    }),
+  }));
+}
+
 function isMarkedOffscreen(page: Page) {
   return page.locator('.hero .hg').evaluate((el) => el.hasAttribute('data-offscreen'));
 }
@@ -162,6 +175,14 @@ test('under reduced motion the hero graphic neither animates nor follows the poi
   await expect(page.locator('.hero .hg')).toBeVisible();
 
   expect(await heroAnimations(page)).toEqual({ count: 0, states: [] });
+  // At rest under reduced motion the bubbles still show, faintly, and both blades face on,
+  // rather than taking the frame held for loops that have yet to start.
+  const still = await bubblesAndBlades(page);
+  expect(still.bubbles.length, 'the graphic has no bubbles, so this shows nothing').toBeGreaterThan(0);
+  expect(still, 'under reduced motion the graphic took the frame held for loops yet to start').toEqual({
+    bubbles: still.bubbles.map(() => '0.7'),
+    blades: [1, 1],
+  });
   const m = await burst(page, 5);
   expect(m.writes).toBe(0);
   expect(m.options).toEqual([]);
@@ -275,14 +296,41 @@ test.describe("the hero's pause control, as it acts on the graphic", () => {
     expect(Number(after.hgx)).toBeCloseTo(0.36, 2);
   });
 
-  test('with no script the graphic does not move, since no control is offered to stop it', async ({ browser, baseURL }) => {
+  test('with no script the graphic does not move, since no control is offered to stop it', async ({ browser, baseURL, page: live }) => {
     const ctx = await browser.newContext({ baseURL, javaScriptEnabled: false, reducedMotion: 'no-preference', viewport: { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     await page.goto('./');
     await expect(page.locator('.hero .hg')).toBeVisible();
     await expect(page.locator(PAUSE)).toBeHidden();
     expect(await heroAnimations(page), 'with no script the graphic moves and nothing can stop it').toEqual({ count: 0, states: [] });
+
+    // At rest it holds the frame its loops start on, so nothing jumps where they do start:
+    // every bubble hidden, and the blade that starts a quarter turn in (`.b-b`) edge-on.
+    const still = await bubblesAndBlades(page);
     await ctx.close();
+    expect(still.bubbles.length, 'the graphic has no bubbles, so this shows nothing').toBeGreaterThan(0);
+    expect(still, 'at rest the graphic shows a bubble, or a blade off the frame its loop starts on').toEqual({
+      bubbles: still.bubbles.map(() => '0'),
+      blades: [1, 0.04],
+    });
+
+    // The same frame read from the loops themselves on a live page, each held at its own
+    // time zero, so a change to a delay or a keyframe cannot leave the two apart.
+    await live.goto('./');
+    await expect(live.locator(PAUSE)).toBeVisible();
+    const loops = await animatedLoops(live);
+    expect(loops, 'the graphic runs no loops, so there is no first frame to compare').toBeGreaterThan(0);
+    await expect.poll(() => heroAnimations(live)).toEqual({ count: loops, states: ['running'] });
+    await live.evaluate(() => {
+      const hg = document.querySelector('.hero .hg') as Element;
+      for (const a of document.getAnimations()) {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        if (!(a instanceof CSSAnimation) || !(target instanceof Element) || !hg.contains(target)) continue;
+        a.pause();
+        a.currentTime = 0;
+      }
+    });
+    expect(await bubblesAndBlades(live), 'the frame held at rest is not the one the loops start on').toEqual(still);
   });
 
   test('where the script cannot wire the control, the hero is not live and the graphic does not move', async ({ page }) => {
