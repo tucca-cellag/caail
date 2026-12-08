@@ -11,6 +11,8 @@
  *     given. Only http(s) URLs are read, the form the Worker reads citations
  *     in; a link in any other form (a Markdown target with no scheme, a bare
  *     host, a reference-style link) is left to the reading below.
+ * A third is recorded beside them and is no part of the bar: the cited entries
+ * not cited as `[entry name](link)` (misnamedCitations).
  * Whether an answer also stays inside the entries in what it says, rather than
  * filling in from general knowledge, takes reading it; the scoring script puts
  * each answer beside its entries so it can be read.
@@ -19,8 +21,10 @@
  * files that need no build step, since the scoring script runs it under Node's
  * own type stripping.
  */
-import type { RetrievedEntry } from './retrieval.ts';
+import type { CorpusEntry } from './corpus.ts';
+import type { RetrievedEntry, StoredVector } from './retrieval.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
+import { EMBEDDING_MODEL, EMBEDDING_PROMPTS, builtWithTheseSettings } from './settings.ts';
 import { trimTrailing } from './text.ts';
 import { WORD_LIMIT, wordCount } from './words.ts';
 
@@ -31,9 +35,37 @@ import { WORD_LIMIT, wordCount } from './words.ts';
  * candidate is scored the way the Worker would run it.
  */
 export const CANDIDATES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/openai/gpt-oss-20b', '@cf/openai/gpt-oss-120b'] as const;
+export type Candidate = (typeof CANDIDATES)[number];
 
-/** The four question shapes the set covers, each in it at least once. */
-export const SHAPES = ['tool', 'dataset', 'method-area', 'term'] as const;
+const MODEL_FLAG = '--model';
+
+/**
+ * The candidates a scoring run scores: every one, or the one named as
+ * --model <id> or --model=<id>, which must be one of CANDIDATES. Read before
+ * the plan is printed, so the plan counts the run that will be sent. A model
+ * outside CANDIDATES, a missing id, the flag given twice, or another argument
+ * starting with the flag's name is refused, and nothing is sent.
+ */
+export function candidatesArg(args: readonly string[]): readonly Candidate[] {
+  const at = args.flatMap((arg, i) => (arg.startsWith(MODEL_FLAG) ? [i] : []));
+  if (at.length === 0) return CANDIDATES;
+  if (at.length > 1) throw new Error(`score: ${MODEL_FLAG} is given more than once`);
+  const arg = args[at[0]];
+  let value: string | undefined;
+  if (arg === MODEL_FLAG) value = args[at[0] + 1];
+  else if (arg.startsWith(`${MODEL_FLAG}=`)) value = arg.slice(MODEL_FLAG.length + 1);
+  else throw new Error(`score: unknown argument ${arg}; the flag is ${MODEL_FLAG} <id> or ${MODEL_FLAG}=<id>`);
+  const candidate = CANDIDATES.find((model) => model === value);
+  if (candidate === undefined) {
+    throw new Error(
+      `score: ${MODEL_FLAG} takes one of the candidates (${CANDIDATES.join(', ')}), not ${value ? JSON.stringify(value) : 'nothing'}`,
+    );
+  }
+  return [candidate];
+}
+
+/** The question shapes the set covers, each in it at least once (questionSetProblems). */
+export const SHAPES = ['tool', 'dataset', 'method-area', 'term', 'report'] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export interface Question {
@@ -114,6 +146,67 @@ export function linksIn(answer: string): string[] {
   return urls.map((url) => trimTrailing(url, LINK_TRAILING));
 }
 
+/**
+ * The cited entries some citation of which is not written `[name](link)`, with
+ * the entry's own name as the link text: one cited as `[Entry 1](link)`,
+ * `[here](link)` or a bare link. In the order retrieval supplied them.
+ *
+ * A third measure, outside the bar: the two above read only URLs, so an answer
+ * citing `[Entry 1](link)` scores as right, and only this shows whether a model
+ * cites by name as the system prompt asks. A link is read as the Worker reads
+ * citations (LINK_CHARS, then LINK_TRAILING) and mapped to its entry by
+ * linkKey, so a percent-encoded link still names its entry. Whether a citation
+ * carries the name is namedAt's to say.
+ */
+export function misnamedCitations(answer: string, entries: RetrievedEntry[]): string[] {
+  const byKey = new Map<string, RetrievedEntry>();
+  for (const entry of entries) {
+    const key = linkKey(entry.link);
+    if (key !== null) byKey.set(key, entry);
+  }
+  const misnamed = new Set<string>();
+  for (const match of answer.matchAll(new RegExp(`https?://[${LINK_CHARS}]+`, 'gi'))) {
+    const link = trimTrailing(match[0], LINK_TRAILING);
+    const key = linkKey(link);
+    const entry = key === null ? undefined : byKey.get(key);
+    if (entry !== undefined && !namedAt(answer, match.index, link, entry.name)) misnamed.add(entry.id);
+  }
+  return entries.map((entry) => entry.id).filter((id) => misnamed.has(id));
+}
+
+/** What a Markdown link title opens with, after the destination and some space. */
+const TITLE_OPENERS: ReadonlySet<string> = new Set(['"', "'", '(']);
+
+/**
+ * Whether the link found at `at` is written as a Markdown link whose text is
+ * exactly `name`. The name is compared by the characters just before the
+ * link, `[`, the name and `](`, so a name holding balanced brackets is matched
+ * whole, and a shortened or altered name is not. Harmless forms of the same
+ * link count as named: an angle-bracket destination, `[name](<link>)`;
+ * punctuation the link reader strips from a link's end (LINK_TRAILING) before
+ * the closing parenthesis; and a title in double quotes, single quotes or
+ * parentheses after the destination. Nothing is parsed: the work per link is
+ * the length of the name and of the runs of punctuation and space after it,
+ * which lie between this link and the next, so an answer is read in linear
+ * time.
+ */
+function namedAt(answer: string, at: number, link: string, name: string): boolean {
+  const angled = answer[at - 1] === '<';
+  const start = angled ? at - 1 : at;
+  const opening = `[${name}](`;
+  if (start < opening.length || answer.slice(start - opening.length, start) !== opening) return false;
+  let end = at + link.length;
+  while (end < answer.length && LINK_TRAILING.has(answer[end])) end += 1;
+  if (angled) {
+    if (answer[end] !== '>') return false;
+    end += 1;
+  }
+  if (answer[end] === ')') return true;
+  let title = end;
+  while (title < answer.length && (answer[title] === ' ' || answer[title] === '\t')) title += 1;
+  return title > end && TITLE_OPENERS.has(answer[title]);
+}
+
 export interface AnswerScore {
   /** Retrieval supplied an entry of every group, so a right answer was possible. */
   retrieved: boolean;
@@ -123,9 +216,11 @@ export interface AnswerScore {
   cited: string[];
   /** http(s) links in the answer that name no entry it was given: made up, altered or outside. */
   outsideLinks: string[];
+  /** Cited entries not always cited by name (misnamedCitations). Outside the bar. */
+  misnamed: string[];
 }
 
-/** Both measures for one answer to one question, from the entries it was given. */
+/** The measures for one answer to one question, from the entries it was given. */
 export function scoreAnswer(question: Question, entries: RetrievedEntry[], answer: string): AnswerScore {
   const byKey = new Map<string, string>();
   for (const entry of entries) {
@@ -147,7 +242,152 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
     rightEntry: question.mustCite.every((group) => group.some((id) => linked.has(id))),
     cited,
     outsideLinks,
+    misnamed: misnamedCitations(answer, entries),
   };
+}
+
+/**
+ * What every refusal over a mismatched index tells the reader, after saying
+ * what disagrees. A mismatch does not say which side is stale: the checkout
+ * running the scorer may be the old one, so the advice never assumes it is the
+ * newer side and never says to rebuild from it.
+ *
+ * It lists no causes or remedies. The refusal before it already names what
+ * disagrees, and when the Worker is deployed and the index rebuilt is the ship
+ * skill's to say, so the advice names that file and restates none of it; a
+ * copy here would go on saying the old thing after the file changed.
+ */
+export const INDEX_DISAGREEMENT_ADVICE =
+  'The index and this checkout disagree, and either may be the stale side; the precondition for a branch ' +
+  'that touches workers/** in .claude/skills/caail-pr-wrapup/SKILL.md sets out when the Worker is deployed ' +
+  'and the index rebuilt.';
+
+/**
+ * What a scoring run says when the index's corpus record does not match this
+ * checkout, or null when it does. `record` is the record's metadata, or null
+ * when the index holds none. Three things must agree: the embedding settings
+ * (so questions are embedded the way the entries were), the corpus date, and
+ * the document count, which the build writes as the number of entries it
+ * indexed and this checkout builds as `buildCorpus(api).length`. The count
+ * catches an index built from a corpus of another size under the same date,
+ * at no cost: it is in the record already read.
+ *
+ * One record is named apart: the one a rebuild writes before its entries
+ * (`refusingRecord`; runBuild in index-build.ts says when), which carries
+ * `rebuilding` in place of `corpusDate` so that no Worker accepts it. Read as
+ * an ordinary record it would be "corpus date undefined", so its refusal says
+ * what it is. Every refusal here ends with INDEX_DISAGREEMENT_ADVICE, which
+ * says only that the two disagree, that either may be stale, and which file
+ * sets out when the Worker is deployed and the index rebuilt.
+ */
+export function corpusRecordProblem(
+  record: Record<string, unknown> | null,
+  checkout: { corpusDate: string; documents: number },
+): string | null {
+  if (record === null) return `The index holds no corpus record. ${INDEX_DISAGREEMENT_ADVICE}`;
+  if (record.rebuilding !== undefined && record.corpusDate === undefined) {
+    return (
+      `The index's corpus record is the one a rebuild writes before its entries, for the corpus of ` +
+      `${String(record.rebuilding)}, which no Worker accepts. ${INDEX_DISAGREEMENT_ADVICE}`
+    );
+  }
+  const parts: string[] = [];
+  if (!builtWithTheseSettings(record)) {
+    const prompts = record.embeddingPrompts === EMBEDDING_PROMPTS ? '' : ' with other prompts';
+    parts.push(`embedding model ${String(record.embeddingModel)}${prompts}, where this checkout embeds with ${EMBEDDING_MODEL}`);
+  }
+  if (record.corpusDate !== checkout.corpusDate) {
+    parts.push(`corpus date ${String(record.corpusDate)}, where this checkout bundles ${checkout.corpusDate}`);
+  }
+  if (record.documents !== checkout.documents) {
+    const held = record.documents === undefined ? 'no document count' : `${String(record.documents)} documents`;
+    parts.push(`${held}, where this checkout builds ${checkout.documents}`);
+  }
+  if (parts.length === 0) return null;
+  return `The index's corpus record does not match this checkout: ${parts.join('; ')}. ${INDEX_DISAGREEMENT_ADVICE}`;
+}
+
+/**
+ * Vector ids per read of the expected entries as stored (see staleEntries).
+ * Nothing in this code documents a per-request id limit for Vectorize's
+ * get_by_ids, so 20 ids per request is a small batch chosen here rather than
+ * a documented limit; the plan counts the reads by it.
+ */
+export const ENTRY_READ_BATCH = 20;
+
+/** Every entry id the set's mustCite groups name, each once, in the order the set first names it. */
+export function mustCiteIds(questions: readonly Question[]): string[] {
+  return [...new Set(questions.flatMap((q) => q.mustCite.flat()))];
+}
+
+/**
+ * Items in batches of ENTRY_READ_BATCH. The run reads the expected entries in
+ * these batches and the plan counts them, so the two cannot disagree.
+ */
+export function entryReadBatches<T>(items: readonly T[]): T[][] {
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += ENTRY_READ_BATCH) batches.push(items.slice(i, i + ENTRY_READ_BATCH));
+  return batches;
+}
+
+/** An entry a question expects, as this checkout's corpus builds it. */
+export interface ExpectedEntry {
+  /** The vector id the index stores it under (`vectorId`, ids.ts). */
+  vectorId: string;
+  /** The whole entry, as `buildCorpus` makes it. */
+  entry: CorpusEntry;
+}
+
+/** Expected entries the index cannot be scored against. */
+export interface StaleEntries {
+  /** The index holds no vector for them, by entry id. */
+  missing: string[];
+  /** The index's vector for them stores other values than this checkout builds, and in which fields. */
+  differing: { id: string; fields: string[] }[];
+}
+
+/**
+ * The expected entries an index's vectors do not hold as this checkout builds
+ * them. Each vector's metadata is the whole corpus entry the index was built
+ * with (index-build.ts), and the model reads it: the text it answers from, and
+ * the name and link it cites. The corpus record carries only the corpus date,
+ * the embedding settings and the document count, so a rebuild that changes
+ * only some entries (a text, or a link's route or form) leaves the record as
+ * it was, and the record cannot tell an index built before such a change from
+ * one built after it; reading the entries themselves can.
+ *
+ * Every field is compared, the union of the entry's and the stored metadata's,
+ * so a field the build adds is compared without this changing, and a stored
+ * field this checkout does not build is a difference too. Vectors for entries
+ * not expected are ignored.
+ */
+export function staleEntries(expected: readonly ExpectedEntry[], stored: readonly StoredVector[]): StaleEntries {
+  const byVector = new Map(stored.map((vector) => [vector.id, vector]));
+  const missing: string[] = [];
+  const differing: StaleEntries['differing'] = [];
+  for (const { vectorId, entry } of expected) {
+    const vector = byVector.get(vectorId);
+    if (vector === undefined) {
+      missing.push(entry.id);
+      continue;
+    }
+    const built = entry as unknown as Record<string, unknown>;
+    const held = vector.metadata ?? {};
+    const fields = [...new Set([...Object.keys(built), ...Object.keys(held)])].filter((field) => held[field] !== built[field]);
+    if (fields.length > 0) differing.push({ id: entry.id, fields });
+  }
+  return { missing, differing };
+}
+
+/** What a scoring run says when it refuses an index over stale entries, or null when none is stale. */
+export function staleEntriesProblem(stale: StaleEntries): string | null {
+  const parts = [
+    stale.missing.length > 0 && `holds no vector for ${stale.missing.join(', ')}`,
+    stale.differing.length > 0 &&
+      `stores other values than this checkout builds for ${stale.differing.map((d) => `${d.id} (${d.fields.join(', ')})`).join('; ')}`,
+  ].filter((part): part is string => typeof part === 'string');
+  if (parts.length === 0) return null;
+  return `The index ${parts.join(', and ')}. ${INDEX_DISAGREEMENT_ADVICE}`;
 }
 
 /**
@@ -158,23 +398,36 @@ export function scoreAnswer(question: Question, entries: RetrievedEntry[], answe
  * candidate: one embedding and one search by meaning per question, plus one
  * fetch by id for each question that names an entry outright (the lookup is
  * offline, so this count is exact), then one model call per question per
- * candidate. One read of the corpus record comes first, to check the index was
- * built the way questions are embedded.
+ * candidate scored. Two checks come first, before any question is embedded:
+ * one read of the corpus record, to check the index was built the way
+ * questions are embedded, then reads of every expected entry as stored,
+ * ENTRY_READ_BATCH ids each, to check it holds the entry this checkout builds.
  */
 export interface RequestPlan {
   questions: number;
   candidates: number;
+  /** How many distinct entries the set expects, each read back as stored. */
+  expectedEntries: number;
   workersAi: { embeddings: number; modelCalls: number; total: number };
-  vectorize: { corpusRecordReads: number; searches: number; fetchesById: number; total: number };
+  vectorize: { corpusRecordReads: number; entryReads: number; searches: number; fetchesById: number; total: number };
   total: number;
 }
 
 export function requestPlan(questions: Question[], namesAnEntry: (question: string) => boolean, candidates: readonly string[]): RequestPlan {
   const n = questions.length;
   const fetchesById = questions.filter((q) => namesAnEntry(q.question)).length;
+  const expected = mustCiteIds(questions);
+  const entryReads = entryReadBatches(expected).length;
   const workersAi = { embeddings: n, modelCalls: n * candidates.length, total: n + n * candidates.length };
-  const vectorize = { corpusRecordReads: 1, searches: n, fetchesById, total: 1 + n + fetchesById };
-  return { questions: n, candidates: candidates.length, workersAi, vectorize, total: workersAi.total + vectorize.total };
+  const vectorize = { corpusRecordReads: 1, entryReads, searches: n, fetchesById, total: 1 + entryReads + n + fetchesById };
+  return {
+    questions: n,
+    candidates: candidates.length,
+    expectedEntries: expected.length,
+    workersAi,
+    vectorize,
+    total: workersAi.total + vectorize.total,
+  };
 }
 
 export interface CandidateTally {
@@ -184,6 +437,10 @@ export interface CandidateTally {
   answered: number;
   rightEntry: number;
   noOutsideLinks: number;
+  /** Answered questions whose answer cites at least one entry. Outside the bar. */
+  citing: number;
+  /** Of those, the answers that cite some entry other than by its name (misnamedCitations). Outside the bar. */
+  misnamed: number;
   /** Whether the mechanical half of the bar is met; the reading of each answer is the other half. */
   meetsMechanicalBar: boolean;
 }
@@ -206,6 +463,9 @@ export function tally(model: string, scores: (AnswerScore | null)[]): CandidateT
     answered: answered.length,
     rightEntry,
     noOutsideLinks,
+    citing: answered.filter((s) => s.cited.length > 0).length,
+    misnamed: answered.filter((s) => s.misnamed.length > 0).length,
+    // The link text measure is reported beside the bar and is no part of it.
     meetsMechanicalBar:
       scores.length > 0 &&
       answered.length === scores.length &&

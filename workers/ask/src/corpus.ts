@@ -100,24 +100,70 @@ export interface ApiFiles {
   reports: { corpusDate: string; reports: Report[] };
 }
 
+/**
+ * Every kind of entry the corpus builds, as a list that exists at run time, in
+ * the order the system prompt names them (model.ts). The kind type is derived
+ * from it, so the two cannot drift.
+ */
+export const KINDS = ['paper', 'software', 'database', 'dataset', 'study', 'term', 'report'] as const;
+export type CorpusKind = (typeof KINDS)[number];
+
 /** One indexed item, as embedded and as stored in its vector's metadata. */
 export interface CorpusEntry {
   /** The entry id (see ids.ts). */
   id: string;
-  kind: 'software' | 'database' | 'paper' | 'dataset' | 'study' | 'term' | 'report';
+  kind: CorpusKind;
   name: string;
   /** The absolute site URL an answer cites for this entry. */
   link: string;
-  /** What is embedded, and what the model reads. */
+  /** What is embedded, and what the model reads. Its first line is `name`. */
   text: string;
+}
+
+/**
+ * Every kind of entry, in a reader's words, so the prompt never calls CAAIL an
+ * index of fewer kinds than it serves: a prompt naming only papers, software,
+ * databases and datasets primes a model to answer a question about a field
+ * report as though CAAIL held none.
+ *
+ * The Record type says every kind needs a phrase, but nothing type-checks the
+ * Workers (test.yml runs their tests and a wrangler dry run, neither of which
+ * checks types), so it guards nothing on its own. model.test.ts is the guard:
+ * it holds these keys to KINDS exactly, and every kind the committed corpus
+ * serves to KINDS.
+ *
+ * Each phrase says what the entries are, never whether the work in them
+ * succeeds, and holds no comma, since the prompt joins them into one list.
+ */
+export const KIND_PHRASES: Record<CorpusKind, string> = {
+  paper: 'research papers and reviews',
+  software: 'software tools',
+  database: 'databases',
+  dataset: 'datasets',
+  study: 'studies whose data are shared only on request',
+  term: "CAAIL's own definitions of the methods and research areas in its papers matrix",
+  report: 'recurring field reports such as industry surveys',
+};
+
+/**
+ * An entry's text after its first line, which is its name. The index build
+ * embeds the name as the document's title and this as its text, and the model
+ * is given the name on a line of its own above this, so neither repeats the
+ * name. A text that is only the name has no body, and one that does not start
+ * with its name is all body.
+ */
+export function entryBody(entry: { name: string; text: string }): string {
+  if (entry.text === entry.name) return '';
+  return entry.text.startsWith(`${entry.name}\n`) ? entry.text.slice(entry.name.length + 1) : entry.text;
 }
 
 /** The longest a summary, description or definition runs in a document. */
 const SUMMARY_CHARS = 500;
 const DEFINITION_CHARS = 700;
 /**
- * An inventory row's description is kept longer: it is where an embargoed row
- * says what lifts the embargo, and where secondary deposits are named.
+ * An inventory row's description is kept longer: it is where a row whose data
+ * are not yet public says what is known about their release, and where
+ * secondary deposits are named.
  */
 const DESCRIPTION_CHARS = 1_000;
 
@@ -274,12 +320,18 @@ function paperEntries(papers: ApiFiles['papers']): CorpusEntry[] {
 }
 
 /**
- * What an inventory row holds about its data and where they are, in the terms
- * of the dataset pages' own Data column (Datasets/CLAUDE.md): a repository
- * deposit, named by its accession, its DOI or its URL; a results table in the
- * paper's supplementary files; or a deposit that exists and is embargoed. A
- * status this does not know fails the build rather than being described as
- * something it is not.
+ * What an inventory row holds about its data and where they are, by the
+ * status the API serves for its Data column (`dataStatus`): `deposit`, a
+ * repository deposit named by its accession, its DOI or its URL;
+ * `supplementary`, a results table in the paper's supplementary files; or
+ * `unavailable`. A status this does not know fails the build rather than being
+ * described as something it is not.
+ *
+ * Some `unavailable` rows are under an embargo with a release date, and some
+ * are listed by their repository as not released, with no date and nothing
+ * named that would release them. So the gloss says only what holds for every
+ * such row, that the data are not yet public, and leaves the reason to the
+ * row's description.
  */
 function dataLine(row: InventoryRow): string {
   switch (row.dataStatus) {
@@ -297,7 +349,7 @@ function dataLine(row: InventoryRow): string {
     case 'supplementary':
       return "Data: a results table in the paper's supplementary files, not a repository deposit.";
     case 'unavailable':
-      return 'Data: a repository deposit exists but is embargoed and not yet public; the description says what lifts the embargo.';
+      return 'Data: not yet public; the description says what is known about its release.';
     case null:
       return 'Data: where the data are is not recorded.';
     default:

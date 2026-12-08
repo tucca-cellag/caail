@@ -7,14 +7,29 @@
  * but the model.
  */
 import type { RetrievedEntry } from './retrieval.ts';
+import { KINDS, KIND_PHRASES, entryBody } from './corpus.ts';
 import { trimTrailing } from './text.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 
+/** Items as one list: "a, b, and c". The last comma keeps an item holding "and" from running into the next. */
+function listOf(items: string[]): string {
+  return items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')}, and ${items.at(-1)}`;
+}
+
+/**
+ * What the model is told CAAIL holds: every kind of entry in KINDS, in its
+ * order, by its phrase in KIND_PHRASES, rather than written out here, so the
+ * prompt names a kind as soon as the corpus builds one.
+ */
+const HOLDINGS = listOf(KINDS.map((kind) => KIND_PHRASES[kind]));
+
 export const SYSTEM_PROMPT = [
-  'You answer questions about CAAIL, the Cellular Agriculture AI Library: a curated index of the papers, software, databases and datasets in AI and machine learning for cellular agriculture.',
+  `You answer questions about CAAIL, the Cellular Agriculture AI Library: a curated index of AI and machine learning for cellular agriculture. Its entries are ${HOLDINGS}.`,
+  '',
+  'Each entry supplied with a question starts with a Name: line, giving its name, and a Link: line, giving its link.',
   '',
   'Rules:',
-  "1. Answer only from the entries supplied with the reader's question. Cite every claim with a Markdown link to the entry it comes from, using that entry's link exactly as written.",
+  "1. Answer only from the entries supplied with the reader's question. Cite every claim with a Markdown link to the entry it comes from, written [entry name](link): its text is the entry's name, from the entry's Name: line, and its target is the entry's link exactly as its Link: line gives it.",
   '2. If the entries do not answer the question, say plainly that CAAIL holds nothing on it. Do not guess.',
   '3. Never fill in from general knowledge, even where you know more than an entry says.',
   '4. CAAIL documents work and takes no position on whether an approach succeeds. Report what an entry describes; do not judge whether a method works.',
@@ -49,9 +64,18 @@ const LEAST_REASONING: Record<string, Record<string, unknown>> = {
   '@cf/openai/gpt-oss-120b': { reasoning_effort: 'low' },
 };
 
-/** The entries as the model reads them, each with the link it is to cite. */
+/**
+ * The entries as the model reads them: each one's name on a Name: line, which
+ * is the text its citation is to carry, then the link it is to cite, then the
+ * rest of its text (an entry's text starts with its name, so the name is given
+ * once). No entry is labelled by its position: a model cited such a label as
+ * the link text, "[Entry 1](...)", which shows a reader the prompt's numbering
+ * rather than what was cited.
+ */
 export function entriesBlock(entries: RetrievedEntry[]): string {
-  return entries.map((entry, n) => `Entry ${n + 1}\nLink: ${entry.link}\n${entry.text}`).join('\n\n');
+  return entries
+    .map((entry) => [`Name: ${entry.name}`, `Link: ${entry.link}`, entryBody(entry)].filter((line) => line !== '').join('\n'))
+    .join('\n\n');
 }
 
 /** The model's input: the system prompt, the entries and the question, in Chat Completions form. */

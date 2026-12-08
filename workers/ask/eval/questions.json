@@ -1,6 +1,6 @@
 {
   "about": "Ask CAAIL's fixed question set: questions with a known answer in the corpus, each with the entries a correct answer must cite. mustCite is a list of groups; an answer is right when it cites at least one entry of every group. src/question-set.ts reads it, src/question-set.test.ts checks every id against the corpus built from site/public/api/, and scripts/score-questions.ts scores answers to it.",
-  "corpusDate": "2026-11-14",
+  "corpusDate": "2026-12-05",
   "questions": [
     {
       "id": "tool-serum-free-media",
@@ -121,6 +121,12 @@
       "shape": "term",
       "question": "What does CAAIL count as food safety prediction?",
       "mustCite": [["term:food-safety-prediction"]]
+    },
+    {
+      "id": "report-cultivated-meat-industry",
+      "shape": "report",
+      "question": "Is there an industry report on the state of the cultivated meat sector?",
+      "mustCite": [["report:gfi-state-of-the-industry-cultivated-meat-2026", "report:gfi-state-of-the-industry-cultivated-meat-2024"]]
     }
   ]
 }

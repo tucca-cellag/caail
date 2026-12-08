@@ -4,12 +4,15 @@
  *
  *   pnpm --dir workers/ask run score:plan                 # print every request a run would send; sends nothing
  *   pnpm --dir workers/ask run score:run --out <file>     # send them, and write every answer to <file>
+ *   either of the above with --model <id>                 # score one of CANDIDATES only
  *
  * Run by hand, like the index build, and only once the request count has been
  * approved: every run spends Workers AI allocation. Without --send it only
- * prints the plan. With --send it reads CLOUDFLARE_ACCOUNT_ID and
- * CLOUDFLARE_API_TOKEN from the environment (the index build's token, with
- * Workers AI and Vectorize permission); neither value is printed.
+ * prints the plan, counted for the candidates it will score, so the count
+ * approved is the count of the run sent with the same --model. With --send it
+ * reads CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN from the environment
+ * (the index build's token, with Workers AI and Vectorize permission); neither
+ * value is printed.
  *
  * What it shares with the Worker, so the system scored is the system that runs:
  * the lookup over the committed API, `retrieve` (both halves, the site and
@@ -20,33 +23,61 @@
  * depends on the model. No question record is written, so a scoring run leaves
  * nothing in the Worker's dataset.
  *
+ * Before any question is embedded it checks the index twice, and stops on a
+ * mismatch: its corpus record must name this checkout's corpus date,
+ * embedding settings and document count (corpusRecordProblem), and every
+ * entry the set expects must be stored, field for field, as this checkout
+ * builds it, which the record cannot vouch for (staleEntries).
+ *
  * Stops at the first Workers AI limit (3036, the daily allocation; 3040,
  * capacity) or HTTP 429, and at the first question whose retrieval fails or
  * gives no entries, since no candidate can answer it.
  * The output file is rewritten after every question, so a run cut short keeps
- * what it reached.
+ * what it reached. It is created, under a name not yet in use, before anything
+ * is sent. A run refused before that (a bad --model, a problem in the question
+ * set, no --out or no credentials, or an --out name already in use or one that
+ * cannot be created) creates no file and leaves an existing one as it was; a
+ * run refused after it, during the index checks, leaves it empty, and says so.
  *
  * Runs under Node's own type stripping, so it imports only files that need no
  * build step.
  */
 import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildCorpus, corpusDateOf, type ApiFiles } from '../src/corpus.ts';
+import { buildCorpus, corpusDateOf, type ApiFiles, type CorpusEntry } from '../src/corpus.ts';
 import { buildLookup } from '../src/lookup.ts';
 import { answerText, modelInput } from '../src/model.ts';
 import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from '../src/retrieval.ts';
-import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS, builtWithTheseSettings } from '../src/settings.ts';
+import { CORPUS_RECORD_ID, INDEX_NAME, REQUEST_DEADLINE_MS } from '../src/settings.ts';
 import { callWorkersAi, workersAiCode } from '../src/workers-ai.ts';
+import { vectorId } from '../src/ids.ts';
 import {
   CANDIDATES,
+  ENTRY_READ_BATCH,
+  candidatesArg,
+  corpusRecordProblem,
+  entryReadBatches,
+  mustCiteIds,
   questionSetProblems,
   requestPlan,
   rightEntryBar,
   scoreAnswer,
+  staleEntries,
+  staleEntriesProblem,
   tally,
   type AnswerScore,
+  type ExpectedEntry,
   type QuestionSet,
 } from '../src/question-set.ts';
+
+// Read first, so a bad --model is refused before anything else is done.
+let scored: readonly string[];
+try {
+  scored = candidatesArg(process.argv.slice(2));
+} catch (err) {
+  console.error(`${(err as Error).message}. Nothing was sent.`);
+  process.exit(1);
+}
 
 const API_DIR = new URL('../../../site/public/api/', import.meta.url);
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, API_DIR), 'utf8'));
@@ -60,7 +91,8 @@ const api: ApiFiles = {
   reports: read('reports.json'),
 };
 const corpusDate = corpusDateOf(api);
-const entryIds = new Set(buildCorpus(api).map((entry) => entry.id));
+const corpus = buildCorpus(api);
+const entryIds = new Set(corpus.map((entry) => entry.id));
 const lookup = buildLookup({
   catalog: api.catalog,
   papersIndex: read('papers-index.json'),
@@ -82,16 +114,21 @@ if (set.corpusDate !== corpusDate) {
   );
 }
 
-const plan = requestPlan(set.questions, (q) => lookup.match(q).length > 0, CANDIDATES);
+const plan = requestPlan(set.questions, (q) => lookup.match(q).length > 0, scored);
+const scoring =
+  scored.length === CANDIDATES.length
+    ? `candidates, cheapest first: ${scored.join(', ')}`
+    : `scoring ${scored.join(', ')} only (--model), of the ${CANDIDATES.length} candidates`;
 console.log(
   [
-    `Question set: ${plan.questions} questions, corpus ${corpusDate}; candidates, cheapest first: ${CANDIDATES.join(', ')}.`,
+    `Question set: ${plan.questions} questions, corpus ${corpusDate}; ${scoring}.`,
     `Bar: the right entry on at least ${rightEntryBar(plan.questions)} of ${plan.questions}, and no outside http(s) link on any.`,
     '',
     `Requests a run sends, at most: ${plan.total}.`,
     `  Workers AI: ${plan.workersAi.total} = ${plan.workersAi.embeddings} question embeddings + ${plan.workersAi.modelCalls} model calls (${plan.questions} x ${plan.candidates}).`,
-    `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
-    `  Each model call asks for at most ${modelInput(CANDIDATES[0], [], '').max_tokens} output tokens.`,
+    `  Vectorize:  ${plan.vectorize.total} = ${plan.vectorize.corpusRecordReads} corpus-record read + ${plan.vectorize.entryReads} stored-entry reads + ${plan.vectorize.searches} searches + ${plan.vectorize.fetchesById} fetches by id (questions that name an entry).`,
+    `    The stored-entry reads fetch the ${plan.expectedEntries} entries the set expects, ${ENTRY_READ_BATCH} ids per read, and stop the run before any question is embedded when one is missing or stores any field other than this checkout builds.`,
+    `  Each model call asks for at most ${modelInput(scored[0], [], '').max_tokens} output tokens.`,
   ].join('\n'),
 );
 
@@ -118,6 +155,12 @@ try {
   closeSync(openSync(outFile, 'wx'));
 } catch (err) {
   console.error(`\n--out ${outFile}: cannot be created, or already exists (${(err as Error).message}). Name a new file. Nothing was sent.`);
+  process.exit(1);
+}
+
+/** Stop a run refused before it wrote anything, naming the empty output file it leaves. */
+function refuse(message: string): never {
+  console.error(`${message} The output file ${outFile} is left behind, empty.`);
   process.exit(1);
 }
 
@@ -218,15 +261,39 @@ const isLimit = (err: unknown) =>
 const errorLine = (err: unknown) => (err instanceof Error ? (err.cause instanceof Error ? err.cause.message : err.message) : String(err));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const record = await env.INDEX.getByIds([CORPUS_RECORD_ID]);
-const meta = record.find((vector) => vector.id === CORPUS_RECORD_ID)?.metadata ?? {};
-if (!builtWithTheseSettings(meta) || meta.corpusDate !== corpusDate) {
-  console.error(
-    `\nThe index does not match: built from ${String(meta.corpusDate)} with ${String(meta.embeddingModel)}; ` +
-      `this checkout embeds questions as the Worker does and bundles ${corpusDate}. One request was sent; nothing more.`,
-  );
-  process.exit(1);
+let record: StoredVector[];
+try {
+  record = await env.INDEX.getByIds([CORPUS_RECORD_ID]);
+} catch (err) {
+  refuse(`\nReading the index's corpus record failed: ${errorLine(err)}. One request was sent; nothing more.`);
 }
+const meta = record.find((vector) => vector.id === CORPUS_RECORD_ID)?.metadata ?? null;
+const recordProblem = corpusRecordProblem(meta, { corpusDate, documents: corpus.length });
+if (recordProblem !== null) refuse(`\n${recordProblem} One request was sent; nothing more.`);
+
+// The corpus record names the corpus date, the embedding settings and the
+// document count, not what each entry holds, so an index built before a change
+// to some entries (a text, or a link) passes the check above. The model reads
+// the entries stored in the index, so every entry the set expects is read back
+// and compared, field by field, with what this checkout builds (staleEntries),
+// before any question is embedded or any model called. questionSetProblems
+// has already checked that the corpus holds every one.
+const corpusById = new Map(corpus.map((entry) => [entry.id, entry]));
+const expected: ExpectedEntry[] = await Promise.all(
+  mustCiteIds(set.questions).map(async (id) => ({ vectorId: await vectorId(id), entry: corpusById.get(id) as CorpusEntry })),
+);
+const storedEntries: StoredVector[] = [];
+let entryReadsSent = 0;
+try {
+  for (const batch of entryReadBatches(expected.map((entry) => entry.vectorId))) {
+    entryReadsSent += 1;
+    storedEntries.push(...(await env.INDEX.getByIds(batch)));
+  }
+} catch (err) {
+  refuse(`\nReading the expected entries from the index failed: ${errorLine(err)}. ${1 + entryReadsSent} requests were sent; nothing more.`);
+}
+const stale = staleEntriesProblem(staleEntries(expected, storedEntries));
+if (stale !== null) refuse(`\n${stale} ${1 + entryReadsSent} requests were sent; nothing more.`);
 
 interface AnswerRecord {
   answer: string | null;
@@ -261,7 +328,7 @@ const startedAt = new Date().toISOString();
  */
 function summary() {
   const byId = new Map(results.map((r) => [r.id, r]));
-  const tallies = CANDIDATES.map((model) => ({
+  const tallies = scored.map((model) => ({
     ...tally(model, set.questions.map((q) => byId.get(q.id)?.answers[model]?.score ?? null)),
     overDeadline: results.filter((r) => r.answers[model]?.answer != null && !r.answers[model].withinDeadline).length,
   }));
@@ -275,7 +342,7 @@ function summary() {
 function save() {
   writeFileSync(
     outFile,
-    `${JSON.stringify({ corpusDate, indexCorpusDate: meta.corpusDate, startedAt, stoppedAt, candidates: CANDIDATES, ...summary(), questions: results }, null, 2)}\n`,
+    `${JSON.stringify({ corpusDate, indexCorpusDate: meta?.corpusDate, startedAt, stoppedAt, candidates: scored, ...summary(), questions: results }, null, 2)}\n`,
   );
 }
 
@@ -326,7 +393,7 @@ run: for (const q of set.questions) {
     stoppedAt = `${q.id}, retrieval: no entries, so the Worker would answer 503 and no candidate can pass`;
     break;
   }
-  for (const model of CANDIDATES) {
+  for (const model of scored) {
     await pause(SPACING_MS);
     const t1 = Date.now();
     try {
@@ -367,6 +434,10 @@ for (const t of tallies) {
     `${t.model}: answered ${t.answered}/${t.questions}, right entry ${t.rightEntry}/${t.questions}, no outside link ${t.noOutsideLinks}/${t.questions}` +
       `${t.meetsMechanicalBar ? '; meets the mechanical bar' : ''}. ` +
       `Over the ${REQUEST_DEADLINE_MS} ms deadline: ${t.overDeadline}, timed over REST from here, so not part of the bar.`,
+  );
+  console.log(
+    `${t.model}: cited an entry other than as [entry name](link) in ${t.misnamed} of the ${t.citing} answers that cite one ` +
+      "(each answer's misnamed entries are in the output file); not part of the bar.",
   );
 }
 console.log(
