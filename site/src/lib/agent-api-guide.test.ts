@@ -153,33 +153,27 @@ describe('the /agent-api/ page terms', () => {
     expect(agentIndex.repositoryActivity.use).toContain('GitHub rate-limits unauthenticated requests');
   });
 
-  // The license item quotes the manifest's own sentence and adds nothing to it. CAAIL takes
-  // no position on what anyone may do with the works it indexes (CLAUDE.md, "Licenses"),
-  // so wording of the page's own about what a license covers, whose it is or what it
-  // permits is a claim the manifest does not make. Read from the page source, where the
-  // quote is the `{agentIndex.license}` expression and the LICENSE link is a bare pointer.
-  const OWN_LICENSE_CLAIM =
-    /\b(?:govern\w*|may|must|can|cannot|permit\w*|allow\w*|grant\w*|entitle\w*|use[sd]?|using|released|keeps?|own|belongs?|appl(?:y|ies)|covers?|curation|classif\w*|summar\w*|named)\b/gi;
-  const ownLicenseClaims = (item: string) =>
-    (item.replace('{agentIndex.license}', '').replace(/<a\b[^>]*>|<\/a>/g, '').match(OWN_LICENSE_CLAIM) ?? []).map((w) =>
-      w.toLowerCase(),
-    );
+  // The license item quotes the manifest's own sentence and adds nothing to it but the
+  // pointer to the LICENSE file: CAAIL takes no position on what anyone may do with the
+  // works it indexes (CLAUDE.md, "Licenses"). The item is compared whole, from its marker
+  // to the blank line or next item that ends it, so an added clause or a continuation line
+  // fails as surely as a reworded one. `{agentIndex.license}` renders the manifest's
+  // sentence, so this is the page's source for exactly that sentence and the pointer.
+  const LICENSE_ITEM =
+    '- **Licenses.** The manifest states: "{agentIndex.license}" The full license text is in the repository\'s ' +
+    '<a href={`${agentIndex.canonical}/blob/main/LICENSE`}>LICENSE file</a>.';
 
-  it("states the license in the manifest's words alone", () => {
-    const items = readFileSync(PAGE, 'utf-8')
-      .split('\n')
-      .filter((line) => line.includes('{agentIndex.license}'));
-    expect(items, "the page no longer quotes the manifest's license sentence, or quotes it twice").toHaveLength(1);
-    expect(ownLicenseClaims(items[0]), "the license item adds its own claim to the manifest's sentence").toEqual([]);
-  });
-
-  it('would catch a license claim the page adds', () => {
-    expect(
-      ownLicenseClaims('- **Licenses.** "{agentIndex.license}" Each keeps its own license, which governs how you may use it.'),
-    ).toEqual(['keeps', 'own', 'governs', 'may', 'use']);
-    expect(ownLicenseClaims('- **Licenses.** "{agentIndex.license}" See the <a href={`${x}/LICENSE`}>LICENSE file</a>.')).toEqual(
-      [],
+  it("states the license in the manifest's words and the LICENSE pointer alone", () => {
+    const source = readFileSync(PAGE, 'utf-8');
+    const lines = source.split('\n');
+    const start = lines.findIndex((line) => line.startsWith('- **Licenses.**'));
+    expect(start, 'the page has no "- **Licenses.**" item').toBeGreaterThanOrEqual(0);
+    let end = start + 1;
+    while (end < lines.length && lines[end].trim() !== '' && !lines[end].startsWith('- ')) end++;
+    expect(lines.slice(start, end).join('\n'), "the license item is not the manifest's sentence and the LICENSE pointer alone").toBe(
+      LICENSE_ITEM,
     );
+    expect(source.split('{agentIndex.license}').length - 1, "the page quotes the manifest's license sentence again").toBe(1);
   });
 });
 
