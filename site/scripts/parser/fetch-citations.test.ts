@@ -403,6 +403,80 @@ describe('a choice in fetchCitationCache', () => {
   });
 });
 
+describe('the lists the run prints', () => {
+  it('are sorted by DOI, whatever order the DOIs were asked for and came back in', async () => {
+    const rec = (doi: string, w: number, n: number): OpenAlexRecord => ({
+      id: `https://openalex.org/W${w}`,
+      doi: `https://doi.org/${doi}`,
+      cited_by_count: n,
+    });
+    // Two DOIs for each list the run prints, each pair asked for and returned in reverse
+    // order: cc chosen and not returned, dr falling in count, nr not returned, ov chosen
+    // under a better-ranked record, rs a change of record its choice resolves.
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: Object.fromEntries(
+        (
+          [
+            ['cc-a', 11, 10],
+            ['cc-b', 12, 10],
+            ['dr-a', 21, 74],
+            ['dr-b', 22, 74],
+            ['nr-a', 31, 10],
+            ['nr-b', 32, 10],
+            ['ov-a', 41, 10],
+            ['ov-b', 42, 10],
+            ['rs-a', 51, 10],
+            ['rs-b', 52, 10],
+          ] as const
+        ).map(([s, w, n]) => [`10.1/${s}`, entry(rec(`10.1/${s}`, w, n))]),
+      ),
+    };
+    const returned = [
+      rec('10.1/rs-b', 62, 10),
+      rec('10.1/rs-a', 61, 10),
+      rec('10.1/ov-b', 42, 10),
+      rec('10.1/ov-b', 72, 90),
+      rec('10.1/ov-a', 41, 10),
+      rec('10.1/ov-a', 71, 90),
+      rec('10.1/dr-b', 22, 2),
+      rec('10.1/dr-a', 21, 2),
+    ];
+    const choices = choicesOf({
+      '10.1/cc-a': 'W11',
+      '10.1/cc-b': 'W12',
+      '10.1/ov-a': 'W41',
+      '10.1/ov-b': 'W42',
+      '10.1/rs-a': 'W61',
+      '10.1/rs-b': 'W62',
+    });
+    const logs: string[] = [];
+    await fetchCitationCache(Object.keys(previous.works).sort().reverse(), {
+      fetchImpl: openAlex(returned).fetchImpl,
+      delayMs: 0,
+      log: (m) => logs.push(m),
+      previous,
+      choices,
+    });
+    const listed = (start: string): string[] =>
+      logs.find((m) => m.startsWith(start))?.match(/10\.1\/[a-z]+-[ab]/g) ?? [];
+    for (const [start, sorted] of [
+      ['not returned this run', ['10.1/nr-a', '10.1/nr-b']],
+      [`${CHOICES} names a record OpenAlex did not return`, ['10.1/cc-a', '10.1/cc-b']],
+      ['WARNING: for 2 DOI(s)', ['10.1/ov-a', '10.1/ov-b']],
+      ['WARNING: cited_by_count fell', ['10.1/dr-a', '10.1/dr-b']],
+      ['resolved by', ['10.1/rs-a', '10.1/rs-b']],
+    ] as const) {
+      expect.soft(listed(start), `every list the run prints must be sorted by DOI: "${start}"`).toEqual(sorted);
+    }
+    const perDoi = logs.map((m) => / OpenAlex records for (\S+):/.exec(m)?.[1]).filter(Boolean);
+    expect.soft(perDoi, 'the per-DOI lines naming duplicate records must come out sorted by DOI').toEqual([
+      '10.1/ov-a',
+      '10.1/ov-b',
+    ]);
+  });
+});
+
 describe('a record OpenAlex returns with no id', () => {
   // The CLI always passes the cache file on disk as `previous`, so these do too.
   const previous: CitationCache = {

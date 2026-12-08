@@ -67,6 +67,7 @@
  * read, before it is ranked or compared with the cache, and a record that fails stops
  * the run naming its DOI and field (`checkedRecord`). The cache is written with its
  * DOIs sorted, and only once it passes CitationCacheSchema (`serializeCitationCache`).
+ * Every list of DOIs the run prints, in its log and in its errors, is sorted by DOI too.
  *
  * Importing this module has no side effects: fetchCitationCache, parseArgs,
  * loadPreviousCache, loadCitationChoices, serializeCitationCache, writeCitationCache
@@ -686,13 +687,12 @@ const byDoi = (a: { doi: string }, b: { doi: string }): number =>
  * Throws, so the CLI writes nothing, on a non-OK HTTP response, on a batch whose
  * `meta.count` differs from the number of results returned, and on a returned record
  * that fails CitationCacheWorkSchema (naming its DOI and field). After every batch is in,
- * it throws once for both of these, each listed sorted by DOI: a choice whose record
- * neither this run nor `previous` holds (naming the chosen id and the records that were
- * there), and a change of record
+ * it throws once for both of these: a choice whose record neither this run nor `previous`
+ * holds (naming the chosen id and the records that were there), and a change of record
  * `refreshChanges` reports against `previous` that the DOI's choice does not resolve, a
  * change of record passing only when the choice names the record kept. Each blocked change
  * is printed with both records, followed by the two lines that would resolve it in the
- * choices file.
+ * choices file. Every list of DOIs it logs or throws is sorted by DOI.
  */
 export async function fetchCitationCache(
   dois: ReadonlyArray<string | null | undefined>,
@@ -797,7 +797,8 @@ export async function fetchCitationCache(
   const chosenFromCache: Array<{ doi: string; record: CitationCacheWork; returned: CitationCacheWork[] }> = [];
   const unavailable: UnavailableChoice[] = [];
   const overrides: Override[] = [];
-  for (const doi of new Set([...records.keys(), ...unique])) {
+  // In DOI order, so the per-DOI lines logged here come out sorted like every other list.
+  for (const doi of [...new Set([...records.keys(), ...unique])].sort()) {
     const ranked = [...(records.get(doi) ?? [])].sort(compareRecords);
     const cached = previous?.works[doi];
     const chosen = choiceFor(doi);
@@ -837,7 +838,7 @@ export async function fetchCitationCache(
     }
   }
   if (notReturned.length > 0) {
-    log(`not returned this run, so the previous record is kept: ${notReturned.join(' ')}`);
+    log(`not returned this run, so the previous record is kept: ${notReturned.sort().join(' ')}`);
   }
   if (chosenFromCache.length > 0) {
     log(
@@ -876,7 +877,7 @@ export async function fetchCitationCache(
     const chosen = choiceFor(c.doi);
     return chosen !== undefined && sameRecord(chosen, c.after.openalexId);
   };
-  const resolved = recordChanges.filter(resolves);
+  const resolved = recordChanges.filter(resolves).sort(byDoi);
   if (resolved.length > 0) {
     log(
       `resolved by ${CHOICES_FILE}, which names the record kept:\n` +
