@@ -131,15 +131,23 @@ test('no control is offered when nothing moves: reduced motion, or no script', a
 
 test('turning reduced motion off after loading with it on moves nothing', async ({ page }) => {
   // The loop never starts on this page view, so no control will ever appear: its
-  // reserved row must not open when the preference changes.
+  // reserved row must not open when the preference changes. Nor may the column change
+  // width, which would move the routes beside it: the reserve that sizes it keeps its
+  // carets under either preference.
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const col = page.locator('.hero .tick-col');
   const before = await col.evaluate((el) => el.getBoundingClientRect().height);
+  const widthBefore = await col.evaluate((el) => el.getBoundingClientRect().width);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(page.locator(BUTTON)).toBeHidden();
   const after = await col.evaluate((el) => el.getBoundingClientRect().height);
   expect(after, `the counter column grew from ${before}px to ${after}px when reduced motion was turned off`).toBe(before);
+  const widthAfter = await col.evaluate((el) => el.getBoundingClientRect().width);
+  expect(widthAfter, `the counter column went from ${widthBefore}px to ${widthAfter}px wide when reduced motion was turned off`).toBe(widthBefore);
 });
 
 test('turning reduced motion on after load pauses the counter and keeps its control, and focus on it', async ({ page }) => {
@@ -150,6 +158,12 @@ test('turning reduced motion on after load pauses the counter and keeps its cont
   await page.goto('./');
   const button = page.locator(BUTTON);
   await expect(button).toBeVisible();
+  // The counter column keeps its width throughout, or the routes beside it move.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  const width = () => page.locator('.hero .tick-col').evaluate((el) => el.getBoundingClientRect().width);
+  const running = await width();
   expect((await textsOver(page, 5000)).size, 'the counter never moved, so stopping it shows nothing').toBeGreaterThan(1);
 
   await button.focus();
@@ -159,11 +173,15 @@ test('turning reduced motion on after load pauses the counter and keeps its cont
   await expect(button).toHaveAccessibleName('Play animations');
   expect([...(await textsOver(page, 8000))], 'the counter kept typing after reduced motion came on').toHaveLength(1);
   expect(await caretStill(page), 'the caret still blinks under reduced motion').toBe(true);
+  const reduced = await width();
+  expect(reduced, `the counter column went from ${running}px to ${reduced}px when reduced motion came on`).toBe(running);
 
   // Turning it off again leaves the pause standing until the reader presses Play.
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect(button).toHaveAccessibleName('Play animations');
   expect([...(await textsOver(page, 4000))], 'turning reduced motion off restarted the counter by itself').toHaveLength(1);
+  const restored = await width();
+  expect(restored, `the counter column went from ${running}px to ${restored}px when reduced motion was turned off`).toBe(running);
 });
 
 test('enabling the control moves nothing: its row is reserved before the script runs', async ({ browser, baseURL }) => {

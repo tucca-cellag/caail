@@ -463,9 +463,11 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
 
   /* Reduced motion: the script never types, so the caret would sit blinking next to a
    * statistic that is not going to change. Remove it entirely rather than leave a
-   * promise the page does not keep. */
+   * promise the page does not keep. Only the live counter's caret, as under Pause below:
+   * the reserve keeps its carets, so the column it sizes keeps its width and the routes
+   * beside it do not move when reduced motion is turned on or off. */
   @media (prefers-reduced-motion: reduce) {
-    .tick-caret { display: none; animation: none; }
+    .tick .tick-caret { display: none; animation: none; }
   }
   /* Paused by the reader: the caret goes for the same reason it goes under reduced motion.
      HeroGraphic reads the same `data-paused` to hold its loops. Only the live counter's
