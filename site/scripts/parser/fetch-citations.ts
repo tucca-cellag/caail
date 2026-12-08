@@ -40,9 +40,10 @@
  *   the DOI's choice names the record the run keeps, and a count that falls on a chosen
  *   record is warned about like any other. A choice also selects that record, on this
  *   run and on every later one until its line is removed: this run's copy when OpenAlex
- *   returned it, else the cache file's copy when that holds the same id; when neither
- *   holds it, the refresh fails naming the DOI and the chosen id, so a record nobody
- *   checked never lands. Wherever a choice keeps a record other than the
+ *   returned it, else the cache file's copy when that holds the same id, and the run
+ *   then names the records OpenAlex did return for the DOI, or says it returned none;
+ *   when neither holds it, the refresh fails naming the DOI and the chosen id, so a
+ *   record nobody checked never lands. Wherever a choice keeps a record other than the
  *   one `compareRecords` puts first among those OpenAlex returned, every run prints a
  *   warning naming both, so a choice holding a record over a better one is seen. The
  *   error for a blocked change prints, for each DOI, the two lines that would resolve
@@ -635,6 +636,13 @@ function describeOverride(o: Override): string {
   );
 }
 
+/** What OpenAlex returned for a DOI this run, as the run reports it. */
+function describeReturned(returned: readonly CitationCacheWork[]): string {
+  return returned.length > 0
+    ? `OpenAlex returned ${returned.map(describeRecord).join(', ')}`
+    : 'OpenAlex returned no record';
+}
+
 /** A DOI whose choice names a record neither this run nor the cache file on disk holds. */
 type UnavailableChoice = {
   doi: string;
@@ -648,12 +656,8 @@ type UnavailableChoice = {
 
 /** One line naming an unavailable choice, with what the run and the cache did hold. */
 function describeUnavailable(u: UnavailableChoice): string {
-  const returned =
-    u.returned.length > 0
-      ? `OpenAlex returned ${u.returned.map(describeRecord).join(', ')}`
-      : 'OpenAlex returned no record';
   const cached = u.cached ? `cached ${describeRecord(u.cached)}` : 'the cache holds no record';
-  return `  ${u.doi}: chose ${u.chosen}; ${returned}; ${cached}`;
+  return `  ${u.doi}: chose ${u.chosen}; ${describeReturned(u.returned)}; ${cached}`;
 }
 
 /** Order by DOI, for every list the run prints. */
@@ -667,7 +671,8 @@ const byDoi = (a: { doi: string }, b: { doi: string }): number =>
  * Each DOI asked for keeps one record:
  * - with a choice in `choices`, the record that choice names: this run's copy when
  *   OpenAlex returned it, else `previous`'s copy when that holds the same id, which the run
- *   logs; when neither does, the DOI is reported in the error below;
+ *   logs beside the records OpenAlex did return for the DOI (or that it returned none);
+ *   when neither does, the DOI is reported in the error below;
  * - without one, the record `compareRecords` puts first, or, when OpenAlex returned none,
  *   its record from `previous` if it has one, which the run logs; otherwise it is absent
  *   from the cache.
@@ -788,8 +793,8 @@ export async function fetchCitationCache(
   const works: CitationCache['works'] = {};
   // Requested DOIs OpenAlex returned nothing for, kept from `previous` with no choice.
   const notReturned: string[] = [];
-  // Chosen records OpenAlex did not return, kept from `previous`.
-  const chosenFromCache: Array<{ doi: string; record: CitationCacheWork }> = [];
+  // Chosen records OpenAlex did not return, kept from `previous`, with what it did return.
+  const chosenFromCache: Array<{ doi: string; record: CitationCacheWork; returned: CitationCacheWork[] }> = [];
   const unavailable: UnavailableChoice[] = [];
   const overrides: Override[] = [];
   for (const doi of new Set([...records.keys(), ...unique])) {
@@ -814,7 +819,7 @@ export async function fetchCitationCache(
         works[doi] = fresh;
       } else if (cached && sameRecord(cached.openalexId, chosen)) {
         works[doi] = cached;
-        chosenFromCache.push({ doi, record: cached });
+        chosenFromCache.push({ doi, record: cached, returned: ranked });
       } else {
         unavailable.push({ doi, chosen, returned: ranked, cached });
       }
@@ -840,7 +845,7 @@ export async function fetchCitationCache(
         `the cache file on disk is kept:\n` +
         chosenFromCache
           .sort(byDoi)
-          .map((c) => `  ${c.doi}: ${describeRecord(c.record)}`)
+          .map((c) => `  ${c.doi}: ${describeRecord(c.record)}; ${describeReturned(c.returned)}`)
           .join('\n'),
     );
   }

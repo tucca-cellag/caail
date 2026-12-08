@@ -299,11 +299,14 @@ describe('a choice in fetchCitationCache', () => {
     }
   });
 
-  it('keeps the cached copy of the chosen record when OpenAlex does not return it, and names it', async () => {
-    for (const returned of [[w300], []]) {
+  it('keeps the cached copy of the chosen record when OpenAlex does not return it, naming what it did return', async () => {
+    for (const [returned, said] of [
+      [[w300], 'OpenAlex returned https://openalex.org/W300 (cited by 95, 0 references)'],
+      [[], 'OpenAlex returned no record'],
+    ] as const) {
       const logs: string[] = [];
       const cache = await fetchCitationCache(['10.1/dup'], {
-        fetchImpl: openAlex(returned).fetchImpl,
+        fetchImpl: openAlex([...returned]).fetchImpl,
         delayMs: 0,
         log: (m) => logs.push(m),
         previous: cacheWith({ '10.1/dup': work }),
@@ -313,9 +316,12 @@ describe('a choice in fetchCitationCache', () => {
         cache.works,
         `with ${returned.length} other record(s) returned, the chosen record's cached copy must be kept`,
       ).toEqual({ '10.1/dup': entry(work) });
-      expect(logs, 'the run must name the DOI whose chosen record came from the cache').toContain(
+      expect(
+        logs,
+        'the run must name the DOI whose chosen record came from the cache, and what OpenAlex returned for it',
+      ).toContain(
         `${CHOICES} names a record OpenAlex did not return this run, so its copy in the cache ` +
-          'file on disk is kept:\n  10.1/dup: https://openalex.org/W200 (cited by 74, 1 reference)',
+          `file on disk is kept:\n  10.1/dup: https://openalex.org/W200 (cited by 74, 1 reference); ${said}`,
       );
     }
   });
