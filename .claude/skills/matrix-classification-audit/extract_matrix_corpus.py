@@ -387,8 +387,10 @@ def extract_methods(fulltext):
 
     * **No end boundary.** The window is a fixed character count, so a short
       methods section silently absorbs Results, Discussion and References.
-    * **Truncation.** 213 refs (96%) reach the 12,000-char cap and are cut
-      mid-section. Note the count that matters is 213, not the 159 that sit at
+    * **Truncation.** 213 refs (96%) reach the 12,000-char cap before the end
+      of the document, so their text stops wherever the cap falls, which says
+      nothing about where the methods section ends. Note the count that
+      matters is 213, not the 159 that sit at
       exactly 12,000: this function `.strip()`s its return value, so a ref whose
       cut lands next to whitespace ends up at 11,990-11,999 and an `== 12000`
       test misses it.

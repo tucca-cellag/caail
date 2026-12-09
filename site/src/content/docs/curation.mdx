@@ -44,7 +44,7 @@ Each located section records how it was found:
 | `methods_heading` / `methods_end_heading` | the heading the section starts at and the one that ends it, as printed, the second empty when no heading does. `docling` only |
 | `methods_end` | how the section ended: `heading`, at its end heading; `reference-list`, no heading ends it and it stops where a reference list begins; `document-end`, no heading ends it and it runs to the end of the document, including any reference list in a shape the extraction does not recognise. `""` without a `docling` section, and null for a section written before the field existed, which a respan adds |
 | `methods_pages` | the page range occupied. `docling` only |
-| `methods_truncated` | whether the `ftcache` window cut the text short of the section's end. Always false for a `docling` section, which is never cut at a character count; one cut at a reference list drops whatever follows the list instead (see `methods_end`) |
+| `methods_truncated` | `ftcache` only: true when the 12,000-character window ended before the document did, so the text stops mid-document. It says nothing about where the methods section ends. Always false for a `docling` section; one cut at a reference list drops whatever follows the list instead (see `methods_end`) |
 
 Where no section can be located, the fallback is a fixed 12,000-character window from the first methods-like string in a flat text dump. It has a start but no end, so a `ftcache` placement is weaker evidence than a `docling` one, and an `ftcache` record whose strategy is `positional` is the weakest thing in the corpus: no heading was matched, so neither boundary was found.
 
