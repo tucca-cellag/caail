@@ -461,36 +461,58 @@ def write_sections(root, records):
         (Path(root) / "sections" / f"ref-{rec['id']}.json").write_text(json.dumps(rec))
 
 
+def no_exit(fn):
+    """Call a reader's main(), turning a sys.exit inside it into an exception.
+
+    check_call reports an exception as a labelled FAIL and carries on; a bare
+    SystemExit would instead end this file at the first reader that exits,
+    taking every later check with it.
+    """
+    try:
+        return fn()
+    except SystemExit as exc:
+        raise RuntimeError(f"exited with {exc.code!r}") from exc
+
+
 # The matrix-corpus record, through extract_matrix_corpus.main(). Its refs come
 # from Papers.md, so the invented sections are filed under real matrix ids.
 _, CELL_MAP = di.ex.parse_matrix(papers.read_text(encoding="utf-8"))
 CUT, UNRECORDED, NO_SECTION = sorted(CELL_MAP)[:3]
-with tempfile.TemporaryDirectory() as tmp:
-    write_sections(Path(tmp) / "corpus", [
-        section(CUT, OPEN_HEADS, "", "reference-list"),
-        section(UNRECORDED, OPEN_HEADS, "", None)])
-    saved_ex = (sys.argv, di.ex.build_indexes)
-    sys.argv = ["extract_matrix_corpus.py", "--papers", str(papers),
-                "--out", str(Path(tmp) / "out.json"),
-                "--docling-corpus", str(Path(tmp) / "corpus"),
-                "--api", "http://127.0.0.1:9/api",
-                "--zotero-storage", str(Path(tmp) / "no-storage")]
-    di.ex.build_indexes = lambda api, groups: ({}, {})
-    try:
-        # Its run summary is not this test's output.
-        with contextlib.redirect_stdout(io.StringIO()), \
-                contextlib.redirect_stderr(io.StringIO()):
-            di.ex.main()
-    finally:
-        sys.argv, di.ex.build_indexes = saved_ex
-    records = {r["id"]: r for r in
-               json.loads((Path(tmp) / "out.json").read_text())["refs"]}
-check("a record carries its section's end reason",
-      records[CUT]["methods_end"] == "reference-list")
-check("a record whose section predates the field says so (null)",
-      records[UNRECORDED]["methods_end"] is None)
-check("a record with no section has an empty end reason",
-      records[NO_SECTION]["methods_end"] == "")
+records: dict[int, dict] = {}
+
+
+def build_records():
+    with tempfile.TemporaryDirectory() as tmp:
+        write_sections(Path(tmp) / "corpus", [
+            section(CUT, OPEN_HEADS, "", "reference-list"),
+            section(UNRECORDED, OPEN_HEADS, "", None)])
+        saved_ex = (sys.argv, di.ex.build_indexes)
+        sys.argv = ["extract_matrix_corpus.py", "--papers", str(papers),
+                    "--out", str(Path(tmp) / "out.json"),
+                    "--docling-corpus", str(Path(tmp) / "corpus"),
+                    "--api", "http://127.0.0.1:9/api",
+                    "--zotero-storage", str(Path(tmp) / "no-storage")]
+        di.ex.build_indexes = lambda api, groups: ({}, {})
+        try:
+            # Its run summary is not this test's output.
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                no_exit(di.ex.main)
+        finally:
+            sys.argv, di.ex.build_indexes = saved_ex
+        records.update({r["id"]: r for r in
+                        json.loads((Path(tmp) / "out.json").read_text())["refs"]})
+    return True
+
+
+check_call("extract_matrix_corpus.main() builds records from invented sections",
+           build_records)
+check_call("a record carries its section's end reason",
+           lambda: records[CUT]["methods_end"] == "reference-list")
+check_call("a record whose section predates the field says so (null)",
+           lambda: records[UNRECORDED]["methods_end"] is None)
+check_call("a record with no section has an empty end reason",
+           lambda: records[NO_SECTION]["methods_end"] == "")
 
 # The audit. An open span with no end reason is stale on that account alone;
 # a closed span or no span without one, and an open span with one, are not.
@@ -509,33 +531,59 @@ check("the audit lists an open span with no end reason as stale, and only it",
       and "1 section(s) were written under a different rule" in run.stdout
       and len(stale_lines) == 1 and "ref 9201" in stale_lines[0])
 
-# show_headings' end line, for each case a curator can meet.
+# show_headings, for each case a curator can meet: the end line, and whether
+# it tells the reader the stored section is stale and to respan.
 import show_headings
 
+# (id, record, end-line label, stale)
 SHOW_CASES = [
     (9301, section(9301, NO_SPAN_HEADS, "", "", strategy="none"),
-     "(no methods section was located)"),
+     "(no methods section was located)", False),
     (9302, section(9302, OPEN_HEADS, "", "reference-list"),
-     "(no end heading; stops where a reference list begins)"),
+     "(no end heading; stops where a reference list begins)", False),
     (9303, section(9303, OPEN_HEADS, "", "document-end"),
-     "(no end heading; runs to end of document)"),
+     "(no end heading; runs to end of document)", False),
     (9304, section(9304, OPEN_HEADS, "", None),
-     "(no end heading; how it ended is not recorded)"),
-    (9305, section(9305, OPEN_HEADS, "", "heading"), "so it is stale"),
+     "(no end heading; how it ended is not recorded)", True),
+    (9305, section(9305, OPEN_HEADS, "", "heading"), "so it is stale", True),
 ]
+shown: dict[int, str] = {}
+
+
+def run_show(rid):
+    sys.argv = ["show_headings.py", str(rid)]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        no_exit(show_headings.main)
+    shown[rid] = buf.getvalue()
+    return True
+
+
+def end_line(out):
+    return next((ln for ln in out.splitlines() if ln.startswith("end      :")), "")
+
+
+def stale_note(out):
+    return ("NOTE: the stored section" in out
+            and "Run docling_ingest.py --respan" in out)
+
+
 with tempfile.TemporaryDirectory() as tmp:
-    write_sections(Path(tmp) / "docling-corpus", [rec for _, rec, _ in SHOW_CASES])
+    write_sections(Path(tmp) / "docling-corpus", [c[1] for c in SHOW_CASES])
     saved_sh = (sys.argv, show_headings.REPO)
     show_headings.REPO = Path(tmp)
     try:
-        for rid, _, want in SHOW_CASES:
-            sys.argv = ["show_headings.py", str(rid)]
-            buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                show_headings.main()
-            end_line = next((ln for ln in buf.getvalue().splitlines()
-                             if ln.startswith("end      :")), "")
-            check(f"show_headings labels ref {rid}: {want}", want in end_line)
+        for rid, _, want, stale in SHOW_CASES:
+            check_call(f"show_headings runs on ref {rid}",
+                       lambda rid=rid: run_show(rid))
+            check_call(f"show_headings labels ref {rid}: {want}",
+                       lambda rid=rid, want=want: want in end_line(shown[rid]))
+            if stale:
+                check_call(f"show_headings tells the reader to respan ref {rid}",
+                           lambda rid=rid: stale_note(shown[rid]))
+            else:
+                check_call(f"show_headings prints no stale note for ref {rid}",
+                           lambda rid=rid: "NOTE:" not in shown[rid])
     finally:
         sys.argv, show_headings.REPO = saved_sh
 
