@@ -783,10 +783,7 @@ export async function fetchCitationCache(
       );
       records.set(key, list);
     }
-    log(
-      `batch ${n}/${batches}: ${results.length} works ` +
-        `(${records.size} cached so far)`,
-    );
+    log(`batch ${n}/${batches}: ${results.length} works`);
     if (i + BATCH_SIZE < unique.length) await sleep(delayMs);
   }
 
