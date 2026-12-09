@@ -226,7 +226,7 @@ describe('curation page: the local-corpus snapshot', () => {
   const noPdf = () => num(page, /PDF not held \| (\d+)/, 'no PDF');
 
   it('the published percentage matches the count printed beside it', () => {
-    // `| Read a located methods section | 226 (99%) |` — the 226 is checked against the
+    // `| Read a located methods section | 226 (99%) |`: the 226 is checked against the
     // README and the denominator; the `(99%)` was checked by nothing, because the capture
     // stops at the digits. A re-ingest that moves the count and leaves the percentage passes
     // every other guard in this file and publishes a figure contradicting its own numerator.
