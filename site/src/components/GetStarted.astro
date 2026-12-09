@@ -3,7 +3,8 @@
  * GetStarted — the standalone "Connect your agent" band.
  *
  * The install paths themselves live in SetupTabs, shared with the hero. This file owns
- * only the framing: the heading, the lede, and the section rhythm.
+ * only the framing: the heading, the lede, the closing link to /agent-api/ (the page that
+ * describes what every path ends up reading), and the section rhythm.
  *
  * Tabs rather than a card grid, for a structural reason and not a stylistic one. Four
  * paths with 3, 1, 2 and 1 steps and notes of different lengths can only ever be the same
@@ -21,6 +22,8 @@
  * underline stays precisely so remounting it does not reintroduce the collision.
  */
 import SetupTabs from './SetupTabs.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
 <section class="gs" id="connect">
@@ -39,10 +42,19 @@ import SetupTabs from './SetupTabs.astro';
   <div class="sr sr-d2">
     <SetupTabs idPrefix="gs" />
   </div>
+
+  {/* Here and not inside SetupTabs: the hero renders those tabs too, and this is a
+      pointer for the reader who has seen every path and wants to know what each one
+      ends up reading. It sits outside the panels, so it is the same height on every tab
+      and leaves the section's tab-height reserve alone. The whole line is the link so it
+      never sits as a coloured run inside muted prose. */}
+  <p class="more sr sr-d3"><a href={`${base}/agent-api/`}>What your agent reads: the agent API →</a></p>
 </section>
 
 <style>
   .gs { margin: var(--caail-section-gap) 0 0; }
   .gs h2 { font-size: var(--caail-fs-h2); line-height: 1.1; letter-spacing: -.02em; color: var(--caail-primary); margin: 0 0 var(--caail-space-3); }
   .lede { font-size: var(--caail-fs-base); color: var(--caail-muted); margin: 0 0 var(--caail-space-5); max-width: var(--caail-measure); text-wrap: pretty; }
+  .more { font-size: var(--caail-fs-sm); font-weight: 600; margin: var(--caail-space-4) 0 0; }
+  .more a { color: var(--caail-link); }
 </style>

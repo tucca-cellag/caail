@@ -1,0 +1,92 @@
+---
+title: Agent API
+description: "How CAAIL serves its catalog to AI agents as static JSON: what the files hold, where and on what terms they are served, the order an agent reads them in, and what an answer drawn from them can and cannot show."
+---
+
+import agentIndex from '../../../public/api/index.json';
+import AgentApiEndpoints from '../../components/AgentApiEndpoints.astro';
+import { RATE_LIMIT_SENTENCE, guideEndpoints, proseList, rawApiBase } from '../../lib/agent-api-guide';
+import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from '../../../scripts/parser/corpus-date-format';
+
+{/* These are read from the committed manifest at build time: the corpus date, status,
+    versions, counts and addresses, the license and scope sentences, the endpoint list
+    and each endpoint's note. The prose around them is written by hand. It names a file
+    only where it explains how the files are used, and agent-api-guide.test.ts fails if
+    one of those names is not an endpoint the manifest lists. */}
+
+export const counts = agentIndex.counts;
+export const siteApi = new URL('api/', agentIndex.site).href;
+export const rawApi = rawApiBase(agentIndex.canonical);
+export const paperSections = Object.entries(counts.papersBySection);
+export const startPoints = guideEndpoints(agentIndex.endpoints).filter((e) => e.startHere !== null);
+
+CAAIL publishes its catalog as a set of static JSON files written for AI agents to read. Connect an agent to CAAIL by any of the [setup paths on the home page](/#connect), and these files are what it fetches when you ask it something. This page describes them for the person asking: what they hold, where and on what terms they are served, how an agent is told to read them, and what an answer drawn from them can show.
+
+On CAAIL's side there is nothing to host and nothing to authenticate: each file is served by a plain GET request. What connecting an agent asks of you depends on the setup path you choose. The files are generated from the same records the site's own pages are built from, and are published with the site.
+
+## At a glance
+
+- **Corpus date: {agentIndex.corpusDate}.** It dates {CORPUS_DATE_COVERS}, not {CORPUS_DATE_EXCLUDES}.
+- **Status: {agentIndex.status}.** {agentIndex.placementsUnderReview && <>Matrix placements made before the current review process are being re-checked against the papers' full text. <a href="/curation/">Curation Methodology</a> describes both.</>}
+- **Versions:** API version {agentIndex.apiVersion}, schema version {agentIndex.schemaVersion}. The manifest's `versionNote` says what each one counts and when it changes. If you build something on these files, record the schema version with it.
+- **Terms:** no account and no authentication. {RATE_LIMIT_SENTENCE} [Terms](#terms) covers those and the licenses.
+
+## What the files hold
+
+As of the corpus date:
+
+- **{counts.papersAllSections} references** across {paperSections.length} sections: {proseList(paperSections.map(([name, n]) => `${name} (${n})`))}. {counts.papersMatrixEligible} of them are primary research placed on the matrix of AI method against research area; the others are listed outside it.
+- **A matrix of {counts.matrixTotalCells} cells**, one for each pairing of method and research area. {counts.matrixPopulatedCells} hold at least one indexed paper and {counts.matrixEmptyCells} hold none.
+- **{counts.software} software tools** and **{counts.databases} databases**.
+- **{counts.datasetsTotal} datasets**: {counts.datasetsCurated} curated entries and {counts.datasetsInventoryRows} per-study deposits. A further {counts.datasetsOnRequest} studies whose data are shared only on request are listed too, and are not counted as datasets.
+- **{counts.fieldReportEditions} field-report editions.**
+
+The **{counts.networkSharedAuthorEdges} shared-author links and {counts.networkCitationEdges} citation links** between references, the two edge sets of the [Citation Network](/papers/network/), depend on caches that the corpus date does not date. `network.json`'s `limitsNote` describes them.
+
+## Where they are served
+
+The same files are served from two places:
+
+- On this site, under <code>{siteApi}</code>
+- On GitHub, under <code>{rawApi}</code>
+
+The CAAIL skill sends agents to the GitHub copy. Some agents restrict network access to package managers by default, a list that includes GitHub but not this site.
+
+## Terms
+
+- **Access and rate limits.** Each of CAAIL's own files is a plain GET request that needs no account and no key. {RATE_LIMIT_SENTENCE} GitHub Pages serves this site's copy, and GitHub the other.
+- **One address in the manifest is not CAAIL's.** For the repository activity that [By the Numbers](/by-the-numbers/) reports, the manifest points an agent to GitHub's commits API at <code>{agentIndex.repositoryActivity.url}</code>. That is GitHub's service rather than a CAAIL file, and GitHub rate-limits unauthenticated requests to it.
+- **Licenses.** The manifest states: "{agentIndex.license}" The full license text is in the repository's <a href={`${agentIndex.canonical}/blob/main/LICENSE`}>LICENSE file</a>.
+
+## The files
+
+In the order the manifest lists them. Each name links to the file itself. Under it is a sentence from the note the manifest gives an agent about that file, written to the agent: the note's first sentence, or its second where the note opens with "START HERE", an opening the row shows as a label beside the name. Below that is the whole note, folded.
+
+<AgentApiEndpoints />
+
+## How an agent is told to read them
+
+The manifest's notes and the CAAIL skill give an agent this order:
+
+1. **The manifest first.** `index.json` is small, carries the corpus date and the counts above, and lists every other file.
+2. **A compact index next:** {startPoints.map((e, i) => <>{i === 0 ? '' : i === startPoints.length - 1 ? ' and ' : ', '}<code>{e.path}</code> for {e.startHere}</>)}. Each holds one short row per item it covers, so an agent can see all of those items before it fetches their full records.
+3. **Full records only for what it picked.** The full-record files are large. A fetch tool that summarises a page rather than returning it whole can drop part of one without saying so, which is why the compact indexes exist, and why an agent is asked to check the counts it read against the manifest's.
+4. **Definitions before placements.** `taxonomy.json` says what each method, research area and subject theme means in CAAIL. `openapi.json` describes the shape of every other file.
+
+## What an answer can and cannot show
+
+The manifest states this limit, and an agent is asked to pass it on:
+
+> {agentIndex.scopeNote}
+
+- **The matrix is not the whole library.** Only primary research is placed on the matrix, so the {counts.papersAllSections - counts.papersMatrixEligible} references outside it never appear in an answer drawn from the matrix alone, however closely they bear on a question. `papers-index.json` covers every section, `topics.json` indexes items by subject rather than by matrix cell, and the CAAIL skill asks an agent to search one of them before it reports that CAAIL holds nothing on a subject.
+- **A placement records what a paper did.** It is not a judgement about whether the approach works. How placements are proposed, checked and entered is set out in [Curation Methodology](/curation/).
+- **The files point at sources; they do not replace them.** The summaries in them are short by design. To cite a paper, cite the paper itself; for a tool or a dataset, follow its link to its own home.
+
+## Other ways in
+
+- [Set up an agent](/#connect): the install paths on the home page, from a prompt that lasts one conversation to a skill that persists.
+- [`setup.md`](/setup.md), the install guide an agent follows to set CAAIL up in whichever client it is running in, and the [OpenAPI document](/api/openapi.json), which describes the shape of every other API file. Those two carry the agent-side detail this page leaves out.
+- [`llms.txt`](/llms.txt), an index of this site written for language models, and [`llms-full.txt`](/llms-full.txt), the library's canonical Markdown in one file.
+- The <a href={agentIndex.canonical}>GitHub repository</a>, which holds the sources these files are generated from. The catalog's records are authored there in `site/db/ndjson/`, and the catalog in the library's Markdown is generated from them.
+- If an answer rests on an entry that looks wrong, the [correction form](/report/) reaches the maintainers.
