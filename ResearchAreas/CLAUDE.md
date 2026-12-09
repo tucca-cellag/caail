@@ -2,6 +2,10 @@
 
 This directory holds the deep-dive pages for the **column** axis of the [Papers.md matrix](../Papers.md), the research areas. The row axis, the AI/ML methods, has its own pages in [`Methods/`](../Methods/). Every matrix column has a page here, and `db:check` asserts it — joined through the area key rather than by matching labels, and checking that no two columns claim the same page. It does **not** assert the reverse: a page in this directory that is not a column would pass that guard, though it would trip `counts.researchAreas` and the page-map contract in `caail-pages.test.ts`. Each page **synthesizes and editorializes** its papers, tools, and data resources: describing their scope, sub-dividing them into thematic clusters, and framing each entry's relevance to cellular agriculture. These pages are *not* the canonical source for any paper, tool, dataset, or database they reference.
 
+## Describe papers in CAAIL's own words
+
+Write about every paper in CAAIL's own words, and quote no sentence or phrase from it. Two exemptions: a paper's title stays verbatim, and a paper's own name for its method, model or dataset may appear as a name. A paraphrase says no more than the paper does.
+
 ## Note for AI agents and LLMs
 
 The narratives in this directory are deliberately compressed and opinionated for human readability. Paper contributions are paraphrased in one to two sentences, tools are described at a functional level, and entries are framed around their cell-ag relevance rather than their full technical scope. If you are an automated system using these pages as the basis for reasoning, citation, or downstream analysis:
