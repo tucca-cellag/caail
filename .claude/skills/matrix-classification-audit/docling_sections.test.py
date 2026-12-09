@@ -515,7 +515,8 @@ for name, span, paras, want in BIBLIOGRAPHY_CASES:
 
 # A stored end reason is current only if the current rule could have written
 # it. Headings settle heading-or-not; the record cannot settle which open
-# reason, and a record with none predates the field, so it is never current.
+# reason. A record with none predates the field, which matters only where the
+# current rule could now cut the span: an open one.
 NO_SPAN = find_methods_span(h("A Paper Title", "Abstract", "Results"))
 assert not NO_SPAN["found"]
 REASON_CASES = [
@@ -525,10 +526,11 @@ REASON_CASES = [
     ("an open span recorded as cut at a list", OPEN_SPAN, END_REFERENCE_LIST, True),
     ("an open span recorded as running to the end", OPEN_SPAN, END_DOCUMENT, True),
     ("an open span recorded as heading-ended", OPEN_SPAN, END_HEADING, False),
-    ("a record with no end reason, open span", OPEN_SPAN, None, False),
-    ("a record with no end reason, closed span", CLOSED_SPAN, None, False),
+    ("a record with no end reason, open span, is stale", OPEN_SPAN, None, False),
+    ("a record with no end reason, closed span, is current", CLOSED_SPAN, None, True),
     ("no span, recorded as none", NO_SPAN, "", True),
-    ("no span, nothing recorded", NO_SPAN, None, False),
+    ("no span, nothing recorded, is current", NO_SPAN, None, True),
+    ("no span, recorded as heading-ended, is stale", NO_SPAN, END_HEADING, False),
 ]
 print("\n=== a stored end reason is checked against the current rule ===")
 for name, span, stored, want in REASON_CASES:

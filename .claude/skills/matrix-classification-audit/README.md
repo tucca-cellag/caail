@@ -157,11 +157,13 @@ heading, such as a list of methods references set before the acknowledgements.
 Each section file records which of the three happened as `methods_end`: `heading`,
 `reference-list` or `document-end` (empty when no section was located). A
 `document-end` section can still carry figure captions or back matter. A section written
-before the field existed has none, and `audit_sections.py` and `show_headings.py` report
-it as written under an older rule, because a respan can move its end with every heading
-unchanged. Headings alone settle only whether a heading should have ended a span; whether
-an open span should stop at a reference list depends on its paragraphs, so `--respan` is
-what reports that.
+before the field existed has none. Where no heading ended it, `audit_sections.py` and
+`show_headings.py` report it as written under an older rule, because a respan can now cut
+it at a reference list with every heading unchanged; a heading-ended section, or a record
+with no section, ends the same way under either rule, so a missing field there is not
+reported. Headings alone settle only whether a heading should have ended a span; whether an
+open span should stop at a reference list depends on its paragraphs, so `--respan` is what
+reports that.
 
 **Licensing.** `docling-corpus/` holds full text of works CAAIL may read but may not
 redistribute. It is gitignored and stays local — the *local curation tier* of tucca-cellag/caail-planning#137.

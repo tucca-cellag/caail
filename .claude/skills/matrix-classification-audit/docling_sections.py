@@ -439,11 +439,15 @@ def end_reason_is_current(span, stored):
     open one END_REFERENCE_LIST or END_DOCUMENT, and no span at all records "".
     Which of the two open reasons applies depends on paragraphs a section
     record does not keep, so `docling_ingest.py --respan` is the check for
-    that, and it reports every section whose end reason or text changed. A
-    record with no `methods_end` predates the field and is never current.
+    that, and it reports every section whose end reason or text changed.
+
+    A record with no `methods_end` (None) predates the field. That makes it
+    stale only for an open span, which the current rule may cut at a reference
+    list with every heading unchanged. A span a heading ends, or no span at
+    all, comes out the same under either rule, so there it is current.
     """
     if not span.get("found"):
-        return stored == ""
+        return stored in ("", None)
     if span.get("end") is not None:
-        return stored == END_HEADING
+        return stored in (END_HEADING, None)
     return stored in (END_REFERENCE_LIST, END_DOCUMENT)
