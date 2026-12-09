@@ -17,7 +17,7 @@ ingest is **stdlib-only and zero-token**.
 |---|---|
 | `extract_matrix_corpus.py` | Parses matrix-participating refs out of `Papers.md`, matches each to the Zotero group libraries by DOI, and pulls methods-section text. Prefers a `docling-corpus/` section when one exists and falls back to the flat full-text cache. Emits `matrix-corpus.json` + per-ref files (both gitignored). |
 | `docling_ingest.py` | **Opt-in batch job.** Converts every corpus PDF to a `DoclingDocument` and locates each paper's methods section against its real heading structure. Writes the gitignored `docling-corpus/`. Needs `docling`; resumable. |
-| `docling_sections.py` | Pure function: ordered heading list → the methods span. No Docling, no PDF, no network, so it is unit-testable. |
+| `docling_sections.py` | Pure functions: ordered heading list → the methods span, and, for a span no heading ends, where a reference list inside it begins. No Docling, no PDF, no network, so it is unit-testable. |
 | `docling_ingest.test.py` | Guards what `docling_ingest.py` decides before Docling runs: which suffixes reach the converter, the refused `--file`/`--ref` combinations, and the source each section records. Stdlib only, so CI runs it. |
 | `docling_sections.test.py` | Runs `docling_sections` against real heading lists from the corpus, and shows the old regex failing the same inputs. `python3 …/docling_sections.test.py` |
 | `measure_extraction_quality.py` | Prints how good the extraction currently is, by calling the code being measured rather than restating its rules. Run this instead of trusting any number written down. |
@@ -128,7 +128,20 @@ be finished off.
 Records gain `methods_source` (`docling` / `ftcache`), `methods_strategy`,
 `methods_heading`, `methods_end_heading`, `methods_pages` and `methods_truncated`.
 **Weigh evidence by these**: a `ftcache` section may be cut mid-sentence and may run well
-past the end of the real methods section; a `docling` one does neither.
+past the end of the real methods section; a `docling` one ends at a paragraph boundary,
+as described next.
+
+**How a `docling` section ends.** At the first heading that ends a methods section
+(`methods_end_heading` names it). When none follows, the section runs to the end of the
+document, except that it stops where a sustained run of reference-list entries begins:
+a paper whose bibliography Docling never headed would otherwise hand other papers' method
+names to a classifier as this one's. The trim needs a run of short paragraphs that each
+open with author names and give a year, so a methods section that cites heavily inline is
+left whole, and so is a bibliography Docling merged into long paragraphs. Everything after
+the run goes with it, so where the page layout prints the end of a methods paragraph after
+the list, as ref 72's does, that end is lost. The record does not say which of the two
+happened: an empty `methods_end_heading` means only that no heading ended the section, and
+such a section can still carry figure captions or back matter.
 
 **Licensing.** `docling-corpus/` holds full text of works CAAIL may read but may not
 redistribute. It is gitignored and stays local — the *local curation tier* of tucca-cellag/caail-planning#137.

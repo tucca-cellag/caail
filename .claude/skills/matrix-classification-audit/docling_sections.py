@@ -31,6 +31,10 @@ When no heading matches the methods vocabulary at all, fall back to the span
 between the introduction and the first results-like section, which requires no
 methods vocabulary and handles a paper that simply names its middle section
 something unanticipated.
+
+One rule here reads paragraphs rather than headings: `methods_paragraph_end`,
+which ends a span no heading ends where a reference list begins. It is still
+pure, taking a list of strings, so it is tested the same way.
 """
 import re
 
@@ -310,3 +314,75 @@ def find_methods_span(headings):
 
     return {"found": False, "strategy": "none", "start": None, "end": None,
             "heading": "", "end_heading": ""}
+
+
+# A reference list nothing announces
+# ----------------------------------
+# A span with no end heading runs to the end of the document. Where Docling
+# detected no References heading, the bibliography then arrives inside the
+# methods text: ref 72's span ended mid-reference-list, so a classifier reading
+# it met other papers' method names, quotable as this paper's because the text
+# is genuinely in the document. No heading rule can reach that case, since
+# there is no heading, so this one reads the paragraphs instead.
+#
+# It is deliberately narrow, because cutting text is the riskier direction: a
+# trim that fires on a heavily-citing methods section deletes real methods.
+# Citations in methods prose sit INSIDE sentences ("as in Arlington et al.
+# (2014)"); a reference-list entry is a short paragraph that STARTS with its
+# authors and gives a year. And one entry, or a few, can be a methods section
+# naming its sources, so the cut needs a sustained run of them.
+
+# An entry's opening authors, after an optional entry number ("12.", "[12]"):
+# initials first ("H. J. Klee," or "H. J. Klee et al."), surname first ("Klee,
+# H. J."), or surname then bare initials ("Klee HJ,").
+_ENTRY_START_RE = re.compile(
+    r"(?:\[?\d{1,3}[\].]?\s*)?"
+    r"(?:(?:[A-Z]\.\s*-?\s*)+[A-Z][\w'\u2019-]+(?:\s*,|\s+et\s+al\b)"
+    r"|[A-Z][\w'\u2019-]+\s*,\s*(?:[A-Z]\.\s*-?\s*)+"
+    r"|[A-Z][\w'\u2019-]+\s+[A-Z]{1,3}[,.])")
+_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}[a-z]?\b")
+
+# A paragraph longer than this is not one entry. Docling sets a reference list
+# one entry per item; a paragraph holding several merged entries is not
+# recognised, which leaves the span as it was rather than cutting it wrongly.
+ENTRY_MAX_CHARS = 500
+
+# How many entries in a row make a reference list. A methods section that names
+# its sources does so in sentences, and even a list of tools with citations
+# runs to a handful; a bibliography runs to dozens.
+BIBLIOGRAPHY_RUN = 8
+
+
+def is_reference_entry(text):
+    """True if a paragraph is shaped like one reference-list entry."""
+    t = (text or "").strip()
+    return (0 < len(t) <= ENTRY_MAX_CHARS
+            and bool(_ENTRY_START_RE.match(t))
+            and bool(_YEAR_RE.search(t)))
+
+
+def bibliography_start(paragraphs):
+    """Index of the first of BIBLIOGRAPHY_RUN consecutive entries, or None."""
+    run = 0
+    for i, p in enumerate(paragraphs):
+        run = run + 1 if is_reference_entry(p) else 0
+        if run == BIBLIOGRAPHY_RUN:
+            return i - run + 1
+    return None
+
+
+def methods_paragraph_end(span, paragraphs):
+    """How many of a methods span's paragraphs belong to the section.
+
+    `paragraphs` are the span's text items in reading order, the methods heading
+    first. A span a matched end heading already bounds is returned whole: the
+    rule is for the span that runs to the end of the document. Otherwise the
+    span ends where a sustained reference list begins, and everything after it
+    goes too, which in ref 72 is back matter and a second reference list. That
+    costs a methods sentence the page layout printed after the list, a loss
+    preferred to keeping two lists of other papers' methods.
+    """
+    if span.get("end") is not None:
+        return len(paragraphs)
+    cut = bibliography_start(paragraphs)
+    return len(paragraphs) if cut is None else cut

@@ -20,7 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "zotero-collection-scope"))
 
-from docling_sections import find_methods_span  # noqa: E402
+from docling_sections import (BIBLIOGRAPHY_RUN, find_methods_span,  # noqa: E402
+                              methods_paragraph_end)
 import extract_matrix_corpus as ex  # noqa: E402
 
 FIXTURES = json.load(open(os.path.join(HERE, "testdata", "headings.json")))
@@ -275,6 +276,129 @@ for name, heads, want_start, want_end in SYNTHETIC:
     print(f'         {got["heading"]!r} -> {got["end_heading"]!r}')
     if not ok:
         print(f'    want {want_start!r} -> {want_end!r}')
+
+
+# ---------------------------------------------------------------------------
+# A reference list no heading announces. When no end heading matches, a span
+# runs to the end of the document, and if Docling detected no References
+# heading the bibliography arrives inside the methods text: other papers' method
+# names, quotable as if this paper used them. These are paragraph lists, the
+# span's text items in reading order with the methods heading first. Every
+# author, title and journal below is invented.
+# ---------------------------------------------------------------------------
+
+METHODS_PROSE = [
+    "Materials and Methods",
+    ("Cell culture. Primary myoblasts from an invented donor line were expanded "
+     "on gelatin-coated flasks in a serum-free medium and passaged at 70% "
+     "confluence. Each culture was split into four arms and sampled daily for "
+     "nine days, and the medium was replaced every second day."),
+    ("Model fitting. A gradient-boosted regressor and a Gaussian process were "
+     "trained on the daily cell counts with five-fold cross-validation repeated "
+     "ten times. Hyperparameters were chosen on the training folds only, and "
+     "the held-out fold was scored by root mean squared error."),
+    ("Statistics. Arms were compared with a mixed model holding donor as a "
+     "random effect, and p-values were adjusted for multiple comparisons."),
+]
+
+
+def reference_list(n):
+    """`n` invented reference entries, rotating through four citation styles.
+
+    Rotating means one unrecognised style caps a run at three, so the cases
+    below fail unless every style here is recognised.
+    """
+    out = []
+    for i in range(n):
+        year, vol, page = 1998 + i, 11 + i, 100 + 7 * i
+        out.append([
+            # Initials first, year last in parentheses (the shape ref 72 has).
+            (f"Q. Arlington, T. Vessey, A fixture title number {i}. "
+             f"J. Invented Stud. {vol}, {page}-{page + 9} ({year})."),
+            # The same with "et al." after the first author, which is how most
+            # of ref 72's entries read and which the first version missed.
+            (f"L. Brennagh et al., A fixture title number {i}. "
+             f"Proc. Imag. Soc. {vol}, {page} ({year})."),
+            # Surname first, year after the authors.
+            (f"Okafor, N., & Lindqvist, R. ({year}). A fixture title number {i}. "
+             f"Journal of Made-up Results, {vol}({i + 1}), {page}-{page + 9}."),
+            # Surname then bare initials, year before the volume.
+            (f"Marchetti P, Osei K, Dunlevy A. A fixture title number {i}. "
+             f"Fict Rev. {year};{vol}:{page}-{page + 9}."),
+        ][i % 4])
+    return out
+
+
+# A methods section that cites as densely as a real one does: author-year,
+# numbered and narrative citations, and a long run of short paragraphs that
+# each name a source. None of it is a reference list, so none of it is cut.
+HEAVY_CITING = [
+    "Materials and Methods",
+    ("Media design. The base formulation followed Arlington et al. (2014), "
+     "with the growth factors replaced by recombinant analogues as in earlier "
+     "work (Vessey & Okafor, 2019; Lindqvist, 2020; Marchetti et al., 2021). "
+     "Glucose and glutamine were titrated over the ranges used previously "
+     "[12-15], and the design space was bounded as in Osei (2018) and Dunlevy "
+     "et al. (2022)."),
+    ("Arlington, Vessey and Okafor (2016) introduced the scoring function used "
+     "here, and its weights were taken unchanged from that study."),
+] + [
+    f"Stage {i + 1} used the settings of Okafor et al. ({2008 + i}), as "
+    f"adapted by Lindqvist ({2010 + i})."
+    for i in range(2 * BIBLIOGRAPHY_RUN)
+]
+
+# The span find_methods_span returns when nothing ends the section: a
+# back-matter methods heading with no strong or weak heading after it.
+OPEN_SPAN = find_methods_span(
+    h("A Paper Title", "Introduction", "Results", "Discussion",
+      "Materials and Methods"))
+# ...and one a matched end heading bounds.
+CLOSED_SPAN = find_methods_span(
+    h("A Paper Title", "Introduction", "Materials and Methods", "Results",
+      "Discussion", "References"))
+assert OPEN_SPAN["end"] is None and CLOSED_SPAN["end"] is not None
+
+BACK_MATTER = [("Acknowledgments. We thank an invented core facility for "
+                "imaging time and two anonymous colleagues for comments.")]
+
+# (name, span, paragraphs, expected number of paragraphs kept)
+BIBLIOGRAPHY_CASES = [
+    # (a) The ref 72 shape: methods prose, then a reference list with no
+    # heading before it, running to the end of the document.
+    ("a headingless reference list ends the span",
+     OPEN_SPAN, METHODS_PROSE + reference_list(30), len(METHODS_PROSE)),
+    # ...including when back matter and a second list follow the first, as in
+    # ref 72, where acknowledgements sit between two reference lists.
+    ("the span ends at the first list, not after the back matter",
+     OPEN_SPAN,
+     METHODS_PROSE + reference_list(12) + BACK_MATTER + reference_list(12),
+     len(METHODS_PROSE)),
+    # (b) Dense inline citation is not a reference list.
+    ("a methods section that cites heavily inline is not trimmed",
+     OPEN_SPAN, HEAVY_CITING, len(HEAVY_CITING)),
+    # (c) One entry, or a run one short of the threshold, is not sustained.
+    ("a single trailing entry is not trimmed",
+     OPEN_SPAN, METHODS_PROSE + reference_list(1), len(METHODS_PROSE) + 1),
+    ("a run one short of the threshold is not trimmed",
+     OPEN_SPAN, METHODS_PROSE + reference_list(BIBLIOGRAPHY_RUN - 1),
+     len(METHODS_PROSE) + BIBLIOGRAPHY_RUN - 1),
+    # (d) A span a heading already ends is never touched by this rule.
+    ("a span ended by a matched heading is untouched",
+     CLOSED_SPAN, METHODS_PROSE + reference_list(30),
+     len(METHODS_PROSE) + 30),
+]
+
+print("\n=== a reference list with no heading before it ends the span ===")
+for name, span, paras, want in BIBLIOGRAPHY_CASES:
+    got = methods_paragraph_end(span, paras)
+    ok = got == want
+    if not ok:
+        fails += 1
+    print(f'  [{"PASS" if ok else "FAIL"}] {name}')
+    print(f'         kept {got} of {len(paras)} paragraphs')
+    if not ok:
+        print(f'    want {want}')
 
 print(f'\n{"FAILED" if fails else "OK"}: {fails} failure(s)')
 sys.exit(1 if fails else 0)

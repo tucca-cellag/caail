@@ -49,7 +49,7 @@ sys.path.insert(0, str(HERE.parent / "zotero-collection-scope"))
 import extract_matrix_corpus as ex  # noqa: E402
 import scope  # noqa: E402
 from docling_sections import (AVAILABILITY_HEADING_RE, find_labeled_spans,  # noqa: E402
-                              find_methods_span)
+                              find_methods_span, methods_paragraph_end)
 
 
 def build_converter():
@@ -123,11 +123,14 @@ def collect_headings(doc):
     return out
 
 
-def section_text(doc, span):
+def section_text(doc, span, methods=False):
     """Text of the methods span, resolved against document reading order.
 
     The span indexes the HEADING list, so walk the full item list and collect
     everything from the start heading up to (not including) the end heading.
+    For the methods span (`methods=True`), one that no heading ends also stops
+    where a reference list begins (`methods_paragraph_end`), and its pages and
+    tables are counted over what is kept.
     """
     from docling_core.types.doc import DocItemLabel
 
@@ -141,8 +144,16 @@ def section_text(doc, span):
     end_item = headers[span["end"]] if (
         span["end"] is not None and span["end"] < len(headers)) else len(items)
 
+    span_items = items[start_item:end_item]
+    if methods:
+        texts = [(getattr(it, "text", "") or "").strip() for it in span_items]
+        with_text = [i for i, t in enumerate(texts) if t]
+        keep = methods_paragraph_end(span, [texts[i] for i in with_text])
+        if keep < len(with_text):
+            span_items = span_items[:with_text[keep]]
+
     parts, pages, n_tables = [], [], 0
-    for it in items[start_item:end_item]:
+    for it in span_items:
         if getattr(it, "label", None) == DocItemLabel.TABLE:
             n_tables += 1
         text = (getattr(it, "text", "") or "").strip()
@@ -193,7 +204,8 @@ def write_section(out, rid, doc, path=None, prior_source=None, via=None):
     """
     headings = collect_headings(doc)
     span = find_methods_span(headings)
-    text, p0, p1, n_tables = section_text(doc, span) if span["found"] else ("", None, None, 0)
+    text, p0, p1, n_tables = (section_text(doc, span, methods=True)
+                              if span["found"] else ("", None, None, 0))
 
     # Data- and code-availability statements, each kept separately with its own
     # heading and page, so an accession can be attributed to the statement that
