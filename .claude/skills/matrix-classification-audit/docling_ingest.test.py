@@ -411,7 +411,7 @@ if len(builds) == 1:
     print("  (docling_core is not installed here, so the same checks against a "
           "real DoclingDocument did not run)")
 
-print("\n=== --respan reports a moved end, not only a changed strategy ===")
+print("\n=== section_changes, which --respan prints, reports a moved end ===")
 OLD = {"strategy": "explicit", "heading": "Methods", "methods_text": "a\nb\nc"}
 NEW = {"strategy": "explicit", "heading": "Methods", "methods_text": "a",
        "methods_end": "reference-list"}
