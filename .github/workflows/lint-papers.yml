@@ -257,8 +257,10 @@ jobs:
 
       # The ingest's one-file entry point (--file PATH --ref N), which the shared
       # intake calls with Europe PMC JATS. Docling is not installed here, so this
-      # covers what is decided before conversion: the suffix gate, the refused
-      # argument combinations, and each section's recorded source.
+      # covers what is decided without converting anything: the suffix gate, the
+      # refused argument combinations, each section's recorded source, and how
+      # write_section cuts a methods span at a reference list and records why, on a
+      # stand-in document.
       - name: Ingest entry-point tests
         run: python3 .claude/skills/matrix-classification-audit/docling_ingest.test.py
 

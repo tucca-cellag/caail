@@ -216,7 +216,7 @@ describe('curation page: the topic-lead wording the homepage and Topics hub shar
 });
 
 describe('curation page: the local-corpus snapshot', () => {
-  const bounded = () => num(page, /Read a bounded methods section \| ([\d,]+)/, 'bounded');
+  const usable = () => num(page, /Read a located methods section \| ([\d,]+)/, 'usable');
   const explicit = () =>
     num(page, /located from an explicit methods heading \| ([\d,]+)/, 'explicit');
   const positional = () =>
@@ -226,17 +226,17 @@ describe('curation page: the local-corpus snapshot', () => {
   const noPdf = () => num(page, /PDF not held \| (\d+)/, 'no PDF');
 
   it('the published percentage matches the count printed beside it', () => {
-    // `| Read a bounded methods section | 226 (99%) |` — the 226 is checked against the
+    // `| Read a located methods section | 226 (99%) |` — the 226 is checked against the
     // README and the denominator; the `(99%)` was checked by nothing, because the capture
     // stops at the digits. A re-ingest that moves the count and leaves the percentage passes
     // every other guard in this file and publishes a figure contradicting its own numerator.
     const denominator = num(page, /Of the ([\d,]+) matrix references held at that date/, 'denominator');
-    const pct = num(page, /Read a bounded methods section \| [\d,]+ \((\d+)%\)/, 'bounded pct');
+    const pct = num(page, /Read a located methods section \| [\d,]+ \((\d+)%\)/, 'usable pct');
     expect(
       pct,
-      `page says ${pct}% but ${bounded()} of ${denominator} is ` +
-        `${Math.round((bounded() / denominator) * 100)}%`,
-    ).toBe(Math.round((bounded() / denominator) * 100));
+      `page says ${pct}% but ${usable()} of ${denominator} is ` +
+        `${Math.round((usable() / denominator) * 100)}%`,
+    ).toBe(Math.round((usable() / denominator) * 100));
   });
 
   it('the table sums to its own stated denominator', () => {
@@ -247,15 +247,15 @@ describe('curation page: the local-corpus snapshot', () => {
     const denominator = num(page, /Of the ([\d,]+) matrix references held at that date/, 'denominator');
     // NOTE THE TWO POPULATIONS, because a failure here reads like a transcription slip and may
     // not be one. `explicit` and `positional` are strategy counts over every located section;
-    // `bounded` is the count at or above 400 characters. They are equal today only because no
+    // `usable` is the count at or above 400 characters. They are equal today only because no
     // section is located-but-short. The first one that is makes this fail legitimately, and the
     // fix is to reword the table rather than to "correct" a number.
     expect(
       explicit() + positional(),
       'strategy counts no longer sum to the usable count: a section is located but under 400 ' +
         'characters, so the table needs rewording rather than a corrected figure',
-    ).toBe(bounded());
-    expect(bounded() + noSection() + noPdf()).toBe(denominator);
+    ).toBe(usable());
+    expect(usable() + noSection() + noPdf()).toBe(denominator);
   });
 
   it('agrees with the same run as transcribed in the extraction skill README', () => {
@@ -266,7 +266,7 @@ describe('curation page: the local-corpus snapshot', () => {
 
     expect(r(/(\d+) located from an explicit methods/, 'explicit')).toBe(explicit());
     expect(r(/and (\d+) from the introduction-to-results span/, 'positional')).toBe(positional());
-    expect(r(/(\d+) usable at 400 characters/, 'usable')).toBe(bounded());
+    expect(r(/(\d+) usable at 400 characters/, 'usable')).toBe(usable());
     expect(r(/\*\*Unresolved, matrix-participating: (\d+)\*\*/, 'unresolved')).toBe(noSection());
 
     // Captured and compared numerically, NOT `toContain`. A substring test passes on a
@@ -294,7 +294,7 @@ describe('curation page: the local-corpus snapshot', () => {
     // nothing in the repo can recompute it, but it cannot exceed the usable count.
     const over = num(skillReadme, /of which ([\d,]+) exceed the old/, 'README over-window');
     expect(over).toBeGreaterThan(0);
-    expect(over, 'more sections exceed the old window than are usable at all').toBeLessThanOrEqual(bounded());
+    expect(over, 'more sections exceed the old window than are usable at all').toBeLessThanOrEqual(usable());
 
     const date = grab(page, /\*\*Measured (\d{4}-\d{2}-\d{2})\.\*\*/, 'page snapshot date');
     expect(skillReadme, 'the two snapshots claim different dates').toContain(
