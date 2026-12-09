@@ -31,8 +31,7 @@
  *   DOI, and a swap to a stub record is one. The guard does not prefer the cached
  *   record.
  * - A `cited_by_count` cut sharply on the record kept before does not stop the refresh:
- *   the run prints a warning naming the DOI, the record and both counts, and writes the
- *   new count.
+ *   the run prints a warning naming the DOI, the record and both counts.
  * - A curator resolves a change of record in the committed choices file,
  *   citation-choices.json (`loadCitationChoices`): one JSON object mapping a DOI,
  *   written as doiKey writes it, to the OpenAlex work id the curator checked. A choice
@@ -142,7 +141,7 @@ const BATCH_DELAY_MS = 1100;
  * The smallest fall in a DOI's `cited_by_count`, against the cache file on disk (normally
  * the committed one), that the run warns about, provided the new count is also under half
  * the old one. Both conditions together pass small movements in a count without a word and
- * name a sharp one. A sharp fall only warns: the new count is written. (A change of kept
+ * name a sharp one. A sharp fall only warns. (A change of kept
  * record is what fails the refresh, whatever the counts, unless the DOI's choice names the
  * record kept.)
  */
@@ -871,7 +870,7 @@ export async function fetchCitationCache(
   if (drops.length > 0) {
     log(
       `WARNING: cited_by_count fell by ${DROP_MIN} or more, to under half, for ` +
-        `${drops.length} DOI(s) whose record is unchanged, so the new count is written. ` +
+        `${drops.length} DOI(s) whose record is unchanged. ` +
         `Check each on OpenAlex:\n` +
         drops.map(describeDrop).join('\n'),
     );

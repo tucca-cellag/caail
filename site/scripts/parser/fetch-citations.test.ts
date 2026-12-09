@@ -699,7 +699,7 @@ describe('a whole run (runFetchCitations)', () => {
   /** The warning a fall from 74 to 2 on `work`'s unchanged record prints, as `out` holds it. */
   const DROP_WARNING =
     '  WARNING: cited_by_count fell by 5 or more, to under half, for 1 DOI(s) whose record is ' +
-    'unchanged, so the new count is written. Check each on OpenAlex:\n' +
+    'unchanged. Check each on OpenAlex:\n' +
     '  10.1/dup: https://openalex.org/W200, cited by 74 -> 2';
 
   it('writes the new count of an unchanged record whose count fell sharply, warning with both counts', async () => {
