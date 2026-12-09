@@ -290,7 +290,7 @@ export function extractReports(path: string): ReportRaw[] {
 /** The heading of a page's list of studies whose data are shared only on request (tucca-cellag/caail-planning#750). */
 export { ON_REQUEST_HEADING };
 /** That list's columns, in the order db:emit writes them. */
-export const ON_REQUEST_COLUMNS: readonly string[] = ['Study', 'Paper', 'Data availability statement'];
+export const ON_REQUEST_COLUMNS: readonly string[] = ['Study', 'Paper', 'Data availability'];
 
 /** One study as a page's `## Data on request` table holds it. */
 export interface OnRequestTableRow { study: string; doi: string; statement: string; }

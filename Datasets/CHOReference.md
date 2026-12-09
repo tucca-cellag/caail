@@ -46,7 +46,7 @@ Uptake and secretion rates from a CHO-VRC01 flux study spanning fed-batch and pe
 
 Studies whose own data availability statement says their data are shared only on request. They have no public deposit or supplementary results table, so they are not counted as datasets; they are listed so the work stays findable.
 
-| Study | Paper | Data availability statement |
+| Study | Paper | Data availability |
 |---|---|---|
 | Pseudo Perfusion of Chinese Hamster Ovary (CHO) Cells as a Reliable Platform for Data Generation to Model and Guide Continuous Perfusion Biomanufacturing (Malinov et al. 2026) | [DOI](https://doi.org/10.1002/bit.70190) | Data shared on reasonable request. |
 | Comprehensive modeling of cell culture profile using Raman spectroscopy and machine learning (Tanemura et al. 2023) | [DOI](https://doi.org/10.1038/s41598-023-49257-0) | Data shared by the corresponding author on reasonable request; further data are in the article's supplementary material. |
