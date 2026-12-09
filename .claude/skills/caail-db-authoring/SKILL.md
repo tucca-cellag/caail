@@ -52,6 +52,12 @@ every new/changed entry through the read-only reviewer subagents (`caail-citatio
 `caail-claim-reviewer`, `caail-classification-reviewer`) before commit, exactly as the
 Markdown-era workflow did.
 
+**Describe papers in CAAIL's own words.** Every entry body, summary, curated description and
+Data on request statement says what a paper says in CAAIL's own words, and quotes no sentence or
+phrase from it. Two exemptions: a paper's title stays verbatim (in a citation or a Study cell), and
+a paper's own name for its method, model or dataset may appear as a name. A paraphrase says no more
+than the paper does.
+
 ## What lives where
 
 | Content | `items.type` | frozen id | detail table(s) | generated file |
