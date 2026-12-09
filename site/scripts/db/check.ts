@@ -580,8 +580,8 @@ export const INVENTORY_CELLS_LABEL =
 export const ON_REQUEST_LABEL =
   'datasets_on_request: every row has a bare DOI that fits a link and that no inventory row\'s Paper ' +
   'cell links and no curated entry\'s doi or heading link names, a non-Benchmarks dataset page, a study and a ' +
-  'statement that fit a table cell, a statement that renders as stored, and an ordinal counting its page\'s ' +
-  'list from 0';
+  'statement that fit a table cell, a statement that renders as stored and is not wrapped in quote marks, ' +
+  'and an ordinal counting its page\'s list from 0';
 
 /**
  * The accession families `ACCESSION_SOURCE` admits, as a curator reads them (`GSE…, PRJ…, E-MTAB-…`):
@@ -852,17 +852,20 @@ export const ZENODO_TWO_WAYS_LABEL =
 
 /**
  * A statement stored inside its own quotes: it opens and closes with a mark of one family,
- * matched or not. Double (`"` `“` `”` `„` `«` `»`): only when no other double mark sits inside,
- * since `"Raw" counts and "processed"` is the paper's own quoting. Single (`'` `‘` `’` `‚`):
- * whatever sits inside, since an inner single mark is nearly always an apostrophe
- * (`‘The study’s data …’`).
+ * matched or not. The list states each study's data availability in CAAIL's own words, and a
+ * statement wrapped in quote marks would present itself on the page as a quotation. Double
+ * (`"` `“` `”` `„` `«` `»`): only when no other double mark sits inside, since
+ * `"Raw" counts and "processed"` marks two words, a name for example, rather than wrapping the
+ * whole. Single (`'` `‘` `’` `‚`): whatever sits inside, since an inner single mark is nearly
+ * always an apostrophe (`‘The study’s data …’`).
  */
 const WRAPPED_IN_QUOTES = /^(?:["“”„«][^"“”„«»]*["“”»]|['‘’‚].*['’‘])$/s;
 
 /**
- * Whether a statement renders as the words stored. db:emit writes it into a table cell between
- * straight quotes, so that cell is parsed with GFM (remark-gfm, the Markdown GitHub and the
- * site share) and must come back as the same text holding no raw HTML. The test is whether
+ * Whether a statement renders as the words stored. db:emit writes it into a table cell as
+ * stored, with nothing around it, so that cell is parsed with GFM (remark-gfm, the Markdown
+ * GitHub and the site share) and must come back as the same text holding no raw HTML. The
+ * cell is trimmed, so a statement that starts or ends with whitespace fails. The test is whether
  * the rendered text changes: any Markdown or HTML that alters it fails (emphasis, code, a
  * backslash escape, an entity reference that decodes, a link, a reference the page defines,
  * among others), since the page would then show different words or markup from the ones the
@@ -879,13 +882,12 @@ const WRAPPED_IN_QUOTES = /^(?:["“”„«][^"“”„«»]*["“”»]|['‘
  * page and as plain text anywhere else.
  */
 export function statementRendersAsStored(statement: string, definitions = ''): boolean {
-  const cell = `"${statement}"`;
-  const table = parseMarkdown(`| s |\n|---|\n| ${cell} |\n\n${definitions}`).children[0];
+  const table = parseMarkdown(`| s |\n|---|\n| ${statement} |\n\n${definitions}`).children[0];
   const node = table?.type === 'table' ? table.children[1]?.children[0] : undefined;
   if (!node) return false;
   let html = false;
   visit(node, 'html', () => { html = true; });
-  return !html && mdastToString(node) === cell;
+  return !html && mdastToString(node) === statement;
 }
 
 /**
@@ -912,10 +914,12 @@ export function pageDefinitions(src: string): string {
  * trailing whitespace, since the page's table trims its cells and the stored row would then
  * never match the page.
  *
- * The statement is the paper's own words, served verbatim by the API and written raw into the
- * page, so it must also render there as stored (`statementRendersAsStored`), and must not be
- * stored as one quoted span (`WRAPPED_IN_QUOTES`), since the page adds a pair and would show
- * two. A statement that only starts or ends with a quoted word passes.
+ * The statement is a short line in CAAIL's own words saying what the paper's data availability
+ * statement says, served as stored by the API and written raw into the page, so it must also
+ * render there as stored (`statementRendersAsStored`), must not start or end with whitespace,
+ * which the page's table trims away, and must not be stored as one quoted span
+ * (`WRAPPED_IN_QUOTES`), which the page would show as a quotation. A statement that only starts
+ * or ends with a quoted word passes.
  *
  * Ordinals count each page's list from 0 in table order, which is what `db:bootstrap` writes
  * from the pages, so adding a row to one page renumbers no other. A hand-typed ordinal that
@@ -979,8 +983,10 @@ export function checkOnRequest(db: Db, repoRoot: string = REPO_ROOT): CheckResul
     if (!r.study.trim() || unsafe(r.study)) problems.push(`${r.doi}: study is empty or holds a | or line break`);
     else if (r.study !== r.study.trim()) problems.push(`${r.doi}: study starts or ends with whitespace, which the page's table trims away`);
     if (!r.statement.trim() || unsafe(r.statement)) problems.push(`${r.doi}: statement is empty or holds a | or line break`);
-    else if (WRAPPED_IN_QUOTES.test(r.statement)) {
-      problems.push(`${r.doi}: statement is stored inside its own quotes, and the page adds a pair, so it would show two`);
+    else if (r.statement !== r.statement.trim()) {
+      problems.push(`${r.doi}: statement starts or ends with whitespace, which the page's table trims away`);
+    } else if (WRAPPED_IN_QUOTES.test(r.statement)) {
+      problems.push(`${r.doi}: statement is stored inside its own quotes, so the page would show it as a quotation; state it in CAAIL's own words, unquoted`);
     } else if (!statementRendersAsStored(r.statement, definitions.get(r.page))) {
       problems.push(`${r.doi}: statement holds Markdown or HTML, so the page would show different words or markup from the ones the API serves`);
     }

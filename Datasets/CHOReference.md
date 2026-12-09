@@ -48,8 +48,8 @@ Studies whose own data availability statement says their data are shared only on
 
 | Study | Paper | Data availability statement |
 |---|---|---|
-| Pseudo Perfusion of Chinese Hamster Ovary (CHO) Cells as a Reliable Platform for Data Generation to Model and Guide Continuous Perfusion Biomanufacturing (Malinov et al. 2026) | [DOI](https://doi.org/10.1002/bit.70190) | "Data will be made available upon reasonable request." |
-| Comprehensive modeling of cell culture profile using Raman spectroscopy and machine learning (Tanemura et al. 2023) | [DOI](https://doi.org/10.1038/s41598-023-49257-0) | "The data that support the findings of this study are available from the corresponding author upon reasonable request. Additional data are available in the supplementary material of this article." |
+| Pseudo Perfusion of Chinese Hamster Ovary (CHO) Cells as a Reliable Platform for Data Generation to Model and Guide Continuous Perfusion Biomanufacturing (Malinov et al. 2026) | [DOI](https://doi.org/10.1002/bit.70190) | Data shared on reasonable request. |
+| Comprehensive modeling of cell culture profile using Raman spectroscopy and machine learning (Tanemura et al. 2023) | [DOI](https://doi.org/10.1038/s41598-023-49257-0) | Data shared by the corresponding author on reasonable request; further data are in the article's supplementary material. |
 
 ## Further reading
 

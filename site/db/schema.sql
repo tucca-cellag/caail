@@ -158,7 +158,7 @@ CREATE TABLE datasets_on_request (
   doi       TEXT PRIMARY KEY,          -- the paper's bare lowercase DOI
   page      TEXT NOT NULL,             -- dataset page basename ('Cow', 'CHOReference')
   study     TEXT NOT NULL,             -- the Study cell: the study as a reader names it, with authors and year
-  statement TEXT NOT NULL,             -- the paper's own data availability statement, verbatim, without quotes
+  statement TEXT NOT NULL,             -- what the paper's data availability statement says, in CAAIL's own words, unquoted
   ordinal   INTEGER NOT NULL           -- place in its page's table, counting from 0
 );
 

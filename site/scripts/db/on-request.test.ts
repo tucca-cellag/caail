@@ -25,7 +25,7 @@ import { cellText } from '../parser/dataset-inventory.js';
 import { buildOnRequestStudies, onRequestDrift, readOnRequestRows } from '../parser/datasets-on-request.js';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-onreq-'));
-const ROW = { doi: '10.1000/abc', study: 'A study (Author et al. 2024)', statement: 'Data will be made available on request.' };
+const ROW = { doi: '10.1000/abc', study: 'A study (Author et al. 2024)', statement: 'Data shared on request.' };
 
 /** An empty DB holding only the given on-request rows for a page. */
 function dbWith(page: string, rows: { doi: string; study: string; statement: string }[]): Db {
@@ -50,18 +50,18 @@ describe('emitDatasetPage: the Data on request section', () => {
     const out = emitFixture('Fresh', '# Fresh\n\nIntro.\n\n## Further reading\n\n- a link\n', [ROW]);
     expect(out.indexOf(`## ${ON_REQUEST_HEADING}`)).toBeGreaterThan(out.indexOf('Intro.'));
     expect(out.indexOf(`## ${ON_REQUEST_HEADING}`)).toBeLessThan(out.indexOf('## Further reading'));
-    expect(out).toContain('| A study (Author et al. 2024) | [DOI](https://doi.org/10.1000/abc) | "Data will be made available on request." |');
+    expect(out).toContain('| A study (Author et al. 2024) | [DOI](https://doi.org/10.1000/abc) | Data shared on request. |');
   });
 
   it('closes the page with the section when there is no ## Further reading', () => {
     const out = emitFixture('NoFooter', '# NoFooter\n\nIntro.\n', [ROW]);
-    expect(out.trimEnd().endsWith('| "Data will be made available on request." |')).toBe(true);
+    expect(out.trimEnd().endsWith('| Data shared on request. |')).toBe(true);
   });
 
   it('replaces the table and keeps the prose between the heading and the table', () => {
     const page =
       '# Kept\n\n## Data on request\n\nA curator\'s own lede.\n\n| Study | Paper | Data availability statement |\n|---|---|---|\n' +
-      '| Old study | [DOI](https://doi.org/10.1000/old) | "Old." |\n\n## Further reading\n\n- a link\n';
+      '| Old study | [DOI](https://doi.org/10.1000/old) | Old. |\n\n## Further reading\n\n- a link\n';
     const out = emitFixture('Kept', page, [ROW]);
     expect(out).toContain('A curator\'s own lede.');
     expect(out).not.toContain('Old study');
@@ -71,7 +71,7 @@ describe('emitDatasetPage: the Data on request section', () => {
   it('removes the whole section when the page has no rows left, and leaves a page without one untouched', () => {
     const page =
       '# Gone\n\n## Data on request\n\nLede.\n\n| Study | Paper | Data availability statement |\n|---|---|---|\n' +
-      '| Old study | [DOI](https://doi.org/10.1000/old) | "Old." |\n\n## Further reading\n\n- a link\n';
+      '| Old study | [DOI](https://doi.org/10.1000/old) | Old. |\n\n## Further reading\n\n- a link\n';
     const out = emitFixture('Gone', page, []);
     expect(out).not.toContain(ON_REQUEST_HEADING);
     expect(out).not.toContain('Lede.');
@@ -88,7 +88,7 @@ describe('emitDatasetPage: the Data on request section', () => {
   });
 });
 
-describe('edges: entry counting, verbatim text, row order, placement, drift and held DOIs', () => {
+describe('edges: entry counting, stored text, row order, placement, drift and held DOIs', () => {
   it('never counts the list\'s heading, or a ### under it, as a dataset entry, on Benchmarks or any page', () => {
     expect(isEntryHeading('Benchmarks', 'Data on request', '')).toBe(false);
     expect(isEntryHeading('Benchmarks', 'data on Request', '')).toBe(false);
@@ -96,11 +96,18 @@ describe('edges: entry counting, verbatim text, row order, placement, drift and 
     expect(isEntryHeading('Cow', 'An atlas', 'Featured atlases')).toBe(true);
   });
 
-  it('keeps a statement verbatim through emit and read-back, email addresses, URLs and underscores included', () => {
+  it('keeps a statement as stored through emit and read-back, email addresses, URLs and underscores included', () => {
     const rows = [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }];
-    const src = join(TMP, 'Verbatim.md');
-    writeFileSync(src, emitFixture('Verbatim', '# Verbatim\n\n## Further reading\n\n- a link\n', rows));
+    const src = join(TMP, 'AsStored.md');
+    writeFileSync(src, emitFixture('AsStored', '# AsStored\n\n## Further reading\n\n- a link\n', rows));
     expect(extractOnRequest(src)).toEqual(rows);
+  });
+
+  it('writes the statement into its cell with no quote marks around it', () => {
+    const out = emitFixture('Unquoted', '# Unquoted\n\n## Further reading\n\n- a link\n', [ROW]);
+    const row = out.split('\n').find((l) => l.includes(ROW.doi))!;
+    expect(row.endsWith(`| ${ROW.statement} |`)).toBe(true);
+    expect(row).not.toContain(`"${ROW.statement}"`);
   });
 
   it('orders rows that share an ordinal by DOI, so every run emits one order', () => {
@@ -117,7 +124,7 @@ describe('edges: entry counting, verbatim text, row order, placement, drift and 
   it('regenerates an existing section where it stands rather than adding a second, and finds a footer in any case', () => {
     const after =
       '# After\n\n## Further reading\n\n- a link\n\n## Data on request\n\n| Study | Paper | Data availability statement |\n' +
-      '|---|---|---|\n| Old | [DOI](https://doi.org/10.1000/old) | "Old." |\n';
+      '|---|---|---|\n| Old | [DOI](https://doi.org/10.1000/old) | Old. |\n';
     expect(emitFixture('After', after, [ROW]).match(/## Data on request/g)).toHaveLength(1);
     const capital = emitFixture('Capital', '# Capital\n\n## Further Reading\n\n- a link\n', [ROW]);
     expect(capital.indexOf('## Data on request')).toBeLessThan(capital.indexOf('## Further Reading'));
@@ -180,7 +187,7 @@ describe('edges: entry counting, verbatim text, row order, placement, drift and 
 
 describe('one section per page, one page per study', () => {
   const TABLE = '| Study | Paper | Data availability statement |\n|---|---|---|\n';
-  const line = (doi: string) => `| S | [DOI](https://doi.org/${doi}) | "Ask." |\n`;
+  const line = (doi: string) => `| S | [DOI](https://doi.org/${doi}) | Ask. |\n`;
 
   it('refuses a second section, in extract and in emit, and a DOI listed twice in one table', () => {
     const two = `# Two\n\n## Data on request\n\n${TABLE}${line('10.1000/a')}\n## Data on request\n\n${TABLE}${line('10.1000/b')}`;
@@ -210,9 +217,9 @@ describe('one section per page, one page per study', () => {
   });
 
   it('has db:emit refuse a section whose shape was changed by hand, rather than overwrite it', () => {
-    const renamed = `# Renamed\n\n## Data on request\n\n| Study | Paper | Note |\n|---|---|---|\n| S | [DOI](https://doi.org/10.1000/a) | "Ask." |\n`;
+    const renamed = `# Renamed\n\n## Data on request\n\n| Study | Paper | Note |\n|---|---|---|\n| S | [DOI](https://doi.org/10.1000/a) | Ask. |\n`;
     expect(() => emitFixture('Renamed', renamed, [ROW])).toThrow(/columns are/);
-    const extra = `# Extra\n\n## Data on request\n\n${TABLE}| S | [DOI](https://doi.org/10.1000/a) | "Ask." | a note |\n`;
+    const extra = `# Extra\n\n## Data on request\n\n${TABLE}| S | [DOI](https://doi.org/10.1000/a) | Ask. | a note |\n`;
     expect(() => emitFixture('Extra', extra, [ROW])).toThrow(/row 1 has 4 cells/);
   });
 
@@ -259,15 +266,26 @@ describe('extractOnRequest', () => {
     expect(extractOnRequest(src)).toBeNull();
   });
 
-  it('refuses a table it would not write: wrong columns, a Paper cell that is not a DOI link, an unquoted statement', () => {
+  it('refuses a table it would not write: wrong columns, a Paper cell that is not a DOI link, an empty statement', () => {
     expect(() => extractOnRequest(page('| Study | Data | Note |\n|---|---|---|\n| a | b | c |'))).toThrow(/columns/);
-    expect(() => extractOnRequest(page('| Study | Paper | Data availability statement |\n|---|---|---|\n| a | https://doi.org/10.1/x | "s" |')))
+    expect(() => extractOnRequest(page('| Study | Paper | Data availability statement |\n|---|---|---|\n| a | https://doi.org/10.1/x | s |')))
       .toThrow(/row 1/);
-    expect(() => extractOnRequest(page('| Study | Paper | Data availability statement |\n|---|---|---|\n| a | [DOI](https://doi.org/10.1/x) | s |')))
-      .toThrow(/row 1/);
+    expect(() => extractOnRequest(page('| Study | Paper | Data availability statement |\n|---|---|---|\n| a | [DOI](https://doi.org/10.1/x) |  |')))
+      .toThrow(/row 1 is not "\| study \| \[DOI\]\(https:\/\/doi\.org\/…\) \| statement \|"/);
     expect(() => extractOnRequest(page('Prose but no table.'))).toThrow(/no table/);
-    expect(() => extractOnRequest(page('| Study | Paper | Data availability statement |\n|---|---|---|\n| a | [DOI](https://doi.org/10.1/x) | "s" | extra |')))
+    expect(() => extractOnRequest(page('| Study | Paper | Data availability statement |\n|---|---|---|\n| a | [DOI](https://doi.org/10.1/x) | s | extra |')))
       .toThrow(/row 1 has 4 cells/);
+  });
+
+  it('reads an unquoted statement as written, and a quoted one with its quote marks, for db:check to refuse', () => {
+    const head = '| Study | Paper | Data availability statement |\n|---|---|---|\n';
+    expect(extractOnRequest(page(`${head}| a | [DOI](https://doi.org/10.1/x) | Data shared on request. |`)))
+      .toEqual([{ study: 'a', doi: '10.1/x', statement: 'Data shared on request.' }]);
+    const [quoted] = extractOnRequest(page(`${head}| a | [DOI](https://doi.org/10.1/x) | "Data shared on request." |`))!;
+    expect(quoted!.statement).toBe('"Data shared on request."');
+    const r = result(dbWith('Cow', [{ ...ROW, statement: quoted!.statement }]));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain(`${ROW.doi}: statement is stored inside its own quotes`);
   });
 });
 
@@ -277,7 +295,7 @@ describe('seedOnRequest and checkOnRequest', () => {
     mkdirSync(join(root, 'Datasets'));
     writeFileSync(join(root, 'Datasets', 'Cow.md'),
       '# Cow\n\n## Data on request\n\n| Study | Paper | Data availability statement |\n|---|---|---|\n' +
-      '| One | [DOI](https://doi.org/10.1000/one) | "Ask." |\n| Two | [DOI](https://doi.org/10.1000/two) | "Ask too." |\n');
+      '| One | [DOI](https://doi.org/10.1000/one) | Ask. |\n| Two | [DOI](https://doi.org/10.1000/two) | Ask too. |\n');
     const db = openDb();
     expect(seedOnRequest(db, root)).toBe(2);
     expect(db.prepare('SELECT doi,page,study,statement,ordinal FROM datasets_on_request ORDER BY ordinal').all()).toEqual([
@@ -306,6 +324,15 @@ describe('seedOnRequest and checkOnRequest', () => {
       expect(r.ok, why).toBe(false);
       expect(r.detail, why).toContain(row.doi);
     }
+  });
+
+  it('refuses a statement that starts or ends with whitespace, which the page\'s table trims away', () => {
+    for (const statement of [' Data shared on request.', 'Data shared on request. ', '\tData shared on request.']) {
+      const r = result(dbWith('Cow', [{ ...ROW, statement }]));
+      expect(r.ok, JSON.stringify(statement)).toBe(false);
+      expect(r.detail, JSON.stringify(statement)).toContain(`${ROW.doi}: statement starts or ends with whitespace`);
+    }
+    expect(result(dbWith('Cow', [{ ...ROW, statement: 'Data shared  on request.' }])).ok).toBe(true);
   });
 
   it('refuses a row whose page has no Markdown file', () => {
@@ -346,15 +373,15 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
     expect(result(dbWith('Cow', [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }])).ok).toBe(true);
   });
 
-  it('refuses a statement stored inside its own quotes, double or single, matched or not, which the page would show doubled', () => {
+  it('refuses a statement stored inside its own quotes, double or single, matched or not, which the page would show as a quotation', () => {
     const wrapped = [
-      '"Data will be made available on request."', '“Data will be made available on request.”',
-      '"Data will be made available on request.”', '„Data will be made available on request.“',
-      '‘Data will be made available on request.’', "'Data will be made available on request.'",
+      '"Data shared on request."', '“Data shared on request.”',
+      '"Data shared on request.”', '„Data shared on request.“',
+      '‘Data shared on request.’', "'Data shared on request.'",
       // an apostrophe inside a single-quoted wrap, a reversed opener, low-9 single and guillemets
-      '‘The study’s data are available on request.’', "'The authors' data are available on request.'",
-      '”Data will be made available on request.”', '’Data will be made available on request.’',
-      '‚Data will be made available on request.‘', '«Data will be made available on request.»',
+      '‘The study’s data are shared on request.’', "'The authors' data are shared on request.'",
+      '”Data shared on request.”', '’Data shared on request.’',
+      '‚Data shared on request.‘', '«Data shared on request.»',
     ];
     for (const statement of wrapped) {
       const r = result(dbWith('Cow', [{ ...ROW, statement }]));
@@ -364,7 +391,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
   });
 
   it('passes a statement that only starts or ends with a quoted word', () => {
-    for (const statement of ['"Raw" data will be made available on request.', '"Raw" counts and "processed"', "Ask the authors' lab."]) {
+    for (const statement of ['"Raw" data shared on request.', '"Raw" counts and "processed"', "Ask the authors' lab."]) {
       expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
     }
   });
@@ -442,7 +469,7 @@ describe('ordinals number each page\'s list on its own', () => {
     const root = mkdtempSync(join(tmpdir(), 'caail-onreq-per-page-'));
     mkdirSync(join(root, 'Datasets'));
     const table = (dois: string[]) => '# P\n\n## Data on request\n\n| Study | Paper | Data availability statement |\n|---|---|---|\n' +
-      dois.map((d) => `| S | [DOI](https://doi.org/${d}) | "Ask." |\n`).join('');
+      dois.map((d) => `| S | [DOI](https://doi.org/${d}) | Ask. |\n`).join('');
     writeFileSync(join(root, 'Datasets', 'Cow.md'), table(['10.1000/cow']));
     writeFileSync(join(root, 'Datasets', 'Fish.md'), table(['10.1000/fish-a', '10.1000/fish-b']));
     const db = openDb();
@@ -472,7 +499,7 @@ describe('ordinals number each page\'s list on its own', () => {
 });
 
 describe('a section on a page no page list names', () => {
-  const SECTION = '## Data on request\n\n| Study | Paper | Data availability statement |\n|---|---|---|\n| S | [DOI](https://doi.org/10.1000/a) | "Ask." |\n';
+  const SECTION = '## Data on request\n\n| Study | Paper | Data availability statement |\n|---|---|---|\n| S | [DOI](https://doi.org/10.1000/a) | Ask. |\n';
   const rootWith = (name: string, text: string): string => {
     const root = mkdtempSync(join(tmpdir(), 'caail-onreq-unlisted-'));
     mkdirSync(join(root, 'Datasets'));

@@ -93,7 +93,7 @@ Studies whose own data availability statement says their data are shared only on
 
 | Study | Paper | Data availability statement |
 |---|---|---|
-| miR-10167-3p targets TCF7L1 to inhibit bovine adipocyte differentiation and promote bovine adipocyte proliferation (Hu et al. 2024) | [DOI](https://doi.org/10.1016/j.ygeno.2024.110903) | "Data will be made available on request." |
+| miR-10167-3p targets TCF7L1 to inhibit bovine adipocyte differentiation and promote bovine adipocyte proliferation (Hu et al. 2024) | [DOI](https://doi.org/10.1016/j.ygeno.2024.110903) | Data shared on request. |
 
 ## Further reading
 
