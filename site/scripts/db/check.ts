@@ -580,7 +580,8 @@ export const INVENTORY_CELLS_LABEL =
 export const ON_REQUEST_LABEL =
   'datasets_on_request: every row has a bare DOI that fits a link and that no inventory row\'s Paper ' +
   'cell links and no curated entry\'s doi or heading link names, a non-Benchmarks dataset page, a study and a ' +
-  'statement that fit a table cell, a statement that renders as stored and is not wrapped in quote marks, ' +
+  'statement that fit a table cell, a statement that renders as stored and does not both start and end with ' +
+  'a quote mark, ' +
   'and an ordinal counting its page\'s list from 0';
 
 /**
@@ -850,16 +851,19 @@ export const ENTRY_ROW_TWINS_LABEL =
 export const ZENODO_TWO_WAYS_LABEL =
   'dataset_entries x dataset_rows: no row on an entry\'s page lists as a deposit the Zenodo record the entry reads as a document';
 
+/** Every quote mark, straight or curly, single or double, guillemets included. */
+const QUOTE_MARKS = '"“”„‟«»\'‘’‚‛‹›';
+
 /**
- * A statement stored inside its own quotes: it opens and closes with a mark of one family,
- * matched or not. The list states each study's data availability in CAAIL's own words, and a
- * statement wrapped in quote marks would present itself on the page as a quotation. Double
- * (`"` `“` `”` `„` `«` `»`): only when no other double mark sits inside, since
- * `"Raw" counts and "processed"` marks two words, a name for example, rather than wrapping the
- * whole. Single (`'` `‘` `’` `‚`): whatever sits inside, since an inner single mark is nearly
- * always an apostrophe (`‘The study’s data …’`).
+ * A statement that reads as a quotation: it starts with a quote mark and ends with one, of any
+ * kind, matched or not, whatever sits between them, and may close with punctuation after the
+ * last mark (`“…”.`). The list states each study's data availability in CAAIL's own words and
+ * the page adds no marks of its own, so a statement wrapped this way would be shown as a
+ * quotation. Marks inside a statement are not judged: one holding a quoted word mid-sentence
+ * passes, and so, deliberately, does one that starts with a quoted word but does not end with a
+ * mark (`"Raw" data shared on request.`), since it no longer reads as one quoted span.
  */
-const WRAPPED_IN_QUOTES = /^(?:["“”„«][^"“”„«»]*["“”»]|['‘’‚].*['’‘])$/s;
+const WRAPPED_IN_QUOTES = new RegExp(`^[${QUOTE_MARKS}](?:.*[${QUOTE_MARKS}])?[.,;:!?]*$`, 's');
 
 /**
  * Whether a statement renders as the words stored. db:emit writes it into a table cell as
@@ -917,9 +921,10 @@ export function pageDefinitions(src: string): string {
  * The statement is a short line in CAAIL's own words saying what the paper's data availability
  * statement says, served as stored by the API and written raw into the page, so it must also
  * render there as stored (`statementRendersAsStored`), must not start or end with whitespace,
- * which the page's table trims away, and must not be stored as one quoted span
- * (`WRAPPED_IN_QUOTES`), which the page would show as a quotation. A statement that only starts
- * or ends with a quoted word passes.
+ * which the page's table trims away, and must not both start and end with a quote mark
+ * (`WRAPPED_IN_QUOTES`), whatever it holds between them, since it would then read as a
+ * quotation. A statement holding a quoted word mid-sentence, or starting with one but not
+ * ending with a mark, passes.
  *
  * Ordinals count each page's list from 0 in table order, which is what `db:bootstrap` writes
  * from the pages, so adding a row to one page renumbers no other. A hand-typed ordinal that
@@ -986,7 +991,7 @@ export function checkOnRequest(db: Db, repoRoot: string = REPO_ROOT): CheckResul
     else if (r.statement !== r.statement.trim()) {
       problems.push(`${r.doi}: statement starts or ends with whitespace, which the page's table trims away`);
     } else if (WRAPPED_IN_QUOTES.test(r.statement)) {
-      problems.push(`${r.doi}: statement is stored inside its own quotes, so the page would show it as a quotation; state it in CAAIL's own words, unquoted`);
+      problems.push(`${r.doi}: statement starts and ends with a quote mark, so it reads as a quotation; a statement is CAAIL's own wording and must not be a quotation`);
     } else if (!statementRendersAsStored(r.statement, definitions.get(r.page))) {
       problems.push(`${r.doi}: statement holds Markdown or HTML, so the page would show different words or markup from the ones the API serves`);
     }

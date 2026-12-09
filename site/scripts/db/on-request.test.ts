@@ -285,7 +285,7 @@ describe('extractOnRequest', () => {
     expect(quoted!.statement).toBe('"Data shared on request."');
     const r = result(dbWith('Cow', [{ ...ROW, statement: quoted!.statement }]));
     expect(r.ok).toBe(false);
-    expect(r.detail).toContain(`${ROW.doi}: statement is stored inside its own quotes`);
+    expect(r.detail).toContain(`${ROW.doi}: statement starts and ends with a quote mark`);
   });
 });
 
@@ -373,7 +373,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
     expect(result(dbWith('Cow', [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }])).ok).toBe(true);
   });
 
-  it('refuses a statement stored inside its own quotes, double or single, matched or not, which the page would show as a quotation', () => {
+  it('refuses a statement that starts and ends with a quote mark, of any kind and whatever it holds, as a quotation', () => {
     const wrapped = [
       '"Data shared on request."', '“Data shared on request.”',
       '"Data shared on request.”', '„Data shared on request.“',
@@ -382,16 +382,30 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       '‘The study’s data are shared on request.’', "'The authors' data are shared on request.'",
       '”Data shared on request.”', '’Data shared on request.’',
       '‚Data shared on request.‘', '«Data shared on request.»',
+      // wrapped whole, with a quoted word inside
+      '"Raw counts are in the "Supplementary data" file."', '"Raw" counts and "processed"',
+      '“Raw counts are in the “Supplementary data” file.”',
+      // punctuation after the closing mark, marks of two families, single guillemets
+      '“Data shared on request”.', '"Data shared on request’', '‹Data shared on request.›',
     ];
     for (const statement of wrapped) {
       const r = result(dbWith('Cow', [{ ...ROW, statement }]));
       expect(r.ok, statement).toBe(false);
-      expect(r.detail, statement).toContain(`${ROW.doi}: statement is stored inside its own quotes`);
+      expect(r.detail, statement).toContain(
+        `${ROW.doi}: statement starts and ends with a quote mark, so it reads as a quotation; ` +
+          'a statement is CAAIL\'s own wording and must not be a quotation',
+      );
     }
   });
 
-  it('passes a statement that only starts or ends with a quoted word', () => {
-    for (const statement of ['"Raw" data shared on request.', '"Raw" counts and "processed"', "Ask the authors' lab."]) {
+  it('passes a statement holding a quoted word, unless it both starts and ends with a mark', () => {
+    const passing = [
+      'Data in the "raw" folder, shared on request.', // a quoted word mid-sentence
+      '"Raw" data shared on request.', // starts with a quoted word, ends without a mark
+      'Ask the authors for the "raw counts"', // ends with a quoted word, starts without a mark
+      "Ask the authors' lab.",
+    ];
+    for (const statement of passing) {
       expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
     }
   });
