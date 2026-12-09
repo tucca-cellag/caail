@@ -21,7 +21,7 @@
       "doi": "10.1093/bib/bbaa294",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 366,
+      "citationCount": 398,
       "citationSources": 1,
       "citationDois": [
         "10.1093/bib/bbaa294"
@@ -65,7 +65,7 @@
       "doi": "10.1038/s41588-025-02155-9",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 65,
+      "citationCount": 116,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41588-025-02155-9"
@@ -94,7 +94,7 @@
       "doi": "10.1007/s11367-022-02128-8",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 233,
+      "citationCount": 307,
       "citationSources": 1,
       "citationDois": [
         "10.1007/s11367-022-02128-8"
@@ -185,7 +185,7 @@
       "doi": "10.1371/journal.pone.0254270",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 7,
+      "citationCount": 10,
       "citationSources": 1,
       "citationDois": [
         "10.1371/journal.pone.0254270"
@@ -214,7 +214,7 @@
       "doi": "10.1038/s41588-022-01153-5",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 347,
+      "citationCount": 313,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41588-022-01153-5"
@@ -250,7 +250,7 @@
       "doi": "10.1038/s41588-025-02329-5",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 20,
+      "citationCount": 66,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41588-025-02329-5"
@@ -375,7 +375,7 @@
       "doi": "10.1371/journal.pcbi.1010194",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 11,
+      "citationCount": 15,
       "citationSources": 1,
       "citationDois": [
         "10.1371/journal.pcbi.1010194"
@@ -409,7 +409,7 @@
       "doi": "10.1038/s41588-023-01585-7",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 270,
+      "citationCount": 308,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41588-023-01585-7"
@@ -475,7 +475,7 @@
       "doi": "10.1093/nar/gkad1080",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 76,
+      "citationCount": 88,
       "citationSources": 1,
       "citationDois": [
         "10.1093/nar/gkad1080"
@@ -529,7 +529,7 @@
       "doi": "10.1016/j.ymben.2026.01.001",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 0,
+      "citationCount": 6,
       "citationSources": 1,
       "citationDois": [
         "10.1016/j.ymben.2026.01.001"
@@ -593,7 +593,7 @@
       "doi": "10.64898/2026.05.28.728221",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 0,
+      "citationCount": 1,
       "citationSources": 1,
       "citationDois": [
         "10.64898/2026.05.28.728221"
@@ -733,7 +733,7 @@
       "doi": "10.1016/j.crfs.2024.100855",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 8,
+      "citationCount": 14,
       "citationSources": 1,
       "citationDois": [
         "10.1016/j.crfs.2024.100855"
@@ -789,7 +789,7 @@
       "doi": "10.3390/foods12020344",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 31,
+      "citationCount": 52,
       "citationSources": 1,
       "citationDois": [
         "10.3390/foods12020344"
@@ -820,7 +820,7 @@
       "doi": "10.1186/s12915-019-0726-5",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 195,
+      "citationCount": 141,
       "citationSources": 1,
       "citationDois": [
         "10.1186/s12915-019-0726-5"
@@ -847,7 +847,7 @@
       "doi": "10.1186/s12864-020-07078-9",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 84,
+      "citationCount": 60,
       "citationSources": 1,
       "citationDois": [
         "10.1186/s12864-020-07078-9"
@@ -893,7 +893,7 @@
       "doi": "10.1016/j.actbio.2025.07.002",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 11,
+      "citationCount": 15,
       "citationSources": 1,
       "citationDois": [
         "10.1016/j.actbio.2025.07.002"
@@ -939,9 +939,11 @@
       "doi": "10.1016/j.crfs.2026.101403",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": null,
-      "citationSources": 0,
-      "citationDois": [],
+      "citationCount": 2,
+      "citationSources": 1,
+      "citationDois": [
+        "10.1016/j.crfs.2026.101403"
+      ],
       "accessions": [],
       "dataLinks": [
         "https://github.com/LivingMatterLab/CANN/tree/main/ARTMEAT/LionsManeMushroomSteak"
@@ -988,7 +990,7 @@
       "doi": "10.1038/s41586-023-06139-9",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 1106,
+      "citationCount": 1851,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41586-023-06139-9"
@@ -1064,7 +1066,7 @@
       "doi": "10.1371/journal.pgen.1011420",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 6,
+      "citationCount": 17,
       "citationSources": 1,
       "citationDois": [
         "10.1371/journal.pgen.1011420"
@@ -1175,7 +1177,7 @@
       "doi": "10.1038/s41592-023-02144-y",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 159,
+      "citationCount": 329,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41592-023-02144-y"
@@ -1333,7 +1335,7 @@
       "doi": "10.1186/s13395-020-00236-3",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 232,
+      "citationCount": 227,
       "citationSources": 1,
       "citationDois": [
         "10.1186/s13395-020-00236-3"
@@ -1372,7 +1374,7 @@
       "doi": "10.1038/s41586-022-04518-2",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 839,
+      "citationCount": 929,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s41586-022-04518-2"
@@ -1401,7 +1403,7 @@
       "doi": "10.1371/journal.pbio.3000599",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 1328,
+      "citationCount": 1504,
       "citationSources": 1,
       "citationDois": [
         "10.1371/journal.pbio.3000599"
@@ -1539,7 +1541,7 @@
       "doi": "10.1007/s00253-024-13147-w",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 22,
+      "citationCount": 34,
       "citationSources": 1,
       "citationDois": [
         "10.1007/s00253-024-13147-w"
@@ -1593,7 +1595,7 @@
       "doi": "10.1002/bit.27899",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 40,
+      "citationCount": 48,
       "citationSources": 1,
       "citationDois": [
         "10.1002/bit.27899"
@@ -1652,7 +1654,7 @@
       "doi": "10.1016/j.ymben.2024.07.009",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 14,
+      "citationCount": 19,
       "citationSources": 1,
       "citationDois": [
         "10.1016/j.ymben.2024.07.009"
@@ -1711,7 +1713,7 @@
       "doi": "10.1002/aic.18602",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 3,
+      "citationCount": 4,
       "citationSources": 1,
       "citationDois": [
         "10.1002/aic.18602"
@@ -1760,7 +1762,7 @@
       "doi": "10.1016/j.ymben.2026.102552",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 1,
+      "citationCount": 3,
       "citationSources": 1,
       "citationDois": [
         "10.1016/j.ymben.2026.102552"
@@ -1829,7 +1831,7 @@
       "doi": "10.1038/s44320-024-00060-7",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 58,
+      "citationCount": 96,
       "citationSources": 1,
       "citationDois": [
         "10.1038/s44320-024-00060-7"
@@ -1888,7 +1890,7 @@
       "doi": "10.1371/journal.pone.0148031",
       "doiSource": "manual",
       "doiRelation": "publication",
-      "citationCount": 72,
+      "citationCount": 79,
       "citationSources": 1,
       "citationDois": [
         "10.1371/journal.pone.0148031"
