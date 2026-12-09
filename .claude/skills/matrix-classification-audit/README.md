@@ -137,7 +137,8 @@ at the list stops mid-sentence.
 
 **How a `docling` section ends.** At the first heading that ends a methods section
 (`methods_end_heading` names it). When no heading ends it, the section runs to the end of
-the document, except that it stops where a sustained run of reference-list entries begins:
+the document, except that it stops where a sustained run of reference-list entries in a
+shape the rule recognises begins (the shapes are listed below):
 a paper whose bibliography Docling never headed would otherwise hand other papers' method
 names to a classifier as this one's. The trim needs a run of short paragraphs that Docling
 set as list items, each opening with author names and giving a year where a citation puts

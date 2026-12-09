@@ -282,8 +282,8 @@ def read_docling_section(docling_corpus, rid):
     section against the paper's real heading structure. Preferred over the
     ft-cache path below whenever it exists, because it has a real end: a heading,
     or where no heading ends it, the end of the document or the start of a
-    reference list no heading announced (the section's `methods_end` says
-    which). The
+    reference list no heading announced whose entries the rule recognises
+    (the section's `methods_end` says which). The
     flat-text extractor has only a start and a fixed 12,000-char window, which
     truncates 96% of the refs that have full text and silently absorbs Results
     and Discussion on the rest.
