@@ -5,19 +5,27 @@ The shared intake hands this converter one file at a time (`--file PATH --ref N`
 a PDF or Europe PMC JATS). Docling is deliberately not a repo dependency, so CI
 cannot convert anything; what it can check is everything decided before the
 converter is called: which suffixes reach it, which argument combinations are
-refused, and the provenance each section records.
+refused, and the provenance each section records. It also drives the
+section writer on a stand-in document, and checks that the end reason a section
+records reaches its three readers: the matrix-corpus record, the audit and
+show_headings.
 
 Run:  python3 .claude/skills/matrix-classification-audit/docling_ingest.test.py
 
 Stdlib only, no Docling, no Zotero and no network.
 """
+import contextlib
+import importlib
+import io
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -227,7 +235,8 @@ print("\n=== a refused section stops being served, and says what it was ===")
 rec = {"methods_input": {"filename": "supp.pdf"}, "methods_text": "x",
        "methods_source": "docling", "has_fulltext": True, "methods_strategy": "explicit",
        "methods_heading": "Methods", "methods_end_heading": "Results",
-       "methods_pages": [1, 2], "methods_provenance": "mismatch"}
+       "methods_end": "heading", "methods_pages": [1, 2],
+       "methods_provenance": "mismatch"}
 rejected = di.ex.refuse_section(rec)
 check("the rejected file is returned for the message",
       rejected.get("filename") == "supp.pdf")
@@ -236,7 +245,8 @@ check("it is also kept on the record",
 check("nothing still describes the refused section",
       not rec["methods_text"] and not rec["methods_source"]
       and rec["has_fulltext"] is False and rec["methods_input"] is None
-      and rec["methods_pages"] is None and not rec["methods_heading"])
+      and rec["methods_pages"] is None and not rec["methods_heading"]
+      and rec["methods_end"] == "")
 check_call("a record with no recorded input refuses without raising",
            lambda: di.ex.refuse_section({"methods_input": None}) == {})
 # The verdict goes too: a consumer told to weigh evidence by it, and filtering
@@ -289,6 +299,293 @@ check("a respan carries the recorded storage key forward",
 check("a respan carries the recorded origin forward",
       di.document_source(jats, None, {"via": "file"}).get("via") == "file")
 
+
+print("\n=== the methods span stops at a reference list, through write_section ===")
+# The cut is decided in docling_sections, but write_section is what applies it
+# to a document: which items it keeps, the pages and tables it counts over them,
+# and the end reason it records. That wiring is pinned here on a synthetic
+# document, whose every word is invented. CI has no Docling, so the document is
+# a stand-in with the interface write_section reads; wherever docling_core IS
+# installed, the same checks also run on a real DoclingDocument built from the
+# same plan, so the stand-in is held to what Docling does.
+ENTRIES = [f"Q. Arlington, T. Vessey, A fixture title number {i}. "
+           f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i} ({1998 + i})."
+           for i in range(10)]
+# (label, text, page) in reading order. A table sits before the list and one
+# after it; a picture sits between the last methods paragraph and the list.
+PLAN = ([("section_header", "Introduction", 1), ("text", "Intro prose.", 1),
+         ("section_header", "Results", 1), ("text", "Results prose.", 1),
+         ("section_header", "Materials and Methods", 2),
+         ("text", ("Cell culture. Invented myoblasts were expanded in "
+                   "serum-free medium."), 2),
+         ("table", None, 3),
+         ("text", "Statistics. A mixed model was used.", 3),
+         ("picture", None, 4)]
+        + [("list_item", e, 4 if i < 5 else 5) for i, e in enumerate(ENTRIES)]
+        + [("table", None, 5)])
+
+
+class StandInDoc:
+    """What write_section reads of a DoclingDocument, and nothing more."""
+
+    def __init__(self, plan):
+        self.items = []
+        for label, text, page in plan:
+            item = SimpleNamespace(label=label, prov=[SimpleNamespace(page_no=page)],
+                                   level=1)
+            if text is not None:
+                item.text = text
+            if label == "table":
+                item.export_to_markdown = lambda doc=None: "| invented |"
+            self.items.append(item)
+        self.pages = max(page for _, _, page in plan)
+        self.origin = None
+
+    def iterate_items(self):
+        return [(it, 1) for it in self.items]
+
+    def num_pages(self):
+        return self.pages
+
+
+def docling_doc(plan):
+    """The same plan as a real DoclingDocument, or None without docling_core.
+
+    Imported by name rather than with an import statement: docling_core is not
+    a repo dependency, so a static import is one a type checker cannot resolve.
+    """
+    try:
+        dc = importlib.import_module("docling_core.types.doc")
+    except ImportError:
+        return None
+    doc = dc.DoclingDocument(name="synthetic")
+    for n in range(1, max(page for _, _, page in plan) + 1):
+        doc.add_page(page_no=n, size=dc.Size(width=600, height=800))
+    for label, text, page in plan:
+        prov = dc.ProvenanceItem(page_no=page,
+                                 bbox=dc.BoundingBox(l=0, t=10, r=10, b=0),
+                                 charspan=(0, 1))
+        if label == "section_header":
+            doc.add_heading(text, prov=prov)
+        elif label == "text":
+            doc.add_text(dc.DocItemLabel.TEXT, text, prov=prov)
+        elif label == "list_item":
+            doc.add_list_item(text, prov=prov)
+        elif label == "table":
+            doc.add_table(data=dc.TableData(num_rows=1, num_cols=1), prov=prov)
+        elif label == "picture":
+            doc.add_picture(prov=prov)
+    return doc
+
+
+def written(doc):
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "sections").mkdir()
+        di.write_section(Path(tmp), 1, doc)
+        return json.loads((Path(tmp) / "sections" / "ref-1.json").read_text())
+
+
+# The same plan with the list headed, and with no list at all, for the other two
+# end reasons.
+HEADED = PLAN[:9] + [("section_header", "References", 4)] + PLAN[9:]
+NO_LIST = PLAN[:9]
+builds: list[tuple[str, Callable[[list], Any]]] = [("stand-in", StandInDoc)]
+if docling_doc(PLAN) is not None:
+    builds.append(("DoclingDocument", docling_doc))
+for kind, build in builds:
+    sec = written(build(PLAN))
+    check(f"{kind}: the span stops where the list begins",
+          "Statistics." in sec["methods_text"]
+          and "Arlington" not in sec["methods_text"])
+    check(f"{kind}: the cut is recorded as a reference list, not a heading",
+          sec["methods_end"] == "reference-list" and sec["end_heading"] == "")
+    check(f"{kind}: the table before the list is counted and the one after is not",
+          sec["n_tables"] == 1)
+    check(f"{kind}: pages are counted over what is kept",
+          (sec["page_start"], sec["page_end"]) == (2, 4))
+    check(f"{kind}: a list after a matched heading is outside the span already",
+          written(build(HEADED))["methods_end"] == "heading")
+    check(f"{kind}: with no list the span runs to the end of the document",
+          written(build(NO_LIST))["methods_end"] == "document-end")
+if len(builds) == 1:
+    print("  (docling_core is not installed here, so the same checks against a "
+          "real DoclingDocument did not run)")
+
+print("\n=== section_changes, which --respan prints, reports a moved end ===")
+OLD = {"strategy": "explicit", "heading": "Methods", "methods_text": "a\nb\nc"}
+NEW = {"strategy": "explicit", "heading": "Methods", "methods_text": "a",
+       "methods_end": "reference-list"}
+check("a section written before end reasons were recorded, now cut, is reported",
+      di.section_changes(OLD, NEW) == ["end (unrecorded) -> reference-list",
+                                       "methods text 5 -> 1 chars"])
+check("an unchanged section written before end reasons is not reported",
+      di.section_changes(dict(OLD), dict(OLD, methods_end="document-end")) == [])
+check("a recorded end reason that changed is reported even with the same text",
+      di.section_changes(dict(NEW, methods_end="document-end"), NEW)
+      == ["end document-end -> reference-list"])
+check("an unchanged section is not reported", di.section_changes(NEW, dict(NEW)) == [])
+
+print("\n=== the end reason reaches every reader of a section ===")
+# The ingest records methods_end; three things read it back. Each is driven
+# through its real entry point on invented section files, so a reader that
+# stops carrying or checking the field fails here rather than in a curator's
+# hands. No Zotero, no network: extract_matrix_corpus is given an empty index.
+INVENTED = "Invented methods prose for a synthetic section. " * 12
+
+
+def heads(*names):
+    return [{"text": n, "level": 1, "page": 1} for n in names]
+
+
+OPEN_HEADS = heads("An Invented Title", "Introduction", "Results", "Discussion",
+                   "Materials and Methods")
+CLOSED_HEADS = heads("An Invented Title", "Introduction", "Materials and Methods",
+                     "Results")
+NO_SPAN_HEADS = heads("An Invented Title", "Abstract", "Results")
+
+
+def section(rid, hs, end_heading, reason, strategy="explicit"):
+    """An invented section file; `reason` None leaves methods_end out."""
+    rec = {"id": rid, "n_pages": 1, "headings": hs, "strategy": strategy,
+           "heading": "" if strategy == "none" else "Materials and Methods",
+           "end_heading": end_heading, "page_start": 1, "page_end": 1,
+           "n_tables": 0, "methods_text": "" if strategy == "none" else INVENTED}
+    if reason is not None:
+        rec["methods_end"] = reason
+    return rec
+
+
+def write_sections(root, records):
+    (Path(root) / "sections").mkdir(parents=True)
+    for rec in records:
+        (Path(root) / "sections" / f"ref-{rec['id']}.json").write_text(json.dumps(rec))
+
+
+def no_exit(fn):
+    """Call a reader's main(), turning a sys.exit inside it into an exception.
+
+    check_call reports an exception as a labelled FAIL and carries on; a bare
+    SystemExit would instead end this file at the first reader that exits,
+    taking every later check with it.
+    """
+    try:
+        return fn()
+    except SystemExit as exc:
+        raise RuntimeError(f"exited with {exc.code!r}") from exc
+
+
+# The matrix-corpus record, through extract_matrix_corpus.main(). Its refs come
+# from Papers.md, so the invented sections are filed under real matrix ids.
+_, CELL_MAP = di.ex.parse_matrix(papers.read_text(encoding="utf-8"))
+CUT, UNRECORDED, NO_SECTION = sorted(CELL_MAP)[:3]
+records: dict[int, dict] = {}
+
+
+def build_records():
+    with tempfile.TemporaryDirectory() as tmp:
+        write_sections(Path(tmp) / "corpus", [
+            section(CUT, OPEN_HEADS, "", "reference-list"),
+            section(UNRECORDED, OPEN_HEADS, "", None)])
+        saved_ex = (sys.argv, di.ex.build_indexes)
+        sys.argv = ["extract_matrix_corpus.py", "--papers", str(papers),
+                    "--out", str(Path(tmp) / "out.json"),
+                    "--docling-corpus", str(Path(tmp) / "corpus"),
+                    "--api", "http://127.0.0.1:9/api",
+                    "--zotero-storage", str(Path(tmp) / "no-storage")]
+        di.ex.build_indexes = lambda api, groups: ({}, {})
+        try:
+            # Its run summary is not this test's output.
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                no_exit(di.ex.main)
+        finally:
+            sys.argv, di.ex.build_indexes = saved_ex
+        records.update({r["id"]: r for r in
+                        json.loads((Path(tmp) / "out.json").read_text())["refs"]})
+    return True
+
+
+check_call("extract_matrix_corpus.main() builds records from invented sections",
+           build_records)
+check_call("a record carries its section's end reason",
+           lambda: records[CUT]["methods_end"] == "reference-list")
+check_call("a record whose section predates the field says so (null)",
+           lambda: records[UNRECORDED]["methods_end"] is None)
+check_call("a record with no section has an empty end reason",
+           lambda: records[NO_SECTION]["methods_end"] == "")
+
+# The audit. An open span with no end reason is stale on that account alone;
+# a closed span or no span without one, and an open span with one, are not.
+with tempfile.TemporaryDirectory() as tmp:
+    write_sections(tmp, [
+        section(9201, OPEN_HEADS, "", None),
+        section(9202, CLOSED_HEADS, "Results", None),
+        section(9203, OPEN_HEADS, "", "reference-list"),
+        section(9204, NO_SPAN_HEADS, "", None, strategy="none")])
+    run = subprocess.run([sys.executable, os.path.join(HERE, "audit_sections.py"),
+                          "--corpus", tmp], capture_output=True, text=True,
+                         timeout=60, check=False)
+stale_lines = [ln for ln in run.stdout.splitlines() if ln.startswith("  ref ")]
+check("the audit lists an open span with no end reason as stale, and only it",
+      run.returncode == 0
+      and "1 section(s) were written under a different rule" in run.stdout
+      and len(stale_lines) == 1 and "ref 9201" in stale_lines[0])
+
+# show_headings, for each case a curator can meet: the end line, and whether
+# it tells the reader the stored section is stale and to respan.
+import show_headings
+
+# (id, record, end-line label, stale)
+SHOW_CASES = [
+    (9301, section(9301, NO_SPAN_HEADS, "", "", strategy="none"),
+     "(no methods section was located)", False),
+    (9302, section(9302, OPEN_HEADS, "", "reference-list"),
+     "(no end heading; stops where a reference list begins)", False),
+    (9303, section(9303, OPEN_HEADS, "", "document-end"),
+     "(no end heading; runs to end of document)", False),
+    (9304, section(9304, OPEN_HEADS, "", None),
+     "(no end heading; how it ended is not recorded)", True),
+    (9305, section(9305, OPEN_HEADS, "", "heading"), "so it is stale", True),
+]
+shown: dict[int, str] = {}
+
+
+def run_show(rid):
+    sys.argv = ["show_headings.py", str(rid)]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        no_exit(show_headings.main)
+    shown[rid] = buf.getvalue()
+    return True
+
+
+def end_line(out):
+    return next((ln for ln in out.splitlines() if ln.startswith("end      :")), "")
+
+
+def stale_note(out):
+    return ("NOTE: the stored section" in out
+            and "Run docling_ingest.py --respan" in out)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    write_sections(Path(tmp) / "docling-corpus", [c[1] for c in SHOW_CASES])
+    saved_sh = (sys.argv, show_headings.REPO)
+    show_headings.REPO = Path(tmp)
+    try:
+        for rid, _, want, stale in SHOW_CASES:
+            check_call(f"show_headings runs on ref {rid}",
+                       lambda rid=rid: run_show(rid))
+            check_call(f"show_headings labels ref {rid}: {want}",
+                       lambda rid=rid, want=want: want in end_line(shown[rid]))
+            if stale:
+                check_call(f"show_headings tells the reader to respan ref {rid}",
+                           lambda rid=rid: stale_note(shown[rid]))
+            else:
+                check_call(f"show_headings prints no stale note for ref {rid}",
+                           lambda rid=rid: "NOTE:" not in shown[rid])
+    finally:
+        sys.argv, show_headings.REPO = saved_sh
 
 print(f"\n{'OK' if not fails else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)

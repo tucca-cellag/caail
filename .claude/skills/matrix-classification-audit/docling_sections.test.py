@@ -20,7 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "zotero-collection-scope"))
 
-from docling_sections import find_methods_span  # noqa: E402
+from docling_sections import (END_DOCUMENT, END_HEADING,  # noqa: E402
+                              END_REFERENCE_LIST, end_reason_is_current,
+                              find_methods_span, methods_paragraph_end)
 import extract_matrix_corpus as ex  # noqa: E402
 
 FIXTURES = json.load(open(os.path.join(HERE, "testdata", "headings.json")))
@@ -32,7 +34,7 @@ FIXTURES = json.load(open(os.path.join(HERE, "testdata", "headings.json")))
 # rather than silently changing what the audit reads.
 #
 # (ref, expected start heading, expected end heading, expected strategy)
-# "" as an end heading means the section runs to the end of the document.
+# "" as an end heading means no heading ends the section.
 CASES = [
     # --- publisher conventions, one real paper each ------------------------
     # Wiley separates the section number with a pipe.
@@ -275,6 +277,267 @@ for name, heads, want_start, want_end in SYNTHETIC:
     print(f'         {got["heading"]!r} -> {got["end_heading"]!r}')
     if not ok:
         print(f'    want {want_start!r} -> {want_end!r}')
+
+
+# ---------------------------------------------------------------------------
+# A reference list no heading announces. When no end heading matches, a span
+# runs to the end of the document, and if Docling detected no References
+# heading the bibliography arrives inside the methods text: other papers' method
+# names, quotable as if this paper used them. These are paragraph lists, the
+# span's text items in reading order as (text, Docling label) pairs, the methods
+# heading first. Every author, title, journal, tool and supplier below is
+# invented.
+# ---------------------------------------------------------------------------
+
+
+def text(*paras):
+    """Paragraphs Docling labelled as running text."""
+    return [(p, "text") for p in paras]
+
+
+def items(*paras):
+    """Paragraphs Docling labelled as list items, as it sets a reference list."""
+    return [(p, "list_item") for p in paras]
+
+
+HEAD = [("Materials and Methods", "section_header")]
+
+METHODS_PROSE = HEAD + text(
+    ("Cell culture. Primary myoblasts from an invented donor line were expanded "
+     "on gelatin-coated flasks in a serum-free medium and passaged at 70% "
+     "confluence. Each culture was split into four arms and sampled daily for "
+     "nine days, and the medium was replaced every second day."),
+    ("Model fitting. A gradient-boosted regressor and a Gaussian process were "
+     "trained on the daily cell counts with five-fold cross-validation repeated "
+     "ten times. Hyperparameters were chosen on the training folds only, and "
+     "the held-out fold was scored by root mean squared error."),
+    ("Statistics. Arms were compared with a mixed model holding donor as a "
+     "random effect, and p-values were adjusted for multiple comparisons."),
+)
+
+
+def reference_list(n, label="list_item"):
+    """`n` invented reference entries, rotating through four citation styles.
+
+    Rotating means one unrecognised style caps a run at three, so the cases
+    below fail unless every style here is recognised.
+    """
+    out = []
+    for i in range(n):
+        year, vol, page = 1998 + i, 11 + i, 100 + 7 * i
+        out.append(([
+            # Initials first, year last in parentheses (the shape ref 72 has).
+            (f"Q. Arlington, T. Vessey, A fixture title number {i}. "
+             f"J. Invented Stud. {vol}, {page}-{page + 9} ({year})."),
+            # The same with "et al." after the first author, which is how most
+            # of ref 72's entries read and which the first version missed.
+            (f"L. Brennagh et al., A fixture title number {i}. "
+             f"Proc. Imag. Soc. {vol}, {page} ({year})."),
+            # Surname first, year after the authors.
+            (f"Okafor, N., & Lindqvist, R. ({year}). A fixture title number {i}. "
+             f"Journal of Made-up Results, {vol}({i + 1}), {page}-{page + 9}."),
+            # Surname first joined by "and", year bare after the authors.
+            (f"Marchetti, P. and Osei, K. {year}. A fixture title number {i}. "
+             f"Fict Rev. {vol}, {page}-{page + 9}."),
+        ][i % 4], label))
+    return out
+
+
+# A methods section that cites as densely as a real one does: author-year,
+# numbered and narrative citations, and a long run of short list items that
+# each name a source. None of it is a reference list, so none of it is cut.
+HEAVY_CITING = HEAD + text(
+    ("Media design. The base formulation followed Arlington et al. (2014), "
+     "with the growth factors replaced by recombinant analogues as in earlier "
+     "work (Vessey & Okafor, 2019; Lindqvist, 2020; Marchetti et al., 2021). "
+     "Glucose and glutamine were titrated over the ranges used previously "
+     "[12-15], and the design space was bounded as in Osei (2018) and Dunlevy "
+     "et al. (2022)."),
+    ("Arlington, Vessey and Okafor (2016) introduced the scoring function used "
+     "here, and its weights were taken unchanged from that study."),
+) + items(*[
+    f"Stage {i + 1} used the settings of Okafor et al. ({2008 + i}), as "
+    f"adapted by Lindqvist ({2010 + i})."
+    for i in range(16)
+])
+
+# Lists that are entry-SHAPED in all but one respect, eight long each, so a
+# run is long enough to cut and only the missing respect stops it.
+LETTERS = "ABCDEFGH"
+NO_YEAR = items(*[
+    f"Q. Arlington, T. Vessey, A fixture title number {i}. "
+    f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i}."
+    for i in range(8)
+])
+OVER_LENGTH = items(*[
+    f"Q. Arlington, T. Vessey, A fixture title number {i} "
+    + "that runs on through clause after clause " * 12
+    + f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i} ({1998 + i})."
+    for i in range(8)
+])
+assert all(len(t) > 500 for t, _ in OVER_LENGTH)
+MID_PARAGRAPH = items(*[
+    f"As set out in Q. Arlington, T. Vessey, A fixture title number {i}. "
+    f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i} ({1998 + i}), the cells "
+    f"were seeded at low density."
+    for i in range(8)
+])
+
+# Methods content that is not a bibliography, set as list items, in the shapes
+# that looked like entries to the first version of the rule. A cut here deletes
+# real methods, which is the failure this rule must never have.
+NOT_A_BIBLIOGRAPHY = [
+    ("a tool list whose items cite their papers",
+     items(*[f"Tool{c}, Q. Arlington et al., {2010 + i}. Version {i}.2 with "
+             f"default settings." for i, c in enumerate(LETTERS)])),
+    ("a dataset list whose items cite their papers",
+     items(*[f"SETX{i}, J. Okafor et al., {2005 + i}: {1000 * (i + 1)} images"
+             for i in range(8)])),
+    ("a supplier list (a name and its place look like a surname and initials)",
+     items(*[f"Halvern NY, basal medium batch {i}, released {2010 + i}."
+             for i in range(8)])),
+    ("a donor table flattened to rows",
+     items(*[f"Donor {c}, Angus steer, slaughtered March {2015 + i}, 18 months, "
+             f"540 kg" for i, c in enumerate(LETTERS)])),
+    ("an antibody list",
+     items(*[f"Target{c} HC, clone {i}, invented supplier, lot {2016 + i}, 1:200"
+             for i, c in enumerate(LETTERS)])),
+    ("roman-numbered experiments",
+     items(*[f"Experiment {r}. Run in {2015 + i} with seed {i}."
+             for i, r in enumerate(["I", "II", "III", "IV", "V", "VI", "VII",
+                                    "VIII"])])),
+    # A reagent list and a numbered cell-line list: a name and its place, or a
+    # line and its clone, have the surname-and-bare-initials shape, which is why
+    # that shape is not recognised at all.
+    ("a reagent and supplier list",
+     items(*[f"Halvern BRL, Corvale CA, lot {2010 + i}." for i in range(8)])),
+    ("a numbered cell-line list",
+     items(*[f"{i + 1}) Line AB, Clone CD, passage {i}, {2010 + i}."
+             for i in range(8)])),
+    # A year-like quantity is not a year: these are author-shaped on purpose,
+    # so only the year rule stands between them and a cut. A unit after the
+    # number rules out the speed and the concentration. Each dilution ends
+    # where a year could, at a full stop or a closing bracket, so the colon
+    # before the number is the only thing ruling it out.
+    ("a speed is not a year",
+     items(*[f"Q. Arlington, T. Vessey, spun at 2000 rpm for {i + 2} min."
+             for i in range(8)])),
+    ("a concentration is not a year",
+     items(*[f"Q. Arlington, T. Vessey, glucose 2000 mg/L in arm {i}."
+             for i in range(8)])),
+    ("a dilution ending the item is not a year",
+     items(*[f"Q. Arlington, T. Vessey, antibody {i} diluted 1:2000."
+             for i in range(8)])),
+    ("a dilution in brackets is not a year",
+     items(*[f"Q. Arlington, T. Vessey, antibody {i} (1:2000) in arm A."
+             for i in range(8)])),
+]
+
+# Entries numbered as the rule accepts, "12." and "[12]". Without the entry
+# number in the pattern, neither opens with an author, and the list stays.
+NUMBERED = items(*[
+    (f"{i + 1}. Q. Arlington, T. Vessey, A fixture title number {i}. "
+     f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i} ({1998 + i}).")
+    if i % 2 == 0 else
+    (f"[{i + 1}] Okafor, N., & Lindqvist, R. ({1998 + i}). A fixture title "
+     f"number {i}.")
+    for i in range(8)
+])
+
+# The span find_methods_span returns when nothing ends the section: a
+# back-matter methods heading with no strong or weak heading after it.
+OPEN_SPAN = find_methods_span(
+    h("A Paper Title", "Introduction", "Results", "Discussion",
+      "Materials and Methods"))
+# ...and one a matched end heading bounds.
+CLOSED_SPAN = find_methods_span(
+    h("A Paper Title", "Introduction", "Materials and Methods", "Results",
+      "Discussion", "References"))
+assert OPEN_SPAN["end"] is None and CLOSED_SPAN["end"] is not None
+
+BACK_MATTER = text("Acknowledgments. We thank an invented core facility for "
+                   "imaging time and two anonymous colleagues for comments.")
+
+# (name, span, paragraphs, expected number of paragraphs kept). The run length
+# is written as a literal, 7 and 8, not derived from BIBLIOGRAPHY_RUN: a test
+# that reads the constant agrees with any value it is given.
+BIBLIOGRAPHY_CASES = [
+    # The ref 72 shape: methods prose, then a reference list with no heading
+    # before it, running to the end of the document.
+    ("a headingless reference list ends the span",
+     OPEN_SPAN, METHODS_PROSE + reference_list(30), 4),
+    # ...including when back matter and a second list follow the first, as in
+    # ref 72, where acknowledgements sit between two reference lists.
+    ("the span ends at the first list, not after the back matter",
+     OPEN_SPAN,
+     METHODS_PROSE + reference_list(12) + BACK_MATTER + reference_list(12), 4),
+    ("eight entries in a row end the span",
+     OPEN_SPAN, METHODS_PROSE + reference_list(8), 4),
+    ("numbered entries end the span",
+     OPEN_SPAN, METHODS_PROSE + NUMBERED, 4),
+    ("seven entries in a row do not",
+     OPEN_SPAN, METHODS_PROSE + reference_list(7), 11),
+    ("a single trailing entry is not trimmed",
+     OPEN_SPAN, METHODS_PROSE + reference_list(1), 5),
+    ("a methods section that cites heavily inline is not trimmed",
+     OPEN_SPAN, HEAVY_CITING, 19),
+    ("entries that give no year are not trimmed",
+     OPEN_SPAN, METHODS_PROSE + NO_YEAR, 12),
+    ("entries longer than one entry can be are not trimmed",
+     OPEN_SPAN, METHODS_PROSE + OVER_LENGTH, 12),
+    ("entries Docling set as running text are not trimmed",
+     OPEN_SPAN, METHODS_PROSE + reference_list(8, label="text"), 12),
+    ("an entry shape in mid-paragraph is not an entry",
+     OPEN_SPAN, METHODS_PROSE + MID_PARAGRAPH, 12),
+] + [
+    (name, OPEN_SPAN, METHODS_PROSE + paras, 12)
+    for name, paras in NOT_A_BIBLIOGRAPHY
+] + [
+    # A span a heading already ends is never touched by this rule.
+    ("a span ended by a matched heading is untouched",
+     CLOSED_SPAN, METHODS_PROSE + reference_list(30), 34),
+]
+
+print("\n=== a reference list with no heading before it ends the span ===")
+for name, span, paras, want in BIBLIOGRAPHY_CASES:
+    got, reason = methods_paragraph_end(span, paras)
+    # The reason it records has to say what happened: a heading ended a closed
+    # span, and an open one was either cut at a list or ran to the end.
+    want_reason = (END_HEADING if span["end"] is not None
+                   else END_REFERENCE_LIST if want < len(paras) else END_DOCUMENT)
+    ok = got == want and reason == want_reason
+    if not ok:
+        fails += 1
+    print(f'  [{"PASS" if ok else "FAIL"}] {name}')
+    print(f'         kept {got} of {len(paras)} paragraphs, end {reason}')
+    if not ok:
+        print(f'    want {want}, end {want_reason}')
+
+# A stored end reason is current only if the current rule could have written
+# it. Headings settle heading-or-not; the record cannot settle which open
+# reason. A record with none predates the field, which matters only where the
+# current rule could now cut the span: an open one.
+NO_SPAN = find_methods_span(h("A Paper Title", "Abstract", "Results"))
+assert not NO_SPAN["found"]
+REASON_CASES = [
+    ("a heading-ended span recorded as heading-ended", CLOSED_SPAN, END_HEADING, True),
+    ("a heading-ended span recorded as running to the end",
+     CLOSED_SPAN, END_DOCUMENT, False),
+    ("an open span recorded as cut at a list", OPEN_SPAN, END_REFERENCE_LIST, True),
+    ("an open span recorded as running to the end", OPEN_SPAN, END_DOCUMENT, True),
+    ("an open span recorded as heading-ended", OPEN_SPAN, END_HEADING, False),
+    ("a record with no end reason, open span, is stale", OPEN_SPAN, None, False),
+    ("a record with no end reason, closed span, is current", CLOSED_SPAN, None, True),
+    ("no span, recorded as none", NO_SPAN, "", True),
+    ("no span, nothing recorded, is current", NO_SPAN, None, True),
+    ("no span, recorded as heading-ended, is stale", NO_SPAN, END_HEADING, False),
+]
+print("\n=== a stored end reason is checked against the current rule ===")
+for name, span, stored, want in REASON_CASES:
+    ok = end_reason_is_current(span, stored) is want
+    if not ok:
+        fails += 1
+    print(f'  [{"PASS" if ok else "FAIL"}] {name}')
 
 print(f'\n{"FAILED" if fails else "OK"}: {fails} failure(s)')
 sys.exit(1 if fails else 0)

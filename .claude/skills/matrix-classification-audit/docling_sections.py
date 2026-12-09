@@ -12,10 +12,11 @@ Why a heading list rather than raw text
 The extractor this replaces (`extract_matrix_corpus.extract_methods`) runs a
 regex over the flat `.zotero-ft-cache` text and takes a fixed 12,000-character
 window from the first match. Measured over the 222 matrix refs that have full
-text, 213 (96%) hit that window and are cut mid-section, and it has no end
-boundary at all, so short methods sections silently absorb Results and
-Discussion. Against a heading list the same job is a choice among ~17 short
-strings, which affords rules that are unaffordable over 300,000 characters.
+text, 213 (96%) hit that window before the end of the document, so their text
+stops wherever the 12,000th character falls, and it has no end boundary at
+all, so short methods sections silently absorb Results and Discussion.
+Against a heading list the same job is a choice among ~17 short strings,
+which affords rules that are unaffordable over 300,000 characters.
 
 The three failure modes this handles, each observed in the sample
 -----------------------------------------------------------------
@@ -31,6 +32,10 @@ When no heading matches the methods vocabulary at all, fall back to the span
 between the introduction and the first results-like section, which requires no
 methods vocabulary and handles a paper that simply names its middle section
 something unanticipated.
+
+One rule here reads paragraphs rather than headings: `methods_paragraph_end`,
+which ends a span no heading ends where a reference list begins. It is still
+pure, taking a list of strings, so it is tested the same way.
 """
 import re
 
@@ -213,9 +218,10 @@ def find_methods_span(headings):
          "heading": str, "end_heading": str}
 
     `start` indexes the methods heading itself; `end` indexes the heading that
-    terminates the section, or None when the section runs to the end of the
-    document. Callers take items in reading order from the start heading up to
-    (not including) the end heading.
+    terminates the section, or None when no heading does. The section's text
+    then runs to the end of the document, unless `methods_paragraph_end` stops
+    it where a reference list begins. Callers take items in reading order from
+    the start heading up to (not including) the end heading.
 
     Strategy is one of:
       "explicit"    a heading matched the methods vocabulary
@@ -310,3 +316,139 @@ def find_methods_span(headings):
 
     return {"found": False, "strategy": "none", "start": None, "end": None,
             "heading": "", "end_heading": ""}
+
+
+# A reference list nothing announces
+# ----------------------------------
+# A span with no end heading runs to the end of the document. Where Docling
+# detected no References heading, the bibliography then arrives inside the
+# methods text: ref 72's span ended mid-reference-list, so a classifier reading
+# it met other papers' method names, quotable as this paper's because the text
+# is genuinely in the document. No heading rule can reach that case, since
+# there is no heading, so this one reads the paragraphs instead.
+#
+# It is deliberately narrow, because cutting text is the riskier direction: a
+# trim that fires on a methods section deletes real methods, while a miss only
+# leaves the span as it was. So an entry needs three things at once. Docling must
+# have set it as a list item: it does for a reference list, and methods prose is
+# text. It must open with author names, because a citation in methods prose sits
+# INSIDE a sentence ("as in Arlington et al. (2014)"). And it must give a year in
+# a citation's place, not a quantity. Then one entry, or a few, can still be a
+# methods section naming its sources, so the cut needs a sustained run of them.
+
+LIST_ITEM = "list_item"
+
+# A surname: a capital, then word characters, apostrophes or hyphens.
+_SURNAME = r"[A-Z][\w'\u2019-]+"
+_INITIALS = r"(?:[A-Z]\.\s*-?\s*)+"
+
+# An entry's opening authors, after an optional entry number ("12.", "[12]"),
+# in one of two shapes:
+#   initials first:  "Q. R. Arlington," or "Q. R. Arlington et al."
+#   surname first:   "Arlington, Q. R." followed by what follows an author in a
+#                    list (a comma, semicolon, "&", "and", "et al.", the year
+#                    in brackets or bare). A capitalised word there means the
+#                    initials began a name, as in "ToolA, Q. Arlington et al.",
+#                    which is a tool citing its paper, not an entry.
+# Other shapes are not recognised, which leaves their list in the span: a
+# particle such as "van der", an accented capital, a group author, and a
+# surname with bare initials ("Arlington QR, Vessey T."). That last shape is
+# left out on purpose: a supplier and its place ("Halvern BRL, Corvale CA,")
+# and a cell line and its clone have it too, and a cut there deletes methods.
+_ENTRY_START_RE = re.compile(
+    r"(?:\[?\d{1,3}[\].]?\s*)?"
+    r"(?:" + _INITIALS + _SURNAME + r"(?:\s*,|\s+et\s+al\b)"
+    r"|" + _SURNAME + r"\s*,\s*" + _INITIALS
+    + r"(?=[,;&(\[]|\d|and\b|et\s+al\b))")
+
+# A year where a citation puts one: after a space, a comma or an opening
+# bracket, and before closing punctuation, as in "(2014)", ", 2014." or
+# "2014;12:". A quantity does not qualify: "2000 mg/L" and "2000 rpm" have a
+# unit after them, and "1:2000" has a colon before.
+_YEAR_RE = re.compile(r"(?:(?<=[\s(\[,])|^)(?:19|20)\d{2}[a-z]?(?=[).,;:\]])")
+
+# A paragraph longer than this is not one entry. Docling sets a reference list
+# one entry per item; a paragraph holding several merged entries is not
+# recognised, which leaves the span as it was rather than cutting it wrongly.
+ENTRY_MAX_CHARS = 500
+
+# How many entries in a row make a reference list. A methods section that names
+# its sources does so in sentences, and even a list of tools with citations
+# runs to a handful; a bibliography runs to dozens.
+BIBLIOGRAPHY_RUN = 8
+
+
+def is_reference_entry(text, label):
+    """True if a paragraph is shaped like one reference-list entry.
+
+    `label` is the Docling item label as a string ("list_item", "text", ...).
+    """
+    t = (text or "").strip()
+    return (label == LIST_ITEM
+            and 0 < len(t) <= ENTRY_MAX_CHARS
+            and bool(_ENTRY_START_RE.match(t))
+            and bool(_YEAR_RE.search(t)))
+
+
+def bibliography_start(paragraphs):
+    """Index of the first of BIBLIOGRAPHY_RUN consecutive entries, or None.
+
+    `paragraphs` are (text, label) pairs.
+    """
+    run = 0
+    for i, (text, label) in enumerate(paragraphs):
+        run = run + 1 if is_reference_entry(text, label) else 0
+        if run == BIBLIOGRAPHY_RUN:
+            return i - run + 1
+    return None
+
+
+# Why a methods span ended, recorded with the section as `methods_end` so that
+# a trimmed span can be told apart from one that ran to the end of the document.
+END_HEADING = "heading"                # a matched end heading (end_heading names it)
+END_REFERENCE_LIST = "reference-list"  # no end heading; cut where a list begins
+END_DOCUMENT = "document-end"          # no end heading and no list: ran to the end
+
+
+def methods_paragraph_end(span, paragraphs):
+    """How many of a methods span's paragraphs belong to it, and why it ended.
+
+    `paragraphs` are the span's text items in reading order as (text, label)
+    pairs, the methods heading first. Returns (kept, reason), the reason one of
+    END_HEADING, END_REFERENCE_LIST and END_DOCUMENT.
+
+    A span a matched end heading already bounds is returned whole: the rule is
+    for the span that runs to the end of the document. Otherwise the span ends
+    where a sustained reference list begins, and everything after it goes too,
+    which in ref 72 is back matter and a second reference list. That costs a
+    methods sentence the page layout printed after the list, a loss preferred to
+    keeping two lists of other papers' methods.
+    """
+    if span.get("end") is not None:
+        return len(paragraphs), END_HEADING
+    cut = bibliography_start(paragraphs)
+    if cut is None:
+        return len(paragraphs), END_DOCUMENT
+    return cut, END_REFERENCE_LIST
+
+
+def end_reason_is_current(span, stored):
+    """False when a stored `methods_end` cannot be what the current rule writes.
+
+    `span` is find_methods_span's answer for the stored headings. Headings
+    settle only part of it: a span a heading ends must record END_HEADING, an
+    open one END_REFERENCE_LIST or END_DOCUMENT, and no span at all records "".
+    Which of the two open reasons applies depends on paragraphs a section
+    record does not keep, so `docling_ingest.py --respan` is the check for
+    that, and it reports every section whose end reason or text changed.
+
+    A record with no `methods_end` (None) predates the field. That makes it
+    stale only for an open span, which the current rule may cut at a reference
+    list with every heading unchanged. A span a heading ends, or no span at
+    all, comes out the same under either rule, so there it is current.
+    """
+    if not span.get("found"):
+        return stored in ("", None)
+    if span.get("end") is not None:
+        return stored in (END_HEADING, None)
+    return stored in (END_REFERENCE_LIST, END_DOCUMENT)

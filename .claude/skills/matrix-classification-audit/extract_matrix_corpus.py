@@ -263,7 +263,7 @@ def refuse_section(rec):
     rejected = rec.get("methods_input") or {}
     rec.update(methods_text="", methods_source="", has_fulltext=False,
                methods_strategy="", methods_heading="", methods_end_heading="",
-               methods_pages=None, rejected_methods_input=rec.get("methods_input"),
+               methods_end="", methods_pages=None, rejected_methods_input=rec.get("methods_input"),
                methods_input=None,
                # Cleared with the rest, and for the same reason. It describes
                # whether methods_input is the paper's own text, and consumers
@@ -280,7 +280,10 @@ def read_docling_section(docling_corpus, rid):
 
     `docling_ingest.py` writes one of these per ref after locating the methods
     section against the paper's real heading structure. Preferred over the
-    ft-cache path below whenever it exists, because it has both boundaries: the
+    ft-cache path below whenever it exists, because it has a real end: a heading,
+    or where no heading ends it, the end of the document or the start of a
+    reference list no heading announced whose entries the rule recognises
+    (the section's `methods_end` says which). The
     flat-text extractor has only a start and a fixed 12,000-char window, which
     truncates 96% of the refs that have full text and silently absorbs Results
     and Discussion on the rest.
@@ -384,8 +387,10 @@ def extract_methods(fulltext):
 
     * **No end boundary.** The window is a fixed character count, so a short
       methods section silently absorbs Results, Discussion and References.
-    * **Truncation.** 213 refs (96%) reach the 12,000-char cap and are cut
-      mid-section. Note the count that matters is 213, not the 159 that sit at
+    * **Truncation.** 213 refs (96%) reach the 12,000-char cap before the end
+      of the document, so their text stops wherever the cap falls, which says
+      nothing about where the methods section ends. Note the count that
+      matters is 213, not the 159 that sit at
       exactly 12,000: this function `.strip()`s its return value, so a ref whose
       cut lands next to whitespace ends up at 11,990-11,999 and an `== 12000`
       test misses it.
@@ -512,11 +517,21 @@ def main():
             "zotero_group": None,
             # Provenance for methods_text. Consumers that weigh evidence should
             # read these: a "ftcache" section may be truncated and may run past
-            # the end of the real methods section, a "docling" one does neither.
+            # the end of the real methods section. A "docling" one is never cut
+            # at a character count, but its end is only as good as methods_end
+            # says: one that no heading ends runs to the end of the document
+            # unless it stops at a reference list, so it can carry figure
+            # captions or back matter, and a cut at a list also drops any
+            # methods text a page layout printed after the list.
             "methods_source": "",       # "docling" | "ftcache" | ""
             "methods_strategy": "",     # docling: "explicit" | "positional"
             "methods_heading": "",
             "methods_end_heading": "",
+            # How a docling section ended: "heading", "reference-list" or
+            # "document-end", copied from the section file; None (null) for a
+            # section written before the field existed, which a respan adds; ""
+            # with no docling section.
+            "methods_end": "",
             "methods_pages": None,      # [first, last] for docling sections
             "methods_truncated": False,
             # The file a docling section was converted from, as the ingest
@@ -542,6 +557,7 @@ def main():
             rec["methods_strategy"] = section.get("strategy", "")
             rec["methods_heading"] = section.get("heading", "")
             rec["methods_end_heading"] = section.get("end_heading", "")
+            rec["methods_end"] = section.get("methods_end")
             rec["methods_input"] = section.get("source")
             if section.get("page_start") is not None:
                 rec["methods_pages"] = [section.get("page_start"),

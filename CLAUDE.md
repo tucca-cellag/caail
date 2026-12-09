@@ -66,8 +66,10 @@ over and still hold:
 placements are grounded in a paper anyone has read. It reads a **Docling section** where
 one exists and falls back to Zotero's flat PDF full-text cache where it does not, so weigh
 evidence by the record's `methods_source`: the fallback path has no end boundary and
-truncates at 12,000 chars (96% of refs), while a Docling section carries both boundaries
-and its page range. Build the Docling side with the opt-in `docling_ingest.py`; run
+truncates at 12,000 chars (96% of refs), while a Docling section ends at the heading that
+closes it, or, where no heading does, at the end of the document or at a reference list
+no heading announced whose entries the extraction recognises, and carries its page range.
+Build the Docling side with the opt-in `docling_ingest.py`; run
 `measure_extraction_quality.py` for the live figures rather than trusting any written down.
 See that directory's `README.md`.
 

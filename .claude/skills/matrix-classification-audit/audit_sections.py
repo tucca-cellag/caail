@@ -27,7 +27,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "zotero-collection-scope"))
 
 import extract_matrix_corpus as ex  # noqa: E402
-from docling_sections import find_methods_span  # noqa: E402
+from docling_sections import end_reason_is_current, find_methods_span  # noqa: E402
 
 # Matches read_docling_section's floor in extract_matrix_corpus: below this a
 # "section" is a boundary bug, and preferring it would be worse than the
@@ -87,6 +87,14 @@ def main():
             # current.
             "end": span["end_heading"],
             "stored_end": d.get("end_heading", ""),
+            # Why the stored span ended. Headings decide whether a heading should
+            # have ended it; whether an open span should have stopped at a
+            # reference list depends on paragraphs the record does not keep, so
+            # that half is --respan's to report. A record with no end reason is
+            # stale only where no heading ended the span, since only there can
+            # the current rule end it differently (end_reason_is_current).
+            "stored_reason": d.get("methods_end"),
+            "reason_ok": end_reason_is_current(span, d.get("methods_end")),
             "chars": len(d.get("methods_text", "")),
             "n_pages": d.get("n_pages"),
             "n_headings": len(d.get("headings", [])),
@@ -101,15 +109,18 @@ def main():
           dict(Counter(r["strategy"] for r in rows if r["in_matrix"])))
 
     stale = [r for r in rows
-             if r["strategy"] != r["stored"] or r["end"] != r["stored_end"]]
+             if r["strategy"] != r["stored"] or r["end"] != r["stored_end"]
+             or not r["reason_ok"]]
     if stale:
         print(f"\n{len(stale)} section(s) were written under a different rule than the")
         print("current one. Run docling_ingest.py --respan to bring them up to date:")
-        for r in stale[:15]:
+        # Every stale row, each with its headings and its end reason, so a
+        # reader can find the ref they care about and see why it is listed.
+        for r in stale:
+            reason = r["stored_reason"]
+            said = "no end reason" if reason is None else (reason or "no span")
             print(f'  ref {r["id"]:>4}  stored={r["stored"]:<11}-> {r["stored_end"]!r:<28} '
-                  f'current={r["strategy"]} -> {r["end"]!r}')
-        if len(stale) > 15:
-            print(f"  ... and {len(stale) - 15} more")
+                  f'({said})  current={r["strategy"]} -> {r["end"]!r}')
 
     usable = [r for r in rows if r["chars"] >= MIN_SECTION_CHARS]
     short = [r for r in rows if r["stored"] != "none" and r["chars"] < MIN_SECTION_CHARS]

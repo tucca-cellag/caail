@@ -19,7 +19,12 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 
-from docling_sections import find_methods_span  # noqa: E402
+from docling_sections import (  # noqa: E402
+    END_DOCUMENT,
+    END_REFERENCE_LIST,
+    end_reason_is_current,
+    find_methods_span,
+)
 
 
 def main():
@@ -54,8 +59,26 @@ def main():
 
     print(f'\nstrategy : {span["strategy"]}')
     print(f'start    : {span["heading"]!r}')
-    print(f'end      : {span["end_heading"]!r}'
-          + ("" if span["end"] is not None else "  (runs to end of document)"))
+    # With no end heading, the span either ran to the end of the document or
+    # was cut where a reference list began, and only the stored record knows
+    # which: the cut reads paragraphs, which this view does not have.
+    reason = sec.get("methods_end")
+    if not span["found"]:
+        how = "  (no methods section was located)"
+    elif span["end"] is not None:
+        how = ""
+    elif reason == END_REFERENCE_LIST:
+        how = "  (no end heading; stops where a reference list begins)"
+    elif reason == END_DOCUMENT:
+        how = "  (no end heading; runs to end of document)"
+    elif reason is None:
+        how = "  (no end heading; how it ended is not recorded)"
+    else:
+        # The stored reason is one the current rule cannot write for an open
+        # span: "heading", or "" from a record that located no span. Either
+        # way the record is stale, and the note below says so.
+        how = f"  (no end heading now; the stored section says {reason!r}, so it is stale)"
+    print(f'end      : {span["end_heading"]!r}{how}')
     print(f'pages    : {sec.get("page_start")}-{sec.get("page_end")} '
           f'of {sec.get("n_pages")}')
     print(f'chars    : {len(sec.get("methods_text", "")):,}'
@@ -76,6 +99,15 @@ def main():
               f'{sec.get("heading")!r} -> {sec.get("end_heading")!r},\n'
               f'      but the current rule says {span["strategy"]} '
               f'{span["heading"]!r} -> {span["end_heading"]!r}.\n'
+              f'      Run docling_ingest.py --respan to bring sections/ up to date.')
+    # The end reason too: a section written before it was recorded may hold a
+    # reference list the current rule cuts, with every heading unchanged.
+    elif not end_reason_is_current(span, reason):
+        said = ("records no end reason, so it predates the field"
+                if reason is None else
+                f"records end reason {reason!r}, which the current rule cannot write here")
+        print(f'\nNOTE: the stored section {said},\n'
+              f'      and a respan may move its end although its headings agree.\n'
               f'      Run docling_ingest.py --respan to bring sections/ up to date.')
 
 
