@@ -227,7 +227,8 @@ print("\n=== a refused section stops being served, and says what it was ===")
 rec = {"methods_input": {"filename": "supp.pdf"}, "methods_text": "x",
        "methods_source": "docling", "has_fulltext": True, "methods_strategy": "explicit",
        "methods_heading": "Methods", "methods_end_heading": "Results",
-       "methods_pages": [1, 2], "methods_provenance": "mismatch"}
+       "methods_end": "heading", "methods_pages": [1, 2],
+       "methods_provenance": "mismatch"}
 rejected = di.ex.refuse_section(rec)
 check("the rejected file is returned for the message",
       rejected.get("filename") == "supp.pdf")
@@ -236,7 +237,8 @@ check("it is also kept on the record",
 check("nothing still describes the refused section",
       not rec["methods_text"] and not rec["methods_source"]
       and rec["has_fulltext"] is False and rec["methods_input"] is None
-      and rec["methods_pages"] is None and not rec["methods_heading"])
+      and rec["methods_pages"] is None and not rec["methods_heading"]
+      and rec["methods_end"] == "")
 check_call("a record with no recorded input refuses without raising",
            lambda: di.ex.refuse_section({"methods_input": None}) == {})
 # The verdict goes too: a consumer told to weigh evidence by it, and filtering
