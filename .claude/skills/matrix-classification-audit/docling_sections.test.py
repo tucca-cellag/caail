@@ -336,9 +336,9 @@ def reference_list(n, label="list_item"):
             # Surname first, year after the authors.
             (f"Okafor, N., & Lindqvist, R. ({year}). A fixture title number {i}. "
              f"Journal of Made-up Results, {vol}({i + 1}), {page}-{page + 9}."),
-            # Surname then bare initials, year before the volume.
-            (f"Marchetti P, Osei K, Dunlevy A. A fixture title number {i}. "
-             f"Fict Rev. {year};{vol}:{page}-{page + 9}."),
+            # Surname first joined by "and", year bare after the authors.
+            (f"Marchetti, P. and Osei, K. {year}. A fixture title number {i}. "
+             f"Fict Rev. {vol}, {page}-{page + 9}."),
         ][i % 4], label))
     return out
 

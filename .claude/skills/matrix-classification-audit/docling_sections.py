@@ -341,26 +341,24 @@ LIST_ITEM = "list_item"
 _SURNAME = r"[A-Z][\w'\u2019-]+"
 _INITIALS = r"(?:[A-Z]\.\s*-?\s*)+"
 
-# An entry's opening authors, after an optional entry number ("12.", "[12]",
-# "(12)", "12)"), in one of three shapes:
+# An entry's opening authors, after an optional entry number ("12.", "[12]"),
+# in one of two shapes:
 #   initials first:  "Q. R. Arlington," or "Q. R. Arlington et al."
 #   surname first:   "Arlington, Q. R." followed by what follows an author in a
 #                    list (a comma, semicolon, "&", "and", "et al.", the year
 #                    in brackets or bare). A capitalised word there means the
 #                    initials began a name, as in "ToolA, Q. Arlington et al.",
 #                    which is a tool citing its paper, not an entry.
-#   surname, bare initials, twice: "Arlington QR, Vessey T." or
-#                    "Arlington QR, et al.". Once is not enough: a supplier
-#                    and its place ("Halvern NY,") has the same shape.
-# Other shapes (a particle such as "van der", an accented capital, a group
-# author) are not recognised, which leaves their list in the span.
+# Other shapes are not recognised, which leaves their list in the span: a
+# particle such as "van der", an accented capital, a group author, and a
+# surname with bare initials ("Arlington QR, Vessey T."). That last shape is
+# left out on purpose: a supplier and its place ("Halvern BRL, Corvale CA,")
+# and a cell line and its clone have it too, and a cut there deletes methods.
 _ENTRY_START_RE = re.compile(
-    r"(?:[\[(]?\d{1,3}[\].)]?\s*)?"
+    r"(?:\[?\d{1,3}[\].]?\s*)?"
     r"(?:" + _INITIALS + _SURNAME + r"(?:\s*,|\s+et\s+al\b)"
     r"|" + _SURNAME + r"\s*,\s*" + _INITIALS
-    + r"(?=[,;&(\[]|\d|and\b|et\s+al\b)"
-    r"|" + _SURNAME + r"\s+[A-Z]{1,3},\s*(?:" + _SURNAME
-    + r"\s+[A-Z]{1,3}[,.]|et\s+al\b))")
+    + r"(?=[,;&(\[]|\d|and\b|et\s+al\b))")
 
 # A year where a citation puts one: after a space, a comma or an opening
 # bracket, and before closing punctuation, as in "(2014)", ", 2014." or

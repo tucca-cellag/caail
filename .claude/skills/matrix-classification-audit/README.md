@@ -144,12 +144,13 @@ bibliography Docling merged into long paragraphs. Everything after
 the run goes with it, so where the page layout prints the end of a methods paragraph after
 the list, as ref 72's does, that end is lost.
 
-The rule recognises an entry that opens, after an optional entry number, with initials then
-a surname (`Q. R. Arlington,` or `Q. R. Arlington et al.`), with a surname then initials
-followed by another author, `&`, `et al.` or the year (`Arlington, Q. R., ...`), or with two
-authors as surname and bare initials (`Arlington QR, Vessey T.`). A list in any other shape
-(surnames with a particle such as `van der`, accented capitals, group authors, entries split
-across two paragraphs) is left in the span. The rule never looks inside a span a heading
+The rule recognises an entry that opens, after an optional entry number (`12.` or `[12]`),
+with initials then a surname (`Q. R. Arlington,` or `Q. R. Arlington et al.`), or with a
+surname then initials followed by another author, `&`, `and`, `et al.` or the year
+(`Arlington, Q. R., ...`). A list in any other shape is left in the span: surnames with a
+particle such as `van der`, accented capitals, group authors, entries split across two
+paragraphs, and surnames with bare initials (`Arlington QR, Vessey T.`), which are left out
+because a supplier and its place, or a cell line and its clone, have the same shape. The rule never looks inside a span a heading
 ends, so a heading-ended span can still hold a reference list printed before its end
 heading, such as a list of methods references set before the acknowledgements.
 
