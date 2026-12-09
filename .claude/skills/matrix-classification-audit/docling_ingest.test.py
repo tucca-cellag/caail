@@ -11,13 +11,16 @@ Run:  python3 .claude/skills/matrix-classification-audit/docling_ingest.test.py
 
 Stdlib only, no Docling, no Zotero and no network.
 """
+import importlib
 import json
 import os
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -341,32 +344,30 @@ class StandInDoc:
 
 
 def docling_doc(plan):
-    """The same plan as a real DoclingDocument, or None without docling_core."""
+    """The same plan as a real DoclingDocument, or None without docling_core.
+
+    Imported by name rather than with an import statement: docling_core is not
+    a repo dependency, so a static import is one a type checker cannot resolve.
+    """
     try:
-        from docling_core.types.doc import (
-            BoundingBox,
-            DocItemLabel,
-            DoclingDocument,
-            ProvenanceItem,
-            Size,
-            TableData,
-        )
+        dc = importlib.import_module("docling_core.types.doc")
     except ImportError:
         return None
-    doc = DoclingDocument(name="synthetic")
+    doc = dc.DoclingDocument(name="synthetic")
     for n in range(1, max(page for _, _, page in plan) + 1):
-        doc.add_page(page_no=n, size=Size(width=600, height=800))
+        doc.add_page(page_no=n, size=dc.Size(width=600, height=800))
     for label, text, page in plan:
-        prov = ProvenanceItem(page_no=page, bbox=BoundingBox(l=0, t=10, r=10, b=0),
-                              charspan=(0, 1))
+        prov = dc.ProvenanceItem(page_no=page,
+                                 bbox=dc.BoundingBox(l=0, t=10, r=10, b=0),
+                                 charspan=(0, 1))
         if label == "section_header":
             doc.add_heading(text, prov=prov)
         elif label == "text":
-            doc.add_text(DocItemLabel.TEXT, text, prov=prov)
+            doc.add_text(dc.DocItemLabel.TEXT, text, prov=prov)
         elif label == "list_item":
             doc.add_list_item(text, prov=prov)
         elif label == "table":
-            doc.add_table(data=TableData(num_rows=1, num_cols=1), prov=prov)
+            doc.add_table(data=dc.TableData(num_rows=1, num_cols=1), prov=prov)
         elif label == "picture":
             doc.add_picture(prov=prov)
     return doc
@@ -383,7 +384,7 @@ def written(doc):
 # end reasons.
 HEADED = PLAN[:9] + [("section_header", "References", 4)] + PLAN[9:]
 NO_LIST = PLAN[:9]
-builds = [("stand-in", StandInDoc)]
+builds: list[tuple[str, Callable[[list], Any]]] = [("stand-in", StandInDoc)]
 if docling_doc(PLAN) is not None:
     builds.append(("DoclingDocument", docling_doc))
 for kind, build in builds:
