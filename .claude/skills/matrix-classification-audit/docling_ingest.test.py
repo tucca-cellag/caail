@@ -5,13 +5,18 @@ The shared intake hands this converter one file at a time (`--file PATH --ref N`
 a PDF or Europe PMC JATS). Docling is deliberately not a repo dependency, so CI
 cannot convert anything; what it can check is everything decided before the
 converter is called: which suffixes reach it, which argument combinations are
-refused, and the provenance each section records.
+refused, and the provenance each section records. It also drives the
+section writer on a stand-in document, and checks that the end reason a section
+records reaches its three readers: the matrix-corpus record, the audit and
+show_headings.
 
 Run:  python3 .claude/skills/matrix-classification-audit/docling_ingest.test.py
 
 Stdlib only, no Docling, no Zotero and no network.
 """
+import contextlib
 import importlib
+import io
 import json
 import os
 import subprocess
@@ -419,6 +424,120 @@ check("a recorded end reason that changed is reported even with the same text",
       di.section_changes(dict(NEW, methods_end="document-end"), NEW)
       == ["end document-end -> reference-list"])
 check("an unchanged section is not reported", di.section_changes(NEW, dict(NEW)) == [])
+
+print("\n=== the end reason reaches every reader of a section ===")
+# The ingest records methods_end; three things read it back. Each is driven
+# through its real entry point on invented section files, so a reader that
+# stops carrying or checking the field fails here rather than in a curator's
+# hands. No Zotero, no network: extract_matrix_corpus is given an empty index.
+INVENTED = "Invented methods prose for a synthetic section. " * 12
+
+
+def heads(*names):
+    return [{"text": n, "level": 1, "page": 1} for n in names]
+
+
+OPEN_HEADS = heads("An Invented Title", "Introduction", "Results", "Discussion",
+                   "Materials and Methods")
+CLOSED_HEADS = heads("An Invented Title", "Introduction", "Materials and Methods",
+                     "Results")
+NO_SPAN_HEADS = heads("An Invented Title", "Abstract", "Results")
+
+
+def section(rid, hs, end_heading, reason, strategy="explicit"):
+    """An invented section file; `reason` None leaves methods_end out."""
+    rec = {"id": rid, "n_pages": 1, "headings": hs, "strategy": strategy,
+           "heading": "" if strategy == "none" else "Materials and Methods",
+           "end_heading": end_heading, "page_start": 1, "page_end": 1,
+           "n_tables": 0, "methods_text": "" if strategy == "none" else INVENTED}
+    if reason is not None:
+        rec["methods_end"] = reason
+    return rec
+
+
+def write_sections(root, records):
+    (Path(root) / "sections").mkdir(parents=True)
+    for rec in records:
+        (Path(root) / "sections" / f"ref-{rec['id']}.json").write_text(json.dumps(rec))
+
+
+# The matrix-corpus record, through extract_matrix_corpus.main(). Its refs come
+# from Papers.md, so the invented sections are filed under real matrix ids.
+_, CELL_MAP = di.ex.parse_matrix(papers.read_text(encoding="utf-8"))
+CUT, UNRECORDED, NO_SECTION = sorted(CELL_MAP)[:3]
+with tempfile.TemporaryDirectory() as tmp:
+    write_sections(Path(tmp) / "corpus", [
+        section(CUT, OPEN_HEADS, "", "reference-list"),
+        section(UNRECORDED, OPEN_HEADS, "", None)])
+    saved_ex = (sys.argv, di.ex.build_indexes)
+    sys.argv = ["extract_matrix_corpus.py", "--papers", str(papers),
+                "--out", str(Path(tmp) / "out.json"),
+                "--docling-corpus", str(Path(tmp) / "corpus"),
+                "--api", "http://127.0.0.1:9/api",
+                "--zotero-storage", str(Path(tmp) / "no-storage")]
+    di.ex.build_indexes = lambda api, groups: ({}, {})
+    try:
+        # Its run summary is not this test's output.
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            di.ex.main()
+    finally:
+        sys.argv, di.ex.build_indexes = saved_ex
+    records = {r["id"]: r for r in
+               json.loads((Path(tmp) / "out.json").read_text())["refs"]}
+check("a record carries its section's end reason",
+      records[CUT]["methods_end"] == "reference-list")
+check("a record whose section predates the field says so (null)",
+      records[UNRECORDED]["methods_end"] is None)
+check("a record with no section has an empty end reason",
+      records[NO_SECTION]["methods_end"] == "")
+
+# The audit. An open span with no end reason is stale on that account alone;
+# a closed span or no span without one, and an open span with one, are not.
+with tempfile.TemporaryDirectory() as tmp:
+    write_sections(tmp, [
+        section(9201, OPEN_HEADS, "", None),
+        section(9202, CLOSED_HEADS, "Results", None),
+        section(9203, OPEN_HEADS, "", "reference-list"),
+        section(9204, NO_SPAN_HEADS, "", None, strategy="none")])
+    run = subprocess.run([sys.executable, os.path.join(HERE, "audit_sections.py"),
+                          "--corpus", tmp], capture_output=True, text=True,
+                         timeout=60, check=False)
+stale_lines = [ln for ln in run.stdout.splitlines() if ln.startswith("  ref ")]
+check("the audit lists an open span with no end reason as stale, and only it",
+      run.returncode == 0
+      and "1 section(s) were written under a different rule" in run.stdout
+      and len(stale_lines) == 1 and "ref 9201" in stale_lines[0])
+
+# show_headings' end line, for each case a curator can meet.
+import show_headings
+
+SHOW_CASES = [
+    (9301, section(9301, NO_SPAN_HEADS, "", "", strategy="none"),
+     "(no methods section was located)"),
+    (9302, section(9302, OPEN_HEADS, "", "reference-list"),
+     "(no end heading; stops where a reference list begins)"),
+    (9303, section(9303, OPEN_HEADS, "", "document-end"),
+     "(no end heading; runs to end of document)"),
+    (9304, section(9304, OPEN_HEADS, "", None),
+     "(no end heading; how it ended is not recorded)"),
+    (9305, section(9305, OPEN_HEADS, "", "heading"), "so it is stale"),
+]
+with tempfile.TemporaryDirectory() as tmp:
+    write_sections(Path(tmp) / "docling-corpus", [rec for _, rec, _ in SHOW_CASES])
+    saved_sh = (sys.argv, show_headings.REPO)
+    show_headings.REPO = Path(tmp)
+    try:
+        for rid, _, want in SHOW_CASES:
+            sys.argv = ["show_headings.py", str(rid)]
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                show_headings.main()
+            end_line = next((ln for ln in buf.getvalue().splitlines()
+                             if ln.startswith("end      :")), "")
+            check(f"show_headings labels ref {rid}: {want}", want in end_line)
+    finally:
+        sys.argv, show_headings.REPO = saved_sh
 
 print(f"\n{'OK' if not fails else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)
