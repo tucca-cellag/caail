@@ -255,6 +255,27 @@ describe('fetchCitationCache', () => {
     ).toEqual({ '10.1/gone': entry(gone) });
     expect(logs).toContain('not returned this run, so the previous record is kept: 10.1/gone');
   });
+
+  it('writes nothing for a DOI OpenAlex returned but the run did not ask for, and names it', async () => {
+    // OpenAlex answers the request for 10.1/dup with a second record under 10.1/extra, a DOI
+    // the run did not ask for, whose cached record is a different one.
+    const extra: OpenAlexRecord = { id: 'https://openalex.org/W400', doi: 'https://doi.org/10.1/extra', cited_by_count: 9 };
+    const fetchImpl: FetchLike = async () => ok({ meta: { count: 2 }, results: [work, extra] });
+    const previous: CitationCache = {
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      works: { '10.1/dup': entry(work), '10.1/extra': entry(stub) },
+    };
+    const logs: string[] = [];
+    const run = await fetchCitationCache(['10.1/dup'], { fetchImpl, delayMs: 0, log: (m) => logs.push(m), previous }).then(
+      (cache) => ({ cache, err: null }),
+      (err: unknown) => ({ cache: null, err }),
+    );
+    expect(run.err, 'a record under a DOI not asked for must not block the run').toBeNull();
+    expect(run.cache?.works, 'a DOI the run did not ask for must not be written').toEqual({ '10.1/dup': entry(work) });
+    expect(logs).toContain(
+      'OpenAlex returned records under DOI(s) not requested this run, so they are not written: 10.1/extra',
+    );
+  });
 });
 
 /** A cache holding, for each DOI, the entry the given record becomes. */

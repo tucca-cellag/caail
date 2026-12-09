@@ -680,7 +680,8 @@ const byDoi = (a: { doi: string }, b: { doi: string }): number =>
  * Where OpenAlex returns more than one record for a DOI the run logs every candidate and
  * the one kept. Where a choice keeps a record other than the one `compareRecords` puts
  * first among those OpenAlex returned, the run warns naming both. A choice for a DOI not
- * asked for is logged as stale and does nothing. Where `refreshChanges` reports a sharp
+ * asked for is logged as stale and does nothing, and a record OpenAlex returns under a DOI
+ * not asked for is logged and not written. Where `refreshChanges` reports a sharp
  * fall in count on the record `previous` holds, chosen or not, the run warns naming the
  * DOI, the record and both counts, and keeps the new count.
  *
@@ -797,8 +798,16 @@ export async function fetchCitationCache(
   const chosenFromCache: Array<{ doi: string; record: CitationCacheWork; returned: CitationCacheWork[] }> = [];
   const unavailable: UnavailableChoice[] = [];
   const overrides: Override[] = [];
-  // In DOI order, so the per-DOI lines logged here come out sorted like every other list.
-  for (const doi of [...new Set([...records.keys(), ...unique])].sort()) {
+  const unrequested = [...records.keys()].filter((d) => !requested.has(d)).sort();
+  if (unrequested.length > 0) {
+    log(
+      `OpenAlex returned records under DOI(s) not requested this run, so they are not ` +
+        `written: ${unrequested.join(' ')}`,
+    );
+  }
+  // Only the DOIs asked for, in DOI order, so the per-DOI lines logged here come out
+  // sorted like the other lists this function prints.
+  for (const doi of [...unique].sort()) {
     const ranked = [...(records.get(doi) ?? [])].sort(compareRecords);
     const cached = previous?.works[doi];
     const chosen = choiceFor(doi);
