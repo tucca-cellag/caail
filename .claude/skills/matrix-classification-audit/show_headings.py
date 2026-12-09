@@ -63,14 +63,20 @@ def main():
     # was cut where a reference list began, and only the stored record knows
     # which: the cut reads paragraphs, which this view does not have.
     reason = sec.get("methods_end")
-    if span["end"] is not None:
+    if not span["found"]:
+        how = "  (no methods section was located)"
+    elif span["end"] is not None:
         how = ""
     elif reason == END_REFERENCE_LIST:
         how = "  (no end heading; stops where a reference list begins)"
     elif reason == END_DOCUMENT:
         how = "  (no end heading; runs to end of document)"
-    else:
+    elif reason is None:
         how = "  (no end heading; how it ended is not recorded)"
+    else:
+        # A heading ended the stored span, but none ends it under the current
+        # rule: the record is stale, and the note below says so.
+        how = f"  (no end heading now; the stored section says {reason!r}, so it is stale)"
     print(f'end      : {span["end_heading"]!r}{how}')
     print(f'pages    : {sec.get("page_start")}-{sec.get("page_end")} '
           f'of {sec.get("n_pages")}')
