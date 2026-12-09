@@ -293,7 +293,7 @@ const w300: OpenAlexRecord = { id: 'https://openalex.org/W300', doi: work.doi, c
 describe('a choice in fetchCitationCache', () => {
   it("keeps this run's copy of the chosen record, not the cached copy, when OpenAlex returns it", async () => {
     // The cache holds W200 at 74 citations; this run returns W200 at 80 with one more
-    // reference, beside W300, which is more cited and would be kept without the choice.
+    // reference, beside W300, which is more cited, so the ranking puts it first.
     const fresh: OpenAlexRecord = {
       ...work,
       cited_by_count: 80,
@@ -377,12 +377,34 @@ describe('a choice in fetchCitationCache', () => {
         '10.1/dup': entry(work),
       });
       expect(logs, `run ${run}: a choice holding a record over a better-ranked one must be named`).toContain(
-        `WARNING: for 1 DOI(s), ${CHOICES} keeps a record other than the one the run would keep ` +
-          'without it. Check on OpenAlex that each choice still names the right record:\n' +
+        `WARNING: for 1 DOI(s), ${CHOICES} keeps a record other than the one the ranking puts ` +
+          'first. Check on OpenAlex that each choice still names the right record:\n' +
           '  10.1/dup: the choice keeps https://openalex.org/W200 (cited by 74, 1 reference); ' +
-          'without it the run would keep https://openalex.org/W300 (cited by 95, 0 references)',
+          'the ranking puts https://openalex.org/W300 (cited by 95, 0 references) first, and ' +
+          'removing the choice would block the run, since the cache file on disk holds a different record',
       );
     }
+
+    // The cache holds W300, the record the ranking puts first, so removing the choice of
+    // W200 would keep W300 without blocking.
+    const logs: string[] = [];
+    const cache = await fetchCitationCache(['10.1/dup'], {
+      fetchImpl: openAlex([w300, work]).fetchImpl,
+      delayMs: 0,
+      log: (m) => logs.push(m),
+      previous: cacheWith({ '10.1/dup': w300 }),
+      choices,
+    });
+    expect(cache.works, 'the choice keeps its record over the cached, better-ranked one').toEqual({
+      '10.1/dup': entry(work),
+    });
+    expect(logs, 'where the cache holds the better-ranked record, removing the choice would not block').toContain(
+      `WARNING: for 1 DOI(s), ${CHOICES} keeps a record other than the one the ranking puts ` +
+        'first. Check on OpenAlex that each choice still names the right record:\n' +
+        '  10.1/dup: the choice keeps https://openalex.org/W200 (cited by 74, 1 reference); ' +
+        'the ranking puts https://openalex.org/W300 (cited by 95, 0 references) first, and ' +
+        'removing the choice would keep that record',
+    );
   });
 
   it('lets a change through when the choice names the new record, and logs it', async () => {

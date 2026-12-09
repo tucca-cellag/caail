@@ -625,15 +625,26 @@ type Override = {
   doi: string;
   /** the record the choice keeps */
   kept: CitationCacheWork;
-  /** the record kept without the choice: the first of those OpenAlex returned, ranked */
+  /** the record `compareRecords` puts first among those OpenAlex returned */
   ranked: CitationCacheWork;
+  /**
+   * whether the cache file on disk holds a record other than `ranked`, so that removing
+   * the choice would block the run on a change of record
+   */
+  blocksWithout: boolean;
 };
 
-/** One line naming an override: the record the choice keeps and the one kept without it. */
+/**
+ * One line naming an override: the record the choice keeps, the one the ranking puts first,
+ * and what removing the choice would do.
+ */
 function describeOverride(o: Override): string {
+  const without = o.blocksWithout
+    ? 'removing the choice would block the run, since the cache file on disk holds a different record'
+    : 'removing the choice would keep that record';
   return (
-    `  ${o.doi}: the choice keeps ${describeRecord(o.kept)}; without it the run would keep ` +
-    describeRecord(o.ranked)
+    `  ${o.doi}: the choice keeps ${describeRecord(o.kept)}; the ranking puts ` +
+    `${describeRecord(o.ranked)} first, and ${without}`
   );
 }
 
@@ -833,11 +844,14 @@ export async function fetchCitationCache(
       } else {
         unavailable.push({ doi, chosen, returned: ranked, cached });
       }
-      // Without the choice the run would keep ranked[0], or the cached copy when OpenAlex
-      // returned nothing, which is then the chosen record.
+      // An override keeps a record other than ranked[0], the record the ranking puts first;
+      // when OpenAlex returned nothing there is no ranking to override. Removing the choice
+      // would put ranked[0] in the cache, a change of record that blocks the run where the
+      // cache file holds another record.
       const kept = works[doi];
       if (kept && ranked.length > 0 && !sameRecord(ranked[0].openalexId, kept.openalexId)) {
-        overrides.push({ doi, kept, ranked: ranked[0] });
+        const blocksWithout = cached !== undefined && !sameRecord(cached.openalexId, ranked[0].openalexId);
+        overrides.push({ doi, kept, ranked: ranked[0], blocksWithout });
       }
     }
     if (ranked.length > 1 && works[doi]) {
@@ -862,7 +876,7 @@ export async function fetchCitationCache(
   if (overrides.length > 0) {
     log(
       `WARNING: for ${overrides.length} DOI(s), ${CHOICES_FILE} keeps a record other than ` +
-        `the one the run would keep without it. Check on OpenAlex that each choice still ` +
+        `the one the ranking puts first. Check on OpenAlex that each choice still ` +
         `names the right record:\n` +
         overrides.sort(byDoi).map(describeOverride).join('\n'),
     );
