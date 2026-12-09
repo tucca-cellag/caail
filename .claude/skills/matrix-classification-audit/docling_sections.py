@@ -403,19 +403,48 @@ def bibliography_start(paragraphs):
     return None
 
 
+# Why a methods span ended, recorded with the section as `methods_end` so that
+# a trimmed span can be told apart from one that ran to the end of the document.
+END_HEADING = "heading"                # a matched end heading (end_heading names it)
+END_REFERENCE_LIST = "reference-list"  # no end heading; cut where a list begins
+END_DOCUMENT = "document-end"          # no end heading and no list: ran to the end
+
+
 def methods_paragraph_end(span, paragraphs):
-    """How many of a methods span's paragraphs belong to the section.
+    """How many of a methods span's paragraphs belong to it, and why it ended.
 
     `paragraphs` are the span's text items in reading order as (text, label)
-    pairs, the methods heading first. A span a matched end heading already
-    bounds is returned whole: the
-    rule is for the span that runs to the end of the document. Otherwise the
-    span ends where a sustained reference list begins, and everything after it
-    goes too, which in ref 72 is back matter and a second reference list. That
-    costs a methods sentence the page layout printed after the list, a loss
-    preferred to keeping two lists of other papers' methods.
+    pairs, the methods heading first. Returns (kept, reason), the reason one of
+    END_HEADING, END_REFERENCE_LIST and END_DOCUMENT.
+
+    A span a matched end heading already bounds is returned whole: the rule is
+    for the span that runs to the end of the document. Otherwise the span ends
+    where a sustained reference list begins, and everything after it goes too,
+    which in ref 72 is back matter and a second reference list. That costs a
+    methods sentence the page layout printed after the list, a loss preferred to
+    keeping two lists of other papers' methods.
     """
     if span.get("end") is not None:
-        return len(paragraphs)
+        return len(paragraphs), END_HEADING
     cut = bibliography_start(paragraphs)
-    return len(paragraphs) if cut is None else cut
+    if cut is None:
+        return len(paragraphs), END_DOCUMENT
+    return cut, END_REFERENCE_LIST
+
+
+def end_reason_is_current(span, stored):
+    """False when a stored `methods_end` cannot be what the current rule writes.
+
+    `span` is find_methods_span's answer for the stored headings. Headings
+    settle only part of it: a span a heading ends must record END_HEADING, an
+    open one END_REFERENCE_LIST or END_DOCUMENT, and no span at all records "".
+    Which of the two open reasons applies depends on paragraphs a section
+    record does not keep, so `docling_ingest.py --respan` is the check for
+    that, and it reports every section whose end reason or text changed. A
+    record with no `methods_end` predates the field and is never current.
+    """
+    if not span.get("found"):
+        return stored == ""
+    if span.get("end") is not None:
+        return stored == END_HEADING
+    return stored in (END_REFERENCE_LIST, END_DOCUMENT)

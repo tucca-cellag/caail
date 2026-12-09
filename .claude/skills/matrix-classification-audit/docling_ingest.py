@@ -106,6 +106,12 @@ def convert_file(converter, path, rid, out, via="batch"):
     return doc, span, n_chars
 
 
+# Docling's labels, compared by value. DocItemLabel is a string enum, so these
+# equal its members; comparing strings keeps this module importable, and its
+# section logic testable, without docling installed.
+SECTION_HEADER, TABLE = "section_header", "table"
+
+
 def item_label(item):
     """An item's Docling label as a plain string ("text", "list_item", ...)."""
     label = getattr(item, "label", None)
@@ -114,11 +120,9 @@ def item_label(item):
 
 def collect_headings(doc):
     """Ordered section headings with page numbers, for find_methods_span."""
-    from docling_core.types.doc import DocItemLabel
-
     out = []
     for item, _ in doc.iterate_items():
-        if getattr(item, "label", None) != DocItemLabel.SECTION_HEADER:
+        if item_label(item) != SECTION_HEADER:
             continue
         prov = getattr(item, "prov", None) or []
         out.append({
@@ -137,31 +141,31 @@ def section_text(doc, span, methods=False):
     For the methods span (`methods=True`), one that no heading ends also stops
     where a reference list begins (`methods_paragraph_end`), and its pages and
     tables are counted over what is kept.
-    """
-    from docling_core.types.doc import DocItemLabel
 
+    Returns (text, first page, last page, tables, end reason). The end reason
+    is `methods_paragraph_end`'s, and None unless `methods` is set.
+    """
     items = [it for it, _ in doc.iterate_items()]
-    headers = [i for i, it in enumerate(items)
-               if getattr(it, "label", None) == DocItemLabel.SECTION_HEADER]
+    headers = [i for i, it in enumerate(items) if item_label(it) == SECTION_HEADER]
     if span["start"] is None or span["start"] >= len(headers):
-        return "", None, None, 0
+        return "", None, None, 0, None
 
     start_item = headers[span["start"]]
     end_item = headers[span["end"]] if (
         span["end"] is not None and span["end"] < len(headers)) else len(items)
 
-    span_items = items[start_item:end_item]
+    span_items, end = items[start_item:end_item], None
     if methods:
         texts = [(getattr(it, "text", "") or "").strip() for it in span_items]
         with_text = [i for i, t in enumerate(texts) if t]
-        keep = methods_paragraph_end(
+        keep, end = methods_paragraph_end(
             span, [(texts[i], item_label(span_items[i])) for i in with_text])
         if keep < len(with_text):
             span_items = span_items[:with_text[keep]]
 
     parts, pages, n_tables = [], [], 0
     for it in span_items:
-        if getattr(it, "label", None) == DocItemLabel.TABLE:
+        if item_label(it) == TABLE:
             n_tables += 1
         text = (getattr(it, "text", "") or "").strip()
         if text:
@@ -172,7 +176,8 @@ def section_text(doc, span, methods=False):
     return ("\n".join(parts),
             min(pages) if pages else None,
             max(pages) if pages else None,
-            n_tables)
+            n_tables,
+            end)
 
 
 def collect_tables(doc):
@@ -182,11 +187,9 @@ def collect_tables(doc):
     TABLE is exactly where a paper lists its deposits (tucca-cellag/caail-planning#227). Keeping them
     as markdown means the accession extractor never has to re-open the PDF.
     """
-    from docling_core.types.doc import DocItemLabel
-
     out = []
     for item, _ in doc.iterate_items():
-        if getattr(item, "label", None) != DocItemLabel.TABLE:
+        if item_label(item) != TABLE:
             continue
         prov = getattr(item, "prov", None) or []
         try:
@@ -211,15 +214,15 @@ def write_section(out, rid, doc, path=None, prior_source=None, via=None):
     """
     headings = collect_headings(doc)
     span = find_methods_span(headings)
-    text, p0, p1, n_tables = (section_text(doc, span, methods=True)
-                              if span["found"] else ("", None, None, 0))
+    text, p0, p1, n_tables, end = (section_text(doc, span, methods=True)
+                                   if span["found"] else ("", None, None, 0, ""))
 
     # Data- and code-availability statements, each kept separately with its own
     # heading and page, so an accession can be attributed to the statement that
     # named it rather than to the paper as a whole.
     availability = []
     for a in find_labeled_spans(headings, AVAILABILITY_HEADING_RE):
-        a_text, a0, a1, _ = section_text(doc, a)
+        a_text, a0, a1, _, _ = section_text(doc, a)
         if a_text.strip():
             availability.append({
                 "heading": a["heading"],
@@ -235,6 +238,9 @@ def write_section(out, rid, doc, path=None, prior_source=None, via=None):
         "strategy": span["strategy"],
         "heading": span["heading"],
         "end_heading": span["end_heading"],
+        # Why the methods span ended: "heading", "reference-list" or
+        # "document-end" (docling_sections.END_*), and "" with no span.
+        "methods_end": end or "",
         "page_start": p0,
         "page_end": p1,
         "n_tables": n_tables,
@@ -246,13 +252,8 @@ def write_section(out, rid, doc, path=None, prior_source=None, via=None):
     return span, len(text)
 
 
-def read_section_source(sec_path):
-    """The `source` a stored section recorded, or None if it has none.
-
-    Unreadable counts as none: the question provenance answers is whether the
-    section can be PROVEN to come from a given file, and a corrupt file proves
-    nothing either way.
-    """
+def read_section(sec_path):
+    """A stored section as a dict, or None if it is absent, unreadable or not one."""
     try:
         stored = json.loads(sec_path.read_text())
     except (OSError, ValueError):
@@ -261,7 +262,42 @@ def read_section_source(sec_path):
     # rather than caught: this runs OUTSIDE the per-ref try that keeps one bad
     # PDF from ending the batch, so an AttributeError here would abort the run
     # and ingest-log.json is only fully written afterwards.
-    return stored.get("source") if isinstance(stored, dict) else None
+    return stored if isinstance(stored, dict) else None
+
+
+def read_section_source(sec_path):
+    """The `source` a stored section recorded, or None if it has none.
+
+    Unreadable counts as none: the question provenance answers is whether the
+    section can be PROVEN to come from a given file, and a corrupt file proves
+    nothing either way.
+    """
+    stored = read_section(sec_path)
+    return stored.get("source") if stored else None
+
+
+def section_changes(prior, new):
+    """What rewriting one section changed, as short phrases; [] for nothing.
+
+    Strategy alone is not enough to report: a span can keep its strategy and
+    its start while its end moves, which is what the reference-list cut does.
+    A prior section with no `methods_end` predates the field, so its end reason
+    is shown as unrecorded, and only beside another change.
+    """
+    out = []
+    if prior.get("strategy", new["strategy"]) != new["strategy"]:
+        out.append(f'strategy {prior["strategy"]} -> {new["strategy"]} '
+                   f'{new["heading"]!r}')
+    old_text, new_text = prior.get("methods_text", ""), new["methods_text"]
+    if "methods_end" in prior:
+        if prior["methods_end"] != new["methods_end"]:
+            out.append(f'end {prior["methods_end"] or "-"} -> '
+                       f'{new["methods_end"] or "-"}')
+    elif old_text != new_text:
+        out.append(f'end (unrecorded) -> {new["methods_end"] or "-"}')
+    if old_text != new_text:
+        out.append(f"methods text {len(old_text):,} -> {len(new_text):,} chars")
+    return out
 
 
 def document_source(doc, path=None, prior_source=None, via=None):
@@ -315,28 +351,33 @@ def respan(out):
     if not docs:
         sys.exit(f"no documents in {out / 'docs'}; run the ingest first")
 
-    strategies, changed = {}, 0
+    strategies, ends, changed, unrecorded = {}, {}, 0, 0
     for p in docs:
         rid = int(p.stem.split("-")[1])
         sec_path = out / "sections" / f"ref-{rid}.json"
-        before = ""
-        if sec_path.exists():
-            try:
-                before = json.loads(sec_path.read_text()).get("strategy", "")
-            except ValueError:
-                before = ""
+        prior = read_section(sec_path)
         doc = DoclingDocument.model_validate(json.loads(p.read_text()))
         # The stored document knows its file name but not which directory it
         # came from, so carry that forward from the section being replaced.
-        span, n = write_section(out, rid, doc,
-                                prior_source=read_section_source(sec_path))
+        span, _ = write_section(out, rid, doc,
+                                prior_source=prior.get("source") if prior else None)
+        new = read_section(sec_path)
         strategies[span["strategy"]] = strategies.get(span["strategy"], 0) + 1
-        if before and before != span["strategy"]:
+        ends[new["methods_end"]] = ends.get(new["methods_end"], 0) + 1
+        if prior is None:
+            continue
+        if "methods_end" not in prior:
+            unrecorded += 1
+        diffs = section_changes(prior, new)
+        if diffs:
             changed += 1
-            print(f'[{rid}] {before} -> {span["strategy"]} '
-                  f'{span["heading"]!r} chars={n}', flush=True)
-    print(f"\nrespanned {len(docs)} documents, {changed} changed strategy")
+            print(f"[{rid}] " + "; ".join(diffs), flush=True)
+    print(f"\nrespanned {len(docs)} documents, {changed} changed "
+          "(strategy, end reason or methods text)")
+    if unrecorded:
+        print(f"{unrecorded} recorded no end reason before this run; each does now")
     print("strategies:", json.dumps(strategies))
+    print("end reasons:", json.dumps(ends))
 
 
 def resolve_pdfs(api, groups, storage, papers_md):

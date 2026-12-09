@@ -290,5 +290,132 @@ check("a respan carries the recorded origin forward",
       di.document_source(jats, None, {"via": "file"}).get("via") == "file")
 
 
+print("\n=== the methods span stops at a reference list, through write_section ===")
+# The cut is decided in docling_sections, but write_section is what applies it
+# to a document: which items it keeps, the pages and tables it counts over them,
+# and the end reason it records. That wiring is pinned here on a synthetic
+# document, whose every word is invented. CI has no Docling, so the document is
+# a stand-in with the interface write_section reads; wherever docling_core IS
+# installed, the same checks also run on a real DoclingDocument built from the
+# same plan, so the stand-in is held to what Docling does.
+ENTRIES = [f"Q. Arlington, T. Vessey, A fixture title number {i}. "
+           f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i} ({1998 + i})."
+           for i in range(10)]
+# (label, text, page) in reading order. A table sits before the list and one
+# after it; a picture sits between the last methods paragraph and the list.
+PLAN = ([("section_header", "Introduction", 1), ("text", "Intro prose.", 1),
+         ("section_header", "Results", 1), ("text", "Results prose.", 1),
+         ("section_header", "Materials and Methods", 2),
+         ("text", ("Cell culture. Invented myoblasts were expanded in "
+                   "serum-free medium."), 2),
+         ("table", None, 3),
+         ("text", "Statistics. A mixed model was used.", 3),
+         ("picture", None, 4)]
+        + [("list_item", e, 4 if i < 5 else 5) for i, e in enumerate(ENTRIES)]
+        + [("table", None, 5)])
+
+
+class StandInDoc:
+    """What write_section reads of a DoclingDocument, and nothing more."""
+
+    def __init__(self, plan):
+        self.items = []
+        for label, text, page in plan:
+            item = SimpleNamespace(label=label, prov=[SimpleNamespace(page_no=page)],
+                                   level=1)
+            if text is not None:
+                item.text = text
+            if label == "table":
+                item.export_to_markdown = lambda doc=None: "| invented |"
+            self.items.append(item)
+        self.pages = max(page for _, _, page in plan)
+        self.origin = None
+
+    def iterate_items(self):
+        return [(it, 1) for it in self.items]
+
+    def num_pages(self):
+        return self.pages
+
+
+def docling_doc(plan):
+    """The same plan as a real DoclingDocument, or None without docling_core."""
+    try:
+        from docling_core.types.doc import (
+            BoundingBox,
+            DocItemLabel,
+            DoclingDocument,
+            ProvenanceItem,
+            Size,
+            TableData,
+        )
+    except ImportError:
+        return None
+    doc = DoclingDocument(name="synthetic")
+    for n in range(1, max(page for _, _, page in plan) + 1):
+        doc.add_page(page_no=n, size=Size(width=600, height=800))
+    for label, text, page in plan:
+        prov = ProvenanceItem(page_no=page, bbox=BoundingBox(l=0, t=10, r=10, b=0),
+                              charspan=(0, 1))
+        if label == "section_header":
+            doc.add_heading(text, prov=prov)
+        elif label == "text":
+            doc.add_text(DocItemLabel.TEXT, text, prov=prov)
+        elif label == "list_item":
+            doc.add_list_item(text, prov=prov)
+        elif label == "table":
+            doc.add_table(data=TableData(num_rows=1, num_cols=1), prov=prov)
+        elif label == "picture":
+            doc.add_picture(prov=prov)
+    return doc
+
+
+def written(doc):
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "sections").mkdir()
+        di.write_section(Path(tmp), 1, doc)
+        return json.loads((Path(tmp) / "sections" / "ref-1.json").read_text())
+
+
+# The same plan with the list headed, and with no list at all, for the other two
+# end reasons.
+HEADED = PLAN[:9] + [("section_header", "References", 4)] + PLAN[9:]
+NO_LIST = PLAN[:9]
+builds = [("stand-in", StandInDoc)]
+if docling_doc(PLAN) is not None:
+    builds.append(("DoclingDocument", docling_doc))
+for kind, build in builds:
+    sec = written(build(PLAN))
+    check(f"{kind}: the span stops where the list begins",
+          "Statistics." in sec["methods_text"]
+          and "Arlington" not in sec["methods_text"])
+    check(f"{kind}: the cut is recorded as a reference list, not a heading",
+          sec["methods_end"] == "reference-list" and sec["end_heading"] == "")
+    check(f"{kind}: the table before the list is counted and the one after is not",
+          sec["n_tables"] == 1)
+    check(f"{kind}: pages are counted over what is kept",
+          (sec["page_start"], sec["page_end"]) == (2, 4))
+    check(f"{kind}: a list after a matched heading is outside the span already",
+          written(build(HEADED))["methods_end"] == "heading")
+    check(f"{kind}: with no list the span runs to the end of the document",
+          written(build(NO_LIST))["methods_end"] == "document-end")
+if len(builds) == 1:
+    print("  (docling_core is not installed here, so the same checks against a "
+          "real DoclingDocument did not run)")
+
+print("\n=== --respan reports a moved end, not only a changed strategy ===")
+OLD = {"strategy": "explicit", "heading": "Methods", "methods_text": "a\nb\nc"}
+NEW = {"strategy": "explicit", "heading": "Methods", "methods_text": "a",
+       "methods_end": "reference-list"}
+check("a section written before end reasons were recorded, now cut, is reported",
+      di.section_changes(OLD, NEW) == ["end (unrecorded) -> reference-list",
+                                       "methods text 5 -> 1 chars"])
+check("an unchanged section written before end reasons is not reported",
+      di.section_changes(dict(OLD), dict(OLD, methods_end="document-end")) == [])
+check("a recorded end reason that changed is reported even with the same text",
+      di.section_changes(dict(NEW, methods_end="document-end"), NEW)
+      == ["end document-end -> reference-list"])
+check("an unchanged section is not reported", di.section_changes(NEW, dict(NEW)) == [])
+
 print(f"\n{'OK' if not fails else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)

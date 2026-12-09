@@ -20,7 +20,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "zotero-collection-scope"))
 
-from docling_sections import find_methods_span, methods_paragraph_end  # noqa: E402
+from docling_sections import (END_DOCUMENT, END_HEADING,  # noqa: E402
+                              END_REFERENCE_LIST, end_reason_is_current,
+                              find_methods_span, methods_paragraph_end)
 import extract_matrix_corpus as ex  # noqa: E402
 
 FIXTURES = json.load(open(os.path.join(HERE, "testdata", "headings.json")))
@@ -471,14 +473,42 @@ BIBLIOGRAPHY_CASES = [
 
 print("\n=== a reference list with no heading before it ends the span ===")
 for name, span, paras, want in BIBLIOGRAPHY_CASES:
-    got = methods_paragraph_end(span, paras)
-    ok = got == want
+    got, reason = methods_paragraph_end(span, paras)
+    # The reason it records has to say what happened: a heading ended a closed
+    # span, and an open one was either cut at a list or ran to the end.
+    want_reason = (END_HEADING if span["end"] is not None
+                   else END_REFERENCE_LIST if want < len(paras) else END_DOCUMENT)
+    ok = got == want and reason == want_reason
     if not ok:
         fails += 1
     print(f'  [{"PASS" if ok else "FAIL"}] {name}')
-    print(f'         kept {got} of {len(paras)} paragraphs')
+    print(f'         kept {got} of {len(paras)} paragraphs, end {reason}')
     if not ok:
-        print(f'    want {want}')
+        print(f'    want {want}, end {want_reason}')
+
+# A stored end reason is current only if the current rule could have written
+# it. Headings settle heading-or-not; the record cannot settle which open
+# reason, and a record with none predates the field, so it is never current.
+NO_SPAN = find_methods_span(h("A Paper Title", "Abstract", "Results"))
+assert not NO_SPAN["found"]
+REASON_CASES = [
+    ("a heading-ended span recorded as heading-ended", CLOSED_SPAN, END_HEADING, True),
+    ("a heading-ended span recorded as running to the end",
+     CLOSED_SPAN, END_DOCUMENT, False),
+    ("an open span recorded as cut at a list", OPEN_SPAN, END_REFERENCE_LIST, True),
+    ("an open span recorded as running to the end", OPEN_SPAN, END_DOCUMENT, True),
+    ("an open span recorded as heading-ended", OPEN_SPAN, END_HEADING, False),
+    ("a record with no end reason, open span", OPEN_SPAN, None, False),
+    ("a record with no end reason, closed span", CLOSED_SPAN, None, False),
+    ("no span, recorded as none", NO_SPAN, "", True),
+    ("no span, nothing recorded", NO_SPAN, None, False),
+]
+print("\n=== a stored end reason is checked against the current rule ===")
+for name, span, stored, want in REASON_CASES:
+    ok = end_reason_is_current(span, stored) is want
+    if not ok:
+        fails += 1
+    print(f'  [{"PASS" if ok else "FAIL"}] {name}')
 
 print(f'\n{"FAILED" if fails else "OK"}: {fails} failure(s)')
 sys.exit(1 if fails else 0)

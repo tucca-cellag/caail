@@ -116,8 +116,8 @@ uv run --python 3.12 --with docling \
     python .claude/skills/matrix-classification-audit/docling_ingest.py --respan
 ```
 
-It prints every ref whose strategy changed, so a rule change is reviewable rather than
-taken on faith. Regenerate the test fixtures afterwards with `testdata/make_fixtures.py`
+It prints every ref whose strategy, end reason or methods text changed, so a rule change
+is reviewable rather than taken on faith. Regenerate the test fixtures afterwards with `testdata/make_fixtures.py`
 and re-run `docling_sections.test.py`.
 
 The rule will keep needing this. Every few papers introduce a convention nobody
@@ -140,9 +140,16 @@ set as list items, each opening with author names and giving a year where a cita
 one, so a methods section that cites heavily inline is left whole, and so is a
 bibliography Docling merged into long paragraphs. Everything after
 the run goes with it, so where the page layout prints the end of a methods paragraph after
-the list, as ref 72's does, that end is lost. The record does not say which of the two
-happened: an empty `methods_end_heading` means only that no heading ended the section, and
-such a section can still carry figure captions or back matter.
+the list, as ref 72's does, that end is lost.
+
+Each section file records which of the three happened as `methods_end`: `heading`,
+`reference-list` or `document-end` (empty when no section was located). A
+`document-end` section can still carry figure captions or back matter. A section written
+before the field existed has none, and `audit_sections.py` and `show_headings.py` report
+it as written under an older rule, because a respan can move its end with every heading
+unchanged. Headings alone settle only whether a heading should have ended a span; whether
+an open span should stop at a reference list depends on its paragraphs, so `--respan` is
+what reports that.
 
 **Licensing.** `docling-corpus/` holds full text of works CAAIL may read but may not
 redistribute. It is gitignored and stays local — the *local curation tier* of tucca-cellag/caail-planning#137.
