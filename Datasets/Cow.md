@@ -91,7 +91,7 @@ A curated snapshot. NCBI accessions are the canonical living source — fetch th
 
 Studies whose own data availability statement says their data are shared only on request. They have no public deposit or supplementary results table, so they are not counted as datasets; they are listed so the work stays findable.
 
-| Study | Paper | Data availability statement |
+| Study | Paper | Data availability |
 |---|---|---|
 | miR-10167-3p targets TCF7L1 to inhibit bovine adipocyte differentiation and promote bovine adipocyte proliferation (Hu et al. 2024) | [DOI](https://doi.org/10.1016/j.ygeno.2024.110903) | Data shared on request. |
 
