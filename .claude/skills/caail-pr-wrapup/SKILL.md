@@ -1,6 +1,6 @@
 ---
 name: caail-pr-wrapup
-description: Use when a finished, locally-green CAAIL feature branch is ready to ship. It runs the multi-round code review, pushes, opens a PR to main, watches CI, merges (after confirming), watches the GitHub Pages deploy to green, verifies the live site, prints the worktree/branch cleanup for the maintainer to run, and closes the planning ticket and any public issue the work resolves. Invoke whenever the user says to ship / wrap up / finish / "open a PR and merge" / "merge and deploy" a branch, asks to watch the deploy, asks to clean up a worktree after merge, or asks to close the ticket for shipped work, even if they don't name the skill. The CAAIL realization of the "Finish & Ship" stage.
+description: Use when a finished, locally-green CAAIL feature branch is ready to ship. It runs the multi-round code review a risky PR gets, pushes, opens a PR to main, watches CI, merges (after confirming), watches the GitHub Pages deploy to green, verifies the live site, prints the worktree/branch cleanup for the maintainer to run, and closes the planning ticket and any public issue the work resolves. Invoke whenever the user says to ship / wrap up / finish / "open a PR and merge" / "merge and deploy" a branch, asks to watch the deploy, asks to clean up a worktree after merge, or asks to close the ticket for shipped work, even if they don't name the skill. The CAAIL realization of the "Finish & Ship" stage.
 ---
 
 # CAAIL PR wrap-up
@@ -13,32 +13,21 @@ GitHub Pages deploy → verify → clean up → close the trackers. CAAIL
 deploys only on push to `main` (via `.github/workflows/docs.yml`, which gates on Lighthouse), so
 "shipped" means *merged **and** the deploy is green*, not just merged.
 
-**Review here is a phase, not a step.** Step 1 runs `/code-review high`, applies or triages the findings,
-and then **reviews again on the updated diff**, repeating until **one of** the stop rule's two endings is
-reached. The level is fixed; the depth comes from the number of rounds, and `reference/review-phase.md`
-is where that floor is set out in full. The one part
-restated below is its default, that a diff matching no row is a 2, and it is restated because an agent that
-reads only this file still has to get that right; every other part of the rule lives there alone. The reasoning,
-what the rounds do not cover, and what would change the floor are there too.
+**Review here is a phase, not a step, and only a risky PR gets it.** Which PRs are risky is named when
+the batch of work is chosen, by the owner session (the session that chose the batch and ships its PRs),
+which is also the reviewer of record. A PR not named risky ships on the local gate plus CI with no
+code-review round, and its body says so in one line. A risky PR gets `/code-review high` in rounds, each
+over the updated diff, with a floor on rounds set by blast radius, and a finding counts only once it has
+been reproduced in a fresh worktree. `reference/review-phase.md` sets all of that out. The one part
+restated below is the floor's default, that a diff matching no row is a 2, because an agent that reads
+only this file still has to get it right; every other part of the rule lives there alone.
 
-**Step 1 usually does not run unattended.** It carries two *kinds* of `AskUserQuestion` pause, not two pauses, and
-a run whose floor rounds come back quiet, surface no pre-existing findings *and* change nothing in the
-diff fires neither and finishes without asking anything. All three matter, because **"quiet" is condition
-2 alone**: a round that found a defect and fixed it is quiet while condition 3 is unmet, and a quiet round
-that surfaced a pre-existing finding still fires the scope gate. Either gate can fire more than once and
-neither is a budget of one, and each fires only on its own condition rather than on every round, so read
-the gates rather than this sentence for when. They are the only two decisions
-in the phase that belong to the maintainer rather than to the agent: whether to keep reviewing once the
-floor is met (the **stop gate**) and whether a finding this diff did not cause belongs in the PR at all
-(the **scope gate**). Both are prose in a phase with no mechanism, so they are worth exactly the reading
-of them and no more; `reference/ship-pr-reference.md`'s opening note, that step 1 has no subcommand and
-nothing in CI enforces it, says why that matters.
-
-**The two fire at different moments, and collapsing them defeats one of them.** The **scope gate** runs at
-every round's triage, *including rounds below the floor*, because a finding's disposition is decided the
-moment the finding exists. The **stop gate** runs only once the floor is met, and never below it. So
-"rounds 1..floor run unprompted" is true of the stop gate alone, and reading it as covering both hands the
-agent back the scope decision the scope gate exists to take away from it.
+**Nothing in step 1 is put to the maintainer round by round.** Each round is recorded on the work's
+planning ticket as it finishes, with its wall time, and once the batch's risky PRs have been reviewed the
+maintainer gets one findings list for the whole batch. A risky PR whose rounds could not finish is
+**held**: it does not merge until the maintainer has answered that list. All of this is prose in a phase
+with no mechanism, so it is worth exactly the reading of it; `reference/ship-pr-reference.md`'s note that
+step 1 has no subcommand and nothing in CI enforces it says why that matters.
 
 The brittle, repeatable machinery lives in **`ship-pr.sh`** (in this skill's directory): pushing,
 opening the PR, watching checks, merging on GitHub without touching any local branch or worktree,
@@ -101,7 +90,7 @@ bash .claude/skills/caail-pr-wrapup/ship-pr.sh preflight
 This confirms the branch/tree/auth, lists the changed paths, and predicts (from `ship-pr.sh`'s mirrored
 lists, not the YAML: see step 4) **which of `lint-papers`, `test` and `guards` will run on the PR** and **whether `docs.yml`
 will deploy on merge**, plus the routes worth verifying live. It tells you what to expect in steps 4
-and 6. The changed-path list it prints is also what step 1 reads to pick its floor on rounds. Then re-run
+and 6. The changed-path list it prints is also what step 1 reads to pick a risky PR's floor on rounds. Then re-run
 the local gate (above) if you haven't this session.
 
 ### 1. Review rounds
@@ -112,14 +101,15 @@ and it is not optional; what follows here is orientation, not a substitute for i
 Four things that are true whatever the diff, so that skipping the file is visibly wrong rather than merely
 undocumented:
 
-- **The level is always `high`.** `/code-review high origin/main...HEAD`, level first, range named. Depth
-  comes from the number of rounds, never from reaching for a deeper level.
+- **Only a PR named risky when the batch was chosen gets review rounds.** Any other PR ships on the local
+  gate plus CI, and its PR body says so in one line.
+- **The level is always `high`.** `/code-review high origin/main...HEAD`, level first, range named, one PR
+  at a time. Depth comes from the number of rounds, never from reaching for a deeper level.
 - **There is a floor on rounds, set by blast radius**, and a diff matching no row is a 2, never a 1.
-- **Two `AskUserQuestion` gates live in this phase**, so it may not run unattended: a **scope gate** each
-  round for findings this diff did not cause, and a **stop gate** once the floor is met for whether to keep
-  reviewing. Neither is an agent's decision to take.
-- **Severity is the maintainer's to weigh, never yours to act on.** Findings are graded and shown at the stop
-  gate; nothing in the phase withholds an option or forces a round on the strength of a grade.
+- **No question goes to the maintainer per round.** A finding counts only once it has been reproduced in a
+  fresh worktree. Each round's findings and wall time go on the planning ticket as it finishes, the
+  maintainer gets one findings list per batch, and a held PR waits for the answer. Severity is shown on
+  that list and never decides anything.
 
 ### 2. Push
 **Read every commit message on the branch first**, the review rounds' commits included:
@@ -145,29 +135,27 @@ bash .claude/skills/caail-pr-wrapup/ship-pr.sh open-pr "<title>" /tmp/pr-body.md
   `chore`, `fix`. Reuse the lead commit's subject when it already fits. Step 2's keyword rule binds the
   title too.
 - **Body:** what changed and *why*; the research area(s)/AI method(s) or routes it touches; and the
-  verification you already ran (tests/build/e2e, reviewer agents). Say **how the review went**: the
-  level and how many rounds, and then **which of the stop rule's two endings this run reached**. For
-  **ending 1**, say so by naming its three conditions, never as "a quiet round". **Either way give the
-  rounds run against the floor for the diff's final shape**, since step 5 checks condition 1 for both
-  endings and has no other source for it. For **ending 2**, say that
-  the maintainer answered **"ship now"** at the stop gate, name everything left outstanding, and **if the last round changed the diff, say that those
-  fixes were never reviewed and give the reason they gave**. That is the one ending that ships code no
-  round has read, so a body that omits it is not merely thin, it is wrong. Write this here, because the
-  body is composed here and step 5 checks for it: `ship-pr.sh` has no `edit` subcommand, and by step 5 the
-  PR is already open. Findings routed to a ticket by
-  the scope gate are named here too, each by its reference in the form the next bullet gives. **The publishing carve-out binds here**, where the body is
-  actually written, and it is defined once in the Definitions in `reference/review-phase.md`; for it alone,
-  treat "declined" and "routed to a ticket" as one category. **Any** finding declined rather than fixed,
-  in any round, gets named with its reason, since a reader cannot tell a triaged finding from an
-  unnoticed one and the rounds it came from are invisible to them. **The exception is the publishing
-  carve-out in the Definitions in `reference/review-phase.md`**, which governs its own scope; this body is world-readable and
-  permanent, and publishing what that carve-out withholds would breach `.claude/rules/publishing.md`.
+  verification you already ran (tests/build/e2e, reviewer agents). Say **how the review went**. A PR not
+  named risky says so in one line: no code-review round, the local gate it ran, and CI. A risky PR gives
+  the level, **the rounds run against the floor for the diff's final shape** (step 5 has no other source
+  for it), and whether its rounds were **done** or **held**. Say done by naming its three conditions,
+  never as "a quiet round". A held PR reaches this step only after the maintainer's answer on the batch's
+  findings list, so say what was outstanding and what the answer decided, and **if the last round changed
+  the diff, say that those fixes were never reviewed and why they shipped**: a body that omits that ships
+  code no round has read without saying so. Write all of this here, because the body is composed here and
+  step 5 checks for it: `ship-pr.sh` has no `edit` subcommand, and by step 5 the PR is already open.
+  **Name every finding ticketed, declined, or still awaiting the maintainer's answer**, the last with its
+  proposed disposition and each ticket by its reference in the form the next bullet gives, since a reader
+  cannot tell a triaged finding from an unnoticed one and the rounds it came from are invisible to them.
+  **The exception is the publishing carve-out**, defined once in the Definitions in
+  `reference/review-phase.md`, which governs its own scope: this body is world-readable and permanent, and
+  publishing what that carve-out withholds would breach `.claude/rules/publishing.md`.
   **Nothing will stop you**, so decide before you write it: `check-public-publish.sh` is a PreToolUse
   *Bash* hook that matches `gh pr create` at command position, and step 3 runs `gh pr create` **inside**
   `ship-pr.sh`, where the hook cannot see it. On this path there is no deny and not even the visibility
-  announce. The judgment is entirely yours. If
-  the change added a guard, state that it was seen failing on the defect first (step 1). **No AI
-  attribution** — CAAIL commits and PRs never carry "Co-Authored-By: Claude" or "Generated with" lines.
+  announce. The judgment is entirely yours. If the change added a guard, state that it was seen failing on
+  the defect first (step 1). **No AI attribution**: CAAIL commits and PRs never carry
+  "Co-Authored-By: Claude" or "Generated with" lines.
 - **Name the trackers, and close neither.** Name the planning ticket as
   `tucca-cellag/caail-planning#<ticket>`, and an issue filed on this repo that the PR resolves as
   `#<issue>`. Write each as a plain reference with no closing keyword in front (step 2 has the rule and
@@ -216,28 +204,27 @@ maintainer, as in step 2.
 
 **Pause here.** Merging triggers the public deploy, so confirm with the user before proceeding (unless
 they've already said to merge autonomously this run). Weigh **two** inputs, in this order of weight:
-step 1's review rounds must have genuinely reached an ending rather than merely stopped, and "it ended" is
-not evidence, since every run ends somehow. **For either ending, condition 1 must have been met**: the stop
-gate never fires below the floor, so a sub-floor ship is invalid however the body labels it. **If the body
-claims ending 1, additionally check conditions 2 and 3**. Condition 1 is the floor for the diff **as it
-stands now**, so re-derive the shape from the final diff rather than reusing step 0's prediction, which
-predates every fix. Do not use conditions 2 and 3 as a label check on an
-ending 2: the gate fires when condition 2 **or** condition 3 is unmet (see the gate itself
-rather than this line), so an ending 2 needs only one of them to fail and the other may well hold. Treating both as failing by construction would have you call a
-correctly labelled body mislabelled, and refuse the merge over it.
-**For either ending**, the body names every finding that was ticketed or declined along the way, since the
-Definitions say both endings disclose all of it and a reader cannot tell an unmentioned finding from an
-unnoticed one. **For ending 2** additionally, the findings left outstanding are exactly the ones the body
-names and no others, and if the last round changed the diff the body also says those fixes went
-unreviewed. **The exception is the publishing
-carve-out in the Definitions in `reference/review-phase.md`**, so a finding it withholds satisfies this check by being
-disclosed as a `disclosure-private` triage without the weakness or the endpoint named, rather than by
-being absent. An outstanding finding that appears nowhere at all fails this check like any other; the
-carve-out withholds the details, never the fact that something was triaged. Do not "fix" a failing check here by naming it; that publishes the weakness in a PR that
-cannot be deleted. CI must be green (step 4). **A "ship now" answer is not itself an autonomous-merge waiver**: it authorised ending
-the review, not merging unasked, so it alone never substitutes for the confirmation above, though a waiver
-the user granted separately still stands. A green CI is **not** a substitute for the first of those:
-it does not read the diff the way step 1 does. **Test the tree that will land before merging**: CI has
+step 1 must have been followed for what this PR is, and "it ended" is not evidence, since every run ends
+somehow.
+
+- **Not named risky:** the body says so in one line, with the local gate it ran.
+- **Risky:** the floor was met unless the PR was held. The floor is for the diff **as it stands now**, so
+  re-derive the shape from the final diff rather than reusing step 0's prediction, which predates every
+  fix. A body claiming **done** also needs conditions 2 and 3. A **held** PR needs the maintainer's
+  answer on the batch's findings list and ships only as that answer says; if its last round changed the
+  diff, the body says those fixes went unreviewed.
+- **Either way**, the body names every finding ticketed, declined or awaiting an answer, since a reader
+  cannot tell an unmentioned finding from an unnoticed one. **The exception is the publishing carve-out in
+  the Definitions in `reference/review-phase.md`**, so a finding it withholds satisfies this check by
+  being disclosed as a `disclosure-private` triage without the weakness or the endpoint named, rather than
+  by being absent. An outstanding finding that appears nowhere at all fails this check like any other;
+  the carve-out withholds the details, never the fact that something was triaged. Do not "fix" a failing
+  check here by naming it; that publishes the weakness in a PR that cannot be deleted.
+
+CI must be green (step 4). **An answer on the findings list is not a merge confirmation**: it settled the
+findings, not merging unasked, so it never substitutes for the confirmation above, though a waiver the
+user granted separately still stands. For a risky PR, a green CI is **not** a substitute for the first
+input: it does not read the diff the way step 1's rounds do. **Test the tree that will land before merging**: CI has
 not run on it if the base moved since the PR's last run or was switched, and marking ready starts no
 run here, so test it locally or get a run on it (`reference/gotchas.md`, row *Marking a PR ready runs
 no CI*, says how, and how to tell when GitHub's merge ref is stale). Then:
@@ -306,7 +293,9 @@ easy to misread, so the commands go to the person who can see the whole machine.
   rather than from memory, so a compacted session cannot lose one: `git worktree list --porcelain`
   prints every worktree's path. This PR's scratch worktrees are the entries whose path ends in
   `caail-pr-<n>-combined` or `caail-pr-<n>-stale`, with `<n>` this PR's number, the names the
-  combined-tree test gives them (`reference/gotchas.md`). Any other `detached` entry was not made by
+  combined-tree test gives them (`reference/gotchas.md`), and step 1's verification worktrees, whose path
+  ends in `caail-verify-<slug>-<k>`, with `<slug>` this branch's name with each `/` as `-`
+  (`reference/review-phase.md`). Any other `detached` entry was not made by
   this session: name it in the report as "not made by this session", with no command. An entry marked
   `prunable` has lost its directory, wholly or in part (a purged temporary directory, say): give it no
   `cd` or status evidence, and list it on its own with `git worktree prune` as its command, which prunes
@@ -441,8 +430,9 @@ naming so the next piece of work doesn't repeat it.
 
 One level deep, read when the step that names them says to:
 
-- [`reference/review-phase.md`](reference/review-phase.md): step 1 in full: the definitions, the floor,
-  the stop rule, both gates, the re-gate matrix, and the evidence for multiple rounds.
+- [`reference/review-phase.md`](reference/review-phase.md): step 1 in full: which PRs get rounds, the
+  floor, verifying a finding, the definitions, the round record and the batch's findings list, the stop
+  rule, the re-gate matrix, and the evidence for multiple rounds.
 - [`reference/ci-paths.md`](reference/ci-paths.md): which workflow fires on which paths, for steps 4 and 6.
 - [`reference/gotchas.md`](reference/gotchas.md): symptom to meaning, read when something looks wrong.
 - [`reference/ship-pr-reference.md`](reference/ship-pr-reference.md): the subcommand table and what is
