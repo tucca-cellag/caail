@@ -611,7 +611,9 @@ describe('loadCitationChoices', () => {
   });
 
   it('reads the committed choices file without a problem', () => {
-    expect(loadCitationChoices(CITATION_CHOICES_PATH)).toBeInstanceOf(Map);
+    const warnings: string[] = [];
+    expect(loadCitationChoices(CITATION_CHOICES_PATH, { warn: (m) => warnings.push(m) })).toBeInstanceOf(Map);
+    expect(warnings, 'the committed choices file must be there and read without a warning').toEqual([]);
   });
 
   it('reads an absent file as no choices, and says so', () => {
