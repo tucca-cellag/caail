@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 
 import { doiKey, type CitationCache, type CitationCacheWork } from './citations.js';
 import {
@@ -60,19 +60,21 @@ const CHOICES = 'site/scripts/parser/citation-choices.json';
  * A stand-in for OpenAlex's works endpoint over a fixed set of records. It answers a
  * `doi:` OR-filter with every matching record in the order given, cut to the page size
  * the request asked for, and reports the full number of matches in `meta.count`, as
- * OpenAlex does. Records every URL asked.
+ * OpenAlex does. Records every URL asked, and the headers sent with it at the same index.
  */
 function openAlex(records: OpenAlexRecord[]) {
   const urls: string[] = [];
-  const fetchImpl: FetchLike = async (url) => {
+  const headers: Array<Record<string, string>> = [];
+  const fetchImpl: FetchLike = async (url, init) => {
     urls.push(url);
+    headers.push(init.headers);
     const params = new URL(url).searchParams;
     const wanted = new Set((params.get('filter') ?? '').replace(/^doi:/, '').split('|'));
     const matches = records.filter((r) => wanted.has(doiKey(r.doi) ?? ''));
     const perPage = Number(params.get('per-page') ?? 25);
     return ok({ meta: { count: matches.length }, results: matches.slice(0, perPage) });
   };
-  return { urls, fetchImpl };
+  return { urls, headers, fetchImpl };
 }
 
 /** The cache entry a record becomes. */
@@ -275,6 +277,59 @@ describe('fetchCitationCache', () => {
     expect(logs).toContain(
       'OpenAlex returned records under DOI(s) not requested this run, so they are not written: 10.1/extra',
     );
+  });
+});
+
+describe('the contact address on each OpenAlex request', () => {
+  // An address nobody owns, so a failing run here discloses nothing.
+  const ADDRESS = 'curator@example.org';
+  // The client's name, the same whether or not an address is set.
+  const USER_AGENT = 'CAAIL-citation-graph (https://github.com/tucca-cellag/caail)';
+  // One more than a 50-DOI batch, so the run sends two requests and every one is checked,
+  // not only the first.
+  const DOIS = Array.from({ length: 51 }, (_, k) => `10.1/m${k}`);
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** Every request a fetch over DOIS sends, as its parsed URL and its headers. */
+  async function requests() {
+    const api = openAlex([]);
+    await fetchCitationCache(DOIS, { fetchImpl: api.fetchImpl, delayMs: 0 });
+    return api.urls.map((url, k) => ({ url: new URL(url), headers: api.headers[k] }));
+  }
+
+  it('sends a set OPENALEX_MAILTO as mailto= and nowhere else, with a fixed User-Agent', async () => {
+    vi.stubEnv('OPENALEX_MAILTO', ADDRESS);
+    const sent = await requests();
+    expect(sent, '51 DOIs must go out as two batches').toHaveLength(2);
+    for (const { url, headers } of sent) {
+      expect(url.searchParams.getAll('mailto'), 'the address goes once, as mailto=').toEqual([ADDRESS]);
+      const rest = new URL(url);
+      rest.searchParams.delete('mailto');
+      expect(decodeURIComponent(rest.href), 'the address appears nowhere else in the URL').not.toContain(ADDRESS);
+      expect(headers['User-Agent'], 'the User-Agent is a fixed client name').toBe(USER_AGENT);
+      for (const [name, value] of Object.entries(headers)) {
+        expect(value, `the ${name} header must not carry the address`).not.toContain(ADDRESS);
+      }
+    }
+  });
+
+  it('sends no address in the URL or any header when OPENALEX_MAILTO is unset or blank', async () => {
+    for (const value of [undefined, '', '   ']) {
+      vi.stubEnv('OPENALEX_MAILTO', value);
+      const sent = await requests();
+      expect(sent, '51 DOIs must go out as two batches').toHaveLength(2);
+      for (const { url, headers } of sent) {
+        expect(url.searchParams.has('mailto'), `no mailto= with OPENALEX_MAILTO ${JSON.stringify(value)}`).toBe(false);
+        expect(decodeURIComponent(url.href), 'no address anywhere in the URL').not.toContain('@');
+        expect(headers['User-Agent'], 'the User-Agent is the same fixed client name').toBe(USER_AGENT);
+        for (const [name, header] of Object.entries(headers)) {
+          expect(header, `the ${name} header must not carry an address`).not.toContain('@');
+        }
+      }
+    }
   });
 });
 
