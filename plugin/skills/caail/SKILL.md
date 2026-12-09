@@ -138,7 +138,7 @@ verified terms — confirm at the source before relying on it.
 The tier is about **redistribution**. It answers one of these questions and not the other:
 
 - **Publishing** text, or shipping it in a public tool or dataset: filter on the license tier, and
-  **never** on open-access status. Being free to read is not permission to republish — 148 works in
+  **never** on open-access status. Being free to read is not permission to republish: many works in
   this corpus carry no license grant at all, including every bronze one, where the publisher's page
   is free but default copyright still applies.
 - **Copying for internal use**, such as a private index behind your own subscriptions: the tier does

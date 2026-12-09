@@ -133,7 +133,7 @@ past the end of the real methods section; a `docling` one does neither.
 **Licensing.** `docling-corpus/` holds full text of works CAAIL may read but may not
 redistribute. It is gitignored and stays local — the *local curation tier* of tucca-cellag/caail-planning#137.
 Anything that publishes text (the agent API, the chat widget, a public index) must filter
-on `licenseTier ∈ {permissive, copyleft}` (131 works), never on `is_oa` (~74%).
+on `licenseTier ∈ {permissive, copyleft}`, never on `is_oa`.
 
 ## Accession provenance (tucca-cellag/caail-planning#227)
 

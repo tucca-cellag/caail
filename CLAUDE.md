@@ -461,10 +461,10 @@ non-catalog canonical files (`OtherResources.md`, `ReferenceWorks.md`, `AwesomeL
   guards `license_source`. A coarse triage signal, not verified terms — confirm at the source.
   **Papers carry a license too**, but *derive* it (like their DOI) rather than storing a column:
   `fetch:citations` selects `open_access` + `best_oa_location`, `loadPaperLicenses` folds it in, and the
-  same `licenses.ts` classifier assigns the tier. **`is_oa` is not a redistribution grant** — 48 works
-  are free to read with no license at all (every bronze, 30 of the green), and 41 more are `-nd`. So
+  same `licenses.ts` classifier assigns the tier. **`is_oa` is not a redistribution grant**: many works
+  are free to read with no license at all (every bronze one, and some green), and others are `-nd`. So
   anything that **publishes** text (a public tool, a shipped dataset) must filter on
-  `licenseTier ∈ {permissive, copyleft}` (131 works, 38%), never on `is_oa` (~74%). The tier governs
+  `licenseTier ∈ {permissive, copyleft}`, never on `is_oa`, which admits far more works. The tier governs
   *redistribution*. **Do not restate that as a permission to copy internally**, which is what this
   line used to do, and what the #ask band's licensing card was deleted for: whether an organisation
   may index what it can read depends on its own access agreements and on the law where it operates,
