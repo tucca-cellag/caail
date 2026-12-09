@@ -446,7 +446,7 @@ describe('a choice in fetchCitationCache', () => {
   });
 });
 
-describe('the lists the run prints', () => {
+describe('the lists fetchCitationCache prints', () => {
   it('are sorted by DOI, whatever order the DOIs were asked for and came back in', async () => {
     const rec = (doi: string, w: number, n: number): OpenAlexRecord => ({
       id: `https://openalex.org/W${w}`,
@@ -510,7 +510,7 @@ describe('the lists the run prints', () => {
       ['WARNING: cited_by_count fell', ['10.1/dr-a', '10.1/dr-b']],
       ['resolved by', ['10.1/rs-a', '10.1/rs-b']],
     ] as const) {
-      expect.soft(listed(start), `every list the run prints must be sorted by DOI: "${start}"`).toEqual(sorted);
+      expect.soft(listed(start), `each list fetchCitationCache prints must be sorted by DOI: "${start}"`).toEqual(sorted);
     }
     const perDoi = logs.map((m) => / OpenAlex records for (\S+):/.exec(m)?.[1]).filter(Boolean);
     expect.soft(perDoi, 'the per-DOI lines naming duplicate records must come out sorted by DOI').toEqual([

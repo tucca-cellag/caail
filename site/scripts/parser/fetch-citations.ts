@@ -67,7 +67,6 @@
  * read, before it is ranked or compared with the cache, and a record that fails stops
  * the run naming its DOI and field (`checkedRecord`). The cache is written with its
  * DOIs sorted, and only once it passes CitationCacheSchema (`serializeCitationCache`).
- * Every list of DOIs the run prints, in its log and in its errors, is sorted by DOI too.
  *
  * Importing this module has no side effects: fetchCitationCache, parseArgs,
  * loadPreviousCache, loadCitationChoices, serializeCitationCache, writeCitationCache
@@ -672,7 +671,7 @@ function describeUnavailable(u: UnavailableChoice): string {
   return `  ${u.doi}: chose ${u.chosen}; ${describeReturned(u.returned)}; ${cached}`;
 }
 
-/** Order by DOI, for every list the run prints. */
+/** Order by DOI, for the lists fetchCitationCache prints. */
 const byDoi = (a: { doi: string }, b: { doi: string }): number =>
   a.doi < b.doi ? -1 : a.doi > b.doi ? 1 : 0;
 
