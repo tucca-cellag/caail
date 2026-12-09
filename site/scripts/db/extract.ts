@@ -314,7 +314,7 @@ export const onRequestPaperCell = (doi: string): string => `[DOI](https://doi.or
  * is stored as written, and rendering would turn an email address or URL in it into link
  * syntax and `_x_` into `*x*`, so a bootstrap would quietly rewrite the stored words. A
  * statement the page wraps in quote marks is read with them, and `db:check` then refuses it
- * (`WRAPPED_IN_QUOTES`), since the list states each one in CAAIL's own words and quotes none.
+ * (`STARTS_WITH_QUOTE`), since the list states each one in CAAIL's own words and quotes none.
  *
  * A second section, a second table in the section, or a DOI listed twice in the table, throws
  * too: each would pass a round trip that compared one table's rows, while the page showed a

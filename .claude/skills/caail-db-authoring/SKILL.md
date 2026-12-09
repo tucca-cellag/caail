@@ -88,10 +88,9 @@ and `ordinal` (its place in its own page's table, counting from 0; renumber only
 rows, as `db:bootstrap` would, or `db:check` fails), then `db:emit`, `db:check` and `db:verify`. The
 page renders the statement as Markdown while the API serves it as stored, so `db:check` refuses one
 whose rendered text would differ from its words, whatever the syntax (emphasis or a tag, for example;
-a bare URL, email address or `&` is fine), one that starts or ends with whitespace, and one that both
-starts and ends with a quote mark, whatever it holds between them. `statementRendersAsStored` and
-`WRAPPED_IN_QUOTES` in `check.ts` are the exact
-rules. The site also curls quotes and dashes on every page, which changes glyphs, not words, and is
+a bare URL, email address or `&` is fine), one that starts or ends with whitespace, and one that
+starts with a quote mark, whatever follows. `statementRendersAsStored` and `STARTS_WITH_QUOTE` in
+`check.ts` are the exact rules. The site also curls quotes and dashes on every page, which changes glyphs, not words, and is
 not checked. The words are CAAIL's, so write them without such syntax. These rows are not items, so
 `db:add` and `db:remove` do not handle them; deleting a line and re-emitting removes the study, and
 removing a page's last one removes its section. Read the paper's own statement (verify-citations),
