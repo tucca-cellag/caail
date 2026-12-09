@@ -77,7 +77,7 @@ Studies whose own data availability statement says their data are shared only on
 
 | Study | Paper | Data availability statement |
 |---|---|---|
-| Establishment and Characterization of Continuous Satellite Muscle Cells from Olive Flounder (*Paralichthys olivaceus*): Isolation, Culture Conditions, and Myogenic Protein Expression (Krishnan et al. 2023) | [DOI](https://doi.org/10.3390/cells12182325) | "The datasets used or analyzed during the current study are available from the corresponding author upon reasonable request." |
+| Establishment and Characterization of Continuous Satellite Muscle Cells from Olive Flounder (*Paralichthys olivaceus*): Isolation, Culture Conditions, and Myogenic Protein Expression (Krishnan et al. 2023) | [DOI](https://doi.org/10.3390/cells12182325) | Data shared by the corresponding author on reasonable request. |
 
 ## Further reading
 

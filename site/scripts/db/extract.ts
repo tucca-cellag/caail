@@ -296,7 +296,6 @@ export const ON_REQUEST_COLUMNS: readonly string[] = ['Study', 'Paper', 'Data av
 export interface OnRequestTableRow { study: string; doi: string; statement: string; }
 
 const ON_REQUEST_PAPER = /^\[DOI\]\(https:\/\/doi\.org\/(\S+)\)$/;
-const ON_REQUEST_STATEMENT = /^"(.+)"$/s;
 
 /** The Paper cell db:emit writes for a DOI. */
 export const onRequestPaperCell = (doi: string): string => `[DOI](https://doi.org/${doi})`;
@@ -305,15 +304,17 @@ export const onRequestPaperCell = (doi: string): string => `[DOI](https://doi.or
  * A page's `## Data on request` table, read back into rows; null when the page has no such
  * section. The section is DB-owned, so its table must be in the form db:emit writes: the
  * three ON_REQUEST_COLUMNS and exactly three cells a row, a Paper cell
- * `[DOI](https://doi.org/<doi>)`, and the statement in straight double quotes. Anything else
+ * `[DOI](https://doi.org/<doi>)`, and a non-empty statement, read as written. Anything else
  * throws naming the page, and db:emit reads an existing section through this before
  * replacing it, so a hand edit that changed the shape stops the emit instead of vanishing.
  * A well-formed row added by hand is a different case: emit overwrites it from the DB, as it
  * does an inventory row, and the CI sync guard (db:emit, then `git diff`) is what flags it.
  *
  * Cells are read as their raw source text, not re-rendered through `inlineMd`: a statement
- * is the paper's own words, and rendering would turn an email address or URL in it into link
- * syntax and `_x_` into `*x*`, so a bootstrap would quietly rewrite what the paper said.
+ * is stored as written, and rendering would turn an email address or URL in it into link
+ * syntax and `_x_` into `*x*`, so a bootstrap would quietly rewrite the stored words. A
+ * statement the page wraps in quote marks is read with them, and `db:check` then refuses it
+ * (`WRAPPED_IN_QUOTES`), since the list states each one in CAAIL's own words and quotes none.
  *
  * A second section, a second table in the section, or a DOI listed twice in the table, throws
  * too: each would pass a round trip that compared one table's rows, while the page showed a
@@ -349,13 +350,12 @@ export function readOnRequestSection(src: string, tree: Root, page: string): OnR
     }
     const [study, paper, statement] = cells;
     const doi = paper?.match(ON_REQUEST_PAPER)?.[1];
-    const said = statement?.match(ON_REQUEST_STATEMENT)?.[1];
-    if (!study || !doi || !said) {
-      throw new Error(`${page}.md: row ${i + 1} is not "| study | [DOI](https://doi.org/…) | \\"statement\\" |"`);
+    if (!study || !doi || !statement) {
+      throw new Error(`${page}.md: row ${i + 1} is not "| study | [DOI](https://doi.org/…) | statement |"`);
     }
     if (seen.has(doi)) throw new Error(`${page}.md: ${doi} is listed twice`);
     seen.add(doi);
-    return { study, doi, statement: said };
+    return { study, doi, statement };
   });
 }
 

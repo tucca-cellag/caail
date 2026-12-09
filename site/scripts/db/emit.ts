@@ -240,8 +240,8 @@ export function emitDatasetPage(db: Db, srcPath: string, page: string): string {
   // exists anywhere on the page, so a section placed after the footer is never duplicated.
   // It is read before it is replaced, through the reader db:verify and db:bootstrap use, so a
   // hand edit that changed its shape (a second section, a second table, a column renamed, a
-  // cell added, a statement unquoted) throws here rather than vanishing. Read from the tree
-  // parsed above, not the file again.
+  // cell added, a Paper cell that is no DOI link) throws here rather than vanishing. Read from
+  // the tree parsed above, not the file again.
   const hasOnRequestSection = readOnRequestSection(src, tree, page) !== null;
 
   // The entry splice is POSITIONAL: the Nth non-inventory H3 in the source ↔ the Nth DB
@@ -343,10 +343,13 @@ export function emitDatasetPage(db: Db, srcPath: string, page: string): string {
   return out.join('\n\n') + '\n';
 }
 
-/** A page's `## Data on request` table, in the form extractOnRequest reads back. */
+/**
+ * A page's `## Data on request` table, in the form extractOnRequest reads back. The statement
+ * is written as stored, with no quote marks around it: it is CAAIL's own wording, not a quotation.
+ */
 function onRequestTable(rows: readonly { doi: string; study: string; statement: string }[]): string {
   const lines = [`| ${ON_REQUEST_COLUMNS.join(' | ')} |`, `|${'---|'.repeat(ON_REQUEST_COLUMNS.length)}`];
-  for (const r of rows) lines.push(`| ${r.study} | ${onRequestPaperCell(r.doi)} | "${r.statement}" |`);
+  for (const r of rows) lines.push(`| ${r.study} | ${onRequestPaperCell(r.doi)} | ${r.statement} |`);
   return lines.join('\n');
 }
 

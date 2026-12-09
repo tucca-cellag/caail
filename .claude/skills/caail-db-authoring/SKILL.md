@@ -76,19 +76,19 @@ linkable items in the `/topics/` hub; inventory rows stay count-only.
 availability statement says the data are available on request, add it to the page's **Data on
 request** list: one line in `site/db/ndjson/datasets_on_request.ndjson` with `doi` (bare, lowercase),
 `page` (any dataset page but `Benchmarks`), `study` (title, then `(Author et al. YEAR)`), `statement`
-(the paper's own words, verbatim, without the quotes the page adds) and `ordinal` (its place in its own
-page's table, counting from 0; renumber only that page's later rows, as `db:bootstrap` would, or
-`db:check` fails), then `db:emit`, `db:check` and `db:verify`. The page renders the statement as
-Markdown while the API serves it as stored, so `db:check` refuses one whose rendered text would differ
-from its words, whatever the syntax (emphasis or a tag, for example; a bare URL, email address or
-`&` is fine), and one stored inside its own quotes. `statementRendersAsStored` and
-`WRAPPED_IN_QUOTES` in `check.ts` are the exact rules. The site also curls quotes and dashes on
-every page, which changes glyphs, not words, and is not checked. A statement whose own words hold
-such syntax is a curator call:
-raise it rather than editing the words. These rows are not items, so `db:add` and `db:remove` do not
-handle them; deleting a line and re-emitting removes the study, and removing a page's last one
-removes its section. Read the statement from the paper itself (verify-citations), never from a
-summary.
+(one short line in CAAIL's own words saying what the paper's statement says, such as "Data shared by
+the corresponding author on reasonable request.", never a quotation of it; the page shows it unquoted)
+and `ordinal` (its place in its own page's table, counting from 0; renumber only that page's later
+rows, as `db:bootstrap` would, or `db:check` fails), then `db:emit`, `db:check` and `db:verify`. The
+page renders the statement as Markdown while the API serves it as stored, so `db:check` refuses one
+whose rendered text would differ from its words, whatever the syntax (emphasis or a tag, for example;
+a bare URL, email address or `&` is fine), one that starts or ends with whitespace, and one stored
+inside quote marks. `statementRendersAsStored` and `WRAPPED_IN_QUOTES` in `check.ts` are the exact
+rules. The site also curls quotes and dashes on every page, which changes glyphs, not words, and is
+not checked. The words are CAAIL's, so write them without such syntax. These rows are not items, so
+`db:add` and `db:remove` do not handle them; deleting a line and re-emitting removes the study, and
+removing a page's last one removes its section. Read the paper's own statement (verify-citations),
+never a summary of it, and then say what it says in CAAIL's words, no more.
 
 **Licenses** are a coarse DB-owned tier axis (permissive/copyleft/restricted/unknown), NOT a table:
 `catalog` + `dataset_entries` carry `license` + `license_source` (`auto`|`manual`). Like topics they

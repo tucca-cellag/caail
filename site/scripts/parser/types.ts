@@ -1237,7 +1237,7 @@ export const OnRequestStudySchema = z.strictObject({
   study: z.string(),
   /** bare lowercase DOI of the paper */
   paperDoi: z.string(),
-  /** the paper's own data availability statement, verbatim */
+  /** a short line in CAAIL's own words saying what the paper's data availability statement says */
   statement: z.string(),
   /** always "on-request": the data are available only by asking the authors */
   dataStatus: z.literal('on-request'),

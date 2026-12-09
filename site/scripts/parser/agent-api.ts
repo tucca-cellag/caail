@@ -1052,8 +1052,8 @@ export function buildManifest(
           'One accession can sit on several rows, on one page or several, ' +
           'when more than one study uses a deposit. ' +
           'A third array, `onRequest`, lists studies whose own data availability statement ' +
-          'says their data are shared only on request, each with its `paperDoi` and ' +
-          '`statement`. They are not datasets: they carry no id, are not in `datasetsTotal`, ' +
+          'says their data are shared only on request, each with its `paperDoi` and a one-line ' +
+          '`statement` in CAAIL\'s own words. They are not datasets: they carry no id, are not in `datasetsTotal`, ' +
           'and a match on one means CAAIL lists the study, not that it holds any data from it. ' +
           DATASETS_HUBS_NOTE,
       },
