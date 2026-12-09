@@ -326,21 +326,46 @@ def find_methods_span(headings):
 # there is no heading, so this one reads the paragraphs instead.
 #
 # It is deliberately narrow, because cutting text is the riskier direction: a
-# trim that fires on a heavily-citing methods section deletes real methods.
-# Citations in methods prose sit INSIDE sentences ("as in Arlington et al.
-# (2014)"); a reference-list entry is a short paragraph that STARTS with its
-# authors and gives a year. And one entry, or a few, can be a methods section
-# naming its sources, so the cut needs a sustained run of them.
+# trim that fires on a methods section deletes real methods, while a miss only
+# leaves the span as it was. So an entry needs three things at once. Docling must
+# have set it as a list item: it does for a reference list, and methods prose is
+# text. It must open with author names, because a citation in methods prose sits
+# INSIDE a sentence ("as in Arlington et al. (2014)"). And it must give a year in
+# a citation's place, not a quantity. Then one entry, or a few, can still be a
+# methods section naming its sources, so the cut needs a sustained run of them.
 
-# An entry's opening authors, after an optional entry number ("12.", "[12]"):
-# initials first ("H. J. Klee," or "H. J. Klee et al."), surname first ("Klee,
-# H. J."), or surname then bare initials ("Klee HJ,").
+LIST_ITEM = "list_item"
+
+# A surname: a capital, then word characters, apostrophes or hyphens.
+_SURNAME = r"[A-Z][\w'\u2019-]+"
+_INITIALS = r"(?:[A-Z]\.\s*-?\s*)+"
+
+# An entry's opening authors, after an optional entry number ("12.", "[12]",
+# "(12)", "12)"), in one of three shapes:
+#   initials first:  "Q. R. Arlington," or "Q. R. Arlington et al."
+#   surname first:   "Arlington, Q. R." followed by what follows an author in a
+#                    list (a comma, semicolon, "&", "and", "et al.", the year
+#                    in brackets or bare). A capitalised word there means the
+#                    initials began a name, as in "ToolA, Q. Arlington et al.",
+#                    which is a tool citing its paper, not an entry.
+#   surname, bare initials, twice: "Arlington QR, Vessey T." or
+#                    "Arlington QR, et al.". Once is not enough: a supplier
+#                    and its place ("Halvern NY,") has the same shape.
+# Other shapes (a particle such as "van der", an accented capital, a group
+# author) are not recognised, which leaves their list in the span.
 _ENTRY_START_RE = re.compile(
-    r"(?:\[?\d{1,3}[\].]?\s*)?"
-    r"(?:(?:[A-Z]\.\s*-?\s*)+[A-Z][\w'\u2019-]+(?:\s*,|\s+et\s+al\b)"
-    r"|[A-Z][\w'\u2019-]+\s*,\s*(?:[A-Z]\.\s*-?\s*)+"
-    r"|[A-Z][\w'\u2019-]+\s+[A-Z]{1,3}[,.])")
-_YEAR_RE = re.compile(r"\b(?:19|20)\d{2}[a-z]?\b")
+    r"(?:[\[(]?\d{1,3}[\].)]?\s*)?"
+    r"(?:" + _INITIALS + _SURNAME + r"(?:\s*,|\s+et\s+al\b)"
+    r"|" + _SURNAME + r"\s*,\s*" + _INITIALS
+    + r"(?=[,;&(\[]|\d|and\b|et\s+al\b)"
+    r"|" + _SURNAME + r"\s+[A-Z]{1,3},\s*(?:" + _SURNAME
+    + r"\s+[A-Z]{1,3}[,.]|et\s+al\b))")
+
+# A year where a citation puts one: after a space, a comma or an opening
+# bracket, and before closing punctuation, as in "(2014)", ", 2014." or
+# "2014;12:". A quantity does not qualify: "2000 mg/L" and "2000 rpm" have a
+# unit after them, and "1:2000" has a colon before.
+_YEAR_RE = re.compile(r"(?:(?<=[\s(\[,])|^)(?:19|20)\d{2}[a-z]?(?=[).,;:\]])")
 
 # A paragraph longer than this is not one entry. Docling sets a reference list
 # one entry per item; a paragraph holding several merged entries is not
@@ -353,19 +378,26 @@ ENTRY_MAX_CHARS = 500
 BIBLIOGRAPHY_RUN = 8
 
 
-def is_reference_entry(text):
-    """True if a paragraph is shaped like one reference-list entry."""
+def is_reference_entry(text, label):
+    """True if a paragraph is shaped like one reference-list entry.
+
+    `label` is the Docling item label as a string ("list_item", "text", ...).
+    """
     t = (text or "").strip()
-    return (0 < len(t) <= ENTRY_MAX_CHARS
+    return (label == LIST_ITEM
+            and 0 < len(t) <= ENTRY_MAX_CHARS
             and bool(_ENTRY_START_RE.match(t))
             and bool(_YEAR_RE.search(t)))
 
 
 def bibliography_start(paragraphs):
-    """Index of the first of BIBLIOGRAPHY_RUN consecutive entries, or None."""
+    """Index of the first of BIBLIOGRAPHY_RUN consecutive entries, or None.
+
+    `paragraphs` are (text, label) pairs.
+    """
     run = 0
-    for i, p in enumerate(paragraphs):
-        run = run + 1 if is_reference_entry(p) else 0
+    for i, (text, label) in enumerate(paragraphs):
+        run = run + 1 if is_reference_entry(text, label) else 0
         if run == BIBLIOGRAPHY_RUN:
             return i - run + 1
     return None
@@ -374,8 +406,9 @@ def bibliography_start(paragraphs):
 def methods_paragraph_end(span, paragraphs):
     """How many of a methods span's paragraphs belong to the section.
 
-    `paragraphs` are the span's text items in reading order, the methods heading
-    first. A span a matched end heading already bounds is returned whole: the
+    `paragraphs` are the span's text items in reading order as (text, label)
+    pairs, the methods heading first. A span a matched end heading already
+    bounds is returned whole: the
     rule is for the span that runs to the end of the document. Otherwise the
     span ends where a sustained reference list begins, and everything after it
     goes too, which in ref 72 is back matter and a second reference list. That

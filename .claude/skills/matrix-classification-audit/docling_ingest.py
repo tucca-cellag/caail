@@ -106,6 +106,12 @@ def convert_file(converter, path, rid, out, via="batch"):
     return doc, span, n_chars
 
 
+def item_label(item):
+    """An item's Docling label as a plain string ("text", "list_item", ...)."""
+    label = getattr(item, "label", None)
+    return str(getattr(label, "value", label))
+
+
 def collect_headings(doc):
     """Ordered section headings with page numbers, for find_methods_span."""
     from docling_core.types.doc import DocItemLabel
@@ -148,7 +154,8 @@ def section_text(doc, span, methods=False):
     if methods:
         texts = [(getattr(it, "text", "") or "").strip() for it in span_items]
         with_text = [i for i, t in enumerate(texts) if t]
-        keep = methods_paragraph_end(span, [texts[i] for i in with_text])
+        keep = methods_paragraph_end(
+            span, [(texts[i], item_label(span_items[i])) for i in with_text])
         if keep < len(with_text):
             span_items = span_items[:with_text[keep]]
 

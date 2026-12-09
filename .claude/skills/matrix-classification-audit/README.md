@@ -135,9 +135,10 @@ as described next.
 (`methods_end_heading` names it). When none follows, the section runs to the end of the
 document, except that it stops where a sustained run of reference-list entries begins:
 a paper whose bibliography Docling never headed would otherwise hand other papers' method
-names to a classifier as this one's. The trim needs a run of short paragraphs that each
-open with author names and give a year, so a methods section that cites heavily inline is
-left whole, and so is a bibliography Docling merged into long paragraphs. Everything after
+names to a classifier as this one's. The trim needs a run of short paragraphs that Docling
+set as list items, each opening with author names and giving a year where a citation puts
+one, so a methods section that cites heavily inline is left whole, and so is a
+bibliography Docling merged into long paragraphs. Everything after
 the run goes with it, so where the page layout prints the end of a methods paragraph after
 the list, as ref 72's does, that end is lost. The record does not say which of the two
 happened: an empty `methods_end_heading` means only that no heading ended the section, and
