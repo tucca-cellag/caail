@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Rank matrix refs by how much the evidence a curator reads has changed.
 
-The Docling ingest replaced a blind 12,000-character window with a bounded
-methods section. For most refs that is an improvement nobody needs to look at.
+The Docling ingest replaced a blind 12,000-character window with a methods
+section located from the paper's headings. For most refs that is an
+improvement nobody needs to look at.
 For some it means the text a placement was justified against was mostly not the
 methods section at all -- and those are where a re-audit (tucca-cellag/caail-planning#172) should
 start, because that is where the classification rested on something else.

@@ -281,8 +281,9 @@ def read_docling_section(docling_corpus, rid):
     `docling_ingest.py` writes one of these per ref after locating the methods
     section against the paper's real heading structure. Preferred over the
     ft-cache path below whenever it exists, because it has a real end: a heading,
-    or where none follows, the end of the document or the start of a reference
-    list no heading announced (the section's `methods_end` says which). The
+    or where no heading ends it, the end of the document or the start of a
+    reference list no heading announced (the section's `methods_end` says
+    which). The
     flat-text extractor has only a start and a fixed 12,000-char window, which
     truncates 96% of the refs that have full text and silently absorbs Results
     and Discussion on the rest.
@@ -525,8 +526,9 @@ def main():
             "methods_heading": "",
             "methods_end_heading": "",
             # How a docling section ended: "heading", "reference-list" or
-            # "document-end", copied from the section file; None for a section
-            # written before the ingest recorded it, "" with no docling section.
+            # "document-end", copied from the section file; None (null) for a
+            # section written before the field existed, which a respan adds; ""
+            # with no docling section.
             "methods_end": "",
             "methods_pages": None,      # [first, last] for docling sections
             "methods_truncated": False,

@@ -127,7 +127,8 @@ a section named after the algorithm. That is a property of the literature, not a
 be finished off.
 
 Records gain `methods_source` (`docling` / `ftcache`), `methods_strategy`,
-`methods_heading`, `methods_end_heading`, `methods_pages` and `methods_truncated`.
+`methods_heading`, `methods_end_heading`, `methods_end`, `methods_pages` and
+`methods_truncated`.
 **Weigh evidence by these**: a `ftcache` section may be cut mid-sentence and may run well
 past the end of the real methods section; a `docling` one ends at a heading or at a
 paragraph boundary, as described next. A paragraph boundary is not always the end of a
@@ -135,8 +136,8 @@ sentence: where a page layout splits a methods paragraph around a reference list
 at the list stops mid-sentence.
 
 **How a `docling` section ends.** At the first heading that ends a methods section
-(`methods_end_heading` names it). When none follows, the section runs to the end of the
-document, except that it stops where a sustained run of reference-list entries begins:
+(`methods_end_heading` names it). When no heading ends it, the section runs to the end of
+the document, except that it stops where a sustained run of reference-list entries begins:
 a paper whose bibliography Docling never headed would otherwise hand other papers' method
 names to a classifier as this one's. The trim needs a run of short paragraphs that Docling
 set as list items, each opening with author names and giving a year where a citation puts
@@ -158,7 +159,8 @@ heading, such as a list of methods references set before the acknowledgements.
 Each section file records which of the three happened as `methods_end`: `heading`,
 `reference-list` or `document-end` (empty when no section was located). A
 `document-end` section can still carry figure captions or back matter. A section written
-before the field existed has none. Where no heading ended it, `audit_sections.py` and
+before the field existed has none, and its matrix-corpus record holds null until a
+respan adds it. Where no heading ended it, `audit_sections.py` and
 `show_headings.py` report it as written under an older rule, because a respan can now cut
 it at a reference list with every heading unchanged; a heading-ended section, or a record
 with no section, ends the same way under either rule, so a missing field there is not

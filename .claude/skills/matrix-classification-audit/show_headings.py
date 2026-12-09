@@ -74,8 +74,9 @@ def main():
     elif reason is None:
         how = "  (no end heading; how it ended is not recorded)"
     else:
-        # A heading ended the stored span, but none ends it under the current
-        # rule: the record is stale, and the note below says so.
+        # The stored reason is one the current rule cannot write for an open
+        # span: "heading", or "" from a record that located no span. Either
+        # way the record is stale, and the note below says so.
         how = f"  (no end heading now; the stored section says {reason!r}, so it is stale)"
     print(f'end      : {span["end_heading"]!r}{how}')
     print(f'pages    : {sec.get("page_start")}-{sec.get("page_end")} '
