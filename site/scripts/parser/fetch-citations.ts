@@ -597,7 +597,7 @@ function describeChange(c: RefreshChange): string {
 
 /**
  * The line that chooses `id` for `doi`, as one member of the choices file's JSON object,
- * indented as the file indents its members.
+ * indented to nest under its header line in the error.
  */
 function choiceLine(doi: string, id: string): string {
   return `    ${JSON.stringify(doi)}: ${JSON.stringify(id)}`;

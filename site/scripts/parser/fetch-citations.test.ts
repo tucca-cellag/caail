@@ -521,7 +521,8 @@ describe('the lists fetchCitationCache prints', () => {
 });
 
 describe('a record OpenAlex returns with no id', () => {
-  // The CLI always passes the cache file on disk as `previous`, so these do too.
+  // The CLI passes the cache file on disk as `previous`, or null under
+  // --no-previous-cache; these pass a cache, as a run without that flag does.
   const previous: CitationCache = {
     generatedAt: '2026-01-01T00:00:00.000Z',
     works: { '10.1/dup': entry(work) },
