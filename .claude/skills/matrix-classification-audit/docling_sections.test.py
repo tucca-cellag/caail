@@ -34,7 +34,7 @@ FIXTURES = json.load(open(os.path.join(HERE, "testdata", "headings.json")))
 # rather than silently changing what the audit reads.
 #
 # (ref, expected start heading, expected end heading, expected strategy)
-# "" as an end heading means the section runs to the end of the document.
+# "" as an end heading means no heading ends the section.
 CASES = [
     # --- publisher conventions, one real paper each ------------------------
     # Wiley separates the section number with a pipe.

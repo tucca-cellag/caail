@@ -217,9 +217,10 @@ def find_methods_span(headings):
          "heading": str, "end_heading": str}
 
     `start` indexes the methods heading itself; `end` indexes the heading that
-    terminates the section, or None when the section runs to the end of the
-    document. Callers take items in reading order from the start heading up to
-    (not including) the end heading.
+    terminates the section, or None when no heading does. The section's text
+    then runs to the end of the document, unless `methods_paragraph_end` stops
+    it where a reference list begins. Callers take items in reading order from
+    the start heading up to (not including) the end heading.
 
     Strategy is one of:
       "explicit"    a heading matched the methods vocabulary

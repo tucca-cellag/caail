@@ -280,7 +280,9 @@ def read_docling_section(docling_corpus, rid):
 
     `docling_ingest.py` writes one of these per ref after locating the methods
     section against the paper's real heading structure. Preferred over the
-    ft-cache path below whenever it exists, because it has both boundaries: the
+    ft-cache path below whenever it exists, because it has a real end: a heading,
+    or where none follows, the end of the document or the start of a reference
+    list no heading announced (the section's `methods_end` says which). The
     flat-text extractor has only a start and a fixed 12,000-char window, which
     truncates 96% of the refs that have full text and silently absorbs Results
     and Discussion on the rest.
@@ -512,7 +514,10 @@ def main():
             "zotero_group": None,
             # Provenance for methods_text. Consumers that weigh evidence should
             # read these: a "ftcache" section may be truncated and may run past
-            # the end of the real methods section, a "docling" one does neither.
+            # the end of the real methods section. A "docling" one is not
+            # truncated, but one that no heading ends runs to the end of the
+            # document unless it stops at a reference list, so it can still
+            # carry figure captions or back matter.
             "methods_source": "",       # "docling" | "ftcache" | ""
             "methods_strategy": "",     # docling: "explicit" | "positional"
             "methods_heading": "",

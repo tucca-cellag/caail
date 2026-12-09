@@ -19,7 +19,7 @@ ingest is **stdlib-only and zero-token**.
 | `docling_ingest.py` | **Opt-in batch job.** Converts every corpus PDF to a `DoclingDocument` and locates each paper's methods section against its real heading structure. Writes the gitignored `docling-corpus/`. Needs `docling`; resumable. |
 | `docling_sections.py` | Pure functions: ordered heading list → the methods span, and, for a span no heading ends, where a reference list inside it begins. No Docling, no PDF, no network, so it is unit-testable. |
 | `docling_ingest.test.py` | Guards what `docling_ingest.py` decides before Docling runs: which suffixes reach the converter, the refused `--file`/`--ref` combinations, and the source each section records. Stdlib only, so CI runs it. |
-| `docling_sections.test.py` | Runs `docling_sections` against real heading lists from the corpus, and shows the old regex failing the same inputs. `python3 …/docling_sections.test.py` |
+| `docling_sections.test.py` | Runs `docling_sections` against real heading lists from the corpus, shows the old regex failing the same inputs, and checks the reference-list rule against invented paragraph lists in both directions. `python3 …/docling_sections.test.py` |
 | `measure_extraction_quality.py` | Prints how good the extraction currently is, by calling the code being measured rather than restating its rules. Run this instead of trusting any number written down. |
 | `compare_extraction.py` | Ranks matrix refs by how much the evidence a curator reads has changed between the old window and the located section. Input to the tucca-cellag/caail-planning#172 re-audit: it says where to look, not what is wrong. |
 | `audit_sections.py` | Quality report over the located sections, split by population. Recomputes spans with the current rule, so a vocabulary change is visible before committing to a `--respan`. |
@@ -128,8 +128,10 @@ be finished off.
 Records gain `methods_source` (`docling` / `ftcache`), `methods_strategy`,
 `methods_heading`, `methods_end_heading`, `methods_pages` and `methods_truncated`.
 **Weigh evidence by these**: a `ftcache` section may be cut mid-sentence and may run well
-past the end of the real methods section; a `docling` one ends at a paragraph boundary,
-as described next.
+past the end of the real methods section; a `docling` one ends at a heading or at a
+paragraph boundary, as described next. A paragraph boundary is not always the end of a
+sentence: where a page layout splits a methods paragraph around a reference list, a span cut
+at the list stops mid-sentence.
 
 **How a `docling` section ends.** At the first heading that ends a methods section
 (`methods_end_heading` names it). When none follows, the section runs to the end of the
@@ -141,6 +143,15 @@ one, so a methods section that cites heavily inline is left whole, and so is a
 bibliography Docling merged into long paragraphs. Everything after
 the run goes with it, so where the page layout prints the end of a methods paragraph after
 the list, as ref 72's does, that end is lost.
+
+The rule recognises an entry that opens, after an optional entry number, with initials then
+a surname (`Q. R. Arlington,` or `Q. R. Arlington et al.`), with a surname then initials
+followed by another author, `&`, `et al.` or the year (`Arlington, Q. R., ...`), or with two
+authors as surname and bare initials (`Arlington QR, Vessey T.`). A list in any other shape
+(surnames with a particle such as `van der`, accented capitals, group authors, entries split
+across two paragraphs) is left in the span. The rule never looks inside a span a heading
+ends, so a heading-ended span can still hold a reference list printed before its end
+heading, such as a list of methods references set before the acknowledgements.
 
 Each section file records which of the three happened as `methods_end`: `heading`,
 `reference-list` or `document-end` (empty when no section was located). A

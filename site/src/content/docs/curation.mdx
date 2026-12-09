@@ -29,7 +29,7 @@ Every stage marked *in place* runs on every entry added through this pipeline. P
 
 Placements are decided from the methods section. An abstract states a paper's headline contribution, which often leaves out most of what it actually used.
 
-This stage is mechanical and runs the same way for every paper. Each PDF in the members-only [Zotero group library](https://www.zotero.org/groups/6549203/caail/library) is converted to a structured document by [Docling](https://github.com/docling-project/docling), and the methods section is located as the span between two real headings in that document. Both boundaries and the page range are recorded.
+This stage is mechanical and runs the same way for every paper. Each PDF in the members-only [Zotero group library](https://www.zotero.org/groups/6549203/caail/library) is converted to a structured document by [Docling](https://github.com/docling-project/docling), and the methods section is located from its heading in that document to the next heading that ends it. Where no heading follows, it runs to the end of the document, or stops where a reference list that no heading announced begins. The start, how the section ended, and the page range are recorded.
 
 Docling is an MIT-licensed open-source document-conversion toolkit that recovers a PDF's layout and heading structure (Auer et al., 2024, [arXiv:2408.09869](https://doi.org/10.48550/arXiv.2408.09869)). Recovering that structure is what makes the boundaries below possible; a flat text dump has already discarded it.
 
@@ -39,9 +39,9 @@ Each located section records how it was found:
 
 | Field | Value |
 | --- | --- |
-| `methods_source` | `docling`, a section bounded by real headings; or `ftcache`, the fallback below |
+| `methods_source` | `docling`, a section located from real headings; or `ftcache`, the fallback below |
 | `methods_strategy` | how the start was found, and it means different things on each path. Under `docling`: `explicit`, a heading matching the methods vocabulary, or `positional`, the span from the introduction to the first results heading. Under `ftcache`: `heading`, a methods-like string was found, or `positional`, none was, and the window simply starts a tenth of the way into the document |
-| `methods_heading` / `methods_end_heading` | the two bounding headings, as printed. `docling` only |
+| `methods_heading` / `methods_end_heading` | the heading the section starts at and the one that ends it, as printed, the second empty when no heading does. `docling` only |
 | `methods_pages` | the page range occupied. `docling` only |
 | `methods_truncated` | whether the text was cut short of its end |
 
