@@ -406,18 +406,43 @@ NOT_A_BIBLIOGRAPHY = [
      items(*[f"Experiment {r}. Run in {2015 + i} with seed {i}."
              for i, r in enumerate(["I", "II", "III", "IV", "V", "VI", "VII",
                                     "VIII"])])),
+    # A reagent list and a numbered cell-line list: a name and its place, or a
+    # line and its clone, have the surname-and-bare-initials shape, which is why
+    # that shape is not recognised at all.
+    ("a reagent and supplier list",
+     items(*[f"Halvern BRL, Corvale CA, lot {2010 + i}." for i in range(8)])),
+    ("a numbered cell-line list",
+     items(*[f"{i + 1}) Line AB, Clone CD, passage {i}, {2010 + i}."
+             for i in range(8)])),
     # A year-like quantity is not a year: these are author-shaped on purpose,
-    # so only the year rule stands between them and a cut.
+    # so only the year rule stands between them and a cut. A unit after the
+    # number rules out the speed and the concentration. Each dilution ends
+    # where a year could, at a full stop or a closing bracket, so the colon
+    # before the number is the only thing ruling it out.
     ("a speed is not a year",
      items(*[f"Q. Arlington, T. Vessey, spun at 2000 rpm for {i + 2} min."
              for i in range(8)])),
     ("a concentration is not a year",
      items(*[f"Q. Arlington, T. Vessey, glucose 2000 mg/L in arm {i}."
              for i in range(8)])),
-    ("a dilution is not a year",
-     items(*[f"Q. Arlington, T. Vessey, antibody diluted 1:2000 in arm {i}."
+    ("a dilution ending the item is not a year",
+     items(*[f"Q. Arlington, T. Vessey, antibody {i} diluted 1:2000."
+             for i in range(8)])),
+    ("a dilution in brackets is not a year",
+     items(*[f"Q. Arlington, T. Vessey, antibody {i} (1:2000) in arm A."
              for i in range(8)])),
 ]
+
+# Entries numbered as the rule accepts, "12." and "[12]". Without the entry
+# number in the pattern, neither opens with an author, and the list stays.
+NUMBERED = items(*[
+    (f"{i + 1}. Q. Arlington, T. Vessey, A fixture title number {i}. "
+     f"J. Invented Stud. {11 + i}, {100 + i}-{109 + i} ({1998 + i}).")
+    if i % 2 == 0 else
+    (f"[{i + 1}] Okafor, N., & Lindqvist, R. ({1998 + i}). A fixture title "
+     f"number {i}.")
+    for i in range(8)
+])
 
 # The span find_methods_span returns when nothing ends the section: a
 # back-matter methods heading with no strong or weak heading after it.
@@ -448,6 +473,8 @@ BIBLIOGRAPHY_CASES = [
      METHODS_PROSE + reference_list(12) + BACK_MATTER + reference_list(12), 4),
     ("eight entries in a row end the span",
      OPEN_SPAN, METHODS_PROSE + reference_list(8), 4),
+    ("numbered entries end the span",
+     OPEN_SPAN, METHODS_PROSE + NUMBERED, 4),
     ("seven entries in a row do not",
      OPEN_SPAN, METHODS_PROSE + reference_list(7), 11),
     ("a single trailing entry is not trimmed",
