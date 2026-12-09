@@ -12,9 +12,10 @@
  * re-run this when papers/DOIs are added.
  *
  * Politeness: queries are batched 50 DOIs per request, so a run sends one request
- * per 50 DOIs and logs each batch. Set OPENALEX_MAILTO=<contact> to use OpenAlex's
- * faster "polite pool"; without it we fall back to the common pool (no email is
- * hardcoded).
+ * per 50 DOIs and logs each batch. Set OPENALEX_MAILTO=<contact> to send a contact
+ * address as `mailto=` on each request; unset or blank, no address is sent. `mailto=` is
+ * the only place it goes: the User-Agent is a fixed client name (USER_AGENT), and no
+ * address is hardcoded.
  *
  * One DOI can match more than one OpenAlex record. What follows from that fails
  * closed or is decided by rule, never by the order results arrive in:
@@ -411,10 +412,12 @@ function mailtoParam(): string {
   return m ? `&mailto=${encodeURIComponent(m)}` : '';
 }
 
-function userAgent(): string {
-  const m = process.env.OPENALEX_MAILTO?.trim();
-  return m ? `CAAIL-citation-graph (${m})` : 'CAAIL-citation-graph';
-}
+/**
+ * The User-Agent on every request: the client's name and where its code lives, the same
+ * whether or not OPENALEX_MAILTO is set. The contact address goes only in `mailto=`
+ * (mailtoParam), never in a header.
+ */
+const USER_AGENT = 'CAAIL-citation-graph (https://github.com/tucca-cellag/caail)';
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));
@@ -744,7 +747,7 @@ export async function fetchCitationCache(
       `&select=id,doi,referenced_works,cited_by_count,open_access,best_oa_location` +
       `&per-page=${PER_PAGE}${mailtoParam()}`;
 
-    const res = await fetchImpl(url, { headers: { 'User-Agent': userAgent() } });
+    const res = await fetchImpl(url, { headers: { 'User-Agent': USER_AGENT } });
     if (!res.ok) {
       throw new Error(
         `OpenAlex ${res.status} ${res.statusText} on batch ${n}/${batches}`,
@@ -964,7 +967,7 @@ export async function runFetchCitations({
   const withDoi = dois.filter((d) => d != null).length;
   out(
     `fetch:citations — querying OpenAlex for ${withDoi} DOIs (papers + catalog + dataset entries + related versions) ` +
-      `(${process.env.OPENALEX_MAILTO ? 'polite pool' : 'common pool; set OPENALEX_MAILTO for the polite pool'})`,
+      `(${process.env.OPENALEX_MAILTO?.trim() ? 'OPENALEX_MAILTO is set, so a contact address goes as mailto=' : 'OPENALEX_MAILTO is unset or blank, so no contact address is sent'})`,
   );
   const cache = await fetchCitationCache(dois, {
     fetchImpl,
