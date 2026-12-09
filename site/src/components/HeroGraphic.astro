@@ -7,6 +7,8 @@
  * Ambient animation loops in CSS; a tiny inline script adds subtle pointer
  * parallax via the --hgx/--hgy custom props, each updated at most once per frame,
  * and pauses the loops and rests the parallax while the graphic is off-screen.
+ * The enclosing hero's pause control holds both (`data-paused` on `.hero`), and
+ * the loops run only once the hero has offered that control (`data-live`).
  * All of it is disabled under prefers-reduced-motion. SSR-rendered inline SVG,
  * with no canvas and no deps.
  *
@@ -98,7 +100,10 @@ const show = (v: string) => both || variant === v;
   @keyframes hg-drift { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(6px, -8px); } }
   @keyframes hg-float { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-5px, 6px) scale(1.05); } }
 
-  .hg-bub { animation: hg-rise 3.4s ease-in infinite; transform-box: fill-box; }
+  /* Hidden at rest: opacity 0 is hg-rise's first frame, so a bubble shows nothing before
+   * the loops start or while its delay runs, and nothing blinks out when its loop begins.
+   * Every hg-rise keyframe sets opacity, so once a loop has begun this value goes unseen. */
+  .hg-bub { animation: hg-rise 3.4s ease-in infinite; transform-box: fill-box; opacity: 0; }
   .b1 { animation-delay: 0s; } .b2 { animation-delay: 0.8s; } .b3 { animation-delay: 1.5s; }
   .b4 { animation-delay: 2.1s; } .b5 { animation-delay: 1.1s; }
   .hg-blade { transform-box: fill-box; transform-origin: center; }
@@ -114,12 +119,34 @@ const show = (v: string) => both || variant === v;
   .hg-o3 { animation: hg-float 9s ease-in-out infinite 0.3s; }
   .hg-o4 { animation: hg-float 7.8s ease-in-out infinite 1.6s; }
 
+  /* The rules below must outrank every animation rule above, since an `animation`
+   * shorthand resets play-state; the strongest is `.hg-impeller .hg-blade`, and the e2e
+   * pause tests in hero-graphic.spec.ts fail if any loop keeps running. `*` reaches
+   * further loops on this component's own SVG children, not the <svg> root, child
+   * components or set:html.
+   *
+   * No loop runs until the enclosing hero has offered its pause control (`data-live` on
+   * `.hero`, set by Hero.astro's script). With no script, or on a page view where the
+   * hero offers no control (reduced motion at load, even once it is turned off again),
+   * there is nothing to stop the loops, so they do not start (WCAG 2.2.2). Astro leaves
+   * the selector inside `:not()` unscoped, which is what lets it name the hero. */
+  .hg:not(.hero[data-live] .hg) .hg-svg * { animation: none; }
+  /* Until then the graphic holds the loops' first frame, so nothing jumps when they start:
+   * the bubbles are hidden (opacity 0 on `.hg-bub`, above), and `.b-b`, whose -1.5s delay
+   * starts it a quarter of the way into the 6s hg-spin, sits at that keyframe's
+   * scaleX(0.04). Where the loops never start it keeps this frame and shows no bubbles:
+   * with no script, and on a page view where the hero never goes live, such as one loaded
+   * under reduced motion that is turned off later, or one whose control the script could
+   * not wire. Under reduced motion it shows its reduced-motion frame instead (below):
+   * bubbles at 0.7 opacity, both blades face-on. The no-script test in
+   * hero-graphic.spec.ts checks this frame against the one the loops start on. */
+  @media (prefers-reduced-motion: no-preference) {
+    .hg:not(.hero[data-live] .hg) .hg-impeller .b-b { transform: scaleX(0.04); }
+  }
   /* Off-screen every loop pauses rather than runs unseen; the script sets data-offscreen.
-   * This must outrank every animation rule above, since an `animation` shorthand resets
-   * play-state; the strongest is `.hg-impeller .hg-blade`, and the e2e pause test in
-   * hero-graphic.spec.ts fails if any loop keeps running. `*` reaches further loops on
-   * this component's own SVG children, not the <svg> root, child components or set:html. */
-  .hg[data-offscreen] .hg-svg * { animation-play-state: paused; }
+   * And while the reader holds the hero's pause control (`data-paused` on `.hero`), every
+   * loop holds where it is, whether or not the graphic leaves the screen and returns. */
+  .hg[data-offscreen] .hg-svg *, :global(.hero[data-paused]) .hg-svg * { animation-play-state: paused; }
 
   @media (prefers-reduced-motion: reduce) {
     .hg-svg { transform: none; transition: none; }
@@ -132,7 +159,8 @@ const show = (v: string) => both || variant === v;
 <script>
   // Subtle pointer parallax: map cursor position within the hero to --hgx/--hgy.
   // However many moves arrive, each frame reads the hero's box once, before
-  // writing either property. While the graphic is hidden the parallax rests at 0.
+  // writing either property. While the graphic is hidden, or the reader holds the
+  // hero's pause control (`data-paused` on `.hero`), the parallax rests at 0.
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     document.querySelectorAll<HTMLElement>('.hg').forEach((hg) => {
       const zone = hg.closest<HTMLElement>('.hero') ?? hg;
@@ -160,13 +188,21 @@ const show = (v: string) => both || variant === v;
         hg.style.setProperty('--hgy', '0');
       };
 
+      const held = () => zone.hasAttribute('data-paused');
+
       zone.addEventListener('pointermove', (e) => {
         x = e.clientX;
         y = e.clientY;
-        // While the graphic is off-screen or display:none there is nothing to move.
-        if (!frame && shown) frame = requestAnimationFrame(apply);
+        // While the graphic is off-screen, display:none or paused there is nothing to move.
+        if (!frame && shown && !held()) frame = requestAnimationFrame(apply);
       }, { passive: true });
       zone.addEventListener('pointerleave', rest);
+
+      // The hero's pause control holds the parallax as well as the loops, so rest it the
+      // moment the hero is paused. Play needs nothing here: the next move applies.
+      new MutationObserver(() => {
+        if (held()) rest();
+      }).observe(zone, { attributes: true, attributeFilter: ['data-paused'] });
 
       // Mark the graphic while it is off-screen or not rendered: its loops pause (see
       // the stylesheet) and the parallax rests until the pointer moves after it returns.

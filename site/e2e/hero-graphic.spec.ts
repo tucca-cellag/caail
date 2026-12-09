@@ -10,8 +10,13 @@ import { test, expect, type Page } from '@playwright/test';
  * - the animations pause while the hero is off-screen and resume when it returns;
  * - under reduced motion there is no animation and no parallax, as before;
  * - on a layout that hides the graphic, moves write nothing;
- * - while the graphic is off-screen the parallax rests, and only a new move shifts it.
+ * - while the graphic is off-screen the parallax rests, and only a new move shifts it;
+ * - the hero's one pause control (WCAG 2.2.2) holds the loops and the parallax until the
+ *   reader presses Play, and the loops never run where no control is offered to stop them.
  */
+
+// The hero's one pause control, which covers the counter and this graphic alike.
+const PAUSE = '.hero .tick-pause';
 
 // Hero.astro hides the graphic on narrow layouts, so these need a desktop viewport.
 // Pinned here so a narrower project default fails as a missing graphic, not as broken
@@ -109,6 +114,19 @@ function parallax(page: Page) {
   ]);
 }
 
+// The parts of the graphic whose resting look could differ from the frame their loops
+// start on: each bubble's computed opacity, and each impeller blade's horizontal scale
+// (1 where untransformed), rounded to three places.
+function bubblesAndBlades(page: Page) {
+  return page.evaluate(() => ({
+    bubbles: [...document.querySelectorAll('.hero .hg-bub')].map((el) => getComputedStyle(el).opacity),
+    blades: [...document.querySelectorAll('.hero .hg-impeller .hg-blade')].map((el) => {
+      const t = getComputedStyle(el).transform;
+      return t === 'none' ? 1 : Math.round(new DOMMatrixReadOnly(t).a * 1000) / 1000;
+    }),
+  }));
+}
+
 function isMarkedOffscreen(page: Page) {
   return page.locator('.hero .hg').evaluate((el) => el.hasAttribute('data-offscreen'));
 }
@@ -157,6 +175,14 @@ test('under reduced motion the hero graphic neither animates nor follows the poi
   await expect(page.locator('.hero .hg')).toBeVisible();
 
   expect(await heroAnimations(page)).toEqual({ count: 0, states: [] });
+  // At rest under reduced motion the bubbles still show, faintly, and both blades face on,
+  // rather than taking the frame held for loops that have yet to start.
+  const still = await bubblesAndBlades(page);
+  expect(still.bubbles.length, 'the graphic has no bubbles, so this shows nothing').toBeGreaterThan(0);
+  expect(still, 'under reduced motion the graphic took the frame held for loops yet to start').toEqual({
+    bubbles: still.bubbles.map(() => '0.7'),
+    blades: [1, 1],
+  });
   const m = await burst(page, 5);
   expect(m.writes).toBe(0);
   expect(m.options).toEqual([]);
@@ -216,4 +242,151 @@ test('while the graphic is off-screen the parallax rests, and only a new move sh
   const after = await burst(page, 20);
   expect(after.writes).toBe(2);
   expect(Number(after.hgx)).toBeCloseTo(0.36, 2);
+});
+
+test.describe("the hero's pause control, as it acts on the graphic", () => {
+  test('pressing it holds every loop and rests the parallax, and play resumes both', async ({ page }) => {
+    await page.addInitScript(instrument);
+    await page.goto('./');
+    const button = page.locator(PAUSE);
+    await expect(button).toBeVisible();
+    await expect(button).toHaveAccessibleName('Pause animations');
+
+    // Running, with the parallax off rest, or pausing them shows nothing.
+    const loops = await animatedLoops(page);
+    expect(loops, 'the graphic runs no loops, so pausing it shows nothing').toBeGreaterThan(0);
+    await expect.poll(() => heroAnimations(page)).toEqual({ count: loops, states: ['running'] });
+    // Park the real cursor outside the hero, so a move Chromium synthesizes after a
+    // scroll cannot reach it.
+    await page.mouse.move(0, 0);
+    const before = await burst(page, 20);
+    expect(Number(before.hgx)).toBeCloseTo(0.36, 2);
+
+    // From the keyboard, as hero-counter-pause.spec.ts reaches it: Tab from the caption
+    // before it, then Enter.
+    await page.locator('.hero .tick-cap').focus();
+    await page.keyboard.press('Tab');
+    await expect(button).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(button).toHaveAccessibleName('Play animations');
+
+    // The mechanism, not frame timing: every loop's play state reads paused.
+    await expect
+      .poll(() => heroAnimations(page), 'pressing Pause animations left a graphic loop running')
+      .toEqual({ count: loops, states: ['paused'] });
+    expect(await parallax(page), 'pressing Pause animations left the parallax off rest').toEqual([0, 0]);
+    const held = await burst(page, 20);
+    expect(held.writes, 'the parallax followed the pointer while paused').toBe(0);
+
+    // The graphic leaving the screen and returning (the off-screen pause) must not
+    // override the reader's choice.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => isMarkedOffscreen(page)).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(() => isMarkedOffscreen(page)).toBe(false);
+    expect(await heroAnimations(page), 'returning on screen restarted a paused graphic').toEqual({ count: loops, states: ['paused'] });
+
+    await page.keyboard.press('Space');
+    await expect(button).toHaveAccessibleName('Pause animations');
+    await expect
+      .poll(() => heroAnimations(page), 'pressing Play animations left a graphic loop paused')
+      .toEqual({ count: loops, states: ['running'] });
+    const after = await burst(page, 20);
+    expect(after.writes, 'play did not resume the parallax').toBe(2);
+    expect(Number(after.hgx)).toBeCloseTo(0.36, 2);
+  });
+
+  test('with no script the graphic does not move, since no control is offered to stop it', async ({ browser, baseURL, page: live }) => {
+    const ctx = await browser.newContext({ baseURL, javaScriptEnabled: false, reducedMotion: 'no-preference', viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    await page.goto('./');
+    await expect(page.locator('.hero .hg')).toBeVisible();
+    await expect(page.locator(PAUSE)).toBeHidden();
+    expect(await heroAnimations(page), 'with no script the graphic moves and nothing can stop it').toEqual({ count: 0, states: [] });
+
+    // At rest it holds the frame its loops start on, so nothing jumps where they do start:
+    // every bubble hidden, and the blade that starts a quarter turn in (`.b-b`) edge-on.
+    const still = await bubblesAndBlades(page);
+    await ctx.close();
+    expect(still.bubbles.length, 'the graphic has no bubbles, so this shows nothing').toBeGreaterThan(0);
+    expect(still, 'at rest the graphic shows a bubble, or a blade off the frame its loop starts on').toEqual({
+      bubbles: still.bubbles.map(() => '0'),
+      blades: [1, 0.04],
+    });
+
+    // The same frame read from the loops themselves on a live page, each held at its own
+    // time zero, so a change to a delay or a keyframe cannot leave the two apart.
+    await live.goto('./');
+    await expect(live.locator(PAUSE)).toBeVisible();
+    const loops = await animatedLoops(live);
+    expect(loops, 'the graphic runs no loops, so there is no first frame to compare').toBeGreaterThan(0);
+    await expect.poll(() => heroAnimations(live)).toEqual({ count: loops, states: ['running'] });
+    await live.evaluate(() => {
+      const hg = document.querySelector('.hero .hg') as Element;
+      for (const a of document.getAnimations()) {
+        const target = (a.effect as KeyframeEffect | null)?.target;
+        if (!(a instanceof CSSAnimation) || !(target instanceof Element) || !hg.contains(target)) continue;
+        a.pause();
+        a.currentTime = 0;
+      }
+    });
+    expect(await bubblesAndBlades(live), 'the frame held at rest is not the one the loops start on').toEqual(still);
+  });
+
+  test("where the script cannot wire the control, the hero is not live and the graphic's loops do not start", async ({ page }) => {
+    // Take the control's label away before the script runs, so it finds the button but
+    // cannot wire it. Module scripts run after parsing, by which time this has fired.
+    await page.addInitScript(() => {
+      new MutationObserver((_, watch) => {
+        const label = document.querySelector('.hero .tick-pause-label');
+        if (!label) return;
+        label.remove();
+        watch.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await page.goto('./');
+    await expect(page.locator('.hero .hg')).toBeVisible();
+
+    expect(
+      await page.locator('.hero').evaluate((el) => el.hasAttribute('data-live')),
+      'the hero was marked live with no control wired to stop what that starts',
+    ).toBe(false);
+    expect(await heroAnimations(page), 'the graphic moves with no control wired to stop it').toEqual({ count: 0, states: [] });
+    // The script ran to its end, which drops a control it did not wire, so the two
+    // checks above are not met by a script that never ran.
+    await expect(page.locator(PAUSE), 'the unwired control was left on the page').toHaveCount(0);
+  });
+
+  test('turning reduced motion off after loading with it on starts no loop, since no control was offered', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('./');
+    await expect(page.locator('.hero .hg')).toBeVisible();
+    await expect(page.locator(PAUSE)).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(false);
+    expect(await heroAnimations(page), 'the loops started with no control to stop them').toEqual({ count: 0, states: [] });
+  });
+
+  test('turning reduced motion on after load pauses the graphic with the counter, and turning it off leaves it paused', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('./');
+    const button = page.locator(PAUSE);
+    await expect(button).toBeVisible();
+    const loops = await animatedLoops(page);
+    await expect.poll(() => heroAnimations(page)).toEqual({ count: loops, states: ['running'] });
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(button).toHaveAccessibleName('Play animations');
+    await expect
+      .poll(async () => (await heroAnimations(page)).states, 'a graphic loop still runs under reduced motion')
+      .not.toContain('running');
+
+    // The control reads Play, so the graphic must still be paused once reduced motion is
+    // off again, until the reader presses it.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect(button).toHaveAccessibleName('Play animations');
+    await expect
+      .poll(() => heroAnimations(page), 'turning reduced motion off restarted the graphic by itself')
+      .toEqual({ count: loops, states: ['paused'] });
+  });
 });
