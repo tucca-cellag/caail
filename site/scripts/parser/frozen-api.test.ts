@@ -16,11 +16,13 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -34,6 +36,7 @@ import { writeAgentApi } from './agent-api.js';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
 import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX } from './openapi.js';
+import { REPO_ROOT } from '../db/lib.js';
 
 /** Fake values only: no tag of this name exists, and the date is long past on purpose. */
 const FAKE_TAG = 'fixture-tag-not-a-real-tag';
@@ -376,6 +379,52 @@ describe('writeAgentApi() writes only top-level files', () => {
       ).toThrow(/writeAgentApi: .* is not a top-level file name/);
       expect(readdirSync(join(apiDir, '..'))).toEqual(['api']);
       expect(readdirSync(apiDir)).toEqual([]);
+    },
+  );
+});
+
+describe('the ask Worker takes in no v1 file', () => {
+  const API_PREFIX = 'site/public/api/';
+  const ENDPOINT_FILES = new Set(V2_FILES);
+  /** A path under site/public/api/ that is not a top-level v2 endpoint file. */
+  const notV2Endpoint = (repoRel: string) => {
+    const rest = repoRel.slice(API_PREFIX.length);
+    return rest.includes('/') || !ENDPOINT_FILES.has(rest);
+  };
+
+  it('bundles only top-level v2 endpoint files from site/public/api/', async () => {
+    // esbuild is what wrangler bundles with. It is not a dependency of site/, so it is loaded
+    // through tsx, which is a thin layer over it; the metafile lists every file the bundle took in.
+    const fromSite = createRequire(join(REPO_ROOT, 'site', 'package.json'));
+    const esbuild = createRequire(realpathSync(fromSite.resolve('tsx/package.json')))('esbuild') as {
+      build(options: Record<string, unknown>): Promise<{ metafile: { inputs: Record<string, unknown> } }>;
+    };
+    const built = await esbuild.build({
+      entryPoints: [join(REPO_ROOT, 'workers', 'ask', 'src', 'index.ts')],
+      absWorkingDir: REPO_ROOT,
+      bundle: true,
+      write: false,
+      metafile: true,
+      format: 'esm',
+      platform: 'neutral',
+      external: ['cloudflare:*', 'node:*'],
+      logLevel: 'silent',
+    });
+    const fromApi = Object.keys(built.metafile.inputs).filter((p) => p.startsWith(API_PREFIX));
+    expect(fromApi.length).toBeGreaterThan(0);
+    expect(fromApi.filter(notV2Endpoint)).toEqual([]);
+  });
+
+  it.each([['build-index.ts'], ['score-questions.ts']])(
+    'builds from top-level v2 endpoint files only (scripts/%s)',
+    (script) => {
+      const text = readFileSync(join(REPO_ROOT, 'workers', 'ask', 'scripts', script), 'utf-8');
+      // The one directory it reads from, and each file it reads by name.
+      expect(text).toContain("const API_DIR = new URL('../../../site/public/api/', import.meta.url);");
+      const args = [...text.matchAll(/\bread\(([^)]*)\)/g)].map((m) => m[1]!);
+      expect(args.length).toBeGreaterThan(0);
+      const names = args.map((a) => /^'([^'/]+)'$/.exec(a)?.[1] ?? `<not a plain file name: ${a}>`);
+      expect(names.map((n) => API_PREFIX + n).filter(notV2Endpoint)).toEqual([]);
     },
   );
 });
