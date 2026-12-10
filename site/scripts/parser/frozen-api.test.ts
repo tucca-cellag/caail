@@ -1,0 +1,381 @@
+/**
+ * frozen-api.test.ts — the frozen copy of the v1 agent API under `site/public/api/v1/`, and
+ * what is written and built beside it.
+ *
+ * Every fixture is built here, in a temp dir, with clearly fake values: no real `v1/`
+ * directory is read or written. The hashes in the fixtures are computed with node:crypto
+ * in this file rather than by the module under test, and one is a published known answer,
+ * so a wrong algorithm or encoding in the module cannot agree with itself.
+ */
+
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import { dirname, join } from 'node:path';
+
+import {
+  FROZEN_API_DIR,
+  FROZEN_MANIFEST,
+  describeFrozenApi,
+  verifyFrozenApi,
+} from './frozen-api.js';
+import { writeAgentApi } from './agent-api.js';
+import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
+import { corpusDateNote } from './llms-corpus-date.js';
+import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX } from './openapi.js';
+
+/** Fake values only: no tag of this name exists, and the date is long past on purpose. */
+const FAKE_TAG = 'fixture-tag-not-a-real-tag';
+const FAKE_REMOVE_ON = '2000-01-01';
+/** A fixed old mtime, so a rewrite with identical bytes still shows in a snapshot. */
+const OLD_TIME = 946684800;
+
+const roots: string[] = [];
+afterAll(() => {
+  for (const r of roots) rmSync(r, { recursive: true, force: true });
+});
+
+function tempRoot(): string {
+  const root = mkdtempSync(join(os.tmpdir(), 'caail-frozen-api-'));
+  roots.push(root);
+  return root;
+}
+
+const sha256 = (body: string | Buffer) => createHash('sha256').update(body).digest('hex');
+
+/**
+ * Write `files` under `<apiDir>/v1/` and a FROZEN.json recording their hashes, with
+ * `override` merged over the manifest's fields. Returns the v1 directory.
+ */
+function writeFrozen(
+  apiDir: string,
+  files: Record<string, string>,
+  override: Record<string, unknown> = {},
+): string {
+  const v1 = join(apiDir, 'v1');
+  mkdirSync(v1, { recursive: true });
+  for (const [rel, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(v1, rel)), { recursive: true });
+    writeFileSync(join(v1, rel), body);
+  }
+  const manifest = {
+    tag: FAKE_TAG,
+    removeOn: FAKE_REMOVE_ON,
+    sha256: Object.fromEntries(Object.entries(files).map(([rel, body]) => [rel, sha256(body)])),
+    ...override,
+  };
+  writeFileSync(join(v1, 'FROZEN.json'), JSON.stringify(manifest, null, 2) + '\n');
+  return v1;
+}
+
+/** Every entry under `dir`, recursively: its kind, bytes' hash and mtime. */
+function snapshot(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (d: string, prefix: string) => {
+    for (const name of readdirSync(d).sort()) {
+      const full = join(d, name);
+      const rel = prefix + name;
+      const st = lstatSync(full);
+      if (st.isDirectory()) {
+        out[rel + '/'] = 'dir';
+        walk(full, rel + '/');
+      } else {
+        out[rel] = `${st.isSymbolicLink() ? 'link' : 'file'} ${sha256(readFileSync(full))} ${st.mtimeMs}`;
+      }
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+
+/** Set every file under `dir` to OLD_TIME, so any later write moves its mtime. */
+function ageTree(dir: string): void {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (lstatSync(full).isDirectory()) ageTree(full);
+    utimesSync(full, OLD_TIME, OLD_TIME);
+  }
+}
+
+/** Every file the v2 API writes: each endpoint, and the OpenAPI document describing them. */
+const V2_FILES = [...API_ENDPOINTS.map((e) => e.file), OPENAPI_FILE];
+
+/** A plausible frozen copy: two endpoint-named files and one nested file. */
+const V1_FILES: Record<string, string> = {
+  'index.json': '{"fixture":"a v1 manifest, not a real one"}\n',
+  'papers.json': '{"fixture":"v1 papers"}\n',
+  'nested/deep.json': '{"fixture":"a file one level down"}\n',
+};
+
+describe('the frozen copy lives where the decision put it', () => {
+  it('is site/public/api/v1/, described by FROZEN.json', () => {
+    expect([FROZEN_API_DIR, FROZEN_MANIFEST]).toEqual(['v1', 'FROZEN.json']);
+  });
+});
+
+describe('verifyFrozenApi(): passes', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('when v1/ is absent, and says nothing', () => {
+    const apiDir = join(tempRoot(), 'api');
+    mkdirSync(apiDir);
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => {}),
+    );
+    const result = verifyFrozenApi(apiDir);
+    expect(result).toEqual({ status: 'absent' });
+    expect(describeFrozenApi(result)).toBeNull();
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+  });
+
+  it('when the API directory itself does not exist yet', () => {
+    expect(verifyFrozenApi(join(tempRoot(), 'no-such-api'))).toEqual({ status: 'absent' });
+  });
+
+  it('when every file matches its recorded hash', () => {
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, V1_FILES);
+    const result = verifyFrozenApi(apiDir);
+    expect(result).toEqual({ status: 'verified', tag: FAKE_TAG, removeOn: FAKE_REMOVE_ON, files: 3 });
+    const note = describeFrozenApi(result);
+    expect(note).toContain(FAKE_TAG);
+    expect(note).toContain(FAKE_REMOVE_ON);
+    expect(note).toContain('3 files');
+  });
+
+  it('with a hash written by hand: the SHA-256 of "abc", in lowercase hex', () => {
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, { 'abc.txt': 'abc' }, {
+      sha256: { 'abc.txt': 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+    });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 1 });
+  });
+
+  it('long after the removal date: the date is recorded, never enforced', () => {
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, V1_FILES, { removeOn: '2001-02-03' });
+    vi.useFakeTimers({ now: new Date('2099-12-31T23:59:59Z') });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', removeOn: '2001-02-03' });
+  });
+
+  it('reading only: the tree is byte-identical afterwards, mtimes included', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    ageTree(v1);
+    const before = snapshot(v1);
+    verifyFrozenApi(apiDir);
+    expect(snapshot(v1)).toEqual(before);
+  });
+});
+
+describe('verifyFrozenApi(): fails, naming the problem', () => {
+  it('on a changed byte', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    writeFileSync(join(v1, 'papers.json'), '{"fixture":"v1 paperz"}\n');
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/papers\.json: its sha256 is [0-9a-f]{64}, FROZEN\.json records [0-9a-f]{64}/);
+  });
+
+  it('on a changed byte in a nested file', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    writeFileSync(join(v1, 'nested', 'deep.json'), '{"fixture":"changed"}\n');
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/nested\/deep\.json: its sha256/);
+  });
+
+  it('on a file missing from v1/', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    rmSync(join(v1, 'index.json'));
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/index\.json: listed in FROZEN\.json but missing/);
+  });
+
+  it('on a file FROZEN.json does not list, at the top or nested', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    writeFileSync(join(v1, 'extra.json'), '{}\n');
+    mkdirSync(join(v1, 'more'));
+    writeFileSync(join(v1, 'more', 'stray.json'), '{}\n');
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/extra\.json: not listed in FROZEN\.json/);
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/more\/stray\.json: not listed in FROZEN\.json/);
+  });
+
+  it('on every problem at once, not only the first', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    writeFileSync(join(v1, 'papers.json'), 'changed\n');
+    rmSync(join(v1, 'index.json'));
+    writeFileSync(join(v1, 'extra.json'), '{}\n');
+    let message = '';
+    try {
+      verifyFrozenApi(apiDir);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/papers\.json: its sha256/);
+    expect(message).toMatch(/index\.json: listed in FROZEN\.json but missing/);
+    expect(message).toMatch(/extra\.json: not listed in FROZEN\.json/);
+    expect(message).toContain(FAKE_TAG);
+  });
+
+  it('on a missing manifest', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    rmSync(join(v1, 'FROZEN.json'));
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/FROZEN\.json is missing/);
+  });
+
+  it('on an empty v1/ with no manifest', () => {
+    const apiDir = join(tempRoot(), 'api');
+    mkdirSync(join(apiDir, 'v1'), { recursive: true });
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/FROZEN\.json is missing/);
+  });
+
+  it('on a manifest that is not JSON', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    writeFileSync(join(v1, 'FROZEN.json'), '{ "tag": ');
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/FROZEN\.json is not valid JSON/);
+  });
+
+  it.each([
+    ['an array', [], /must be a JSON object/],
+    ['no tag', { tag: undefined }, /tag: must be a non-empty tag name with no whitespace/],
+    ['an empty tag', { tag: '' }, /tag: must be a non-empty tag name/],
+    ['a tag with a space', { tag: 'v1 final' }, /tag: must be a non-empty tag name with no whitespace/],
+    ['no removal date', { removeOn: undefined }, /removeOn: must be a calendar date written YYYY-MM-DD/],
+    ['a date that does not exist', { removeOn: '2027-02-30' }, /removeOn: must be a calendar date/],
+    ['a date in another format', { removeOn: '30/06/2027' }, /removeOn: must be a calendar date/],
+    ['no hash list', { sha256: undefined }, /sha256: must map each file under v1\/ to its hash/],
+    ['an empty hash list', { sha256: {} }, /sha256: lists no files/],
+    ['a short hash', { sha256: { 'index.json': 'abc123' } }, /sha256\["index\.json"\]: must be 64 lowercase hex digits/],
+    ['an uppercase hash', { sha256: { 'index.json': 'A'.repeat(64) } }, /sha256\["index\.json"\]: must be 64 lowercase hex digits/],
+    ['a path climbing out', { sha256: { '../index.json': 'a'.repeat(64) } }, /sha256\["\.\.\/index\.json"\]: must be a path inside v1\//],
+    ['an absolute path', { sha256: { '/etc/hosts': 'a'.repeat(64) } }, /sha256\["\/etc\/hosts"\]: must be a path inside v1\//],
+    ['itself', { sha256: { 'FROZEN.json': 'a'.repeat(64) } }, /sha256\["FROZEN\.json"\]: the manifest cannot record its own hash/],
+    ['an unknown field', { note: 'hello' }, /unknown field "note"/],
+  ])('on a manifest with %s', (_what, override, message) => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    const base = JSON.parse(readFileSync(join(v1, 'FROZEN.json'), 'utf-8'));
+    const body = Array.isArray(override) ? override : { ...base, ...override };
+    writeFileSync(join(v1, 'FROZEN.json'), JSON.stringify(body));
+    expect(() => verifyFrozenApi(apiDir)).toThrow(message);
+  });
+
+  it('on v1 that is a file rather than a directory', () => {
+    const apiDir = join(tempRoot(), 'api');
+    mkdirSync(apiDir);
+    writeFileSync(join(apiDir, 'v1'), 'not a directory');
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1 is not a directory/);
+  });
+
+  it('on a symbolic link inside v1/, which is not a frozen file', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    symlinkSync(join(v1, 'papers.json'), join(v1, 'alias.json'));
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/alias\.json: not a regular file/);
+  });
+});
+
+describe('pnpm parse beside a frozen v1/', () => {
+  const CORPUS_DATE = '2026-01-02';
+
+  /** Fresh output dirs, as the parse CLI lays them out, with a frozen v1/ already in the API dir. */
+  function dirsWithFrozenV1(): { root: string; dirs: ParseOutputDirs; v1: string } {
+    const root = tempRoot();
+    const publicDir = join(root, 'public');
+    mkdirSync(publicDir);
+    writeFileSync(join(publicDir, 'llms.txt'), `# CAAIL\n\n${corpusDateNote(CORPUS_DATE, 'llms.txt')}\n`);
+    const apiDir = join(publicDir, 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    ageTree(v1);
+    return { root, dirs: { outDir: join(root, 'data'), apiDir, publicDir }, v1 };
+  }
+
+  // One whole parse, run once at collection like generate-data.test.ts's, since the per-test
+  // budget is sized for tests far cheaper than a parse.
+  const good = dirsWithFrozenV1();
+  const before = snapshot(good.v1);
+  const result = writeParseOutputs(CORPUS_DATE, good.dirs);
+  const topLevel = readdirSync(good.dirs.apiDir).sort();
+  const index = JSON.parse(readFileSync(join(good.dirs.apiDir, 'index.json'), 'utf-8')) as {
+    endpoints: Array<{ path: string }>;
+  };
+  const openapi = JSON.parse(readFileSync(join(good.dirs.apiDir, 'openapi.json'), 'utf-8')) as {
+    paths: Record<string, unknown>;
+  };
+
+  it('verifies v1/ and leaves it byte-identical, mtimes included', () => {
+    expect(result.frozenApi).toEqual({ status: 'verified', tag: FAKE_TAG, removeOn: FAKE_REMOVE_ON, files: 3 });
+    expect(snapshot(good.v1)).toEqual(before);
+  });
+
+  it('writes the v2 files beside v1/, never into it', () => {
+    const written = topLevel.filter((n) => n !== 'v1');
+    expect(written.sort()).toEqual([...V2_FILES].sort());
+    for (const name of written) expect(lstatSync(join(good.dirs.apiDir, name)).isFile()).toBe(true);
+  });
+
+  it('lists no v1 file in index.json: its endpoints are exactly the top-level files it wrote', () => {
+    const paths = index.endpoints.map((e) => e.path);
+    expect(paths.filter((p) => p.includes('/') || p === 'v1' || p === 'FROZEN.json')).toEqual([]);
+    expect([...paths].sort()).toEqual(topLevel.filter((n) => n !== 'v1'));
+  });
+
+  it('describes no v1 path in openapi.json', () => {
+    const paths = Object.keys(openapi.paths);
+    expect(paths.length).toBeGreaterThan(0);
+    for (const p of paths) {
+      expect(p.startsWith(PATH_PREFIX), p).toBe(true);
+      expect(p.slice(PATH_PREFIX.length), p).not.toMatch(/\/|^v1$|^FROZEN\.json$/);
+    }
+  });
+
+  it('refuses a changed v1/ before writing anything, naming the file', () => {
+    const bad = dirsWithFrozenV1();
+    writeFileSync(join(bad.v1, 'index.json'), '{"fixture":"edited by hand"}\n');
+    utimesSync(join(bad.v1, 'index.json'), OLD_TIME, OLD_TIME);
+    const badBefore = snapshot(bad.v1);
+    expect(() => writeParseOutputs(CORPUS_DATE, bad.dirs)).toThrow(/api\/v1\/index\.json: its sha256/);
+    expect(readdirSync(bad.root)).toEqual(['public']);
+    expect(readdirSync(bad.dirs.publicDir).sort()).toEqual(['api', 'llms.txt']);
+    expect(readdirSync(bad.dirs.apiDir)).toEqual(['v1']);
+    expect(snapshot(bad.v1)).toEqual(badBefore);
+  });
+});
+
+describe('writeAgentApi() writes only top-level files', () => {
+  it.each([['v1/index.json'], ['v1'], ['nested/papers.json'], ['../setup.md']])(
+    'refuses %s before writing anything',
+    (name) => {
+      const apiDir = join(tempRoot(), 'api');
+      mkdirSync(apiDir);
+      expect(() =>
+        writeAgentApi(
+          [
+            { name: 'index.json', body: { ok: true } },
+            { name, body: { ok: false } },
+          ],
+          apiDir,
+        ),
+      ).toThrow(/writeAgentApi: .* is not a top-level file name/);
+      expect(readdirSync(join(apiDir, '..'))).toEqual(['api']);
+      expect(readdirSync(apiDir)).toEqual([]);
+    },
+  );
+});
