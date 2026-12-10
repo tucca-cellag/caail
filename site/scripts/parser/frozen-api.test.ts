@@ -826,6 +826,14 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 3 });
   });
 
+  it('fails on a listed file that is a directory at the tag, naming what git calls it', () => {
+    const { 'nested/deep.json': _nested, 'openapi.json': _v2, ...topLevel } = AT_TAG;
+    const { root } = taggedRepo({
+      frozen: { ...topLevel, nested: '{"fixture":"a file named like the tag\'s directory"}\n', 'openapi.json': EMITTED_OPENAPI },
+    });
+    expect(() => checkFrozenApiTag(root)).toThrow(`api/v1/nested: site/public/api/nested at tag ${FAKE_TAG} is a tree, not a file`);
+  });
+
   it('fails on a listed file the tag does not hold', () => {
     const { root } = taggedRepo({
       frozen: {

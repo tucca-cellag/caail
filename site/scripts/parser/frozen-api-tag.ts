@@ -138,14 +138,16 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
   for (const rel of [...manifest.sha256.keys()].sort()) {
     compared += 1;
     const atTag = `${API_REL}/${rel}`;
-    let type = '';
+    let type: string;
     try {
       type = git(repoRoot, ['cat-file', '-t', `${commit}:${atTag}`]).toString('utf-8').trim();
     } catch {
-      // Not at the tag: git exits non-zero for a path the commit does not hold.
+      // git exits non-zero for a path the commit does not hold.
+      problems.push(`api/${FROZEN_API_DIR}/${rel}: ${atTag} is not at tag ${tag}`);
+      continue;
     }
     if (type !== 'blob') {
-      problems.push(`api/${FROZEN_API_DIR}/${rel}: ${atTag} is not at tag ${tag}`);
+      problems.push(`api/${FROZEN_API_DIR}/${rel}: ${atTag} at tag ${tag} is a ${type}, not a file`);
       continue;
     }
     const tagged = git(repoRoot, ['cat-file', 'blob', `${commit}:${atTag}`]);
