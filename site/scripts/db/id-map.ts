@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
-import { ITEM_PREFIX, itemTypeOf } from './item-ids.js';
+import { ITEM_PREFIX, isItemId, itemTypeOf } from './item-ids.js';
 
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
@@ -100,11 +100,16 @@ const RetiredEntry = z.strictObject({
     .optional(),
 });
 
+const ITEM_ID_FORMS = `one of ${Object.values(ITEM_PREFIX).map((p) => `${p}:`).join(', ')} and a slug`;
+
 const MovedEntry = z.strictObject({
   kind: z.enum(MOVED_KINDS),
   ...common,
-  successor: z.string({ error: `needs the id that holds the item now (${V1_ID_FORMS})` })
-    .regex(V1_ID, { error: `is not a current id (${V1_ID_FORMS})` }),
+  // A current id, so it is held to the rule db:check holds every live id to (isItemId), not to
+  // V1_ID: an id minted after v1 need not have the shape every v1 id happens to have. The
+  // successor rule then requires it to be live.
+  successor: z.string({ error: `needs the id that holds the item now (${ITEM_ID_FORMS})` })
+    .refine(isItemId, { error: `is not an item id (${ITEM_ID_FORMS})` }),
   /** Set, to `true` and nothing else, only when the successor is of another type: a deliberate move. */
   crossType: z.literal(true, { error: 'is true when the successor is of another type, and absent otherwise' }).optional(),
 });

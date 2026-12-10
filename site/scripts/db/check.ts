@@ -43,7 +43,7 @@ import { fileURLToPath } from 'node:url';
 import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
 import { ID_MAP_CHECKS, ID_MAP_PATH, idMapPathOf, idMapProblems, loadIdMap } from './id-map.js';
-import { ITEM_PREFIX, type ItemType } from './item-ids.js';
+import { itemIdOf } from './item-ids.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
 import { ON_REQUEST_PAGES } from '../parser/datasets.js';
 import { strayInventoryTables } from './extract.js';
@@ -78,7 +78,7 @@ export function checkIntegrity(db: Db): CheckResult[] {
   out.push(ok('no foreign-key violations', fk.length === 0, `${fk.length} violation(s)`));
 
   const items = db.prepare('SELECT id,type,slug FROM items').all() as { id: string; type: string; slug: string }[];
-  const badFormat = items.filter((it) => it.id !== `${ITEM_PREFIX[it.type as ItemType]}:${it.slug}`);
+  const badFormat = items.filter((it) => it.id !== itemIdOf(it.type, it.slug));
   out.push(ok('every id is namespaced and matches its type + slug', badFormat.length === 0,
     badFormat.slice(0, 3).map((i) => i.id).join(', ')));
 

@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
-import { checkIdMap, runChecks, runDbCheck, type CheckResult } from './check.js';
+import { checkIdMap, checkIntegrity, runChecks, runDbCheck, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
 import { itemTypeOf } from './item-ids.js';
@@ -121,15 +121,20 @@ describe('loadIdMap: schema violations name their entry', () => {
     }
   });
 
-  it('refuses a v1Id or successor that is not an id v1 served', () => {
+  it('refuses a v1Id that is not an id v1 served', () => {
     for (const v1Id of ['topic:fixture', 'sw:Fixture_Old', 'paper:07', 'paper:fixture', 'fixture', 'sw:']) {
       const [p] = problemsFor({ ...RETIRED, v1Id });
       expect(p, v1Id).toContain('entries[0]');
       expect(p, v1Id).toContain('v1Id');
     }
-    const [p] = problemsFor({ ...RENAMED, successor: 'https://example.org/fixture' });
-    expect(p).toContain('entries[0] (ds:fixture-old-name)');
-    expect(p).toContain('successor');
+  });
+
+  it('refuses a successor with no prefix of an item type', () => {
+    for (const successor of ['https://example.org/fixture', 'fixture', 'xx:fixture', 'software:fixture', 'constructor:fixture']) {
+      const [p] = problemsFor({ ...RENAMED, successor });
+      expect(p, successor).toContain('entries[0] (ds:fixture-old-name)');
+      expect(p, successor).toContain('successor');
+    }
   });
 
   it('refuses a key the schema does not know, such as a misspelt successor', () => {
@@ -274,6 +279,27 @@ describe('checkIdMap: no v1Id still live', () => {
     const results = check(dbWith([...LIVE, entry.v1Id]), entry);
     expect(failedRules(results)).toEqual(['notLive']);
     expect(rule(results, 'notLive').detail).toContain(entry.v1Id);
+  });
+});
+
+describe('checkIdMap: a successor is held to the id rule db:check applies to live ids', () => {
+  // Ids db:check's id-format rule accepts on a live item but V1_ID refuses: a successor is a
+  // current id, which need not have the shape every v1 id happens to have.
+  const OUTSIDE_V1 = ['ds:fixture.new', 'ds:Fixture-New', 'ds:fixture--new', 'ds:fixture_new'];
+
+  it('db:check accepts each of them as a live item', () => {
+    const db = dbWith(OUTSIDE_V1);
+    expect(checkIntegrity(db).find((r) => r.label.startsWith('every id is namespaced'))?.ok).toBe(true);
+  });
+
+  it.each(OUTSIDE_V1)('passes a renamed entry whose live successor is %s', (successor) => {
+    expect(failedRules(check(dbWith([...LIVE, successor]), { ...RENAMED, successor }))).toEqual([]);
+  });
+
+  it.each(OUTSIDE_V1)('still fails on %s when it is not live', (successor) => {
+    const results = check(dbWith(LIVE), { ...RENAMED, successor });
+    expect(failedRules(results)).toEqual(['successor']);
+    expect(rule(results, 'successor').detail).toContain(`successor ${successor} is not a live item`);
   });
 });
 

@@ -7,7 +7,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 import { SCHEMA_PATH } from './lib.js';
-import { ITEM_PREFIX, TYPE_OF_PREFIX, itemTypeOf } from './item-ids.js';
+import { ITEM_PREFIX, TYPE_OF_PREFIX, isItemId, itemIdOf, itemTypeOf } from './item-ids.js';
 import { V1_ID } from './id-map.js';
 
 /** The types `items.type`'s CHECK admits in a schema's text; throws when it has none to read. */
@@ -42,6 +42,21 @@ describe('ITEM_PREFIX', () => {
     expect(new Set(prefixes).size).toBe(prefixes.length);
     for (const [type, prefix] of Object.entries(ITEM_PREFIX)) expect(TYPE_OF_PREFIX.get(prefix)).toBe(type);
     expect([...TYPE_OF_PREFIX.keys()].sort()).toEqual([...prefixes].sort());
+  });
+});
+
+describe('itemIdOf and isItemId, the id-format rule db:check holds every live id to', () => {
+  it('writes an id from every type and its slug', () => {
+    for (const [type, prefix] of Object.entries(ITEM_PREFIX)) expect(itemIdOf(type, 'fixture')).toBe(`${prefix}:fixture`);
+  });
+
+  it('writes no id for a type the schema does not have, including a name every object carries', () => {
+    for (const type of ['sw', 'Software', 'constructor', '__proto__', 'toString']) expect(itemIdOf(type, 'fixture'), type).toBeUndefined();
+  });
+
+  it('accepts an id with a type\'s prefix whatever its slug, and refuses any other', () => {
+    for (const id of ['sw:fixture', 'ds:fixture.new', 'ds:Fixture-New', 'paper:1', 'topic:fixture', 'sw:a:b']) expect(isItemId(id), id).toBe(true);
+    for (const id of ['fixture', 'xx:fixture', 'software:fixture', 'constructor:fixture', ':fixture']) expect(isItemId(id), id).toBe(false);
   });
 });
 
