@@ -45,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
-import { ID_MAP_FILE, ID_MAP_KINDS, MOVED_KINDS } from './id-map-kinds.js';
+import { ID_MAP_FILE, ID_MAP_KINDS, MOVED_KINDS, ONE_LINE } from './id-map-kinds.js';
 import { ITEM_PREFIX, isItemId, itemTypeOf, SLUGGED_PREFIXES, V1_ID } from './item-ids.js';
 import { RefusalError } from './lib.js';
 
@@ -64,9 +64,6 @@ export const ID_MAP_PATH: string = idMapPathOf(fileURLToPath(new URL('../../../'
 
 const slugged = SLUGGED_PREFIXES.map((p) => `${p}:`);
 const V1_ID_FORMS = `${ITEM_PREFIX.paper}:N, or ${slugged.slice(0, -1).join(', ')} or ${slugged.at(-1)} and a lowercase slug`;
-
-/** Non-empty, one line, no space at either end. */
-const ONE_LINE = /^\S(?:.*\S)?$/;
 
 const v1Id = z.string({ error: `needs an id (${V1_ID_FORMS})` })
   .regex(V1_ID, { error: `is not an id v1 served (${V1_ID_FORMS})` });
