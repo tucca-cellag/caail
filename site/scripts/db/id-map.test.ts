@@ -187,8 +187,11 @@ describe('loadIdMap: schema violations name their entry', () => {
 
 const TYPE_OF_PREFIX: Record<string, string> = { paper: 'paper', sw: 'software', db: 'database', ds: 'dataset', report: 'report' };
 
-/** An in-memory DB whose registry holds exactly `ids` (foreign keys off: no detail rows needed). */
-function dbWith(ids: readonly string[]): Db {
+/**
+ * An in-memory DB whose registry holds exactly `ids`, and whose paper tombstones are exactly
+ * `tombstones` (foreign keys off: no detail rows needed).
+ */
+function dbWith(ids: readonly string[], tombstones: readonly number[] = []): Db {
   const db = openDb();
   db.exec('PRAGMA foreign_keys = OFF');
   const ins = db.prepare('INSERT INTO items(id,type,slug) VALUES(?,?,?)');
@@ -196,6 +199,8 @@ function dbWith(ids: readonly string[]): Db {
     const [prefix, slug] = id.split(':');
     ins.run(id, TYPE_OF_PREFIX[prefix], slug);
   }
+  const tomb = db.prepare('INSERT INTO retired_paper_ids(ref_id) VALUES(?)');
+  for (const n of tombstones) tomb.run(n);
   return db;
 }
 
@@ -324,5 +329,29 @@ describe('checkIdMap: a successor keeps its type unless the entry declares the m
   it('refuses the declaration on a retired entry, and any value but true', () => {
     expect(problemsFor({ ...RETIRED, crossType: true })[0]).toContain('unknown key "crossType"');
     expect(problemsFor({ ...MOVED_TO_SOFTWARE, crossType: false })[0]).toContain('crossType');
+  });
+});
+
+describe('checkIdMap: paper ids and their tombstones', () => {
+  const RETIRED_PAPER = { ...RETIRED, v1Id: 'paper:9001', url: null, doi: '10.0000/fixture-paper' };
+
+  it('passes a retired paper whose ref id is tombstoned', () => {
+    expect(failedRules(check(dbWith(LIVE, [9001]), RETIRED_PAPER))).toEqual([]);
+  });
+
+  it('fails on a retired paper with no tombstone, naming it', () => {
+    const results = check(dbWith(LIVE, [9002]), RETIRED_PAPER);
+    expect(failedRules(results)).toEqual(['papers']);
+    expect(rule(results, 'papers').detail).toContain('paper:9001 (retired) has no tombstone in retired_paper_ids');
+  });
+
+  it.each(['renamed', 'duplicate'])('fails on a paper id that is %s, even with its tombstone', (kind) => {
+    const results = check(dbWith([...LIVE, 'paper:9002'], [9001]), { ...RENAMED, kind, v1Id: 'paper:9001', successor: 'paper:9002' });
+    expect(failedRules(results)).toEqual(['papers']);
+    expect(rule(results, 'papers').detail).toContain(`paper:9001 (${kind}): a paper id is never renamed or a duplicate`);
+  });
+
+  it('does not require a tombstone to appear in the file', () => {
+    expect(failedRules(check(dbWith(LIVE, [9001, 9002]), RETIRED))).toEqual([]);
   });
 });

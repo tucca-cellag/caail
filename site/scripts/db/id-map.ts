@@ -146,6 +146,7 @@ export const ID_MAP_CHECKS = {
   notLive: 'id-map.json: no v1Id is still a live item',
   successor: 'id-map.json: every successor is a live item and is not itself a v1Id (no chains or cycles)',
   type: 'id-map.json: a successor has its v1Id\'s type, unless the entry sets "crossType": true, which it sets only when the type changes',
+  papers: 'id-map.json: a retired paper id has its tombstone in retired_paper_ids, and no paper id is renamed or a duplicate',
 } as const;
 
 /** An id's type, as its prefix names it. */
@@ -159,6 +160,8 @@ export type IdMapRule = Exclude<keyof typeof ID_MAP_CHECKS, 'schema'>;
 export interface IdMapFacts {
   /** Every id in the item registry. */
   liveIds: ReadonlySet<string>;
+  /** Every ref id in `retired_paper_ids`: a removed paper's number, never to be reused. */
+  tombstones: ReadonlySet<number>;
 }
 
 /**
@@ -177,9 +180,14 @@ export interface IdMapFacts {
  *     sets it only when the type changes. Liveness cannot catch a successor written with the
  *     wrong prefix, since one slug can be live under two (a resource listed as a database and as
  *     a dataset); the declaration makes a move between types something the file says on purpose.
+ *   - `papers`: a paper id is only ever retired, since paper ids are never renamed or reused, and
+ *     a retired `paper:N` has its tombstone (`retired_paper_ids`), which is what stops its number
+ *     being handed to another paper. The converse is not required: `db:remove` tombstones a paper
+ *     removed at any time, before or after the v2 launch, while this file lists only the ids v1
+ *     served that change at v2, so a tombstone need not appear here.
  */
 export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts): Record<IdMapRule, string[]> {
-  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [], type: [] };
+  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [], type: [], papers: [] };
   const times = new Map<string, number>();
   for (const e of entries) times.set(e.v1Id, (times.get(e.v1Id) ?? 0) + 1);
   for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
@@ -188,6 +196,13 @@ export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts)
     const name = `${e.v1Id} (${e.kind})`;
     if (facts.liveIds.has(e.v1Id)) {
       out.notLive.push(`${name} is still a live item; remove the item, or drop the entry`);
+    }
+    if (typeOf(e.v1Id) === 'paper') {
+      if (e.kind !== 'retired') {
+        out.papers.push(`${name}: a paper id is never renamed or a duplicate; a paper that leaves is retired, with its tombstone`);
+      } else if (!facts.tombstones.has(Number(e.v1Id.slice('paper:'.length)))) {
+        out.papers.push(`${name} has no tombstone in retired_paper_ids; db:remove records one`);
+      }
     }
     if (e.kind === 'retired') continue;
     if (!facts.liveIds.has(e.successor)) {
