@@ -37,15 +37,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { z } from 'zod';
+import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
 
 /** Absolute path to the committed id map, stable regardless of cwd. */
 export const ID_MAP_PATH: string = fileURLToPath(new URL('../../db/id-map.json', import.meta.url));
 
+/** The kinds whose item lives on under another id, so whose entry names a successor. */
+const MOVED_KINDS = ['renamed', 'duplicate'] as const;
+
 /** The kinds an entry can be. */
-export const ID_MAP_KINDS = ['retired', 'renamed', 'duplicate'] as const;
+export const ID_MAP_KINDS = ['retired', ...MOVED_KINDS] as const;
 
 /**
  * An id as v1 served it: `paper:` and a ref id with no leading zero, or `sw:`, `db:`, `ds:` or
@@ -82,7 +85,7 @@ const RetiredEntry = z.strictObject({
 });
 
 const MovedEntry = z.strictObject({
-  kind: z.enum(['renamed', 'duplicate']),
+  kind: z.enum(MOVED_KINDS),
   ...common,
   successor: z.string({ error: `needs the id that holds the item now (${V1_ID_FORMS})` })
     .regex(V1_ID, { error: `is not a current id (${V1_ID_FORMS})` }),
@@ -106,7 +109,7 @@ export function entryName(index: number, raw: unknown): string {
 }
 
 /** A zod issue as one line: the field it is about, then what is wrong. */
-function issueLine(issue: z.core.$ZodIssue): string {
+function issueLine(issue: ZodError['issues'][number]): string {
   if (issue.code === 'unrecognized_keys') return `unknown key ${issue.keys.map((k) => `"${k}"`).join(', ')}`;
   const field = issue.path.length ? issue.path.map(String).join('.') : 'entry';
   return `${field} ${issue.message}`;

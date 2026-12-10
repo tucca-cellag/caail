@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_CHECKS, ID_MAP_PATH, loadIdMap, readIdMap } from './id-map.js';
+import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, loadIdMap, readIdMap } from './id-map.js';
 import { checkIdMap, runDbCheck, type CheckResult } from './check.js';
 import { importNdjson, openDb, type Db } from './lib.js';
 
@@ -84,10 +84,12 @@ describe('loadIdMap: schema violations name their entry', () => {
     expect(problemsFor(RETIRED, RENAMED, DUPLICATE)).toEqual([]);
   });
 
-  it('refuses a kind outside retired, renamed and duplicate', () => {
+  it('refuses a kind outside retired, renamed and duplicate, naming every kind it takes', () => {
     const [p] = problemsFor({ ...RETIRED, kind: 'archived' });
     expect(p).toContain('entries[0] (sw:fixture-gone)');
     expect(p).toContain('kind');
+    expect(ID_MAP_KINDS).toEqual(['retired', 'renamed', 'duplicate']);
+    for (const k of ID_MAP_KINDS) expect(p).toContain(`"${k}"`);
   });
 
   it('refuses a date that is not a real YYYY-MM-DD date', () => {
