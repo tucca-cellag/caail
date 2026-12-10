@@ -61,7 +61,7 @@ import { RefusalError, TABLES_PK } from './lib.js';
 /** The stamp's file name. It lives beside the `ndjson/` directory it dates (`stampPathFor`). */
 export const STAMP_FILE = 'corpus-stamp.json';
 
-/** The command that stamps the NDJSON as it stands, named by every refusal. */
+/** The command that stamps the NDJSON and any id map beside it as they stand, named by every refusal. */
 export const STAMP_COMMAND = 'pnpm --dir site db:stamp';
 
 /** What the stamp holds: the day it was stamped (UTC) and the hash of the NDJSON it dates, with the id map beside it when there is one. */
@@ -295,12 +295,12 @@ export function inspectStamp(ndjsonDir: string): StampInspection {
 
 /**
  * `found.problem` with what to do about it: re-stamp, unless the NDJSON or the id map could not be
- * read, which a stamp cannot fix.
+ * read, which a stamp cannot fix. The instruction names both, so it is true whichever changed.
  */
 export function stampProblemMessage(found: StampInspection): string {
   return found.actual === null
     ? `${found.problem}`
-    : `${found.problem}. Run ${STAMP_COMMAND} to stamp the NDJSON as it stands`;
+    : `${found.problem}. Run ${STAMP_COMMAND} to stamp the NDJSON and any id map beside it as they stand`;
 }
 
 /**
@@ -368,9 +368,9 @@ export function stampAfterWriting(ndjsonDir: string, written: string): StampResu
   }
 }
 
-/** One line for a CLI to print after `stampCorpus`. */
+/** One line for a CLI to print after `stampCorpus`, true whether the NDJSON or the id map changed. */
 export function describeStamp(result: StampResult): string {
   return result.changed
-    ? `stamped the NDJSON: ${result.path} now dates it ${result.stamp.date} (${result.reason})`
+    ? `stamped the NDJSON and any id map beside it: ${result.path} now dates them ${result.stamp.date} (${result.reason})`
     : `the corpus stamp already matches the NDJSON and any id map beside it (dated ${result.stamp.date}); left unchanged`;
 }

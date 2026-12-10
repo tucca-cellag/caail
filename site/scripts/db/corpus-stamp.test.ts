@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
+  describeStamp,
   hashNdjson,
   inspectStamp,
   ndjsonDirOf,
@@ -207,6 +208,21 @@ describe('the id map beside the NDJSON', () => {
     expect(() => readStampedDate(dir)).toThrow(new RegExp(`id map beside it changed after it was stamped.*${STAMP_COMMAND}`));
     expect(stampCorpus(dir, day('2026-11-19'))).toMatchObject({ changed: true, stamp: { date: '2026-11-19' } });
     expect(readStampedDate(dir)).toBe('2026-11-19');
+  });
+
+  it('says what it stamped, and what to stamp, in words true when only the map changed', () => {
+    const root = repo({ [A]: '{"id":1}\n' });
+    const dir = ndjsonDirOf(root);
+    stampCorpus(dir, day('2026-11-14'));
+    writeFileSync(idMapPathOf(root), MAP);
+    expect(() => readStampedDate(dir)).toThrow(
+      `Run ${STAMP_COMMAND} to stamp the NDJSON and any id map beside it as they stand.`,
+    );
+    const line = describeStamp(stampCorpus(dir, day('2026-11-19')));
+    expect(line).toMatch(new RegExp(`^stamped the NDJSON and any id map beside it: ${stampPathFor(dir)} now dates them 2026-11-19 \\(`));
+    expect(describeStamp(stampCorpus(dir, day('2026-11-20')))).toBe(
+      'the corpus stamp already matches the NDJSON and any id map beside it (dated 2026-11-19); left unchanged',
+    );
   });
 
   it('reports a map it cannot read by its path, rather than hashing it as empty', () => {

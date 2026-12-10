@@ -1641,7 +1641,7 @@ export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash 
 export function checkCorpusStamp(ndjsonDir: string = NDJSON_DIR): CheckResult[] {
   const found = inspectStamp(ndjsonDir);
   return [ok(CORPUS_STAMP_LABEL, found.problem === null,
-    found.actual === null ? stampProblemMessage(found) : `${stampProblemMessage(found)}, then commit the stamp with it.`)];
+    found.actual === null ? stampProblemMessage(found) : `${stampProblemMessage(found)}, then commit the stamp with them.`)];
 }
 
 /** Everything db:check runs: every guard on the DB, then the stamp on the NDJSON it was built from. */

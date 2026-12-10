@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest';
 import { cpSync, writeFileSync, mkdtempSync, mkdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { openDb, importNdjson, NDJSON_DIR, REPO_ROOT, ACCESSION_SOURCE, type Db } from './lib.js';
 import { checkIntegrity, checkReachability, checkColumnDrift, checkTaxonomyAxes, checkTopicTiers, checkAxisBijection, checkCatalogHeadings, checkLicenses, checkManualLicenseKeys, checkDois, checkManualDoiKeys, checkRelatedDois, checkSubseries, checkRowTagParity, checkFineTagSeedDrift, checkInventoryCells, INVENTORY_CELLS_LABEL, INVENTORY_CELLS_SHOWN, checkInventoryPages, INVENTORY_PAGES_LABEL, checkEntryRowTwins, ENTRY_ROW_TWINS_LABEL, ZENODO_TWO_WAYS_LABEL, checkZenodoTypes, ZENODO_TYPES_LABEL, checkAccessions, ACCESSIONS_LABEL, ACCESSION_FAMILIES, checkDataLinks, DATA_LINKS_LABEL, runChecks, checkCorpusStamp, CORPUS_STAMP_LABEL, runDbCheck } from './check.js';
@@ -1558,6 +1558,18 @@ describe('checkCorpusStamp (tucca-cellag/caail-planning#655)', () => {
     const garbled = stamped();
     writeFileSync(stampPathFor(garbled), '<<<<<<< HEAD\n');
     expect(result(garbled).ok).toBe(false);
+  });
+
+  it('asks for the NDJSON and the id map to be stamped and committed when only the map changed', () => {
+    const dir = stamped();
+    writeFileSync(join(dirname(dir), 'id-map.json'), JSON.stringify({ entries: [{
+      kind: 'retired', v1Id: 'sw:fixture-gone', doi: null, url: null, title: 'Fixture tool', reason: 'Made-up reason.', date: '2026-01-15',
+    }] }));
+    const r = result(dir);
+    expect(r.ok).toBe(false);
+    // What to do, after the problem: it may not name the NDJSON alone, nor end by committing "it".
+    const todo = r.detail.slice(r.detail.indexOf('Run pnpm --dir site db:stamp'));
+    expect(todo).toBe('Run pnpm --dir site db:stamp to stamp the NDJSON and any id map beside it as they stand, then commit the stamp with them.');
   });
 
   it('reports an NDJSON directory it cannot read as a failed check rather than throwing', () => {
