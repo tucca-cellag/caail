@@ -41,8 +41,11 @@ import { fileURLToPath } from 'node:url';
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
+import { ID_MAP_KINDS, MOVED_KINDS } from './id-map-kinds.js';
 import { ITEM_PREFIX, isItemId, itemTypeOf } from './item-ids.js';
 import { RefusalError } from './lib.js';
+
+export { ID_MAP_KINDS };
 
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
@@ -51,12 +54,6 @@ export function idMapPathOf(repoRoot: string): string {
 
 /** Absolute path to this checkout's id map, stable regardless of cwd. */
 export const ID_MAP_PATH: string = idMapPathOf(fileURLToPath(new URL('../../../', import.meta.url)));
-
-/** The kinds whose item lives on under another id, so whose entry names a successor. */
-const MOVED_KINDS = ['renamed', 'duplicate'] as const;
-
-/** The kinds an entry can be. */
-export const ID_MAP_KINDS = ['retired', ...MOVED_KINDS] as const;
 
 /** The prefixes of items with a slug a consumer may bookmark: every one but papers (numbered) and topics. */
 const SLUGGED_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
