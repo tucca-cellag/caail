@@ -14,7 +14,7 @@ import { editionAnchor as siteEditionAnchor } from '../../../site/src/lib/report
 import { siteSlug } from '../../../site/src/lib/heading-slug.ts';
 import { ON_REQUEST_HEADING } from '../../../site/scripts/parser/datasets.ts';
 import { INVENTORY_ANCHOR, ON_REQUEST_ANCHOR, buildCorpus, clip, corpusDateOf, editionAnchor, type ApiFiles } from './corpus.ts';
-import { taxonomySlug, termItemId } from './ids.ts';
+import { onRequestItemId, taxonomySlug, termItemId } from './ids.ts';
 import { LINK_TRAILING } from './links.ts';
 import { buildLookup, entryIdsOf } from './lookup.ts';
 import { citedEntryIds } from './model.ts';
@@ -285,6 +285,17 @@ describe('every link is a site page that names its entry', () => {
     expect(link).not.toMatch(/[();]/);
     expect(new URL(link).searchParams.get('item')).toBe(study?.id);
     expect(citedEntryIds(`Listed as [a study](${link}).`, built)).toEqual([study?.id]);
+  });
+
+  // The served statement is CAAIL's own one-line wording, so the document labels it
+  // as CAAIL's summary rather than as the paper's own statement.
+  it('labels a study\'s data availability as CAAIL\'s summary, never as the paper\'s statement', () => {
+    expect(api.datasets.onRequest.length).toBeGreaterThan(0);
+    for (const study of api.datasets.onRequest) {
+      const text = byId.get(onRequestItemId(study.paperDoi!))?.text ?? '';
+      expect(text).toContain(`Data availability (CAAIL's summary): ${study.statement}`);
+      expect(text).not.toContain('Data availability statement');
+    }
   });
 
   it('sends a paper to the explorer or the reviews shelf by whether it is in the matrix', () => {
