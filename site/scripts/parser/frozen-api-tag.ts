@@ -62,15 +62,44 @@ function gitEnv(): NodeJS.ProcessEnv {
 }
 
 /**
- * Run git in `repo` and return its stdout as bytes. No cap on its size: a frozen file can be
- * larger than execFileSync's default 1 MiB, which would fail the read with ENOBUFS.
+ * git failing to run or to finish: not found, not executable, or killed by a signal. Unlike git
+ * exiting non-zero, which is git's answer, it says nothing about the tag or the copy, so no
+ * caller may report it as a problem with either.
  */
-const git = (repo: string, args: string[]): Buffer =>
-  execFileSync('git', ['-C', repo, ...args], {
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: gitEnv(),
-    maxBuffer: Number.POSITIVE_INFINITY,
-  });
+class GitFailed extends Error {}
+
+/**
+ * Run git with `args` and return its stdout as bytes. No cap on its size: a frozen file can be
+ * larger than execFileSync's default 1 MiB, which would fail the read with ENOBUFS. When git runs
+ * and exits non-zero, execFileSync's own error is thrown, with its numeric `status`. Anything
+ * else throws a GitFailed naming the command, how it failed and what git wrote to stderr.
+ */
+function runGit(args: string[]): Buffer {
+  try {
+    return execFileSync('git', args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: gitEnv(),
+      maxBuffer: Number.POSITIVE_INFINITY,
+    });
+  } catch (err) {
+    const e = err as { status?: unknown; signal?: unknown; code?: unknown; stderr?: unknown; message?: unknown };
+    if (typeof e.status === 'number' && e.signal == null && e.code === undefined) throw err;
+    const how =
+      typeof e.code === 'string'
+        ? `could not be run (${e.code})`
+        : typeof e.signal === 'string'
+          ? `was killed by ${e.signal}`
+          : `did not finish (${String(e.message)})`;
+    const said = String(e.stderr ?? '').trim();
+    throw new GitFailed(
+      `git itself failed: git ${args.join(' ')} ${how}${said ? `, and said: ${said}` : ''}. ` +
+        'That says nothing about the tag or the frozen copy: check that git is installed and on PATH, then run this again.',
+    );
+  }
+}
+
+/** Run git in `repo`, as runGit does. */
+const git = (repo: string, args: string[]): Buffer => runGit(['-C', repo, ...args]);
 
 /** The modes git gives a regular file. */
 const REGULAR_FILE_MODES = new Set(['100644', '100755']);
@@ -98,12 +127,14 @@ function entriesAt(repo: string, commit: string): Array<{ mode: string; rel: str
 /**
  * Why git would refuse `refs/tags/<tag>` as a ref name, or null when it accepts it. Asked of
  * `git check-ref-format`, so a name `FROZEN_TAG` lets through is still checked by git itself.
+ * Throws when git itself fails, which is no answer about the name.
  */
 export function tagRefProblem(tag: string): string | null {
   try {
-    execFileSync('git', ['check-ref-format', `refs/tags/${tag}`], { stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv() });
+    runGit(['check-ref-format', `refs/tags/${tag}`]);
     return null;
-  } catch {
+  } catch (err) {
+    if (err instanceof GitFailed) throw err;
     return `git check-ref-format refuses refs/tags/${tag}, so ${JSON.stringify(tag)} is not a name git gives a tag`;
   }
 }
@@ -162,7 +193,8 @@ export function checkFrozenApiTag(
     let type: string;
     try {
       type = git(repoRoot, ['cat-file', '-t', `${commit}:${atTag}`]).toString('utf-8').trim();
-    } catch {
+    } catch (err) {
+      if (err instanceof GitFailed) throw err;
       // git exits non-zero for a path the commit does not hold.
       problems.push(`api/${FROZEN_API_DIR}/${rel}: ${atTag} is not at tag ${tag}`);
       continue;

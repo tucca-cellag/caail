@@ -1063,6 +1063,43 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     expect(() => checkFrozenApiTag(root)).toThrow(/cannot be resolved in this clone/);
   });
 
+  /** `fn` run with PATH set to `path`, which is restored after. */
+  function withPath<T>(path: string, fn: () => T): T {
+    const saved = process.env.PATH;
+    process.env.PATH = path;
+    try {
+      return fn();
+    } finally {
+      if (saved === undefined) delete process.env.PATH;
+      else process.env.PATH = saved;
+    }
+  }
+
+  /** A directory whose `git` runs the real one, but kills itself first when the sh test `when` holds for its arguments. */
+  function gitKilledWhen(when: string): string {
+    const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf-8' }).trim();
+    const bin = tempRoot();
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nif ${when}; then kill -9 $$; fi\nexec '${realGit}' "$@"\n`);
+    chmodSync(join(bin, 'git'), 0o755);
+    return bin;
+  }
+
+  it('fails naming git, not the tag, when git cannot be run', () => {
+    const { root } = taggedRepo();
+    const message = withPath(tempRoot(), () => errorOf(() => checkFrozenApiTag(root)));
+    expect(message).not.toContain('check-ref-format refuses');
+    expect(message).toContain(`git itself failed: git check-ref-format refs/tags/${FAKE_TAG} could not be run (ENOENT)`);
+  });
+
+  it('fails naming git, not the path, when git is killed while reading the tag', () => {
+    const { root } = taggedRepo();
+    const bin = gitKilledWhen('[ "$1" = "-C" ] && [ "$3" = "cat-file" ] && [ "$4" = "-t" ]');
+    const message = withPath(`${bin}:${process.env.PATH}`, () => errorOf(() => checkFrozenApiTag(root)));
+    expect(message).not.toContain('is not at tag');
+    expect(message).toContain(`git itself failed: git -C ${root} cat-file -t `);
+    expect(message).toContain('was killed by SIGKILL');
+  });
+
   it('fails on what parse fails on, before reading the tag', () => {
     const { root, v1 } = taggedRepo();
     writeFileSync(join(v1, 'index.json'), 'changed\n');
