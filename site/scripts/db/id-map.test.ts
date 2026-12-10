@@ -239,6 +239,42 @@ describe('loadIdMap: schema violations name their entry', () => {
     expect(p).not.toContain('cannot read');
   });
 
+  describe('a key written twice, which JSON.parse would silently collapse to its last value', () => {
+    const fields = '"v1Id": "sw:fixture-old", "doi": null, "url": null, "title": "Fixture tool", "reason": "Made-up reason.", "date": "2026-01-15"';
+
+    it('reports an entry that writes kind twice, naming it and the key, and keeps it out of the valid entries', () => {
+      const text = `{ "entries": [ { "kind": "retired", ${fields}, "kind": "renamed", "successor": "sw:fixture-new" } ] }`;
+      const { entries, problems } = loadIdMap(mapFile(text));
+      expect(entries).toEqual([]);
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toContain('entries[0] (sw:fixture-old)');
+      expect(problems[0]).toContain('key "kind" is written 2 times');
+    });
+
+    it('counts a key spelled with an escape as the same key', () => {
+      const text = `{ "entries": [ { "kind": "retired", ${fields}, "\\u006bind": "retired" } ] }`;
+      expect(loadIdMap(mapFile(text)).problems[0]).toContain('key "kind" is written 2 times');
+    });
+
+    it('fails db:check\'s schema rule for it', () => {
+      const text = `{ "entries": [ { "kind": "retired", ${fields}, "kind": "renamed", "successor": "sw:fixture-new" } ] }`;
+      const results = checkIdMap(dbWith(['sw:fixture-new']), mapFile(text));
+      expect(failedRules(results)).toEqual(['schema']);
+      expect(rule(results, 'schema').detail).toContain('entries[0] (sw:fixture-old): key "kind" is written 2 times');
+    });
+
+    it('reports a file that writes "entries" twice as a problem with the file, and reads no entries', () => {
+      const { entries, problems } = loadIdMap(mapFile(`{ "entries": [ ${JSON.stringify(RETIRED)} ], "entries": [] }`));
+      expect(entries).toEqual([]);
+      expect(problems).toEqual(['key "entries" is written 2 times; JSON keeps only the last, so write it once']);
+    });
+
+    it('reads keys only, not text inside a value that looks like one', () => {
+      const tricky = { ...RETIRED, reason: 'Made-up "kind": "retired", {reason} \\ with "quotes".' };
+      expect(problemsFor(tricky, RENAMED)).toEqual([]);
+    });
+  });
+
   it('refuses a file that is not JSON, is empty, or is not an object holding only an entries list', () => {
     for (const content of ['{ not json', '', '[]', JSON.stringify([RETIRED]), JSON.stringify({ entries: [], extra: 1 }), JSON.stringify({ entries: {} })]) {
       const { entries, problems } = loadIdMap(mapFile(content));

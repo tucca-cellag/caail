@@ -131,6 +131,77 @@ export type IdMapEntry = z.infer<typeof IdMapEntrySchema>;
 /** The file: an object holding the list and nothing else. Entries are checked one by one. */
 const IdMapFileSchema = z.strictObject({ entries: z.array(z.unknown()) });
 
+/** A key an object writes more than once: where the object is, the key, and how many times. */
+export interface RepeatedKey {
+  path: Array<string | number>;
+  key: string;
+  times: number;
+}
+
+/**
+ * Every key that an object in `text` writes more than once. `text` must be JSON that `JSON.parse`
+ * has already accepted, which keeps only the last of equal keys without a word, so an entry
+ * written with two `kind`s would otherwise be read as its second. Keys are compared after
+ * unescaping, as `JSON.parse` compares them, so `"kind"` and `"kind"` are one key.
+ */
+export function repeatedKeys(text: string): RepeatedKey[] {
+  const out: RepeatedKey[] = [];
+  let i = 0;
+  const skipSpace = () => { while (i < text.length && ' \t\n\r'.includes(text[i])) i += 1; };
+  const readString = (): string => {
+    const start = i;
+    i += 1;
+    while (text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
+    i += 1;
+    return text.slice(start, i);
+  };
+  const readValue = (path: Array<string | number>): void => {
+    skipSpace();
+    if (text[i] === '{') {
+      i += 1;
+      skipSpace();
+      const counts = new Map<string, number>();
+      if (text[i] === '}') { i += 1; return; }
+      for (;;) {
+        skipSpace();
+        const key = JSON.parse(readString()) as string;
+        skipSpace();
+        i += 1; // the colon
+        readValue([...path, key]);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        skipSpace();
+        const closing = text[i] === '}';
+        i += 1; // a comma, or the closing brace
+        if (closing) break;
+      }
+      for (const [key, times] of counts) if (times > 1) out.push({ path, key, times });
+    } else if (text[i] === '[') {
+      i += 1;
+      skipSpace();
+      if (text[i] === ']') { i += 1; return; }
+      for (let n = 0; ; n += 1) {
+        readValue([...path, n]);
+        skipSpace();
+        const closing = text[i] === ']';
+        i += 1;
+        if (closing) break;
+      }
+    } else if (text[i] === '"') {
+      readString();
+    } else {
+      while (i < text.length && !',]} \t\n\r'.includes(text[i])) i += 1;
+    }
+  };
+  readValue([]);
+  return out;
+}
+
+/** A repeated key as a problem: the key (its path below the entry, if nested) and the count. */
+function repeatLine(r: RepeatedKey, below: Array<string | number>): string {
+  const key = [...below, r.key].map(String).join('.');
+  return `key "${key}" is written ${r.times} times; JSON keeps only the last, so write it once`;
+}
+
 /** How a problem names an entry: its position, and its v1 id when it has a readable one. */
 export function entryName(index: number, raw: unknown): string {
   const id = (raw as { v1Id?: unknown } | null)?.v1Id;
@@ -187,9 +258,20 @@ export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; 
   } catch (err) {
     return { entries: [], problems: [`not JSON (${(err as Error).message})`], refs: [] };
   }
+  // A key written twice reached JSON.parse as its last value alone. At the top level that is a
+  // second list of entries, a problem with the file; inside an entry, a problem with that entry.
+  const repeats = repeatedKeys(text);
+  const fileRepeats = repeats.filter((r) => r.path.length === 0);
+  if (fileRepeats.length) return { entries: [], problems: fileRepeats.map((r) => repeatLine(r, [])), refs: [] };
   const file = IdMapFileSchema.safeParse(parsed);
   if (!file.success) {
     return { entries: [], problems: ['must be an object holding one key, "entries", whose value is a list'], refs: [] };
+  }
+  const repeatsIn = new Map<number, string[]>();
+  for (const r of repeats) {
+    const [, index, ...below] = r.path;
+    if (typeof index !== 'number') continue;
+    (repeatsIn.get(index) ?? repeatsIn.set(index, []).get(index)!).push(repeatLine(r, below));
   }
   const entries: IdMapEntry[] = [];
   const problems: string[] = [];
@@ -203,8 +285,9 @@ export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; 
     const ref = refOf(raw as Record<string, unknown>);
     if (ref) refs.push(ref);
     const entry = IdMapEntrySchema.safeParse(raw);
-    if (entry.success) entries.push(entry.data);
-    else problems.push(`${entryName(i, raw)}: ${entry.error.issues.map(issueLine).join('; ')}`);
+    const lines = [...(repeatsIn.get(i) ?? []), ...(entry.success ? [] : entry.error.issues.map(issueLine))];
+    if (lines.length) problems.push(`${entryName(i, raw)}: ${lines.join('; ')}`);
+    else if (entry.success) entries.push(entry.data);
   });
   return { entries, problems, refs };
 }
