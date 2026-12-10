@@ -336,6 +336,28 @@ describe('a registry missing items v1 served', () => {
     expect(result(dbWith(live), rootWith()).ok, 'the same copy with the items missing').toBe(false);
     expect(result(dbWith(LIVE), rootWith()).ok).toBe(true);
   });
+
+  /** A root whose id map lists every missing id, written with a trailing comma, so it is not JSON. */
+  const rootWithBrokenMap = (): string => {
+    const root = rootWith(TODAY, { entries: [...new Set(MISSING)].map(retired) });
+    const text = readFileSync(idMapPathOf(root), 'utf-8');
+    expect(text.endsWith(']}'), 'the map ends its list where the comma goes').toBe(true);
+    writeFileSync(idMapPathOf(root), `${text.slice(0, -2)},]}`);
+    return root;
+  };
+
+  it('says once that an id map it cannot read cannot be read, rather than naming each id it may list', () => {
+    const r = result(dbWith(live), rootWithBrokenMap());
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/site\/db\/id-map\.json cannot be read .*not JSON/);
+    expect(r.detail).not.toMatch(/resolve neither/);
+    for (const m of MISSING) expect(r.detail, m).not.toContain(m);
+  });
+
+  it('passes with an id map it cannot read when every id v1 served is live, since none needs the map', () => {
+    expect(result(dbWith(live), rootWithBrokenMap()).ok, 'the same map with items missing').toBe(false);
+    expect(result(dbWith(LIVE), rootWithBrokenMap()).ok).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------

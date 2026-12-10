@@ -1561,18 +1561,29 @@ export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
  * in the id map under the same root, and the copy reads by v1's shape. One result. Passes with
  * nothing to check when there is no copy. It is in `runChecks`, so db:remove refuses to remove an
  * item v1 served until the id map lists it, and db:add and db:check run it too.
+ *
+ * An id map that cannot be read at all (`fileProblem`) lists nothing the rule can see, so when an
+ * id is not live the rule says so once, naming the map's problem, rather than naming every such id
+ * as unrecorded: each may be in the map already. With every id live the map is not needed and the
+ * rule passes; `checkIdMap` reports the map in its own right.
  */
 export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
   const read = readFrozenV1ItemIds(frozenV1DirOf(repoRoot));
   if (read.status === 'absent') return [ok(FROZEN_V1_IDS_LABEL, true)];
   const liveIds = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
-  const listed = new Set(loadIdMap(idMapPathOf(repoRoot)).refs.map((r) => r.v1Id));
+  const map = loadIdMap(idMapPathOf(repoRoot));
+  const listed = new Set(map.refs.map((r) => r.v1Id));
   const unresolved = unresolvedV1Ids(read, liveIds, listed);
   const parts: string[] = [];
   if (read.problems.length) {
     parts.push(`${read.problems.length} problem(s) reading it by v1's shape, so its ids cannot all be read: ${read.problems.join('; ')}`);
   }
-  if (unresolved.length) {
+  if (unresolved.length && map.fileProblem !== null) {
+    parts.push(
+      `${unresolved.length} id(s) are not live items, and site/db/id-map.json cannot be read to look them up ` +
+        `(${map.fileProblem}). Fix the file; db:check then names any id it does not list`,
+    );
+  } else if (unresolved.length) {
     const named = unresolved.map(({ id, where }) =>
       `${id} (${where[0]}${where.length > 1 ? ` and ${where.length - 1} other field(s)` : ''})`);
     parts.push(
