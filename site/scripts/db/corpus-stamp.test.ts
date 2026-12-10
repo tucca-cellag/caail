@@ -143,8 +143,23 @@ describe('the id map beside the NDJSON', () => {
     expect(withMap(MAP.replaceAll('\n', '\r\n')), 'CRLF').toBe(h);
   });
 
-  it('leaves the hash alone when the entries are listed in another order', () => {
+  it('leaves the hash alone when entries whose v1Ids differ are listed in another order', () => {
     expect(withMap(`${JSON.stringify({ entries: [E2, E1] }, null, 2)}\n`)).toBe(withMap(MAP));
+  });
+
+  // The served file is the test of what the hash may ignore: parse serves entries sorted by v1Id
+  // with ties in file order, and a retired entry's successor as null whether written or not.
+  it('hashes a successor written as null as one left out, since both are served as null', () => {
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, successor: null }, E2] }))).toBe(withMap(MAP));
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, successor: 'sw:fixture-held' }, E2] })), 'a successor that is there').not.toBe(withMap(MAP));
+  });
+
+  it('moves the hash when two entries with one v1Id change places, since the served file changes', () => {
+    const twin = { ...E1, title: 'Fixture tool, listed twice' };
+    expect(withMap(JSON.stringify({ entries: [E1, twin, E2] }))).not.toBe(withMap(JSON.stringify({ entries: [twin, E1, E2] })));
+    // Entries with no v1Id are never served, so where they sit does not matter.
+    const noId = { title: 'Fixture entry with no v1Id' };
+    expect(withMap(JSON.stringify({ entries: [noId, E1, E2] }))).toBe(withMap(JSON.stringify({ entries: [E1, E2, noId] })));
   });
 
   it('hashes a map that lists no entry as no map at all', () => {

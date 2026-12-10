@@ -40,10 +40,10 @@
  * carries, and a publish run can change it and nothing else. So the hash covers it when it exists
  * (`STAMPED_BESIDE`): a change to the map alone makes the stamp stale like a change to a table, and
  * the re-stamp dates it. It is hashed by what it lists rather than by its bytes (`idMapHashBytes`),
- * since the served id-map.json is built from what it lists: re-indenting it or reordering its
- * entries leaves the served file, and so the date, as they were. An absent or empty file, or a map
- * listing no entry, adds nothing, so a corpus with no map hashes as it did before the map was
- * hashed, and no stamp made then is re-dated.
+ * since the served id-map.json is built from what it lists: re-indenting it or reordering entries
+ * whose v1Ids differ leaves the served file, and so the date, as they were. An absent or empty
+ * file, or a map listing no entry, adds nothing, so a corpus with no map hashes as it did before
+ * the map was hashed, and no stamp made then is re-dated.
  *
  * It takes the table list and `RefusalError` from `lib.ts` and the id map's file name from
  * id-map-kinds.ts, which imports nothing, rather than from the id map's reader, and needs no git,
@@ -156,46 +156,75 @@ export function hashNdjson(ndjsonDir: string, files: readonly string[] = STAMPED
 /** Code-unit order, the same on every machine, unlike `localeCompare`. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * `obj` as JSON text with its keys sorted by code unit and no space, leaving out each key `drop`
+ * names and writing each value as `valueText` gives it (`canonicalJson` unless told otherwise).
+ */
+function objectText(
+  obj: Record<string, unknown>,
+  drop: (key: string, value: unknown) => boolean = () => false,
+  valueText: (key: string, value: unknown) => string = (_key, value) => canonicalJson(value),
+): string {
+  const keys = Object.keys(obj).sort(byCodeUnit).filter((k) => !drop(k, obj[k]));
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${valueText(k, obj[k])}`).join(',')}}`;
+}
+
 /**
  * `value` as JSON text with every object's keys sorted by code unit at every level and no space,
- * so two texts that parse to the same value give the same string. `sortEntries`, given for the
- * map's top level only, also sorts the one list whose order means nothing, its `entries`, by each
- * entry's own text.
+ * so two texts that parse to the same value give the same string.
  */
-function canonicalJson(value: unknown, sortEntries = false): string {
+function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    const obj = value as Record<string, unknown>;
-    return `{${Object.keys(obj).sort(byCodeUnit).map((k) => {
-      const v = obj[k];
-      const text = sortEntries && k === 'entries' && Array.isArray(v)
-        ? `[${v.map((e) => canonicalJson(e)).sort(byCodeUnit).join(',')}]`
-        : canonicalJson(v);
-      return `${JSON.stringify(k)}:${text}`;
-    }).join(',')}}`;
-  }
+  if (isObject(value)) return objectText(value);
   return JSON.stringify(value);
+}
+
+/**
+ * The parsed id map in the form the stamp hashes, which follows what parse serves from it
+ * (`buildIdMapApi` in parser/id-map-api.ts): `canonicalJson`, except that each entry of
+ * `entries` leaves out a `successor` whose value is null, which parse serves a retired entry
+ * with whether it is written or not, and `entries` is in the order parse serves it. That is by
+ * `v1Id`, compared by code unit, with ties in file order, since parse's sort is stable and so is
+ * this one. An entry with no string `v1Id`, which parse refuses rather than serves, sorts by its
+ * text after the others. Anything that is not an object with an `entries` list is `canonicalJson`.
+ */
+function canonicalIdMap(parsed: unknown): string {
+  if (!isObject(parsed) || !Array.isArray(parsed.entries)) return canonicalJson(parsed);
+  const listed = parsed.entries.map((e: unknown) => ({
+    v1Id: isObject(e) && typeof e.v1Id === 'string' ? e.v1Id : null,
+    text: isObject(e) ? objectText(e, (k, v) => k === 'successor' && v === null) : canonicalJson(e),
+  }));
+  const served = listed.filter((e) => e.v1Id !== null).sort((a, b) => byCodeUnit(a.v1Id!, b.v1Id!));
+  const refused = listed.filter((e) => e.v1Id === null).sort((a, b) => byCodeUnit(a.text, b.text));
+  const entries = `[${[...served, ...refused].map((e) => e.text).join(',')}]`;
+  return objectText(parsed, undefined, (k, v) => (k === 'entries' ? entries : canonicalJson(v)));
 }
 
 /** The canonical text of a map that lists no entry, which is hashed as no map. */
 const EMPTY_ID_MAP = '{"entries":[]}';
 
 /**
- * The bytes the stamp hashes for the id map's `bytes`: what it lists, not how it is written.
+ * The bytes the stamp hashes for the id map's `bytes`: what parse would serve from it, not how it
+ * is written.
  *
- *   - When it parses as JSON, its canonical text (`canonicalJson`): keys sorted at every level and
- *     the `entries` list sorted by each entry's text, so re-indenting the file or reordering its
- *     entries or their keys hashes alike, as the served id-map.json is alike. Any other change,
- *     to a field, an entry or a key beside the list, moves it.
+ *   - When it parses as JSON, its canonical text (`canonicalIdMap`). That ignores whitespace, the
+ *     order of keys, how a string or a number is spelled (`"a"` for `"a"`, `1.0` for `1`),
+ *     the order of entries whose v1Ids differ, the order of entries with no string v1Id (which
+ *     parse refuses), a `successor` written as null, which hashes as one left out, and the earlier
+ *     copy of a key written twice, since `JSON.parse` keeps the last (the id map's reader refuses
+ *     such a file, so parse never serves one). Any other change moves it: to a field, an entry,
+ *     the order of two entries sharing a v1Id (parse serves them in file order), or a key beside
+ *     the list.
  *   - A map whose canonical text is `{"entries":[]}` lists nothing, and hashes as no map (no
  *     bytes), so creating one does not re-date the corpus.
  *   - When it does not parse (not UTF-8, or not JSON, a byte-order mark included, as the reader
  *     reads it), its raw bytes, so the hash still moves with it and db:check's id map rules report
  *     the file.
  *
- * A key written twice is hashed as `JSON.parse` keeps it, the last; the id map's reader refuses
- * such a file, so parse never serves one. This reads the map itself and loads no reader, so the
- * stamp keeps its import of id-map-kinds.ts alone.
+ * This reads the map itself and loads no reader, so the stamp keeps its import of id-map-kinds.ts
+ * alone.
  */
 function idMapHashBytes(bytes: Buffer): Buffer {
   let parsed: unknown;
@@ -206,7 +235,7 @@ function idMapHashBytes(bytes: Buffer): Buffer {
   } catch {
     return bytes;
   }
-  const text = canonicalJson(parsed, true);
+  const text = canonicalIdMap(parsed);
   return text === EMPTY_ID_MAP ? Buffer.alloc(0) : Buffer.from(text, 'utf-8');
 }
 
