@@ -96,7 +96,7 @@ describe('extractReports', () => {
 describe('seedReports', () => {
   it('mints frozen `report:` ids and stores series + edition columns', () => {
     const db = openDb();
-    const n = seedReports(db, extractReports(fixture('seed.md', SAMPLE)));
+    const n = seedReports(db, extractReports(fixture('seed.md', SAMPLE)), new Set<string>());
     expect(n).toBe(3);
     const r = db.prepare("SELECT series_slug,edition_label,edition_sort,ordinal FROM reports WHERE item_id='report:example-2026'").get() as
       { series_slug: string; edition_label: string; edition_sort: string; ordinal: number };
@@ -116,7 +116,7 @@ describe('checkSeries edition_sort rules (tucca-cellag/caail-planning#341)', () 
     const md = `# Field Reports\n\n### A One-Off\n\n*Edition x, published ${oneoffSort}.*\n\nOne-off.\n\n` +
       `## Example Series\n\n${editions}`;
     const db = openDb();
-    seedReports(db, extractReports(fixture(`series-${sorts.join('_')}-${oneoffSort}.md`, md)));
+    seedReports(db, extractReports(fixture(`series-${sorts.join('_')}-${oneoffSort}.md`, md)), new Set<string>());
     return db;
   }
   /** extractReports now refuses an invalid sort, so one reaches db:check only via hand-edited NDJSON. */
@@ -231,7 +231,7 @@ describe('emitReportsFile', () => {
   it('round-trips a fixture: H2s + prose preserved, entries re-extract identically', () => {
     const src = fixture('roundtrip.md', SAMPLE);
     const db = openDb();
-    seedReports(db, extractReports(src));
+    seedReports(db, extractReports(src), new Set<string>());
     const regenPath = join(TMP, 'roundtrip.out.md');
     writeFileSync(regenPath, emitReportsFile(db, src));
     expect(extractReports(regenPath)).toEqual(extractReports(src));
@@ -241,7 +241,7 @@ describe('emitReportsFile', () => {
     const oneEntry = `# Field Reports\n\n### [Only One](https://example.com/one)\n\n*Edition 2026, published 2026.*\n\nBody.\n`;
     const twoEntries = oneEntry + `\n### [A Second](https://example.com/two)\n\n*Edition 2024, published 2024.*\n\nBody two.\n`;
     const db = openDb();
-    seedReports(db, extractReports(fixture('one.md', oneEntry)));
+    seedReports(db, extractReports(fixture('one.md', oneEntry)), new Set<string>());
     expect(() => emitReportsFile(db, fixture('two.md', twoEntries))).toThrow(/source has 2 report ### entr\(ies\) but the DB has 1/);
   });
 });

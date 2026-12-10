@@ -68,7 +68,7 @@ describe('seedDatasets (rows + entries share the ds: namespace)', () => {
     db = openDb();
     const papersPath = join(REPO_ROOT, 'Papers.md');
     seedPapers(db, buildPapersModel(papersPath), papersPath); // areas exist for FK
-    seedDatasets(db);
+    seedDatasets(db, new Set<string>());
   });
 
   const all = (sql: string) => db.prepare(sql).all() as any[];

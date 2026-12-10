@@ -19,9 +19,9 @@ beforeAll(() => {
   db = openDb();
   const papersPath = join(REPO_ROOT, 'Papers.md');
   seedPapers(db, buildPapersModel(papersPath), papersPath);
-  seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Software.md')), 'software');
-  seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Databases.md')), 'database');
-  seedDatasets(db);
+  seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Software.md')), 'software', new Set<string>());
+  seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Databases.md')), 'database', new Set<string>());
+  seedDatasets(db, new Set<string>());
   summary = seedTopics(db);
 });
 
