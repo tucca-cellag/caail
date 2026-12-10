@@ -297,3 +297,32 @@ describe('checkIdMap: every successor live, and no v1Id', () => {
     expect(self.detail).toContain('ds:fixture-a (renamed): successor ds:fixture-a is itself listed as a v1Id');
   });
 });
+
+describe('checkIdMap: a successor keeps its type unless the entry declares the move', () => {
+  const MOVED_TO_SOFTWARE = { ...RENAMED, v1Id: 'ds:fixture-moved', successor: 'sw:fixture-held', crossType: true };
+
+  it('passes a renamed or duplicate entry that declares a move between types', () => {
+    expect(failedRules(check(dbWith(LIVE), MOVED_TO_SOFTWARE))).toEqual([]);
+    expect(failedRules(check(dbWith(LIVE), { ...MOVED_TO_SOFTWARE, kind: 'duplicate' }))).toEqual([]);
+  });
+
+  it('fails on a successor of another type with no declaration, though it is live', () => {
+    // One slug can be live under two prefixes (a resource listed as a database and as a
+    // dataset), so a successor with the wrong prefix resolves, and only its type gives it away.
+    const results = check(dbWith([...LIVE, 'db:fixture-new-name']), { ...RENAMED, successor: 'db:fixture-new-name' });
+    expect(failedRules(results)).toEqual(['type']);
+    expect(rule(results, 'type').detail).toContain('ds:fixture-old-name (renamed): successor db:fixture-new-name is a database, not a dataset');
+    expect(rule(results, 'type').detail).toContain('"crossType": true');
+  });
+
+  it('fails on a declaration where the type does not change', () => {
+    const results = check(dbWith(LIVE), { ...RENAMED, crossType: true });
+    expect(failedRules(results)).toEqual(['type']);
+    expect(rule(results, 'type').detail).toContain('ds:fixture-old-name (renamed): crossType is set, but successor ds:fixture-new-name is a dataset too');
+  });
+
+  it('refuses the declaration on a retired entry, and any value but true', () => {
+    expect(problemsFor({ ...RETIRED, crossType: true })[0]).toContain('unknown key "crossType"');
+    expect(problemsFor({ ...MOVED_TO_SOFTWARE, crossType: false })[0]).toContain('crossType');
+  });
+});

@@ -7,7 +7,9 @@
  *   - `duplicate`: a second id for an item CAAIL holds under another id (`successor`).
  *
  * Each entry also carries the item's own `doi`, `url` and `title`, so a reader can recognise the
- * item if it turns up again, a short `reason`, and the `date` it changed.
+ * item if it turns up again, a short `reason`, and the `date` it changed. A renamed or duplicate
+ * entry whose successor is of another type (a `ds:` entry that moves to `sw:`) says so with
+ * `"crossType": true`; without it, a change of type is refused as a likely mistyped prefix.
  *
  * ## Why the file sits outside `site/db/ndjson/`
  *
@@ -84,6 +86,8 @@ const MovedEntry = z.strictObject({
   ...common,
   successor: z.string({ error: `needs the id that holds the item now (${V1_ID_FORMS})` })
     .regex(V1_ID, { error: `is not a current id (${V1_ID_FORMS})` }),
+  /** Set, to `true` and nothing else, only when the successor is of another type: a deliberate move. */
+  crossType: z.literal(true, { error: 'is true when the successor is of another type, and absent otherwise' }).optional(),
 });
 
 /** One entry of the id map. */
@@ -141,7 +145,12 @@ export const ID_MAP_CHECKS = {
   unique: 'id-map.json: no v1Id is listed twice',
   notLive: 'id-map.json: no v1Id is still a live item',
   successor: 'id-map.json: every successor is a live item and is not itself a v1Id (no chains or cycles)',
+  type: 'id-map.json: a successor has its v1Id\'s type, unless the entry sets "crossType": true, which it sets only when the type changes',
 } as const;
+
+/** An id's type, as its prefix names it. */
+const TYPE_OF: Record<string, string> = { paper: 'paper', sw: 'software', db: 'database', ds: 'dataset', report: 'report' };
+const typeOf = (id: string): string => TYPE_OF[id.slice(0, id.indexOf(':'))];
 
 /** The rules that compare entries with each other and with the DB, rather than one entry with the schema. */
 export type IdMapRule = Exclude<keyof typeof ID_MAP_CHECKS, 'schema'>;
@@ -164,9 +173,13 @@ export interface IdMapFacts {
  *     is itself listed would send a reader to an id that also stopped resolving: a chain, which
  *     the reader has to follow, or a cycle, which never ends. Each entry points straight at the
  *     id that holds the item now.
+ *   - `type`: a successor has the v1 id's type unless the entry sets `crossType`, and an entry
+ *     sets it only when the type changes. Liveness cannot catch a successor written with the
+ *     wrong prefix, since one slug can be live under two (a resource listed as a database and as
+ *     a dataset); the declaration makes a move between types something the file says on purpose.
  */
 export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts): Record<IdMapRule, string[]> {
-  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [] };
+  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [], type: [] };
   const times = new Map<string, number>();
   for (const e of entries) times.set(e.v1Id, (times.get(e.v1Id) ?? 0) + 1);
   for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
@@ -182,6 +195,14 @@ export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts)
     }
     if (times.has(e.successor)) {
       out.successor.push(`${name}: successor ${e.successor} is itself listed as a v1Id; point it at the id that holds the item now`);
+    }
+    const from = typeOf(e.v1Id);
+    const to = typeOf(e.successor);
+    if (from !== to && !e.crossType) {
+      out.type.push(`${name}: successor ${e.successor} is a ${to}, not a ${from}; check the prefix, or set "crossType": true if the move between types is deliberate`);
+    }
+    if (from === to && e.crossType) {
+      out.type.push(`${name}: crossType is set, but successor ${e.successor} is a ${to} too; drop it`);
     }
   }
   return out;
