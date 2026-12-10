@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import { CORPUS_DATE_FORMAT } from './corpus-date-format.js';
 import { DOI_SHAPE } from './doi-relation.js';
-import { MOVED_KINDS } from '../db/id-map-kinds.js';
+import { MOVED_KINDS, ONE_LINE } from '../db/id-map-kinds.js';
 import { ITEM_PREFIX, V1_ID } from '../db/item-ids.js';
 import {
   TOPIC_CONTENT_TYPES,
@@ -1296,13 +1296,20 @@ const SUCCESSOR_ID = new RegExp(
   `^(?:${Object.entries(ITEM_PREFIX).filter(([type]) => type !== 'topic').map(([, prefix]) => prefix).join('|')}):`,
 );
 
+/** The id map's url rule, zod's `httpUrl`, applied whole by the zod schema below. */
+const HTTP_URL = z.httpUrl();
+
+/** No capital A to Z: the part of the id map's lowercase DOI rule a JSON Schema pattern can carry. */
+const NO_ASCII_CAPITAL = /^[^A-Z]*$/;
+
 /** The fields every kind of served id map entry carries, in the order it carries them. */
 const idMapItemFields = {
   v1Id: z.string().regex(V1_ID),
-  doi: z.string().regex(DOI_SHAPE).nullable(),
-  url: z.string().nullable(),
-  title: z.string(),
-  reason: z.string(),
+  doi: z.string().regex(DOI_SHAPE).regex(NO_ASCII_CAPITAL).refine((d) => d === d.toLowerCase()).nullable(),
+  // A refinement, so the export gives no `format: "uri"` (see below).
+  url: z.string().refine((u) => HTTP_URL.safeParse(u).success).nullable(),
+  title: z.string().regex(ONE_LINE),
+  reason: z.string().regex(ONE_LINE),
   date: z.iso.date(),
 };
 
@@ -1312,10 +1319,22 @@ const idMapItemFields = {
  * the shape: a retired entry's `successor` is null and it has no `crossType`; a renamed or
  * duplicate entry names its successor, and carries `crossType`, true, only where the successor is
  * of another type. `successor` is null on a retired entry rather than absent, so every other key
- * is present on every kind. The moved kinds come from id-map-kinds.ts and the `v1Id` form from
- * item-ids.ts, as the id map's schema reads them; the successor form is `SUCCESSOR_ID`, and the DOI
- * form `DOI_SHAPE` (doi-relation.ts). None of those modules loads the DB layer, which id-map.ts
+ * is present on every kind.
+ *
+ * This zod schema holds each field to the id map's own rule: the moved kinds and the one-line form
+ * of `title` and `reason` from id-map-kinds.ts, the `v1Id` form from item-ids.ts, the successor
+ * form `SUCCESSOR_ID`, a bare DOI (`DOI_SHAPE`, doi-relation.ts) in lowercase, an http(s) URL
+ * (`HTTP_URL`) and a calendar date. None of those modules loads the DB layer, which id-map.ts
  * does, so this module cannot import it, being loaded by site pages as well as by the parser.
+ *
+ * The schema openapi.json publishes from it carries every rule but two, which JSON Schema cannot
+ * state without refusing entries the id map accepts:
+ *
+ *   - `url` is published as a string, with no URL rule. The export's form for one, the `uri`
+ *     format, refuses URLs the id map's rule accepts, such as one with a space, a `|` in its query,
+ *     or a letter outside ASCII.
+ *   - `doi` is published with no capital A to Z (`NO_ASCII_CAPITAL`), not as wholly lowercase: a
+ *     capital outside ASCII, which the id map refuses, is left out.
  */
 export const ApiIdMapItemSchema = z.discriminatedUnion('kind', [
   z.strictObject({

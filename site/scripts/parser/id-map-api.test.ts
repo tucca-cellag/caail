@@ -13,6 +13,8 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
+import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,7 +22,7 @@ import { join } from 'node:path';
 import { buildAgentApi, serializeApiFile } from './agent-api.js';
 import { generateData } from './generate-data.js';
 import { buildIdMapApi, ID_MAP_API_FILE, ID_MAP_DESCRIPTION, ID_MAP_ITEMS_NOTE, ID_MAP_USE } from './id-map-api.js';
-import { API_ENDPOINTS, assertValid, PATH_PREFIX } from './openapi.js';
+import { API_ENDPOINTS, assertValid, buildOpenApiDocument, PATH_PREFIX } from './openapi.js';
 import { ApiIdMapItemSchema, ApiIdMapSchema } from './types.js';
 import { ID_MAP_KINDS, IdMapEntrySchema, readIdMap, type IdMapEntry } from '../db/id-map.js';
 import { buildPapersModel } from './papers.js';
@@ -152,6 +154,13 @@ describe('the served entry shape', () => {
     ['a successor that is not an item id', { kind: 'renamed', ...base, successor: 'fixture-new' }],
     ['a topic successor', { kind: 'renamed', ...base, successor: 'topic:fixture' }],
     ['a DOI written as a link', { kind: 'retired', ...base, doi: 'https://doi.org/10.1000/fixture', successor: null }],
+    ['a DOI with a capital', { kind: 'retired', ...base, doi: '10.1000/Fixture', successor: null }],
+    ['a url that is not a URL', { kind: 'retired', ...base, url: 'fixture', successor: null }],
+    ['a url that is not http(s)', { kind: 'retired', ...base, url: 'ftp://example.org/fixture', successor: null }],
+    ['a title over two lines', { kind: 'retired', ...base, title: 'Fixture\ntool', successor: null }],
+    ['an empty title', { kind: 'retired', ...base, title: '', successor: null }],
+    ['a reason over two lines', { kind: 'retired', ...base, reason: 'Made-up\nreason.', successor: null }],
+    ['a reason with a space at its end', { kind: 'retired', ...base, reason: 'Made-up reason. ', successor: null }],
   ];
 
   it.each(BAD)('refuses %s, in the zod schema and in the published one', (_name, item) => {
@@ -191,6 +200,54 @@ describe('the served entry shape', () => {
     // Both directions reached, so agreement is not agreement over all-accept or all-refuse.
     expect(V1_IDS.filter((v) => IdMapEntrySchema.safeParse({ kind: 'retired', ...base, v1Id: v }).success).length).toBeGreaterThan(0);
     expect(V1_IDS.filter((v) => !IdMapEntrySchema.safeParse({ kind: 'retired', ...base, v1Id: v }).success).length).toBeGreaterThan(0);
+  });
+
+  /** Values for one field at a time, each tried in every kind. */
+  const URLS = [null, 'https://example.org/fixture', 'http://example.org', 'HTTPS://example.org/fixture', 'https://example.org/a b',
+    'https://example.org/?q=a|b', 'https://example.org/f\u00fcr', 'ftp://example.org/fixture', 'mailto:fixture@example.org', 'fixture',
+    'http://localhost', ''];
+  const FIELD_DOIS = [...DOIS, '10.1000/FIXTURE', '10.1000/fixture-\u00c9'];
+  const LINES = ['Fixture', 'Fixture tool, made up.', '', ' ', ' Fixture', 'Fixture ', 'Fixture\ntool', 'Fixture\r\ntool',
+    'Fixture\u2028tool', '\tFixture'];
+  const FIELD_VALUES: Array<[keyof typeof base, readonly unknown[]]> = [
+    ['url', URLS], ['doi', FIELD_DOIS], ['title', LINES], ['reason', LINES],
+  ];
+  /** Each entry the corpus builds, as the id map holds it and as id-map.json serves it. */
+  const fieldCases = FIELD_VALUES.flatMap(([field, values]) => ID_MAP_KINDS.flatMap((kind) => values.map((value) => {
+    const raw = { kind, ...base, [field]: value, ...(kind === 'retired' ? {} : { successor: 'sw:fixture-new' }) };
+    return { field, value, raw, served: { ...raw, successor: kind === 'retired' ? null : 'sw:fixture-new' } };
+  })));
+
+  it("refuses each field's value in the zod schema exactly where the id map refuses it", () => {
+    for (const c of fieldCases) {
+      const label = `${c.raw.kind} ${c.field} ${JSON.stringify(c.value)}`;
+      expect(ApiIdMapItemSchema.safeParse(c.served).success, label).toBe(IdMapEntrySchema.safeParse(c.raw).success);
+    }
+    // Both directions reached for every field.
+    for (const [field] of FIELD_VALUES) {
+      const own = fieldCases.filter((c) => c.field === field);
+      expect(own.some((c) => IdMapEntrySchema.safeParse(c.raw).success), field).toBe(true);
+      expect(own.some((c) => !IdMapEntrySchema.safeParse(c.raw).success), field).toBe(true);
+    }
+  });
+
+  it('publishes a schema that accepts every value the id map accepts, and refuses the rest but for what its comment names', () => {
+    const doc = buildOpenApiDocument(DATE, 1) as { components: Record<string, unknown> };
+    const ajv = new Ajv2020({ strict: false, allErrors: true });
+    addFormats(ajv);
+    ajv.addSchema({ $id: 'caail', components: doc.components });
+    const published = ajv.compile({ $ref: 'caail#/components/schemas/IdMapItem' });
+    /** What the published schema leaves out, as the comment on ApiIdMapItemSchema says. */
+    const leftOut = (field: string, value: unknown): boolean =>
+      (field === 'url' && typeof value === 'string') ||
+      (field === 'doi' && typeof value === 'string' && /[^\x00-\x7f]/.test(value) && value !== value.toLowerCase());
+    for (const c of fieldCases) {
+      const label = `${c.raw.kind} ${c.field} ${JSON.stringify(c.value)}`;
+      const source = IdMapEntrySchema.safeParse(c.raw).success;
+      expect(published(c.served), label).toBe(source || leftOut(c.field, c.value));
+    }
+    // What is left out is reached, so the exception is not an exception over nothing.
+    expect(fieldCases.some((c) => leftOut(c.field, c.value) && !IdMapEntrySchema.safeParse(c.raw).success)).toBe(true);
   });
 });
 
