@@ -1,5 +1,5 @@
 /**
- * frozen-api.test.ts — the frozen copy of the v1 agent API under `site/public/api/v1/`, and
+ * frozen-api.test.ts: the frozen copy of the v1 agent API under `site/public/api/v1/`, and
  * what is written and built beside it.
  *
  * Every fixture is built here, in a temp dir, with clearly fake values: no real `v1/`

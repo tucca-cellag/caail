@@ -1,5 +1,5 @@
 /**
- * frozen-api.ts (parser) — check the frozen copy of the v1 agent API, read-only.
+ * frozen-api.ts (parser): check the frozen copy of the v1 agent API, read-only.
  *
  * When v2 takes over `site/public/api/`, the last v1 files are copied once into
  * `site/public/api/v1/` and served from there unchanged until they are removed. Nothing
