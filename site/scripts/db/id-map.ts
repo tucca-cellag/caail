@@ -164,6 +164,11 @@ export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; 
   const entries: IdMapEntry[] = [];
   const problems: string[] = [];
   file.data.entries.forEach((raw, i) => {
+    // An entry that is not an object has no kind to be wrong; the union would say it has.
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      problems.push(`${entryName(i, raw)}: must be an object, not ${raw === null ? 'null' : Array.isArray(raw) ? 'a list' : `a ${typeof raw}`}`);
+      return;
+    }
     const entry = IdMapEntrySchema.safeParse(raw);
     if (entry.success) entries.push(entry.data);
     else problems.push(`${entryName(i, raw)}: ${entry.error.issues.map(issueLine).join('; ')}`);

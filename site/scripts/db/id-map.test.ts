@@ -171,6 +171,19 @@ describe('loadIdMap: schema violations name their entry', () => {
     }
   });
 
+  it.each([['a number', 5], ['a string', 'sw:fixture'], ['null', null], ['a list', []], ['a boolean', true]])(
+    'reports an entry that is %s as not an object, rather than as a bad kind', (_name, entry) => {
+      const [p] = problemsFor(RETIRED, entry);
+      expect(p).toMatch(/^entries\[1\]: must be an object/);
+      expect(p).not.toContain('kind');
+    });
+
+  it('still reports an object with no kind by its kind', () => {
+    const [p] = problemsFor({});
+    expect(p).toContain('kind');
+    expect(p).not.toContain('must be an object');
+  });
+
   it('names an entry with no readable v1Id by its position alone', () => {
     const { v1Id: _omit, ...without } = RETIRED;
     const [p] = problemsFor(RETIRED, without);
