@@ -39,6 +39,7 @@ import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
 import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX } from './openapi.js';
 import { REPO_ROOT } from '../db/lib.js';
+import { SITE_ORIGIN } from '../../src/content/site-config.ts';
 
 /** Fake values only: no tag of this name exists, and the date is long past on purpose. */
 const FAKE_TAG = 'fixture-tag-not-a-real-tag';
@@ -399,6 +400,33 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
     ['another tag by its full ref name', `${RAW}/refs/tags/v0.9.0/site/public/api/`, 'a raw-mirror URL names refs/tags/v0.9.0, not tag'],
   ])('fails on a URL naming %s', (_what, url, problem) => {
     expect(messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${url}`))).toContain(`api/v1/openapi.json: ${problem}`);
+  });
+
+  it.each([
+    ['a .. segment', '/api/v1/../papers.json', '/api/papers.json'],
+    ['a . segment', '/api/v1/./papers.json', '/api/v1/papers.json'],
+    ['an encoded .. segment', '/api/v1/%2e%2e/papers.json', '/api/papers.json'],
+  ])('fails on a path with %s, naming where it resolves', (_what, path, resolved) => {
+    const message = messageFor(openapiText(['/api/v1/index.json', path], 'x'));
+    expect(message).toContain(`api/v1/openapi.json: path ${JSON.stringify(path)} resolves to ${resolved}`);
+  });
+
+  it.each([
+    ['a v2 file', `${SITE_ORIGIN}/api/papers.json`],
+    ['a v2 file through a .. segment', `${SITE_ORIGIN}/api/v1/../papers.json`],
+    ['a v2 file, its host in capitals over http', `${SITE_ORIGIN.replace('https:', 'http:').toUpperCase()}/api/papers.json`],
+    ['the v2 directory', `${SITE_ORIGIN}/api/`],
+  ])('fails on an absolute site URL to %s', (_what, url) => {
+    const message = messageFor(openapiText(['/api/v1/index.json'], `See ${url} for more.`));
+    expect(message).toContain(`api/v1/openapi.json: names ${url}, which is not under ${SITE_ORIGIN}/api/v1/`);
+  });
+
+  it.each([
+    ['a frozen file', `${SITE_ORIGIN}/api/v1/papers.json`],
+    ['a site page', `${SITE_ORIGIN}/papers/explorer/`],
+    ['the origin alone, ending a sentence', `${SITE_ORIGIN}.`],
+  ])('passes with an absolute site URL to %s', (_what, url) => {
+    expect(messageFor(openapiText(['/api/v1/index.json'], `See ${url}`))).toBe('');
   });
 
   it('fails on a path outside /api/v1/, naming it', () => {

@@ -18,10 +18,12 @@
  * file. A `v1/` that does not exist passes, and the check says nothing.
  *
  * `v1/openapi.json` is the one file that is not a byte copy: it is emitted once, describing
- * the v1 files where they are served. So every one of its `paths` must be under `/api/v1/`, no
- * string in it may name `/main/site/public/api/` outside `v1/` (the v2 files on main), and a
- * raw-mirror URL on any other ref must name the manifest's tag, as `<tag>` or `refs/tags/<tag>`.
- * A byte copy of the v2 document would send a v1 client to v2 files.
+ * the v1 files where they are served. So every one of its `paths` must be a plain path (no
+ * `.` or `..` segment, encoded or not) under `/api/v1/`; no absolute URL on the site's origin
+ * may name `/api/` outside `/api/v1/`; no string in it may name `/main/site/public/api/`
+ * outside `v1/` (the v2 files on main); and a raw-mirror URL on any other ref must name the
+ * manifest's tag, as `<tag>` or `refs/tags/<tag>`. A byte copy of the v2 document would send
+ * a v1 client to v2 files.
  *
  * The hashes show that the files are what FROZEN.json records, not that FROZEN.json records
  * what the tag holds: a hand edit with its new hash pasted in passes them. `api:check-frozen`
@@ -39,6 +41,8 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { SITE_ORIGIN } from '../../src/content/site-config.ts';
 
 /** The frozen copy's directory under the agent API's. */
 export const FROZEN_API_DIR = 'v1';
@@ -75,6 +79,15 @@ const MAIN_V2_API = /\/main\/site\/public\/api\/(?!v1\/)/;
 const RAW_MIRROR = /https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(\S+?)\/site\/public\/api\//g;
 /** The branch the main-URL rule above covers, as a raw-mirror URL may name it. */
 const MAIN_REFS = new Set(['main', 'refs/heads/main']);
+/** The site's host, escaped for a regular expression. */
+const SITE_HOST = new URL(SITE_ORIGIN).host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** An absolute URL on the site's host, any scheme or case, with its path (if any) captured. */
+const SITE_URL_ON_HOST = new RegExp(String.raw`(?:https?:)?//${SITE_HOST}(/[^\s"'<>]*)?`, 'gi');
+
+/** `path` as a browser resolves it on the site: dot segments, encoded or not, resolved. */
+function resolvedPath(path: string): string {
+  return new URL(path, SITE_ORIGIN).pathname;
+}
 const MANIFEST_FIELDS = ['tag', 'removeOn', 'sha256'] as const;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -167,12 +180,28 @@ function openapiProblems(text: string, tag: string): string[] {
   const keys = paths !== null && typeof paths === 'object' && !Array.isArray(paths) ? Object.keys(paths) : [];
   if (keys.length === 0) problems.push(`${at}: has no paths`);
   for (const key of keys) {
-    if (!key.startsWith(V1_PATH_PREFIX)) {
+    const resolved = resolvedPath(key);
+    if (resolved !== key) {
+      problems.push(`${at}: path ${JSON.stringify(key)} resolves to ${resolved}; write it as a plain path under ${V1_PATH_PREFIX}`);
+    } else if (!key.startsWith(V1_PATH_PREFIX)) {
       problems.push(`${at}: path ${JSON.stringify(key)} is not under ${V1_PATH_PREFIX}, so it sends a v1 client to a v2 file`);
     }
   }
   // Read from the parsed strings rather than the text, so an escaped slash cannot hide a URL.
   const all = strings(doc);
+  const absolute = new Set(
+    all.flatMap((str) =>
+      [...str.matchAll(SITE_URL_ON_HOST)]
+        .filter((m) => {
+          const resolved = resolvedPath(m[1] ?? '/');
+          return (resolved === '/api' || resolved.startsWith('/api/')) && !resolved.startsWith(V1_PATH_PREFIX);
+        })
+        .map((m) => m[0]),
+    ),
+  );
+  for (const url of [...absolute].sort()) {
+    problems.push(`${at}: names ${url}, which is not under ${SITE_ORIGIN}${V1_PATH_PREFIX}, so it sends a v1 client to a v2 file`);
+  }
   if (all.some((str) => MAIN_V2_API.test(str))) {
     problems.push(
       `${at}: names /main/site/public/api/ outside v1/, the v2 files on main; name tag ${tag}, ` +
