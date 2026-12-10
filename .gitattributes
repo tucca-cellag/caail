@@ -1,4 +1,6 @@
 # The frozen copy of the v1 agent API is checked against the sha256 of each file's bytes
-# (site/scripts/parser/frozen-api.ts). Line-ending conversion on checkout, such as
-# core.autocrlf=true, would change those bytes, so it is off for everything under it.
-site/public/api/v1/** -text
+# (site/scripts/parser/frozen-api.ts). Anything that rewrites a file on checkout would change
+# those bytes: line-ending conversion (core.autocrlf), a clean/smudge filter, $Id$ expansion
+# and re-encoding. Each is turned off for everything under it, whatever another attributes
+# file sets.
+site/public/api/v1/** -text -filter -ident -working-tree-encoding

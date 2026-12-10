@@ -522,11 +522,36 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
 });
 
 describe('the frozen copy is checked out byte for byte', () => {
-  it('has text conversion unset under site/public/api/v1/, and only there', () => {
-    const attr = (path: string) => git(REPO_ROOT, ['check-attr', 'text', '--', path]);
-    expect(attr('site/public/api/v1/x.json')).toBe('site/public/api/v1/x.json: text: unset');
-    expect(attr('site/public/api/v1/nested/x.json')).toBe('site/public/api/v1/nested/x.json: text: unset');
-    expect(attr('site/public/api/x.json')).toBe('site/public/api/x.json: text: unspecified');
+  it.each([['text'], ['filter'], ['ident'], ['working-tree-encoding']])(
+    'has %s unset under site/public/api/v1/, and only there',
+    (attribute) => {
+      const attr = (path: string) => git(REPO_ROOT, ['check-attr', attribute, '--', path]);
+      for (const path of ['site/public/api/v1/x.json', 'site/public/api/v1/nested/x.json']) {
+        expect(attr(path)).toBe(`${path}: ${attribute}: unset`);
+      }
+      expect(attr('site/public/api/x.json')).toBe(`site/public/api/x.json: ${attribute}: unspecified`);
+    },
+  );
+
+  it("keeps the bytes under an attributes file that sets ident and a filter, with this repository's .gitattributes", () => {
+    const body = '{"fixture":"v1 $Id$ abc"}\n';
+    const rel = 'site/public/api/v1/x.json';
+    /** The bytes a checkout writes for `body` under a global `*.json ident filter=x`, and `attributes` if given. */
+    const checkedOut = (attributes: string | null): string => {
+      const root = tempRoot();
+      const global = join(tempRoot(), 'attributes');
+      writeFileSync(global, '*.json ident filter=x\n');
+      const cfg = ['-c', `core.attributesFile=${global}`, '-c', 'filter.x.smudge=tr a-z A-Z', '-c', 'filter.x.clean=cat'];
+      git(root, ['init', '-q']);
+      if (attributes !== null) writeFileSync(join(root, '.gitattributes'), attributes);
+      const blob = git(root, [...cfg, 'hash-object', '-w', '--no-filters', '--stdin'], body);
+      git(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},${rel}`]);
+      git(root, [...cfg, 'checkout-index', '-f', '--', rel]);
+      return readFileSync(join(root, rel), 'utf-8');
+    };
+    // The control: without the repository's attributes the checkout does change the bytes.
+    expect(checkedOut(null)).not.toBe(body);
+    expect(checkedOut(readFileSync(join(REPO_ROOT, '.gitattributes'), 'utf-8'))).toBe(body);
   });
 
   it("is in test.yml's path filters, so an edit to .gitattributes alone runs these tests", () => {
