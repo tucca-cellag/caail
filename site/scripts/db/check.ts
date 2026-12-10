@@ -581,8 +581,8 @@ export const ON_REQUEST_LABEL =
   'datasets_on_request: every row has a bare DOI that fits a link and that no inventory row\'s Paper ' +
   'cell links and no curated entry\'s doi or heading link names, a non-Benchmarks dataset page, a study and a ' +
   'statement that fit a table cell, a statement that renders as stored, neither starts nor ends with ' +
-  'whitespace and holds no quote mark apart from an apostrophe after a letter, and an ordinal counting ' +
-  'its page\'s list from 0';
+  'whitespace and holds no quote mark apart from an apostrophe or prime after a letter or digit, and an ' +
+  'ordinal counting its page\'s list from 0';
 
 /**
  * The accession families `ACCESSION_SOURCE` admits, as a curator reads them (`GSE…, PRJ…, E-MTAB-…`):
@@ -858,10 +858,11 @@ export const ZENODO_TWO_WAYS_LABEL =
  * curly, low-9, guillemets, fullwidth, halfwidth, CJK corner brackets and their vertical forms),
  * or one of the quote-like marks that property leaves out: the primes and reversed primes, the
  * ornamental marks `❛ ❜ ❝ ❞ ❟ ❠`, the ditto mark `〃` and the backtick (TeX's ``` ``…'' ```).
- * The one exception is an apostrophe, `'` or `’` directly after a letter (or after a combining
- * mark on one), as in `authors'`, `authors’ lab` and `article's`.
+ * The one exception is an apostrophe or prime, `'` `’` `′` `″`, directly after a letter (or a
+ * combining mark on one) or a digit, as in `authors'`, `authors’ lab`, `article's`, `2010's`,
+ * `5' end` and `3′-UTR`.
  */
-const QUOTATION_MARKS = /(?<![\p{L}\p{M}])['’]|(?!['’])\p{Quotation_Mark}|[′″‴‵‶‷❛❜❝❞❟❠〃`]/u;
+const QUOTATION_MARKS = /(?<![\p{L}\p{M}\p{Nd}])['’′″]|(?!['’])\p{Quotation_Mark}|[‴‵‶‷❛❜❝❞❟❠〃`]/u;
 
 /**
  * Whether a statement renders as the words stored. db:emit writes it into a table cell as
@@ -990,7 +991,7 @@ export function checkOnRequest(db: Db, repoRoot: string = REPO_ROOT): CheckResul
       // Checked before the quote marks, so a code span (`x`) is named as the Markdown it is.
       problems.push(`${r.doi}: statement holds Markdown or HTML, so the page would show different words or markup from the ones the API serves`);
     } else if (QUOTATION_MARKS.test(r.statement)) {
-      problems.push(`${r.doi}: statement holds a quote mark, which reads as a quotation; a statement is CAAIL's own wording and holds no quote mark apart from an apostrophe after a letter`);
+      problems.push(`${r.doi}: statement holds a quote mark, which reads as a quotation; a statement is CAAIL's own wording and holds no quote mark apart from an apostrophe or prime after a letter or digit`);
     }
   });
   return [ok(ON_REQUEST_LABEL, problems.length === 0, `${problems.length} problem(s): ${problems.slice(0, 10).join('; ')}`)];

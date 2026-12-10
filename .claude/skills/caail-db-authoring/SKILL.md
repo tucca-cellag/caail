@@ -89,8 +89,9 @@ rows, as `db:bootstrap` would, or `db:check` fails), then `db:emit`, `db:check` 
 page renders the statement as Markdown while the API serves it as stored, so `db:check` refuses one
 whose rendered text would differ from its words, whatever the syntax (emphasis or a tag, for example;
 a bare URL, email address or `&` is fine), one that starts or ends with whitespace, and one that
-holds any quote mark apart from an apostrophe after a letter (`authors'`, `article's`).
-`statementRendersAsStored` and `QUOTATION_MARKS` in `check.ts` are the exact rules. The site also
+holds any quote mark apart from an apostrophe or prime after a letter or digit (`authors'`,
+`article's`, `5' end`, `3′-UTR`). `statementRendersAsStored` and `QUOTATION_MARKS` in `check.ts` are
+the exact rules. The site also
 curls quotes and dashes on every page, which changes glyphs, not words, and is not checked. The
 words are CAAIL's, so write them without such syntax. These rows are not items, so
 `db:add` and `db:remove` do not handle them; deleting a line and re-emitting removes the study, and
