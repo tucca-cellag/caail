@@ -461,6 +461,16 @@ describe('the tag rule lives in one place', () => {
     }
   });
 
+  it('runs lint-papers.yml on a change to site/package.json, which defines api:check-frozen', () => {
+    const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
+      on: Record<'pull_request' | 'push', { paths: string[] }>;
+    };
+    const scripts = (JSON.parse(readFileSync(join(REPO_ROOT, 'site', 'package.json'), 'utf-8')) as { scripts: Record<string, string> }).scripts;
+    expect(scripts['api:check-frozen']).toContain('frozen-api-tag.ts');
+    expect(workflow.on.pull_request.paths).toContain('site/package.json');
+    expect(workflow.on.push.paths).toContain('site/package.json');
+  });
+
   it("is not restated in lint-papers.yml, which takes the tag from api:check-frozen --print-tag", () => {
     const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
       jobs: Record<string, { steps: Array<{ name?: string; run?: string }> }>;

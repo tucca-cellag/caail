@@ -65,6 +65,9 @@ on:
       # logic never runs it, and a base that comes out empty skips the guard on every
       # later run with only a notice.
       - .github/workflows/lint-papers.yml
+      # site/package.json, which defines the pnpm scripts this workflow runs, api:check-frozen
+      # among them, so a change to one of those scripts alone still runs it.
+      - site/package.json
   push:
     branches:
       - main
@@ -131,6 +134,9 @@ on:
       # logic never runs it, and a base that comes out empty skips the guard on every
       # later run with only a notice.
       - .github/workflows/lint-papers.yml
+      # site/package.json, which defines the pnpm scripts this workflow runs, api:check-frozen
+      # among them, so a change to one of those scripts alone still runs it.
+      - site/package.json
   workflow_dispatch:
 
 concurrency:
