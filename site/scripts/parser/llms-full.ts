@@ -81,8 +81,8 @@ export function llmsFullSources(repoRoot: string = REPO_ROOT): string[] {
 
 /**
  * The served header, with the frontmatter caveat DERIVED from the source list, and the corpus
- * date note (`llms-corpus-date.ts`), which dates the catalog records and sends a reader of any copy
- * to the canonical one.
+ * date note (`llms-corpus-date.ts`), which dates the catalog records and the id map and sends a
+ * reader of any copy to the canonical one.
  *
  * `FRONTMATTER_PREFIX` is a prefix test precisely so a second Starlight page can join the
  * list. The moment one does, a hardcoded "that page, and only that one" is false and nothing

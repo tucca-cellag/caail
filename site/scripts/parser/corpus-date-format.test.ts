@@ -32,9 +32,9 @@ const COVERAGE: Record<string, readonly string[] | { none: string }> = {
   topics: ['topics'],
   item_topics: ['topics'],
   aliases: { none: 'alternative ids for the records above' },
-  // The stamp hashes it when it exists, so a change to it alone moves the date. Whether the served
-  // wording should name it is a curator's call; until then it reads as a record about the records.
-  'id-map.json': { none: 'the v1 ids that no longer name a current item, a record about the records above' },
+  // The stamp hashes it when it exists, so a change to it alone moves the date, and the wording
+  // has to say so.
+  'id-map.json': ['id map'],
 };
 
 describe('CORPUS_DATE_COVERS', () => {
