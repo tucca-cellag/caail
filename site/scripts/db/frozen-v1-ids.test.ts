@@ -23,8 +23,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
-  FROZEN_V1_IDS_LABEL, frozenV1DirOf, readFrozenV1ItemIds, unresolvedV1Ids, V1_CHECKED_FAMILIES, V1_FILES_WITHOUT_ITEM_IDS,
-  V1_ID_FIELDS, V1_UNCHECKED_FAMILIES,
+  fieldName, FROZEN_V1_IDS_LABEL, frozenV1DirOf, readFrozenV1ItemIds, unresolvedV1Ids, V1_CHECKED_FAMILIES,
+  V1_FILES_WITHOUT_ITEM_IDS, V1_ID_FIELDS, V1_UNCHECKED_FAMILIES,
 } from './frozen-v1-ids.js';
 import { checkFrozenV1Ids, runChecks, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, RefusalError, REPO_ROOT, type Db } from './lib.js';
@@ -42,12 +42,12 @@ afterAll(() => rmSync(TMP, { recursive: true, force: true }));
 const API_DIR = join(REPO_ROOT, 'site', 'public', 'api');
 
 /**
- * Today's committed agent API, which the frozen copy will be made from: every top-level file but
- * id-map.json, which lands after the v1.1.0 tag is cut, so no frozen copy holds it.
+ * Today's committed agent API, which the frozen copy will be made from: every top-level file,
+ * id-map.json included, since nothing fixes whether the tag is cut before or after it is served.
  */
 const TODAY: Readonly<Record<string, string>> = Object.fromEntries(
   readdirSync(API_DIR)
-    .filter((n) => n.endsWith('.json') && n !== ID_MAP_API_FILE)
+    .filter((n) => n.endsWith('.json'))
     .sort()
     .map((n) => [n, readFileSync(join(API_DIR, n), 'utf-8')]),
 );
@@ -103,6 +103,20 @@ const retired = (v1Id: string) => ({
   kind: 'retired', v1Id, doi: null, url: null, title: 'Fixture item', reason: 'Made-up reason: a test fixture.', date: '2026-01-15',
 });
 
+/** A retired entry as id-map.json serves it, made up: `successor` is there, and null. */
+const servedRetired = (v1Id: string) => ({ ...retired(v1Id), successor: null });
+
+/** A renamed entry as id-map.json serves it, made up. */
+const servedRenamed = (v1Id: string, successor: unknown) => ({
+  kind: 'renamed', v1Id, doi: null, url: null, title: 'Fixture item', reason: 'Made-up reason: a test fixture.', date: '2026-01-15', successor,
+});
+
+/** Today's files with the served id map listing `items` (today's may list none, as a map can when a tag is cut). */
+const withServedMap = (items: unknown[]) => todayWith(ID_MAP_API_FILE, (j) => { j.items = items; });
+
+/** A live id of each type, for a served entry that must resolve. */
+const liveOf = (t: ItemType) => LIVE.find((x) => itemTypeOf(x) === t)!;
+
 /** The one result the rule gives. */
 function result(db: Db, root: string): CheckResult {
   const results = checkFrozenV1Ids(db, root);
@@ -129,8 +143,12 @@ describe('the id families the rule reads, and the ones it leaves', () => {
   });
 
   it('names as read exactly the families its fields read', () => {
-    expect(V1_ID_FIELDS.length).toBeGreaterThan(0);
-    expect(new Set(V1_ID_FIELDS.flatMap((f) => f.families))).toEqual(new Set(V1_CHECKED_FAMILIES));
+    // A field that takes an id of any family read (the id map's) reads them all by construction,
+    // so the families are held to the fields that each read their own.
+    const own = V1_ID_FIELDS.filter((f) => f.form.as !== 'anyId');
+    expect(own.length).toBeGreaterThan(0);
+    expect(new Set(own.flatMap((f) => f.families))).toEqual(new Set(V1_CHECKED_FAMILIES));
+    for (const f of V1_ID_FIELDS.filter((x) => x.form.as === 'anyId')) expect(f.families, fieldName(f)).toEqual(V1_CHECKED_FAMILIES);
   });
 
   it('names each family it reads in its label, by prefix', () => {
@@ -153,16 +171,34 @@ describe("today's committed API, frozen", () => {
   });
 
   it('reads at least one id from each field it declares, and knows every file the copy holds', () => {
-    const seen = new Set([...read.ids.values()].flat());
-    for (const f of V1_ID_FIELDS) expect(seen, `${f.file} ${f.path}`).toContain(`${f.file} ${f.path}`);
+    // Today's id map may list nothing, so its fields are read from a copy whose map lists an entry.
+    const full = readFrozenV1ItemIds(frozenV1DirOf(rootWith(withServedMap([
+      servedRetired('sw:fixture-gone'), servedRenamed('ds:fixture-old', 'ds:fixture-new'),
+    ]))));
+    expect(full.problems).toEqual([]);
+    const seen = new Set([...full.ids.values()].flat());
+    for (const f of V1_ID_FIELDS) expect(seen, fieldName(f)).toContain(fieldName(f));
     const known = new Set([...V1_ID_FIELDS.map((f) => f.file), ...V1_FILES_WITHOUT_ITEM_IDS]);
     expect(Object.keys(TODAY).filter((n) => !known.has(n))).toEqual([]);
+  });
+
+  it('holds every file today serves, the id map included', () => {
+    expect(Object.keys(TODAY)).toContain(ID_MAP_API_FILE);
+    expect(readdirSync(frozenV1DirOf(root)).filter((n) => n !== FROZEN_MANIFEST).sort()).toEqual(Object.keys(TODAY));
   });
 
   it('passes with the committed registry and no id map: nothing v1 serves has left yet', () => {
     // Read for real: thousands of ids, so a pass here is not a pass over nothing.
     expect(read.ids.size).toBeGreaterThan(500);
     const r = result(importNdjson(), root);
+    expect(r.detail).toBe('');
+    expect(r.ok).toBe(true);
+  });
+
+  it('passes as well from a tag cut before the id map was served, which holds no id-map.json', () => {
+    const before = rootWith(Object.fromEntries(Object.entries(TODAY).filter(([n]) => n !== ID_MAP_API_FILE)));
+    expect(readFrozenV1ItemIds(frozenV1DirOf(before)).problems).toEqual([]);
+    const r = result(importNdjson(), before);
     expect(r.detail).toBe('');
     expect(r.ok).toBe(true);
   });
@@ -215,6 +251,13 @@ const CASES: Array<{ name: string; field: string; mutate: (j: any) => void; id: 
   { name: 'a slug', field: 'topics.json index{}.databases[]', mutate: (j) => { firstIndexEntry(j).databases.push(S); }, id: id('database') },
   { name: 'a ds: id', field: 'topics.json index{}.datasets[]', mutate: (j) => { firstIndexEntry(j).datasets.push(id('dataset')); }, id: id('dataset') },
   { name: 'a report: id', field: 'topics.json index{}.reports[]', mutate: (j) => { firstIndexEntry(j).reports.push(id('report')); }, id: id('report') },
+  { name: 'an sw: id', field: 'id-map.json items[].v1Id', mutate: (j) => { j.items.push(servedRetired(id('software'))); }, id: id('software') },
+  { name: 'a paper id', field: 'id-map.json items[].v1Id', mutate: (j) => { j.items.push(servedRetired(PAPER)); }, id: PAPER },
+  {
+    // The v1Id is a live one, so the successor is the only id that does not resolve.
+    name: 'a ds: id', field: 'id-map.json items[].successor',
+    mutate: (j) => { j.items.push(servedRenamed(liveOf('dataset'), id('dataset'))); }, id: id('dataset'),
+  },
 ];
 
 describe('each form v1 serves an id in, on its own', () => {
@@ -317,6 +360,14 @@ describe('a frozen copy of a shape the reader does not know fails the rule, nami
     ['a file it does not know', () => rootWith({ ...TODAY, 'extra.json': '{}' }), /api\/v1\/extra\.json: a file the v1 reader does not know/],
     ['a directory it does not know', () => { const r = rootWith(); mkdirSync(join(frozenV1DirOf(r), 'nested')); return r; }, /api\/v1\/nested: a directory the v1 reader does not know/],
     ['v1 is a file, not a directory', () => { const r = join(TMP, `root-${roots++}`); mkdirSync(join(r, 'site', 'public', 'api'), { recursive: true }); writeFileSync(frozenV1DirOf(r), '{}'); return r; }, /api\/v1 is not a directory/],
+    ['the id map has no items list', () => rootWith(todayWith(ID_MAP_API_FILE, (j) => { delete j.items; })), /id-map\.json: items is missing/],
+    ['the id map items are an object', () => rootWith(todayWith(ID_MAP_API_FILE, (j) => { j.items = {}; })), /id-map\.json: items is not a list/],
+    ['an id map entry is not an object', () => rootWith(withServedMap(['sw:fixture-x'])), /id-map\.json: items\[0\] is not an object/],
+    ['an id map v1Id of no family read', () => rootWith(withServedMap([servedRetired('topic:fixture-x')])), /id-map\.json: items\[0\]\.v1Id is "topic:fixture-x", not an item id/],
+    ['an id map successor that is not a string', () => rootWith(withServedMap([servedRenamed(liveOf('software'), 42)])), /id-map\.json: items\[0\]\.successor is 42, not an item id/],
+    ['an id map entry without its successor', () => rootWith(withServedMap([retired(liveOf('software'))])), /id-map\.json: items\[0\]\.successor is missing/],
+    ['an id map entry with a key it does not know', () => rootWith(withServedMap([{ ...servedRetired(liveOf('software')), successors: [] }])), /id-map\.json: items\[0\] holds the key "successors"/],
+    ['an id map with a key beside items it does not know', () => rootWith(todayWith(ID_MAP_API_FILE, (j) => { j.subjects = []; })), /id-map\.json: the file holds the key "subjects"/],
   ];
 
   it.each(cases)('%s', (_name, makeRoot, named) => {

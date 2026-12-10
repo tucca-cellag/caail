@@ -15,6 +15,11 @@
  * a slug beside a `kind`. Each is turned into its item id with `itemIdOf`, so the prefixes come
  * from `ITEM_PREFIX` and none is spelled here. The families read are `V1_CHECKED_FAMILIES`.
  *
+ * v1's id-map.json is read too, when the copy holds it: each entry's `v1Id`, and its `successor`
+ * where it has one, are ids v1 served, so a consumer may have recorded either. A copy from a tag
+ * cut before v1 served the map holds no id-map.json (`V1_OPTIONAL_FILES`), and a map can list no
+ * entry when the tag is cut, so neither field is `required`.
+ *
  * v1 also serves subject ids, `V1_UNCHECKED_FAMILIES`, which this does not read: they are mapped
  * by a later change. To read one, add its fields to `V1_ID_FIELDS` (with a form that turns a
  * value into the id the registry or the map holds) and move it from one list to the other;
@@ -27,13 +32,15 @@
  * naming where it is, and any problem fails the rule, so a shape the reader does not know never
  * reads as a pass:
  *
- *   - a file the reader expects that is missing or is not JSON;
+ *   - a file the reader expects that is missing (other than one of `V1_OPTIONAL_FILES`) or is not
+ *     JSON;
  *   - a key it expects that is missing, or a list or an object where it expects the other;
  *   - a value that is not of the form its field writes (a string where v1 wrote a paper number,
  *     a `sw:` id in a list of datasets, a `kind` v1 never wrote);
  *   - a field that yields no id, where v1 always served some (`required`);
- *   - a key in a topic index entry other than v1's five lists, since each list there is a family
- *     of ids and an unknown one would be a family never read;
+ *   - a key v1 never wrote in an object whose keys it fixed (`CLOSED_OBJECTS`): a topic index
+ *     entry, whose five lists are each a family of ids, and id-map.json and its entries, whose
+ *     purpose is to carry ids, since an unknown key in any of them could carry ids no field reads;
  *   - a file or directory in the copy that the reader does not know, since it could carry ids.
  *
  * No `v1/` at all is no copy, and so nothing to check, as `verifyFrozenApi` treats it. Whether the
@@ -47,7 +54,7 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { FROZEN_API_DIR, FROZEN_MANIFEST } from '../parser/frozen-api.js';
-import { ITEM_PREFIX, itemIdOf, itemTypeOf, type ItemType } from './item-ids.js';
+import { isItemId, ITEM_PREFIX, itemIdOf, itemTypeOf, type ItemType } from './item-ids.js';
 
 /**
  * The id families the rule reads: the item types whose ids v1 serves. frozen-v1-ids.test.ts holds
@@ -64,6 +71,16 @@ export const V1_UNCHECKED_FAMILIES = ['topic slug', 'area key', 'alias', 'method
 /** The v1 files that carry no item id: the manifest, the definitions and the OpenAPI document. */
 export const V1_FILES_WITHOUT_ITEM_IDS: readonly string[] = ['index.json', 'taxonomy.json', 'openapi.json'];
 
+/** v1's id map, read when the copy holds it. */
+const ID_MAP = 'id-map.json';
+
+/**
+ * The v1 files a copy may lack, and is read from only when it holds them: the id map, which v1
+ * began to serve partway through, so a copy from a tag cut before then has none. Whether a copy
+ * holds every file its FROZEN.json lists is `verifyFrozenApi`'s check.
+ */
+export const V1_OPTIONAL_FILES: readonly string[] = [ID_MAP];
+
 /** v1's catalog-index `kind` values and the item type each names. */
 const CATALOG_INDEX_KINDS: Readonly<Record<string, ItemType>> = { software: 'software', database: 'database' };
 
@@ -76,7 +93,9 @@ type Form =
   /** A whole id of the type. */
   | { as: 'id'; type: ItemType }
   /** An object holding a `slug` and a `kind`, the kind naming the type (`CATALOG_INDEX_KINDS`). */
-  | { as: 'slugByKind' };
+  | { as: 'slugByKind' }
+  /** A whole id of any family the rule reads (`V1_CHECKED_FAMILIES`): an id map entry's `v1Id` or `successor`. */
+  | { as: 'anyId' };
 
 /** One field of a v1 file that carries item ids. */
 export interface V1IdField {
@@ -97,20 +116,25 @@ export interface V1IdField {
 
 /** A field, with its families read off its form. */
 function field(file: string, path: string, form: Form, opts: { nullable?: boolean; required?: boolean } = {}): V1IdField {
-  const families: ItemType[] = form.as === 'number' ? ['paper'] : form.as === 'slugByKind' ? Object.values(CATALOG_INDEX_KINDS) : [form.type];
+  const families: readonly ItemType[] = form.as === 'number' ? ['paper']
+    : form.as === 'slugByKind' ? Object.values(CATALOG_INDEX_KINDS)
+      : form.as === 'anyId' ? V1_CHECKED_FAMILIES
+        : [form.type];
   return { file, path, form, families, nullable: opts.nullable ?? false, required: opts.required ?? true };
 }
 
 const PAPER: Form = { as: 'number' };
 const slug = (type: ItemType): Form => ({ as: 'slug', type });
 const whole = (type: ItemType): Form => ({ as: 'id', type });
+const ANY_ID: Form = { as: 'anyId' };
 
 /**
  * Every field of the v1 files that carries an item id, as v1 serves it. Fields that may be empty
  * in a correct copy are not `required`: a SuperSeries member's own row (most rows have none, and a
- * member may have no row), the edition that supersedes a report (null on a current one), and the
+ * member may have no row), the edition that supersedes a report (null on a current one), the
  * field reports a topic tag lists (one report carries a tag today, and a retag before the freeze
- * could leave none).
+ * could leave none), and the id map's entries (a map can list none when the tag is cut, and a
+ * retired entry's successor is null).
  */
 export const V1_ID_FIELDS: readonly V1IdField[] = [
   field('papers.json', 'references[].id', PAPER),
@@ -137,19 +161,24 @@ export const V1_ID_FIELDS: readonly V1IdField[] = [
   field('topics.json', 'index{}.databases[]', slug('database')),
   field('topics.json', 'index{}.datasets[]', whole('dataset')),
   field('topics.json', 'index{}.reports[]', whole('report'), { required: false }),
+  field(ID_MAP, 'items[].v1Id', ANY_ID, { required: false }),
+  field(ID_MAP, 'items[].successor', ANY_ID, { nullable: true, required: false }),
 ];
 
 /**
- * Objects whose keys v1 fixed, each one a list of ids: a topic index entry holds one list per
- * content type, and a key outside these would be a family of ids no field reads.
+ * Objects whose keys v1 fixed, where a key outside them could carry ids no field reads: a topic
+ * index entry holds one list per content type, each a family of ids, and id-map.json, file and
+ * entry, exists to carry ids. A path of `''` is the file itself.
  */
 const CLOSED_OBJECTS: ReadonlyArray<{ file: string; path: string; keys: readonly string[] }> = [
   { file: 'topics.json', path: 'index{}', keys: ['papers', 'software', 'databases', 'datasets', 'reports'] },
+  { file: ID_MAP, path: '', keys: ['corpusDate', 'itemsNote', 'items'] },
+  { file: ID_MAP, path: 'items[]', keys: ['kind', 'v1Id', 'doi', 'url', 'title', 'reason', 'date', 'successor', 'crossType'] },
 ];
 
 /** Every file the reader knows a frozen copy holds, the manifest included. */
 const KNOWN_FILES: ReadonlySet<string> = new Set([
-  ...V1_ID_FIELDS.map((f) => f.file), ...V1_FILES_WITHOUT_ITEM_IDS, FROZEN_MANIFEST,
+  ...V1_ID_FIELDS.map((f) => f.file), ...V1_FILES_WITHOUT_ITEM_IDS, ...V1_OPTIONAL_FILES, FROZEN_MANIFEST,
 ]);
 
 /** How a field is named in a problem: its file, then its path. */
@@ -180,8 +209,8 @@ const PER_FIELD = 5;
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** A path's steps: each key, `[]` and `{}`. */
-const stepsOf = (path: string): string[] => [...path.matchAll(/[A-Za-z]+|\[\]|\{\}/g)].map((m) => m[0]);
+/** A path's steps: each key (a letter, then letters or digits, as `v1Id`), `[]` and `{}`. */
+const stepsOf = (path: string): string[] => [...path.matchAll(/[A-Za-z][A-Za-z0-9]*|\[\]|\{\}/g)].map((m) => m[0]);
 
 /**
  * Call `visit` with each value at `steps` below `value`, and the concrete path to it
@@ -237,6 +266,12 @@ function idOf(value: unknown, form: Form, at: string): { id: string } | { proble
       }
       return idOf(value.slug, slug(type), `${at}.slug`);
     }
+    case 'anyId': {
+      const type = typeof value === 'string' ? itemTypeOf(value) : undefined;
+      return type !== undefined && V1_CHECKED_FAMILIES.includes(type) && isItemId(value as string)
+        ? { id: value as string }
+        : { problem: `${at} is ${shown}, not an item id (${V1_CHECKED_FAMILIES.map((t) => `${ITEM_PREFIX[t]}:`).join(', ')})` };
+    }
   }
 }
 
@@ -273,11 +308,12 @@ export function readFrozenV1ItemIds(v1Dir: string): FrozenV1Ids {
   const { files, others } = entriesOf(v1Dir);
   problems.push(...others);
 
-  // Each file the fields and closed objects read, parsed once; a missing or unparsable one is one problem.
+  // Each file the fields and closed objects read, parsed once; a missing or unparsable one is one
+  // problem. A missing optional one is read as not served, so nothing below reads it.
   const parsed = new Map<string, unknown>();
   for (const file of [...new Set([...V1_ID_FIELDS, ...CLOSED_OBJECTS].map((f) => f.file))]) {
     if (!files.includes(file)) {
-      problems.push(`${file}: missing from api/${FROZEN_API_DIR}/, where v1 served it`);
+      if (!V1_OPTIONAL_FILES.includes(file)) problems.push(`${file}: missing from api/${FROZEN_API_DIR}/, where v1 served it`);
       continue;
     }
     try {
@@ -314,7 +350,9 @@ export function readFrozenV1ItemIds(v1Dir: string): FrozenV1Ids {
     walk(parsed.get(c.file), stepsOf(c.path), '', (v, at) => {
       if (!isObject(v)) return;
       for (const key of Object.keys(v)) {
-        if (!c.keys.includes(key)) problems.push(`${c.file}: ${at} holds the key ${JSON.stringify(key)}, which is not one of v1's lists there`);
+        if (!c.keys.includes(key)) {
+          problems.push(`${c.file}: ${at === '' ? 'the file' : at} holds the key ${JSON.stringify(key)}, which v1 never wrote there`);
+        }
       }
     }, () => {});
   }
