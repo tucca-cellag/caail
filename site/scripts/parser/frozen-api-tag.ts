@@ -40,9 +40,16 @@ function gitEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-/** Run git in `repo` and return its stdout as bytes. */
+/**
+ * Run git in `repo` and return its stdout as bytes. No cap on its size: a frozen file can be
+ * larger than execFileSync's default 1 MiB, which would fail the read with ENOBUFS.
+ */
 const git = (repo: string, args: string[]): Buffer =>
-  execFileSync('git', ['-C', repo, ...args], { stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv() });
+  execFileSync('git', ['-C', repo, ...args], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: gitEnv(),
+    maxBuffer: Number.POSITIVE_INFINITY,
+  });
 
 /** The commit `refs/tags/<tag>` names, or a thrown error naming the tag and what git said. */
 function tagCommit(repo: string, tag: string): string {

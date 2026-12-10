@@ -457,11 +457,14 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
    * A scratch repository whose commit tagged `tagName` holds AT_TAG under site/public/api/, with
    * a frozen copy of it (openapi.json emitted, not copied) written beside it under v1/.
    */
-  function taggedRepo(opts: { annotated?: boolean; tagName?: string; frozen?: Record<string, string> } = {}) {
+  function taggedRepo(
+    opts: { annotated?: boolean; tagName?: string; atTag?: Record<string, string>; frozen?: Record<string, string> } = {},
+  ) {
     const root = tempRoot();
     const apiDir = join(root, 'site', 'public', 'api');
+    const atTag = opts.atTag ?? AT_TAG;
     git(root, ['init', '-q']);
-    for (const [rel, body] of Object.entries(AT_TAG)) {
+    for (const [rel, body] of Object.entries(atTag)) {
       mkdirSync(dirname(join(apiDir, rel)), { recursive: true });
       writeFileSync(join(apiDir, rel), body);
     }
@@ -469,7 +472,7 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     git(root, ['commit', '-q', '-m', 'the last v1 files']);
     const tagName = opts.tagName ?? FAKE_TAG;
     git(root, opts.annotated ? ['tag', '-a', '-m', 'v1', tagName] : ['tag', tagName]);
-    const { 'openapi.json': _v2, ...copied } = AT_TAG;
+    const { 'openapi.json': _v2, ...copied } = atTag;
     writeFrozen(apiDir, opts.frozen ?? { ...copied, 'openapi.json': EMITTED_OPENAPI });
     return { root, apiDir, v1: join(apiDir, 'v1') };
   }
@@ -488,6 +491,12 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
       compared: 3,
       skipped: ['openapi.json'],
     });
+  });
+
+  it('compares a file over 1 MiB', () => {
+    const big = '{"pad":"' + 'x'.repeat(1_100_000) + '"}\n';
+    const { root } = taggedRepo({ atTag: { ...AT_TAG, 'big.json': big } });
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 4 });
   });
 
   it('passes with an annotated tag', () => {
