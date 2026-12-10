@@ -93,9 +93,10 @@ function foldCrlf(bytes: Buffer): Buffer {
  * and it hashes the files, not what the importer builds from them, so a file holding only
  * whitespace, which the importer reads as an empty table, still moves the hash and the stamp
  * answers for exactly what is committed. The name is in it so content moved between tables
- * changes the hash. CRLF pairs are folded to LF first, the one change made to the bytes: there is
- * no `.gitattributes`, `importNdjson` already tolerates CRLF, and without the fold a Windows
- * checkout with `core.autocrlf` would fail `db:check` on a tree identical to the commit. Throws
+ * changes the hash. CRLF pairs are folded to LF first, the one change made to the bytes: the root
+ * `.gitattributes` covers only `site/public/api/v1/**`, so the NDJSON still goes through
+ * `core.autocrlf` on checkout; `importNdjson` already tolerates CRLF, and without the fold a
+ * Windows checkout with `core.autocrlf` would fail `db:check` on a tree identical to the commit. Throws
  * when `ndjsonDir` is not a readable directory, since every table would otherwise read as empty.
  */
 export function hashNdjson(ndjsonDir: string, files: readonly string[] = STAMPED_FILES): string {
