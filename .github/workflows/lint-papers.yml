@@ -287,22 +287,18 @@ jobs:
       # from. The step above runs parse, which checks site/public/api/v1/ against the hashes in
       # its FROZEN.json offline, since the deploy runs parse too; a hand edit with its new hash
       # pasted into FROZEN.json passes that. api:check-frozen (frozen-api-tag.ts) compares each
-      # copied file with the tag, and fails when it cannot resolve the tag. The checkout above
-      # fetched every tag already (fetch-depth: 0); this fetch fails the step when origin has no
-      # such tag. No --depth, since this clone is full-depth.
+      # copied file with the tag, and fails when it cannot resolve the tag. The tag to fetch comes
+      # from the same script, which prints it only once the manifest's rule for a tag has passed
+      # it, and prints nothing when there is no copy; the shell restates no rule of its own. The
+      # checkout above fetched every tag already (fetch-depth: 0); this fetch fails the step when
+      # origin has no such tag. No --depth, since this clone is full-depth.
       - name: Frozen v1 API ↔ tag check
         run: |
-          if [ ! -d site/public/api/v1 ]; then
+          TAG=$(pnpm --silent --dir site api:check-frozen --print-tag)
+          if [ -z "$TAG" ]; then
             echo "No site/public/api/v1/, so there is no frozen copy to compare."
             exit 0
           fi
-          TAG=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("site/public/api/v1/FROZEN.json", "utf8")).tag)')
-          case "$TAG" in
-            ''|*[!A-Za-z0-9._-]*)
-              echo "::error::site/public/api/v1/FROZEN.json names the tag '$TAG', which is not a plain tag name."
-              exit 1
-              ;;
-          esac
           git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
           pnpm --dir site api:check-frozen
 

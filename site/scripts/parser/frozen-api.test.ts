@@ -30,11 +30,13 @@ import { dirname, join } from 'node:path';
 import {
   FROZEN_API_DIR,
   FROZEN_MANIFEST,
+  FROZEN_TAG,
   describeFrozenApi,
   verifyFrozenApi,
 } from './frozen-api.js';
 import { writeAgentApi } from './agent-api.js';
-import { checkFrozenApiTag } from './frozen-api-tag.js';
+import { checkFrozenApiTag, runCli } from './frozen-api-tag.js';
+import { parse as parseYaml } from 'yaml';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
 import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX } from './openapi.js';
@@ -341,9 +343,13 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
 
   it.each([
     ['an array', [], /must be a JSON object/],
-    ['no tag', { tag: undefined }, /tag: must be a non-empty tag name with no whitespace/],
-    ['an empty tag', { tag: '' }, /tag: must be a non-empty tag name/],
-    ['a tag with a space', { tag: 'v1 final' }, /tag: must be a non-empty tag name with no whitespace/],
+    ['no tag', { tag: undefined }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['an empty tag', { tag: '' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag with a space', { tag: 'v1 final' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag with a slash', { tag: 'api/v1' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag with a plus', { tag: 'v1.0.0+api' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag starting with a dash', { tag: '-v1' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag starting with a dot', { tag: '.v1' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
     ['no removal date', { removeOn: undefined }, /removeOn: must be a calendar date written YYYY-MM-DD/],
     ['a date that does not exist', { removeOn: '2027-02-30' }, /removeOn: must be a calendar date/],
     ['a date in another format', { removeOn: '30/06/2027' }, /removeOn: must be a calendar date/],
@@ -376,6 +382,29 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     const v1 = writeFrozen(apiDir, V1_FILES);
     symlinkSync(join(v1, 'papers.json'), join(v1, 'alias.json'));
     expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/alias\.json: not a regular file/);
+  });
+});
+
+describe('the tag rule lives in one place', () => {
+  it('accepts a plain release tag', () => {
+    expect(['v1.1.0', 'v1', 'release_1-final', FAKE_TAG].filter((t) => !FROZEN_TAG.test(t))).toEqual([]);
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, V1_FILES, { tag: 'v1.1.0' });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', tag: 'v1.1.0' });
+  });
+
+  it("is not restated in lint-papers.yml, which takes the tag from api:check-frozen --print-tag", () => {
+    const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
+      jobs: Record<string, { steps: Array<{ name?: string; run?: string }> }>;
+    };
+    const steps = Object.values(workflow.jobs).flatMap((j) => j.steps);
+    const step = steps.find((st) => st.name === 'Frozen v1 API ↔ tag check');
+    expect(step?.run, 'the frozen tag step').toBeDefined();
+    const run = step!.run!;
+    expect(run).toContain('TAG=$(pnpm --silent --dir site api:check-frozen --print-tag)');
+    // It neither reads the manifest itself nor carries a tag pattern of its own.
+    expect(run).not.toContain('FROZEN.json');
+    expect(run).not.toMatch(/A-Za-z|\[!|case /);
   });
 });
 
@@ -574,6 +603,21 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     const big = '{"pad":"' + 'x'.repeat(1_100_000) + '"}\n';
     const { root } = taggedRepo({ atTag: { ...AT_TAG, 'big.json': big } });
     expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 4 });
+  });
+
+  it('prints the validated tag for the workflow to fetch, and nothing when there is no copy', () => {
+    const { root } = taggedRepo();
+    expect(runCli(['--print-tag'], root)).toEqual({ code: 0, stdout: `${FAKE_TAG}\n`, stderr: '' });
+    expect(runCli(['--print-tag'], tempRoot())).toEqual({ code: 0, stdout: '', stderr: '' });
+  });
+
+  it('prints nothing to stdout for a tag the rule refuses, and fails', () => {
+    const { root, v1 } = taggedRepo();
+    retag(v1, 'v1$(touch pwned)');
+    const out = runCli(['--print-tag'], root);
+    expect(out.code).toBe(1);
+    expect(out.stdout).toBe('');
+    expect(out.stderr).toMatch(/tag: must be a tag name of letters, digits/);
   });
 
   it('passes with an annotated tag', () => {

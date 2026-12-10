@@ -51,6 +51,13 @@ export const FROZEN_API_DIR = 'v1';
 /** The manifest inside it. */
 export const FROZEN_MANIFEST = 'FROZEN.json';
 
+/**
+ * What FROZEN.json's `tag` may be: letters, digits, `.`, `_` and `-`, starting with a letter or
+ * digit. The one statement of the rule. `lint-papers.yml` puts the tag into a fetch refspec, and
+ * takes it from `api:check-frozen --print-tag`, which prints it only after this has passed it.
+ */
+export const FROZEN_TAG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
 /** What `verifyFrozenApi` found: no frozen copy, or one whose every file matched. */
 export type FrozenApiResult =
   | { status: 'absent' }
@@ -125,8 +132,11 @@ function parseManifest(text: string): FrozenManifest {
       problems.push(`unknown field "${key}" (the fields are ${MANIFEST_FIELDS.join(', ')})`);
     }
   }
-  if (typeof m.tag !== 'string' || !/^\S+$/.test(m.tag)) {
-    problems.push('tag: must be a non-empty tag name with no whitespace, the git tag the copy was taken from');
+  if (typeof m.tag !== 'string' || !FROZEN_TAG.test(m.tag)) {
+    problems.push(
+      'tag: must be a tag name of letters, digits, ".", "_" and "-", starting with a letter or digit ' +
+        `(${FROZEN_TAG}), the git tag the copy was taken from`,
+    );
   }
   if (!isCalendarDate(m.removeOn)) {
     problems.push('removeOn: must be a calendar date written YYYY-MM-DD, the day the copy is to be removed');

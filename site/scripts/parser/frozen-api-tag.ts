@@ -2,6 +2,11 @@
  * frozen-api-tag.ts (api:check-frozen): compare the frozen v1 API with the tag it was copied from.
  *
  *   pnpm --dir site api:check-frozen
+ *   pnpm --dir site api:check-frozen --print-tag
+ *
+ * `--print-tag` prints the manifest's tag and nothing else, after the manifest has been checked
+ * (its tag against `FROZEN_TAG` among the rest), or prints nothing when there is no copy.
+ * `lint-papers.yml` fetches the tag it prints, so the workflow restates no rule of its own.
  *
  * `pnpm parse` checks `site/public/api/v1/` against the hashes in its FROZEN.json, offline,
  * because the deploy runs it (frozen-api.ts). That shows the files are what the manifest
@@ -137,25 +142,48 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
   return { status: 'matches', tag, compared, skipped };
 }
 
-function main(): void {
+/**
+ * What the command prints and exits with, for `argv` (the arguments after the script) run
+ * against `repoRoot`. Nothing reaches stdout unless it has been checked: on any failure stdout
+ * is empty, so a caller capturing it gets nothing it could use.
+ */
+export function runCli(argv: string[], repoRoot: string): { code: number; stdout: string; stderr: string } {
   try {
-    const result = checkFrozenApiTag(REPO_ROOT);
-    if (result.status === 'absent') {
-      console.log(`${LABEL}: there is no ${API_REL}/${FROZEN_API_DIR}/, so there is nothing to compare.`);
-      return;
+    const unknown = argv.filter((a) => a !== '--print-tag');
+    if (unknown.length > 0) throw new Error(`unknown argument ${JSON.stringify(unknown[0])}; the one option is --print-tag`);
+    if (argv.includes('--print-tag')) {
+      const manifest = readFrozenManifest(join(repoRoot, ...API_REL.split('/')));
+      return { code: 0, stdout: manifest === null ? '' : `${manifest.tag}\n`, stderr: '' };
     }
-    console.log(
-      `${LABEL}: ${result.compared} files under ${API_REL}/${FROZEN_API_DIR}/ are byte for byte ` +
-        `${API_REL}/ at tag ${result.tag}` +
-        (result.skipped.length > 0
-          ? `; ${result.skipped.join(', ')} is emitted for /api/${FROZEN_API_DIR}/ rather than copied, so it was not compared`
-          : '') +
-        '.',
-    );
+    const result = checkFrozenApiTag(repoRoot);
+    if (result.status === 'absent') {
+      return {
+        code: 0,
+        stdout: `${LABEL}: there is no ${API_REL}/${FROZEN_API_DIR}/, so there is nothing to compare.\n`,
+        stderr: '',
+      };
+    }
+    const skipped =
+      result.skipped.length > 0
+        ? `; ${result.skipped.join(', ')} is emitted for /api/${FROZEN_API_DIR}/ rather than copied, so it was not compared`
+        : '';
+    return {
+      code: 0,
+      stdout:
+        `${LABEL}: ${result.compared} files under ${API_REL}/${FROZEN_API_DIR}/ are byte for byte ` +
+        `${API_REL}/ at tag ${result.tag}${skipped}.\n`,
+      stderr: '',
+    };
   } catch (err) {
-    console.error(`${LABEL}: ${err instanceof Error ? err.message : String(err)}`);
-    process.exitCode = 1;
+    return { code: 1, stdout: '', stderr: `${LABEL}: ${err instanceof Error ? err.message : String(err)}\n` };
   }
+}
+
+function main(): void {
+  const { code, stdout, stderr } = runCli(process.argv.slice(2), REPO_ROOT);
+  process.stdout.write(stdout);
+  process.stderr.write(stderr);
+  process.exitCode = code;
 }
 
 if (runsAsMain(import.meta.url)) main();
