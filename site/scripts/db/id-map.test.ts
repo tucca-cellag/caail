@@ -59,7 +59,7 @@ describe('readIdMap', () => {
   it('returns an empty list, and prints nothing, when the file does not exist', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
     expect(readIdMap(join(TMP, 'no-such-id-map.json'))).toEqual([]);
-    expect(loadIdMap(join(TMP, 'no-such-id-map.json'))).toEqual({ entries: [], problems: [] });
+    expect(loadIdMap(join(TMP, 'no-such-id-map.json'))).toEqual({ entries: [], problems: [], refs: [] });
     for (const s of spies) expect(s).not.toHaveBeenCalled();
   });
 
@@ -297,7 +297,8 @@ describe('checkIdMap: schema violations fail db:check naming the entry', () => {
     ['a duplicate entry with no successor', { ...DUPLICATE, successor: null }],
   ];
   it.each(cases)('fails on %s', (_name, bad) => {
-    const results = check(dbWith(LIVE), RENAMED, bad);
+    // A valid companion under its own v1Id, so the only problem is the bad entry's schema.
+    const results = check(dbWith(LIVE), { ...RENAMED, v1Id: 'ds:fixture-companion' }, bad);
     expect(failedRules(results)).toEqual(['schema']);
     expect(rule(results, 'schema').detail).toContain(`entries[1] (${bad.v1Id})`);
   });
@@ -370,6 +371,36 @@ describe('checkIdMap: every successor live, and no v1Id', () => {
     const self = rule(check(dbWith(LIVE), moved('ds:fixture-a', 'ds:fixture-a')), 'successor');
     expect(self.ok).toBe(false);
     expect(self.detail).toContain('ds:fixture-a (renamed): successor ds:fixture-a is itself listed as a v1Id');
+  });
+});
+
+describe('checkIdMap: an entry that breaks the schema still counts for repeats and chains', () => {
+  const moved = (v1Id: string, successor: string, date = '2026-01-15') => ({ ...RENAMED, v1Id, successor, date });
+
+  it('reports a chain through an entry with a bad date in the same run as its schema problem', () => {
+    const results = check(dbWith([...LIVE, 'ds:fixture-c']),
+      moved('ds:fixture-a', 'ds:fixture-b'), moved('ds:fixture-b', 'ds:fixture-c', '2026-02-30'));
+    expect(failedRules(results)).toEqual(['schema', 'successor']);
+    expect(rule(results, 'schema').detail).toContain('entries[1] (ds:fixture-b)');
+    expect(rule(results, 'successor').detail).toContain('ds:fixture-a (renamed): successor ds:fixture-b is itself listed as a v1Id');
+  });
+
+  it('reports a chain from an entry with a bad date in the same run', () => {
+    const results = check(dbWith([...LIVE, 'ds:fixture-c']),
+      moved('ds:fixture-a', 'ds:fixture-b', '2026-02-30'), moved('ds:fixture-b', 'ds:fixture-c'));
+    expect(failedRules(results)).toEqual(['schema', 'successor']);
+    expect(rule(results, 'successor').detail).toContain('ds:fixture-a (renamed): successor ds:fixture-b is itself listed as a v1Id');
+  });
+
+  it('reports a v1Id listed twice when one copy breaks the schema', () => {
+    const results = check(dbWith(LIVE), RETIRED, { ...RETIRED, date: '2026-02-30' });
+    expect(failedRules(results)).toEqual(['schema', 'unique']);
+    expect(rule(results, 'unique').detail).toContain('sw:fixture-gone is listed 2 times');
+  });
+
+  it('counts no entry whose v1Id cannot be read as a repeat', () => {
+    const { v1Id: _omit, ...withoutId } = RETIRED;
+    expect(failedRules(check(dbWith(LIVE), withoutId, withoutId, { ...withoutId, v1Id: 5 }))).toEqual(['schema']);
   });
 });
 

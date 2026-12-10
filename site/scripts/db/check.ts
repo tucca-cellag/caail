@@ -1542,10 +1542,10 @@ export function checkRowTagParity(db: Db): CheckResult[] {
  * a fixture root is checked against its own map and never the checkout's.
  */
 export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
-  const { entries, problems: schema } = loadIdMap(path);
+  const { entries, problems: schema, refs } = loadIdMap(path);
   const liveIds = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
   const tombstones = new Set((db.prepare('SELECT ref_id FROM retired_paper_ids').all() as { ref_id: number }[]).map((r) => r.ref_id));
-  const found: Record<keyof typeof ID_MAP_CHECKS, string[]> = { schema, ...idMapProblems(entries, { liveIds, tombstones }) };
+  const found: Record<keyof typeof ID_MAP_CHECKS, string[]> = { schema, ...idMapProblems(entries, { liveIds, tombstones }, refs) };
   return (Object.keys(ID_MAP_CHECKS) as (keyof typeof ID_MAP_CHECKS)[]).map((rule) =>
     ok(ID_MAP_CHECKS[rule], found[rule].length === 0,
       `${found[rule].length} problem(s): ${found[rule].slice(0, 10).join('; ')}`));

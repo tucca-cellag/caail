@@ -137,43 +137,70 @@ function issueLine(issue: ZodError['issues'][number]): string {
 }
 
 /**
- * Read the id map, checking each entry against the schema. Returns the entries that pass, and one
- * problem per failing entry, naming it. An absent file is `{ entries: [], problems: [] }`; a file
- * that cannot be read, is not JSON, or is not `{ "entries": [...] }` is one problem and no entries.
+ * The ids an entry names, read from it whether or not it fits the schema: its `v1Id`, and its
+ * `kind` and `successor` where they are strings. Only an object entry with a non-empty string
+ * `v1Id` has one.
  */
-export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; problems: string[] } {
-  if (!existsSync(path)) return { entries: [], problems: [] };
+export interface IdMapRef {
+  v1Id: string;
+  kind?: string;
+  successor?: string;
+}
+
+/** The refs of entries that already fit the schema. */
+export function refsOf(entries: readonly IdMapEntry[]): IdMapRef[] {
+  return entries.map((e) => ({ v1Id: e.v1Id, kind: e.kind, successor: e.kind === 'retired' ? undefined : e.successor }));
+}
+
+/** The ref an entry carries, or undefined when its v1Id cannot be read. */
+function refOf(raw: Record<string, unknown>): IdMapRef | undefined {
+  const text = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
+  const v1Id = text(raw.v1Id);
+  return v1Id === undefined ? undefined : { v1Id, kind: text(raw.kind), successor: text(raw.successor) };
+}
+
+/**
+ * Read the id map, checking each entry against the schema. Returns the entries that pass, one
+ * problem per failing entry, naming it, and the refs of every entry whose ids can be read, valid
+ * or not, in file order. An absent file is all three empty; a file that cannot be read, is not
+ * JSON, or is not `{ "entries": [...] }` is one problem and nothing else.
+ */
+export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; problems: string[]; refs: IdMapRef[] } {
+  if (!existsSync(path)) return { entries: [], problems: [], refs: [] };
   // Read and parse apart, so a file that is there but unreadable (a directory, no permission)
   // says so rather than reading as bad JSON, which would send a curator to fix its contents.
   let text: string;
   try {
     text = readFileSync(path, 'utf-8');
   } catch (err) {
-    return { entries: [], problems: [`cannot read (${(err as Error).message})`] };
+    return { entries: [], problems: [`cannot read (${(err as Error).message})`], refs: [] };
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    return { entries: [], problems: [`not JSON (${(err as Error).message})`] };
+    return { entries: [], problems: [`not JSON (${(err as Error).message})`], refs: [] };
   }
   const file = IdMapFileSchema.safeParse(parsed);
   if (!file.success) {
-    return { entries: [], problems: ['must be an object holding one key, "entries", whose value is a list'] };
+    return { entries: [], problems: ['must be an object holding one key, "entries", whose value is a list'], refs: [] };
   }
   const entries: IdMapEntry[] = [];
   const problems: string[] = [];
+  const refs: IdMapRef[] = [];
   file.data.entries.forEach((raw, i) => {
     // An entry that is not an object has no kind to be wrong; the union would say it has.
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
       problems.push(`${entryName(i, raw)}: must be an object, not ${raw === null ? 'null' : Array.isArray(raw) ? 'a list' : `a ${typeof raw}`}`);
       return;
     }
+    const ref = refOf(raw as Record<string, unknown>);
+    if (ref) refs.push(ref);
     const entry = IdMapEntrySchema.safeParse(raw);
     if (entry.success) entries.push(entry.data);
     else problems.push(`${entryName(i, raw)}: ${entry.error.issues.map(issueLine).join('; ')}`);
   });
-  return { entries, problems };
+  return { entries, problems, refs };
 }
 
 /** The rules db:check holds the id map to, keyed by name, each as the label db:check prints. */
@@ -199,7 +226,11 @@ export interface IdMapFacts {
 
 /**
  * Where the entries disagree with each other or with the DB, one list of problems per rule, each
- * problem naming the entry by its v1 id. Takes entries that already fit the schema (`loadIdMap`).
+ * problem naming the entry by its v1 id. `unique`, and the chain half of `successor`, read `refs`:
+ * the ids of every entry that has readable ones, whether or not it fits the schema, so an entry's
+ * schema problem does not hide a repeat or a chain through it until that problem is fixed. The
+ * other rules read `entries`, which fit the schema (`loadIdMap` returns both). `refs` defaults to
+ * the entries' own.
  *
  *   - `unique`: a v1 id is listed once, whatever its kind; two records for one id would tell a
  *     reader two different things about it.
@@ -219,11 +250,19 @@ export interface IdMapFacts {
  *     removed at any time, before or after the v2 launch, while this file lists only the ids v1
  *     served that change at v2, so a tombstone need not appear here.
  */
-export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts): Record<IdMapRule, string[]> {
+export function idMapProblems(
+  entries: readonly IdMapEntry[], facts: IdMapFacts, refs: readonly IdMapRef[] = refsOf(entries),
+): Record<IdMapRule, string[]> {
   const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [], type: [], papers: [] };
   const times = new Map<string, number>();
-  for (const e of entries) times.set(e.v1Id, (times.get(e.v1Id) ?? 0) + 1);
+  for (const r of refs) times.set(r.v1Id, (times.get(r.v1Id) ?? 0) + 1);
   for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
+  for (const r of refs) {
+    if (r.successor !== undefined && times.has(r.successor)) {
+      const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
+      out.successor.push(`${name}: successor ${r.successor} is itself listed as a v1Id; point it at the id that holds the item now`);
+    }
+  }
 
   for (const e of entries) {
     const name = `${e.v1Id} (${e.kind})`;
@@ -240,9 +279,6 @@ export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts)
     if (e.kind === 'retired') continue;
     if (!facts.liveIds.has(e.successor)) {
       out.successor.push(`${name}: successor ${e.successor} is not a live item`);
-    }
-    if (times.has(e.successor)) {
-      out.successor.push(`${name}: successor ${e.successor} is itself listed as a v1Id; point it at the id that holds the item now`);
     }
     const from = itemTypeOf(e.v1Id);
     const to = itemTypeOf(e.successor);
