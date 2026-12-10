@@ -993,7 +993,7 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     );
   });
 
-  it('fails on a copy of 2 of the 12 files the tag holds, naming each one left out', () => {
+  it('fails on a copy of 2 of the files the tag holds, naming each one left out', () => {
     const atTag = Object.fromEntries(V2_FILES.map((n) => [n, `{"fixture":"${n} at the tag"}\n`]));
     atTag['openapi.json'] = AT_TAG['openapi.json']!;
     const kept = ['index.json', 'matrix.json'];
@@ -1003,7 +1003,9 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     });
     const message = errorOf(() => checkFrozenApiTag(root));
     const left = V2_FILES.filter((n) => !kept.includes(n) && n !== 'openapi.json');
-    expect(left.length).toBe(9);
+    // Every kept file and openapi.json is one of the tag's files, and at least one is left out.
+    expect(left.length).toBe(V2_FILES.length - kept.length - 1);
+    expect(left.length).toBeGreaterThan(0);
     for (const n of left) {
       expect(message).toContain(`api/v1/${n}: missing from the copy, though site/public/api/${n} is at tag ${FAKE_TAG}`);
     }
