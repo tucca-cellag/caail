@@ -994,8 +994,8 @@ describe('the ask Worker takes in no v1 file', () => {
       expect(count('API_DIR'), 'API_DIR is used outside the read helper').toBe(2);
       // No other line of code names the directory, as a path of its own.
       expect(lines.filter((line) => line.includes('public/api') && !line.includes(DECLARATION))).toEqual([]);
-      // Each file it reads through the helper, by name.
-      const args = [...code.matchAll(/\bread\(([^)]*)\)/g)].map((m) => m[1]!);
+      // Each file it reads through the helper, by name: a bare `read(`, not a method such as `reader.read(`.
+      const args = [...code.matchAll(/(?<![.\w])read\(([^)]*)\)/g)].map((m) => m[1]!);
       expect(args.length).toBeGreaterThan(0);
       const names = args.map((a) => /^'([^'/]+)'$/.exec(a)?.[1] ?? `<not a plain file name: ${a}>`);
       expect(names.map((n) => API_PREFIX + n).filter(notV2Endpoint)).toEqual([]);
