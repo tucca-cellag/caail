@@ -2,56 +2,87 @@
  * bootstrap-main.test.ts: db:bootstrap's `main()` refuses, before it seeds or writes anything,
  * when the id map lists an id the committed NDJSON still holds as a live item.
  *
- * `main()` reads this checkout's id map and writes this checkout's NDJSON, so both are replaced
- * here. The id map's reader returns a made-up reservation holding one committed id, and the
+ * Before it refuses, `main()` reads two things: the id map under `REPO_ROOT` and `items.ndjson`
+ * under `NDJSON_DIR`. Both point here into a temp directory this file writes, so the test holds
+ * its own live id and its own map rather than borrowing an id from whatever the committed corpus
+ * happens to hold, and `main()` reads the map through the same path it reads in a real run. The
  * NDJSON export throws, so a `main()` that went on past the refusal fails the test without
- * writing a byte. Both are module mocks, which apply to a whole file, hence a file of its own.
+ * writing a byte. All of it is module mocks, which apply to a whole file, hence a file of its own.
  */
 
-import { describe, expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
-const reservation = vi.hoisted(() => ({ ids: new Set<string>() }));
+vi.mock('./lib.js', async (importOriginal) => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const root = mkdtempSync(path.join(tmpdir(), 'caail-bootstrap-main-'));
+  return {
+    ...(await importOriginal<typeof import('./lib.js')>()),
+    REPO_ROOT: root,
+    NDJSON_DIR: path.join(root, 'site', 'db', 'ndjson'),
+    exportNdjson: vi.fn(() => {
+      throw new Error('main() went on to write the NDJSON');
+    }),
+  };
+});
 
-vi.mock('./id-map.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./id-map.js')>()),
-  reservedV1Ids: () => reservation.ids,
-}));
-vi.mock('./lib.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./lib.js')>()),
-  exportNdjson: vi.fn(() => {
-    throw new Error('main() went on to write the NDJSON');
-  }),
-}));
-
-import { exportNdjson, NDJSON_DIR } from './lib.js';
+import { exportNdjson, NDJSON_DIR, REPO_ROOT } from './lib.js';
+import { idMapPathOf } from './id-map.js';
 import { main } from './bootstrap.js';
+
+afterAll(() => rmSync(REPO_ROOT, { recursive: true, force: true }));
+
+/** The live id the fixture's items.ndjson holds and its id map lists. */
+const LIVE = 'report:fixture-live';
+
+/** Write the fixture: an items.ndjson holding `LIVE` and one other id, and an id map holding `entries`. */
+function writeFixture(entries: object[]): void {
+  mkdirSync(NDJSON_DIR, { recursive: true });
+  const rows = [
+    { id: LIVE, type: 'report', slug: 'fixture-live' },
+    { id: 'sw:fixture-kept', type: 'software', slug: 'fixture-kept' },
+  ];
+  writeFileSync(join(NDJSON_DIR, 'items.ndjson'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  mkdirSync(dirname(idMapPathOf(REPO_ROOT)), { recursive: true });
+  writeFileSync(idMapPathOf(REPO_ROOT), JSON.stringify({ entries }));
+}
+
+const retired = (v1Id: string) => ({
+  kind: 'retired', v1Id, doi: null, url: null, title: 'Fixture item', reason: 'Made-up reason: leaves.', date: '2026-01-15',
+});
+
+/** Run `main()`, expecting it to exit 1, and return what it printed to stderr. */
+function refusalOfMain(): string {
+  const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+    throw new Error(`process.exit(${code})`);
+  }) as never);
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(() => main()).toThrow('process.exit(1)');
+    expect(exit).toHaveBeenCalledWith(1);
+    return error.mock.calls.map((c) => String(c[0])).join('\n');
+  } finally {
+    exit.mockRestore();
+    error.mockRestore();
+  }
+}
 
 describe('db:bootstrap main()', () => {
   it('refuses, writing nothing, when the id map lists an id the committed NDJSON holds as live', () => {
-    // Checked first: with the export replaced, a main() that does not refuse cannot write the real NDJSON.
+    // Checked first: with these replaced, a main() that does not refuse cannot touch the real corpus.
     expect(vi.isMockFunction(exportNdjson)).toBe(true);
-    const committed = readFileSync(join(NDJSON_DIR, 'items.ndjson'), 'utf-8').split('\n').filter((l) => l.trim())
-      .map((l) => (JSON.parse(l) as { id: string }).id);
-    const live = committed.find((id) => id.startsWith('report:'));
-    expect(live, 'the committed NDJSON holds no report to reserve').toBeDefined();
-    reservation.ids = new Set([live!, 'sw:fixture-not-live']);
+    expect(REPO_ROOT).toContain('caail-bootstrap-main-');
+    expect(NDJSON_DIR.startsWith(REPO_ROOT)).toBe(true);
+    writeFixture([retired(LIVE), retired('sw:fixture-not-live')]);
 
-    const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
-      throw new Error(`process.exit(${code})`);
-    }) as never);
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    try {
-      expect(() => main()).toThrow('process.exit(1)');
-      expect(exit).toHaveBeenCalledWith(1);
-      const printed = error.mock.calls.map((c) => String(c[0])).join('\n');
-      expect(printed).toContain(`${live} is still a live item`);
-      expect(printed).not.toContain('sw:fixture-not-live');
-      expect(exportNdjson).not.toHaveBeenCalled();
-    } finally {
-      exit.mockRestore();
-      error.mockRestore();
-    }
+    const printed = refusalOfMain();
+    expect(printed).toContain(`${LIVE} is still a live item`);
+    expect(printed).not.toContain('sw:fixture-not-live');
+    expect(printed).not.toContain('sw:fixture-kept');
+    expect(exportNdjson).not.toHaveBeenCalled();
+    expect(readdirSync(NDJSON_DIR), 'main() wrote into the NDJSON directory').toEqual(['items.ndjson']);
   });
 });
