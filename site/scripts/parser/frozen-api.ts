@@ -10,8 +10,16 @@
  *   {
  *     "tag": "<the git tag the copy was taken from>",
  *     "removeOn": "YYYY-MM-DD",
+ *     "mirrorBase": "https://raw.githubusercontent.com/<owner>/<repo>/<ref>/site/public/api/",
+ *     "pathPrefix": "<the path the copy is served under, ending in /api/v1/>",
  *     "sha256": { "<path under v1/>": "<64 lowercase hex digits>", ... }
  *   }
+ *
+ * `mirrorBase` and `pathPrefix` are the values the copy was made with: the raw-mirror URL the
+ * tag's `openapi.json` names, and where the copy is served. The checks read them from here and
+ * never from today's code (`RAW_MIRROR_BASE`, `PATH_PREFIX`), so a later rename of the repository
+ * or branch, or a new site base, leaves a correct copy correct rather than failing parse, and
+ * with it the deploy. The launch records today's values when it freezes.
  *
  * Every file under `v1/` except FROZEN.json itself must be listed, with the SHA-256 of
  * its bytes, and every listed file must be there. Any difference fails parse, naming each
@@ -20,9 +28,9 @@
  * unchecked, so it fails, named exactly as it is on disk.
  *
  * `v1/openapi.json` is the one file that is not a byte copy: it is `frozenOpenApi` of the
- * tag's, which moves every path under `/api/v1/` and points the raw mirror at the tag, and a
+ * tag's, which moves every path under `pathPrefix` and points the raw mirror at the tag, and a
  * copy without it fails. Parse checks only its shape, which needs no URL parsing: every
- * `paths` key is exactly `/api/v1/<file>` with `<file>` one the copy holds, and there is no
+ * `paths` key is exactly `<pathPrefix><file>` with `<file>` one the copy holds, and there is no
  * `servers` block (the generator writes none, so the paths resolve on the site's origin).
  *
  * The hashes show that the files are what FROZEN.json records, not that FROZEN.json records
@@ -42,7 +50,6 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 
-import { PATH_PREFIX, RAW_MIRROR_BASE } from './openapi.js';
 
 /** The frozen copy's directory under the agent API's. */
 export const FROZEN_API_DIR = 'v1';
@@ -67,6 +74,10 @@ export type FrozenApiResult =
 export interface FrozenManifest {
   tag: string;
   removeOn: string;
+  /** The raw-mirror URL the tag's openapi.json names, on the ref it was generated for. */
+  mirrorBase: string;
+  /** Where the copy is served: the tag's path prefix with `v1/` after it, such as `/api/v1/`. */
+  pathPrefix: string;
   /**
    * Path under v1/ to its recorded hash. A Map, not the parsed object, so a file named like a key
    * every object inherits (`constructor`, `toString`, `__proto__`) is looked up as itself.
@@ -77,9 +88,26 @@ export interface FrozenManifest {
 const WHERE = `api/${FROZEN_API_DIR}`;
 /** The frozen OpenAPI document, the one file under v1/ that is not a byte copy. */
 export const FROZEN_OPENAPI = 'openapi.json';
-/** Where the frozen files are served, which every path in the frozen OpenAPI document must be under. */
-const V1_PATH_PREFIX = `${PATH_PREFIX}${FROZEN_API_DIR}/`;
-const MANIFEST_FIELDS = ['tag', 'removeOn', 'sha256'] as const;
+const MANIFEST_FIELDS = ['tag', 'removeOn', 'mirrorBase', 'pathPrefix', 'sha256'] as const;
+/** A raw-mirror base, with its owner, repository and ref captured. */
+const MIRROR_BASE = /^https:\/\/raw\.githubusercontent\.com\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/site\/public\/api\/$/;
+/** A path prefix the copy can be served under: plain segments, then `/api/v1/`. */
+const PATH_PREFIX_RULE = new RegExp(String.raw`^(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/api/${FROZEN_API_DIR}/$`);
+
+/** What is wrong with a recorded mirror base or path prefix, if anything. */
+function recordedValueProblems(mirrorBase: unknown, pathPrefix: unknown): string[] {
+  const problems: string[] = [];
+  if (typeof mirrorBase !== 'string' || !MIRROR_BASE.test(mirrorBase)) {
+    problems.push(
+      'mirrorBase: must be the raw-mirror URL the tag\'s openapi.json names, ' +
+        'https://raw.githubusercontent.com/<owner>/<repo>/<ref>/site/public/api/',
+    );
+  }
+  if (typeof pathPrefix !== 'string' || !PATH_PREFIX_RULE.test(pathPrefix) || pathPrefix.split('/').includes('..')) {
+    problems.push(`pathPrefix: must be the path the copy is served under, plain segments ending in /api/${FROZEN_API_DIR}/`);
+  }
+  return problems;
+}
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -124,6 +152,7 @@ function parseManifest(text: string): FrozenManifest {
   if (!isCalendarDate(m.removeOn)) {
     problems.push('removeOn: must be a calendar date written YYYY-MM-DD, the day the copy is to be removed');
   }
+  problems.push(...recordedValueProblems(m.mirrorBase, m.pathPrefix));
   const hashes = m.sha256;
   if (hashes === null || typeof hashes !== 'object' || Array.isArray(hashes)) {
     problems.push('sha256: must map each file under v1/ to its hash');
@@ -143,16 +172,18 @@ function parseManifest(text: string): FrozenManifest {
   return {
     tag: m.tag as string,
     removeOn: m.removeOn as string,
+    mirrorBase: m.mirrorBase as string,
+    pathPrefix: m.pathPrefix as string,
     sha256: new Map(Object.entries(hashes as Record<string, string>)),
   };
 }
 
 /**
- * What is wrong with the shape of the frozen OpenAPI document `text`, for a copy that holds the
- * files `present` (paths under v1/). No URL is parsed: a path either is `/api/v1/<file>` for a
- * held file, character for character, or it is refused.
+ * What is wrong with the shape of the frozen OpenAPI document `text`, for a copy served under
+ * `pathPrefix` that holds the files `present` (paths under v1/). No URL is parsed: a path either
+ * is `<pathPrefix><file>` for a held file, character for character, or it is refused.
  */
-function openapiProblems(text: string, present: ReadonlySet<string>): string[] {
+function openapiProblems(text: string, pathPrefix: string, present: ReadonlySet<string>): string[] {
   const at = `${WHERE}/${FROZEN_OPENAPI}`;
   let doc: unknown;
   try {
@@ -169,9 +200,9 @@ function openapiProblems(text: string, present: ReadonlySet<string>): string[] {
   const keys = paths !== null && typeof paths === 'object' && !Array.isArray(paths) ? Object.keys(paths) : [];
   if (keys.length === 0) problems.push(`${at}: has no paths`);
   for (const key of keys) {
-    const name = key.startsWith(V1_PATH_PREFIX) ? key.slice(V1_PATH_PREFIX.length) : '';
+    const name = key.startsWith(pathPrefix) ? key.slice(pathPrefix.length) : '';
     if (!/^[^/]+$/.test(name)) {
-      problems.push(`${at}: path ${JSON.stringify(key)} is not ${V1_PATH_PREFIX}<file>`);
+      problems.push(`${at}: path ${JSON.stringify(key)} is not ${pathPrefix}<file>`);
     } else if (!present.has(name)) {
       problems.push(`${at}: path ${JSON.stringify(key)} names a file the copy does not hold`);
     }
@@ -281,12 +312,12 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
     }
   }
   if (present.includes(FROZEN_OPENAPI)) {
-    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), new Set(present)));
+    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), manifest.pathPrefix, new Set(present)));
   } else if (!manifest.sha256.has(FROZEN_OPENAPI)) {
     // A listed one that is gone is already reported above as missing.
     problems.push(
       `${WHERE}/${FROZEN_OPENAPI} is missing: a frozen copy carries the OpenAPI document that describes ` +
-        `it, emitted for ${V1_PATH_PREFIX}`,
+        `it, emitted for ${manifest.pathPrefix}`,
     );
   }
   if (problems.length > 0) {
@@ -309,29 +340,39 @@ function mapStrings(value: unknown, f: (s: string) => string): unknown {
   return value;
 }
 
-/** The raw-mirror URL `RAW_MIRROR_BASE` names on main, moved to `tag`. */
-function rawMirrorAt(tag: string): string {
-  const onMain = '/main/site/public/api/';
-  if (!RAW_MIRROR_BASE.endsWith(onMain)) {
-    throw new Error(`frozenOpenApi: RAW_MIRROR_BASE (${RAW_MIRROR_BASE}) no longer ends in ${onMain}`);
-  }
-  return `${RAW_MIRROR_BASE.slice(0, -onMain.length)}/${tag}/site/public/api/`;
+/** What a freeze is made with: the tag, and the values FROZEN.json records beside it. */
+export interface FrozenAt {
+  tag: string;
+  /** The raw-mirror URL the tag's openapi.json names. */
+  mirrorBase: string;
+  /** Where the copy is served, ending in `/api/v1/`. */
+  pathPrefix: string;
 }
 
 /**
  * The frozen copy's `openapi.json`, derived from `tagOpenApiText`, the tag's
- * `site/public/api/openapi.json`. Each `paths` key `/api/<name>` becomes `/api/v1/<name>`, and
- * the raw-mirror URL on main (`RAW_MIRROR_BASE`) becomes the same URL at `tag`, where the files
- * the copy was taken from are top-level. Nothing else changes, and the result is written as the
- * parser writes `openapi.json`: two-space JSON and a newline (`serializeApiFile`).
+ * `site/public/api/openapi.json`, with the values in `at`. Each `paths` key `<prefix><name>`
+ * becomes `<pathPrefix><name>`, where `<prefix>` is `pathPrefix` without its `v1/`, and every
+ * `mirrorBase` becomes the same URL at the tag, where the files the copy was taken from are
+ * top-level. Nothing else changes, and the result is written as the parser writes
+ * `openapi.json`: two-space JSON and a newline (`serializeApiFile`).
  *
- * The launch emits the copy's `openapi.json` with this, and `api:check-frozen` (frozen-api-tag.ts)
- * compares the committed one with it byte for byte, which ties its schemas, descriptions and
- * every URL in it to the tag. Throws on a document it cannot derive, naming the problem.
+ * The launch emits the copy's `openapi.json` with this, passing today's values
+ * (`{ tag, mirrorBase: RAW_MIRROR_BASE, pathPrefix: PATH_PREFIX + 'v1/' }`, from openapi.ts) and
+ * recording the same two in FROZEN.json. `api:check-frozen` (frozen-api-tag.ts) passes the
+ * recorded ones and compares the committed file with the result byte for byte, which ties its
+ * schemas, descriptions and every URL in it to the tag. Throws on a document it cannot derive,
+ * naming the problem, including one that never names `mirrorBase`.
  */
-export function frozenOpenApi(tagOpenApiText: string, tag: string): string {
+export function frozenOpenApi(tagOpenApiText: string, at: FrozenAt): string {
   const what = 'frozenOpenApi: the tag\'s openapi.json';
+  const { tag, mirrorBase, pathPrefix } = at;
   if (!FROZEN_TAG.test(tag)) throw new Error(`frozenOpenApi: ${JSON.stringify(tag)} is not a tag name (${FROZEN_TAG})`);
+  const valueProblems = recordedValueProblems(mirrorBase, pathPrefix);
+  if (valueProblems.length > 0) throw new Error(`frozenOpenApi: ${valueProblems.join('; ')}`);
+  const [, owner, repo] = MIRROR_BASE.exec(mirrorBase)!;
+  const onTag = `https://raw.githubusercontent.com/${owner}/${repo}/${tag}/site/public/api/`;
+  const sourcePrefix = pathPrefix.slice(0, -`${FROZEN_API_DIR}/`.length);
   let doc: unknown;
   try {
     doc = JSON.parse(tagOpenApiText);
@@ -342,16 +383,18 @@ export function frozenOpenApi(tagOpenApiText: string, tag: string): string {
   if (paths === null || typeof paths !== 'object' || Array.isArray(paths) || Object.keys(paths).length === 0) {
     throw new Error(`${what} has no paths`);
   }
-  const onTag = rawMirrorAt(tag);
-  const toTag = (str: string) => str.split(RAW_MIRROR_BASE).join(onTag);
+  if (!tagOpenApiText.includes(mirrorBase)) {
+    throw new Error(`${what} never names the mirror base ${mirrorBase}, so the recorded mirrorBase is not the one it was generated with`);
+  }
+  const toTag = (str: string) => str.split(mirrorBase).join(onTag);
   // Each item is mapped like the rest of the document; only its key is renamed.
   const moved: Array<[string, unknown]> = [];
   for (const [key, item] of Object.entries(paths)) {
-    const name = key.startsWith(PATH_PREFIX) ? key.slice(PATH_PREFIX.length) : '';
+    const name = key.startsWith(sourcePrefix) ? key.slice(sourcePrefix.length) : '';
     if (!/^[^/]+$/.test(name) || name === FROZEN_API_DIR) {
-      throw new Error(`${what} has the path ${JSON.stringify(key)}, which is not ${PATH_PREFIX}<file>`);
+      throw new Error(`${what} has the path ${JSON.stringify(key)}, which is not ${sourcePrefix}<file>`);
     }
-    moved.push([`${V1_PATH_PREFIX}${name}`, mapStrings(item, toTag)]);
+    moved.push([`${pathPrefix}${name}`, mapStrings(item, toTag)]);
   }
   const rewritten = mapStrings(doc, toTag) as Record<string, unknown>;
   rewritten.paths = Object.fromEntries(moved);

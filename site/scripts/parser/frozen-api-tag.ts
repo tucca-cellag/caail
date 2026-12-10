@@ -154,7 +154,8 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
     let expected: Buffer = tagged;
     if (rel === FROZEN_OPENAPI) {
       try {
-        expected = Buffer.from(frozenOpenApi(tagged.toString('utf-8'), tag), 'utf-8');
+        const at = { tag, mirrorBase: manifest.mirrorBase, pathPrefix: manifest.pathPrefix };
+        expected = Buffer.from(frozenOpenApi(tagged.toString('utf-8'), at), 'utf-8');
       } catch (err) {
         problems.push(`api/${FROZEN_API_DIR}/${rel}: ${(err as Error).message}`);
         continue;
