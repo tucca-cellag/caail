@@ -72,12 +72,12 @@ export function seedPapers(db: Db, model: PapersData, papersPath: string): void 
 /**
  * Seed the catalog entries of one type. `reserved` holds the id map's v1 ids (`reservedV1Ids`),
  * which no id may take: the seed skips the same reserved ids db:add's minter skips. That is what
- * the reservation promises. A bootstrap does not yet reproduce every id db:add mints in every file order:
- * with `sw:foo` reserved and `sw:foo-2` held by an entry named "Foo 2", db:add gives a new "Foo"
- * `sw:foo-3`, but if "Foo" is written above "Foo 2" the seed, minting in file order, gives it
- * `sw:foo-2` and its neighbour `sw:foo-2-2`. It has no default, so each caller
- * says which map it means: db:bootstrap passes the one it read, and a test passes an empty set
- * or its own fixture's map. A default would read this checkout's map whatever the caller seeds.
+ * the reservation promises. A bootstrap does not yet reproduce every id db:add mints in every
+ * file order: with `sw:foo` reserved and `sw:foo-2` held by an entry named "Foo 2", db:add gives
+ * a new "Foo" `sw:foo-3`, but if "Foo" is written above "Foo 2" the seed, minting in file order,
+ * gives it `sw:foo-2` and its neighbour `sw:foo-2-2`. It has no default, so each caller says
+ * which map it means: db:bootstrap passes the one it read, and a test passes an empty set or its
+ * own fixture's map. A default would read this checkout's map whatever the caller seeds.
  */
 export function seedCatalog(
   db: Db, entries: CatalogRaw[], type: 'software' | 'database', reserved: ReadonlySet<string>,
