@@ -1211,11 +1211,13 @@ function compactRows(json: string, key: string, rows: unknown[]): string {
  * Each name must be a bare file name, written straight into `apiDir`. Every name is checked
  * before the first write, so one that reaches into a subdirectory writes nothing at all: the
  * frozen copy of the v1 API lives in `apiDir/v1/` and nothing parse runs may touch it
- * (frozen-api.ts).
+ * (frozen-api.ts). The name `v1` is compared ignoring case, since on a case-insensitive
+ * filesystem `V1` is that directory.
  */
 export function writeAgentApi(files: ApiFile[], apiDir: string): void {
   for (const f of files) {
-    if (!/^[^/\\]+$/.test(f.name) || f.name === '.' || f.name === '..' || f.name === FROZEN_API_DIR) {
+    const frozen = f.name.toLowerCase() === FROZEN_API_DIR.toLowerCase();
+    if (!/^[^/\\]+$/.test(f.name) || f.name === '.' || f.name === '..' || frozen) {
       throw new Error(
         `writeAgentApi: ${JSON.stringify(f.name)} is not a top-level file name. The agent API writes ` +
           `only files directly in ${apiDir}, never into a subdirectory such as ${FROZEN_API_DIR}/.`,

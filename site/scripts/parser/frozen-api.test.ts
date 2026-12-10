@@ -615,7 +615,7 @@ describe('pnpm parse beside a frozen v1/', () => {
 });
 
 describe('writeAgentApi() writes only top-level files', () => {
-  it.each([['v1/index.json'], ['v1'], ['nested/papers.json'], ['../setup.md']])(
+  it.each([['v1/index.json'], ['v1'], ['V1'], ['nested/papers.json'], ['../setup.md']])(
     'refuses %s before writing anything',
     (name) => {
       const apiDir = join(tempRoot(), 'api');
