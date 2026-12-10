@@ -10,7 +10,9 @@
 import { z } from 'zod';
 
 import { CORPUS_DATE_FORMAT } from './corpus-date-format.js';
-import { ID_MAP_KINDS } from '../db/id-map-kinds.js';
+import { DOI_SHAPE } from './doi-relation.js';
+import { MOVED_KINDS } from '../db/id-map-kinds.js';
+import { ITEM_PREFIX, V1_ID } from '../db/item-ids.js';
 import {
   TOPIC_CONTENT_TYPES,
   TOPIC_TYPE_KEYS,
@@ -1286,23 +1288,48 @@ export const ApiTaxonomySchema = TaxonomyDataSchema.extend({
 }).strict();
 
 /**
- * One entry of the served id map (id-map-api.ts): an item id v1 served that no longer names a
- * current item, as `site/db/id-map.json` records it. The kinds are read from id-map-kinds.ts, the
- * list the id map's own schema uses. Every key is always present except `crossType`, which is
- * present, and true, only where the successor is of another type: `successor` is null on a
- * retired entry rather than absent, so a consumer reads one shape for every kind.
+ * A successor as the id map holds it (`MovedEntry` in id-map.ts): an item id of any type but a
+ * topic's, which `isItemId` reads as its prefix and a colon. Built from `ITEM_PREFIX`, whose
+ * prefixes are lowercase letters, so none needs escaping.
  */
-export const ApiIdMapItemSchema = z.strictObject({
-  kind: z.enum(ID_MAP_KINDS),
-  v1Id: z.string(),
-  doi: z.string().nullable(),
+const SUCCESSOR_ID = new RegExp(
+  `^(?:${Object.entries(ITEM_PREFIX).filter(([type]) => type !== 'topic').map(([, prefix]) => prefix).join('|')}):`,
+);
+
+/** The fields every kind of served id map entry carries, in the order it carries them. */
+const idMapItemFields = {
+  v1Id: z.string().regex(V1_ID),
+  doi: z.string().regex(DOI_SHAPE).nullable(),
   url: z.string().nullable(),
   title: z.string(),
   reason: z.string(),
   date: z.iso.date(),
-  successor: z.string().nullable(),
-  crossType: z.literal(true).optional(),
-});
+};
+
+/**
+ * One entry of the served id map (id-map-api.ts): an item id v1 served that no longer names a
+ * current item, as `site/db/id-map.json` records it. As in the id map's own schema, `kind` selects
+ * the shape: a retired entry's `successor` is null and it has no `crossType`; a renamed or
+ * duplicate entry names its successor, and carries `crossType`, true, only where the successor is
+ * of another type. `successor` is null on a retired entry rather than absent, so every other key
+ * is present on every kind. The moved kinds come from id-map-kinds.ts and the `v1Id` form from
+ * item-ids.ts, as the id map's schema reads them; the successor form is `SUCCESSOR_ID`, and the DOI
+ * form `DOI_SHAPE` (doi-relation.ts). None of those modules loads the DB layer, which id-map.ts
+ * does, so this module cannot import it, being loaded by site pages as well as by the parser.
+ */
+export const ApiIdMapItemSchema = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('retired'),
+    ...idMapItemFields,
+    successor: z.null(),
+  }),
+  z.strictObject({
+    kind: z.enum(MOVED_KINDS),
+    ...idMapItemFields,
+    successor: z.string().regex(SUCCESSOR_ID),
+    crossType: z.literal(true).optional(),
+  }),
+]);
 
 /** id-map.json: the item entries under `items`, a key of their own, with the note that explains them. */
 export const ApiIdMapSchema = z.strictObject({

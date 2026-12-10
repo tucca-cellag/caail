@@ -81,16 +81,11 @@ const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0
 export function buildIdMapApi(entries: readonly IdMapEntry[], corpusDate: string): z.infer<typeof ApiIdMapSchema> {
   const items: ApiIdMapItem[] = [...entries]
     .sort((a, b) => byCodeUnit(a.v1Id, b.v1Id))
-    .map((e) => ({
-      kind: e.kind,
-      v1Id: e.v1Id,
-      doi: e.doi,
-      url: e.url,
-      title: e.title,
-      reason: e.reason,
-      date: e.date,
-      successor: e.successor ?? null,
-      ...('crossType' in e && e.crossType === true ? { crossType: true as const } : {}),
-    }));
+    .map((e): ApiIdMapItem => {
+      const fields = { v1Id: e.v1Id, doi: e.doi, url: e.url, title: e.title, reason: e.reason, date: e.date };
+      return e.kind === 'retired'
+        ? { kind: e.kind, ...fields, successor: null }
+        : { kind: e.kind, ...fields, successor: e.successor, ...(e.crossType === true ? { crossType: true as const } : {}) };
+    });
   return { corpusDate, itemsNote: ID_MAP_ITEMS_NOTE, items };
 }

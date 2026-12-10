@@ -72,6 +72,10 @@ const entry = (raw: object): IdMapEntry => IdMapEntrySchema.parse(raw);
 /** In file order, which is not v1Id order. */
 const ENTRIES: IdMapEntry[] = [RAW.retiredTool, RAW.renamed, RAW.paper9, RAW.crossType, RAW.duplicate, RAW.paper10].map(entry);
 
+/** The served entry schema's variants, one per shape `kind` selects (one, untied, before it was a union). */
+const ITEM_VARIANTS: ReadonlyArray<{ shape: Record<string, unknown> }> =
+  'options' in ApiIdMapItemSchema ? (ApiIdMapItemSchema.options as never) : [ApiIdMapItemSchema as never];
+
 /** The keys every served entry carries, in the order it carries them, crossType aside. */
 const SERVED_KEYS = ['kind', 'v1Id', 'doi', 'url', 'title', 'reason', 'date', 'successor'];
 
@@ -124,7 +128,69 @@ describe('the served id map', () => {
   });
 
   it('allows exactly the kinds the id map has', () => {
-    expect(ApiIdMapItemSchema?.shape.kind.options).toEqual([...ID_MAP_KINDS]);
+    const sample = (kind: string) => ({ ...RAW.retiredTool, kind, successor: kind === 'retired' ? null : 'sw:fixture-new' });
+    for (const k of ID_MAP_KINDS) expect(ApiIdMapItemSchema.safeParse(sample(k)).success, k).toBe(true);
+    expect(ApiIdMapItemSchema.safeParse(sample('archived')).success).toBe(false);
+    expect(ITEM_VARIANTS.length, 'one variant for retired, one for the moved kinds').toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A2. The entry's shape, as the id map's own schema holds it
+// ---------------------------------------------------------------------------
+
+describe('the served entry shape', () => {
+  const base = { v1Id: 'sw:fixture-gone', doi: null, url: null, title: 'Fixture', reason: 'Made-up reason.', date: '2026-01-15' };
+  const bodyOf = (item: object) => ({ corpusDate: DATE, itemsNote: ID_MAP_ITEMS_NOTE, items: [item] });
+
+  const BAD: Array<[string, object]> = [
+    ['a renamed entry with a null successor', { kind: 'renamed', ...base, successor: null }],
+    ['a duplicate entry with a null successor', { kind: 'duplicate', ...base, successor: null }],
+    ['a retired entry with a successor', { kind: 'retired', ...base, successor: 'sw:fixture-new' }],
+    ['a retired entry with crossType', { kind: 'retired', ...base, successor: null, crossType: true }],
+    ['a v1Id that is not an id v1 served', { kind: 'retired', ...base, v1Id: 'topic:fixture', successor: null }],
+    ['a successor that is not an item id', { kind: 'renamed', ...base, successor: 'fixture-new' }],
+    ['a topic successor', { kind: 'renamed', ...base, successor: 'topic:fixture' }],
+    ['a DOI written as a link', { kind: 'retired', ...base, doi: 'https://doi.org/10.1000/fixture', successor: null }],
+  ];
+
+  it.each(BAD)('refuses %s, in the zod schema and in the published one', (_name, item) => {
+    expect(ApiIdMapItemSchema.safeParse(item).success).toBe(false);
+    expect(() => assertValid(ID_MAP_API_FILE, bodyOf(item))).toThrow(/id-map\.json does not match its published schema/);
+  });
+
+  const V1_IDS = ['sw:fixture-a', 'db:fixture-a-b', 'ds:fixture-a', 'report:fixture-a', 'paper:9', 'paper:09', 'paper:0',
+    'topic:fixture-a', 'SW:fixture-a', 'sw:Fixture', 'sw:fixture--a', 'sw:', 'fixture-a'];
+  const SUCCESSORS = ['sw:fixture-b', 'ds:fixture-b', 'paper:3', 'report:fixture-b', 'ds:', 'topic:fixture-b', 'fixture-b', 'SW:fixture-b'];
+  const DOIS = [null, '10.1000/fixture', '10.1000.1/fixture', 'https://doi.org/10.1000/fixture', '10.1000/Fixture', 'fixture'];
+
+  it('serves, and the published schema accepts, every entry the id map accepts', () => {
+    let accepted = 0;
+    for (const kind of ID_MAP_KINDS) for (const v1Id of V1_IDS) for (const successor of SUCCESSORS) for (const doi of DOIS) {
+      const raw = kind === 'retired' ? { kind, ...base, v1Id, doi } : { kind, ...base, v1Id, doi, successor };
+      const parsed = IdMapEntrySchema.safeParse(raw);
+      if (!parsed.success) continue;
+      accepted += 1;
+      const served = buildIdMapApi([parsed.data], DATE);
+      const item = served.items[0]!;
+      expect(ApiIdMapItemSchema.safeParse(item).success, JSON.stringify(item)).toBe(true);
+      expect(() => assertValid(ID_MAP_API_FILE, served), JSON.stringify(item)).not.toThrow();
+    }
+    expect(accepted, 'the corpus reaches entries the id map accepts').toBeGreaterThan(50);
+  });
+
+  it('refuses a v1Id or a successor exactly where the id map refuses it', () => {
+    for (const v1Id of V1_IDS) {
+      const raw = { kind: 'retired', ...base, v1Id };
+      expect(ApiIdMapItemSchema.safeParse({ ...raw, successor: null }).success, v1Id).toBe(IdMapEntrySchema.safeParse(raw).success);
+    }
+    for (const successor of SUCCESSORS) {
+      const raw = { kind: 'renamed', ...base, successor };
+      expect(ApiIdMapItemSchema.safeParse(raw).success, successor).toBe(IdMapEntrySchema.safeParse(raw).success);
+    }
+    // Both directions reached, so agreement is not agreement over all-accept or all-refuse.
+    expect(V1_IDS.filter((v) => IdMapEntrySchema.safeParse({ kind: 'retired', ...base, v1Id: v }).success).length).toBeGreaterThan(0);
+    expect(V1_IDS.filter((v) => !IdMapEntrySchema.safeParse({ kind: 'retired', ...base, v1Id: v }).success).length).toBeGreaterThan(0);
   });
 });
 
@@ -222,7 +288,7 @@ describe('what the id map tells a reader', () => {
 
   it.each(Object.entries(texts))('%s backticks only keys the file serves, and the kinds', (_name, text) => {
     const served = new Set<string>([
-      ...Object.keys(ApiIdMapSchema?.shape ?? {}), ...Object.keys(ApiIdMapItemSchema?.shape ?? {}), ...ID_MAP_KINDS,
+      ...Object.keys(ApiIdMapSchema?.shape ?? {}), ...ITEM_VARIANTS.flatMap((v) => Object.keys(v.shape)), ...ID_MAP_KINDS,
     ]);
     const ticked = [...text.matchAll(/`([A-Za-z0-9]+)`/g)].map((m) => m[1]!);
     expect(ticked.length).toBeGreaterThan(0);
