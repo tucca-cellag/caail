@@ -1,6 +1,7 @@
 # The frozen copy of the v1 agent API is checked against the sha256 of each file's bytes
 # (site/scripts/parser/frozen-api.ts). Anything that rewrites a file on checkout would change
 # those bytes: line-ending conversion (core.autocrlf), a clean/smudge filter, $Id$ expansion
-# and re-encoding. Each is turned off for everything under it, whatever another attributes
-# file sets.
+# and re-encoding. Each is turned off for everything under it. This file outranks the global
+# and system attributes files (core.attributesFile, $(prefix)/etc/gitattributes), but a
+# clone's own .git/info/attributes outranks it.
 site/public/api/v1/** -text -filter -ident -working-tree-encoding
