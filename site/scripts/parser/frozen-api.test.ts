@@ -33,14 +33,15 @@ import {
   FROZEN_MANIFEST,
   FROZEN_TAG,
   describeFrozenApi,
+  frozenOpenApi,
   verifyFrozenApi,
 } from './frozen-api.js';
-import { writeAgentApi } from './agent-api.js';
+import { serializeApiFile, writeAgentApi } from './agent-api.js';
 import { checkFrozenApiTag, runCli } from './frozen-api-tag.js';
 import { parse as parseYaml } from 'yaml';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
-import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX } from './openapi.js';
+import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX, RAW_MIRROR_BASE } from './openapi.js';
 import { REPO_ROOT } from '../db/lib.js';
 import { SITE_ORIGIN } from '../../src/content/site-config.ts';
 
@@ -519,6 +520,96 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
     const message = messageFor(today);
     expect(message).toContain('api/v1/openapi.json: path "/api/index.json" is not under /api/v1/');
     expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
+  });
+});
+
+describe('frozenOpenApi(): the tag\'s openapi.json, rewritten for /api/v1/', () => {
+  /** A document as the generator writes it: paths under /api/, the raw mirror on main. */
+  const tagDoc = {
+    openapi: '3.1.0',
+    info: { title: 'fixture', description: `Mirrored at ${RAW_MIRROR_BASE}, by filename.` },
+    'x-corpus-date': '2000-01-01',
+    paths: {
+      '/api/index.json': { get: { description: 'The manifest.' } },
+      '/api/papers.json': { get: { description: 'Papers.' } },
+    },
+    components: { schemas: { Manifest: { type: 'object' } } },
+  };
+
+  it('moves each path under /api/v1/ and points the mirror at the tag, changing nothing else', () => {
+    const expected = {
+      ...tagDoc,
+      info: {
+        ...tagDoc.info,
+        description: 'Mirrored at https://raw.githubusercontent.com/tucca-cellag/caail/v1.1.0/site/public/api/, by filename.',
+      },
+      paths: {
+        '/api/v1/index.json': tagDoc.paths['/api/index.json'],
+        '/api/v1/papers.json': tagDoc.paths['/api/papers.json'],
+      },
+    };
+    expect(frozenOpenApi(JSON.stringify(tagDoc, null, 2) + '\n', 'v1.1.0')).toBe(JSON.stringify(expected, null, 2) + '\n');
+  });
+
+  it('writes the document as the parser writes openapi.json', () => {
+    const out = frozenOpenApi(JSON.stringify(tagDoc), 'v1.1.0');
+    expect(out).toBe(serializeApiFile(OPENAPI_FILE, JSON.parse(out)));
+  });
+
+  it.each([
+    ['a path in a subdirectory', { '/api/sub/papers.json': {} }, '"/api/sub/papers.json"'],
+    ['a path outside /api/', { '/papers.json': {} }, '"/papers.json"'],
+    ['a path already under /api/v1/', { '/api/v1/papers.json': {} }, '"/api/v1/papers.json"'],
+  ])('refuses %s, naming it', (_what, paths, named) => {
+    expect(() => frozenOpenApi(JSON.stringify({ ...tagDoc, paths }), 'v1.1.0')).toThrow(named);
+  });
+
+  it('refuses a document with no paths, one that is not JSON, and a tag the rule refuses', () => {
+    expect(() => frozenOpenApi(JSON.stringify({ openapi: '3.1.0' }), 'v1.1.0')).toThrow(/has no paths/);
+    expect(() => frozenOpenApi('{ "openapi": ', 'v1.1.0')).toThrow(/is not valid JSON/);
+    expect(() => frozenOpenApi(JSON.stringify(tagDoc), 'api/v1')).toThrow(/is not a tag name/);
+  });
+
+  describe("on today's site/public/api/openapi.json", () => {
+    const today = readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'openapi.json'), 'utf-8');
+    const frozen = frozenOpenApi(today, 'v1.1.0');
+    const doc = JSON.parse(frozen) as { paths: Record<string, unknown> };
+    /** Every string in a parsed JSON value, object keys included. */
+    const strings = (v: unknown): string[] =>
+      typeof v === 'string'
+        ? [v]
+        : Array.isArray(v)
+          ? v.flatMap(strings)
+          : v !== null && typeof v === 'object'
+            ? Object.entries(v).flatMap(([k, x]) => [k, ...strings(x)])
+            : [];
+    const all = strings(doc);
+
+    it('changes only the path keys and the mirror URL', () => {
+      const keys = Object.keys((JSON.parse(today) as { paths: object }).paths);
+      expect(today.split('"/api/').length - 1, 'each "/api/ is a path key').toBe(keys.length);
+      expect(today.split(RAW_MIRROR_BASE).length - 1, 'the mirror URL').toBe(1);
+      const expected = today
+        .split('"/api/')
+        .join('"/api/v1/')
+        .replace(RAW_MIRROR_BASE, 'https://raw.githubusercontent.com/tucca-cellag/caail/v1.1.0/site/public/api/');
+      expect(frozen).toBe(expected);
+    });
+
+    it('leaves no path key outside /api/v1/', () => {
+      expect(Object.keys(doc.paths).filter((k) => !k.startsWith(`${PATH_PREFIX}v1/`))).toEqual([]);
+    });
+
+    it('leaves no URL to the v2 files on main', () => {
+      expect(all.filter((s) => /raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/main\//.test(s))).toEqual([]);
+      expect(all.filter((s) => /\/main\/site\/public\/api/.test(s))).toEqual([]);
+    });
+
+    it('leaves no site URL, absolute or relative, to a file under /api/ outside /api/v1/', () => {
+      const origin = SITE_ORIGIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(all.filter((s) => new RegExp(`${origin}/+api/(?!v1/)`, 'i').test(s))).toEqual([]);
+      expect(all.filter((s) => /(^|[^\w/.])\/api\/(?!v1\/)[\w.-]+\.json/.test(s))).toEqual([]);
+    });
   });
 });
 

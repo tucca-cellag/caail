@@ -44,6 +44,7 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { SITE_ORIGIN } from '../../src/content/site-config.ts';
+import { PATH_PREFIX, RAW_MIRROR_BASE } from './openapi.js';
 
 /** The frozen copy's directory under the agent API's. */
 export const FROZEN_API_DIR = 'v1';
@@ -321,6 +322,63 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
     );
   }
   return { status: 'verified', tag: manifest.tag, removeOn: manifest.removeOn, files: present.length };
+}
+
+/** A parsed JSON value with every string `f` maps, keys left alone, key order kept. */
+function mapStrings(value: unknown, f: (s: string) => string): unknown {
+  if (typeof value === 'string') return f(value);
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, f));
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, mapStrings(v, f)]));
+  }
+  return value;
+}
+
+/** The raw-mirror URL `RAW_MIRROR_BASE` names on main, moved to `tag`. */
+function rawMirrorAt(tag: string): string {
+  const onMain = '/main/site/public/api/';
+  if (!RAW_MIRROR_BASE.endsWith(onMain)) {
+    throw new Error(`frozenOpenApi: RAW_MIRROR_BASE (${RAW_MIRROR_BASE}) no longer ends in ${onMain}`);
+  }
+  return `${RAW_MIRROR_BASE.slice(0, -onMain.length)}/${tag}/site/public/api/`;
+}
+
+/**
+ * The frozen copy's `openapi.json`, derived from `tagOpenApiText`, the tag's
+ * `site/public/api/openapi.json`. Each `paths` key `/api/<name>` becomes `/api/v1/<name>`, and
+ * the raw-mirror URL on main (`RAW_MIRROR_BASE`) becomes the same URL at `tag`, where the files
+ * the copy was taken from are top-level. Nothing else changes, and the result is written as the
+ * parser writes `openapi.json`: two-space JSON and a newline (`serializeApiFile`).
+ *
+ * The launch emits the copy's `openapi.json` with this, and `api:check-frozen` (frozen-api-tag.ts)
+ * compares the committed one with it byte for byte, which ties its schemas, descriptions and
+ * every URL in it to the tag. Throws on a document it cannot derive, naming the problem.
+ */
+export function frozenOpenApi(tagOpenApiText: string, tag: string): string {
+  const what = 'frozenOpenApi: the tag\'s openapi.json';
+  if (!FROZEN_TAG.test(tag)) throw new Error(`frozenOpenApi: ${JSON.stringify(tag)} is not a tag name (${FROZEN_TAG})`);
+  let doc: unknown;
+  try {
+    doc = JSON.parse(tagOpenApiText);
+  } catch (err) {
+    throw new Error(`${what} is not valid JSON: ${(err as Error).message}`);
+  }
+  const paths = (doc as { paths?: unknown } | null)?.paths;
+  if (paths === null || typeof paths !== 'object' || Array.isArray(paths) || Object.keys(paths).length === 0) {
+    throw new Error(`${what} has no paths`);
+  }
+  const moved: Array<[string, unknown]> = [];
+  for (const [key, item] of Object.entries(paths)) {
+    const name = key.startsWith(PATH_PREFIX) ? key.slice(PATH_PREFIX.length) : '';
+    if (!/^[^/]+$/.test(name) || name === FROZEN_API_DIR) {
+      throw new Error(`${what} has the path ${JSON.stringify(key)}, which is not ${PATH_PREFIX}<file>`);
+    }
+    moved.push([`${V1_PATH_PREFIX}${name}`, item]);
+  }
+  const onTag = rawMirrorAt(tag);
+  const rewritten = mapStrings(doc, (str) => str.split(RAW_MIRROR_BASE).join(onTag)) as Record<string, unknown>;
+  rewritten.paths = Object.fromEntries(moved);
+  return JSON.stringify(rewritten, null, 2) + '\n';
 }
 
 /** The line parse prints about the frozen copy, or null when there is none to report. */
