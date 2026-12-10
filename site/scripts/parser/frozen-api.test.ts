@@ -598,6 +598,30 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     );
   });
 
+  it('fails on a copy of 2 of the 12 files the tag holds, naming each one left out', () => {
+    const atTag = Object.fromEntries(V2_FILES.map((n) => [n, `{"fixture":"${n} at the tag"}\n`]));
+    const kept = ['index.json', 'matrix.json'];
+    const { root } = taggedRepo({
+      atTag,
+      frozen: { ...Object.fromEntries(kept.map((n) => [n, atTag[n]!])), 'openapi.json': v1Openapi(kept) },
+    });
+    const message = errorOf(() => checkFrozenApiTag(root));
+    const left = V2_FILES.filter((n) => !kept.includes(n) && n !== 'openapi.json');
+    expect(left.length).toBe(9);
+    for (const n of left) {
+      expect(message).toContain(`api/v1/${n}: missing from the copy, though site/public/api/${n} is at tag ${FAKE_TAG}`);
+    }
+    for (const n of [...kept, 'openapi.json']) expect(message).not.toContain(`api/v1/${n}:`);
+  });
+
+  it('passes a copy that leaves out a file in a subdirectory at the tag', () => {
+    const { 'nested/deep.json': _nested, 'openapi.json': _v2, ...topLevel } = AT_TAG;
+    const { root } = taggedRepo({
+      frozen: { ...topLevel, 'openapi.json': v1Openapi(Object.keys(topLevel)) },
+    });
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 2 });
+  });
+
   it('fails on a listed file the tag does not hold', () => {
     const { root } = taggedRepo({
       frozen: {

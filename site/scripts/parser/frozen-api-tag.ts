@@ -9,7 +9,9 @@
  * pasted into FROZEN.json passes parse. This runs the same check, then compares every listed
  * file, byte for byte, with the same path under `site/public/api/` at the manifest's tag, read
  * with `git cat-file blob`. `openapi.json` is not compared: it is emitted once for `/api/v1/`
- * rather than copied, and parse checks what it may say.
+ * rather than copied, and parse checks what it may say. And the copy must be whole: every file
+ * directly in `site/public/api/` at the tag must be in the manifest. Files in a subdirectory
+ * there are not required.
  *
  * It fails closed. A tag this clone cannot resolve under `refs/tags/`, a branch of the same
  * name included, or a directory that is not a git repository, fails rather than passes, so
@@ -50,6 +52,20 @@ const git = (repo: string, args: string[]): Buffer =>
     env: gitEnv(),
     maxBuffer: Number.POSITIVE_INFINITY,
   });
+
+/** The names of the files directly in `site/public/api/` at `commit`, subdirectories aside. */
+function topLevelFilesAt(repo: string, commit: string): string[] {
+  const listing = git(repo, ['ls-tree', '-z', commit, '--', `${API_REL}/`]).toString('utf-8');
+  return listing
+    .split('\0')
+    .filter(Boolean)
+    .flatMap((entry) => {
+      // `<mode> <type> <object>\t<path>`
+      const [meta, path] = entry.split('\t') as [string, string];
+      return meta.split(' ')[1] === 'blob' ? [path.slice(API_REL.length + 1)] : [];
+    })
+    .sort();
+}
 
 /** The commit `refs/tags/<tag>` names, or a thrown error naming the tag and what git said. */
 function tagCommit(repo: string, tag: string): string {
@@ -104,6 +120,11 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
     const tagged = git(repoRoot, ['cat-file', 'blob', `${commit}:${atTag}`]);
     if (!tagged.equals(readFileSync(join(apiDir, FROZEN_API_DIR, rel)))) {
       problems.push(`api/${FROZEN_API_DIR}/${rel}: differs from ${atTag} at tag ${tag}`);
+    }
+  }
+  for (const name of topLevelFilesAt(repoRoot, commit)) {
+    if (!manifest.sha256.has(name)) {
+      problems.push(`api/${FROZEN_API_DIR}/${name}: missing from the copy, though ${API_REL}/${name} is at tag ${tag}`);
     }
   }
   if (problems.length > 0) {
