@@ -5,7 +5,7 @@
  * namespaced id, and does the correct inserts (paper -> items + papers + matrix_cells;
  * software/database -> items + catalog; dataset -> items + dataset_rows), plus optional
  * topic tags. `removeItem` deletes an item and all its dependent rows (a paper's id is
- * retired, never reused — matrix + external bookmarks depend on it). DB mutation, apart from
+ * retired, never reused: matrix + external bookmarks depend on it). DB mutation, apart from
  * one read: `addItem` reads the id map under its repo root, whose v1 ids no new id may take.
  * The db:add / db:remove CLIs follow these with `checkAndRegenerate` (regenerate.ts), which
  * checks, emits, then exports. Every error thrown here on purpose is a `RefusalError`, which
