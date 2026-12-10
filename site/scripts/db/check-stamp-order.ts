@@ -103,8 +103,8 @@ export function stampOrderProblem(base: CorpusStamp | null, head: CorpusStamp, d
   const repairsFutureBase = base !== null && base.date > days.baseDay && head.date >= days.baseDay;
   if (base !== null && head.sha256 === base.sha256 && !repairsFutureBase) {
     return (
-      `the NDJSON is unchanged from the tree this lands on, whose stamp is dated ${base.date}, but this stamp is ` +
-      `dated ${head.date}. A corpus edited and then put back is the same corpus, so it keeps that stamp: restore it ` +
+      `the NDJSON and id map are unchanged from the tree this lands on, whose stamp is dated ${base.date}, but this ` +
+      `stamp is dated ${head.date}. A corpus edited and then put back is the same corpus, so it keeps that stamp: restore it ` +
       `(for a pull request, git checkout origin/main -- ${STAMP_PATH}), run pnpm --dir site parse, and commit both`
     );
   }
