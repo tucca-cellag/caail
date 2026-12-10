@@ -13,8 +13,9 @@
  * records, not that the manifest records what the tag holds: a hand edit with its new hash
  * pasted into FROZEN.json passes parse. This runs the same check, then compares every listed
  * file, byte for byte, with the same path under `site/public/api/` at the manifest's tag, read
- * with `git cat-file blob`. `openapi.json` is not compared: it is emitted once for `/api/v1/`
- * rather than copied, and parse checks what it may say. And the copy must be whole: every file
+ * with `git cat-file blob`. `openapi.json` is not a byte copy: it is compared, byte for byte,
+ * with `frozenOpenApi` of the tag's `site/public/api/openapi.json`, which ties its schemas,
+ * descriptions and every URL in it to the tag. And the copy must be whole: every file
  * directly in `site/public/api/` at the tag must be in the manifest. Files in a subdirectory
  * there are not required. Every entry under `site/public/api/` at the tag, at any depth, must be
  * a regular file (mode 100644 or 100755): a symbolic link's blob is its target's name, so a
@@ -30,7 +31,14 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { FROZEN_API_DIR, FROZEN_MANIFEST, FROZEN_OPENAPI, readFrozenManifest, verifyFrozenApi } from './frozen-api.js';
+import {
+  FROZEN_API_DIR,
+  FROZEN_MANIFEST,
+  FROZEN_OPENAPI,
+  frozenOpenApi,
+  readFrozenManifest,
+  verifyFrozenApi,
+} from './frozen-api.js';
 import { REPO_ROOT, runsAsMain } from '../db/lib.js';
 
 const LABEL = 'api:check-frozen';
@@ -40,7 +48,7 @@ const API_REL = 'site/public/api';
 /** What the comparison found: no frozen copy, or one whose every copied file is the tag's. */
 export type FrozenTagResult =
   | { status: 'absent' }
-  | { status: 'matches'; tag: string; compared: number; skipped: string[] };
+  | { status: 'matches'; tag: string; compared: number };
 
 /** The environment git runs in: no repository inherited from a hook. */
 function gitEnv(): NodeJS.ProcessEnv {
@@ -111,13 +119,8 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
   const commit = tagCommit(repoRoot, tag);
 
   const problems: string[] = [];
-  const skipped: string[] = [];
   let compared = 0;
   for (const rel of [...manifest.sha256.keys()].sort()) {
-    if (rel === FROZEN_OPENAPI) {
-      skipped.push(rel);
-      continue;
-    }
     compared += 1;
     const atTag = `${API_REL}/${rel}`;
     let type = '';
@@ -131,8 +134,20 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
       continue;
     }
     const tagged = git(repoRoot, ['cat-file', 'blob', `${commit}:${atTag}`]);
-    if (!tagged.equals(readFileSync(join(apiDir, FROZEN_API_DIR, rel)))) {
-      problems.push(`api/${FROZEN_API_DIR}/${rel}: differs from ${atTag} at tag ${tag}`);
+    let expected: Buffer = tagged;
+    if (rel === FROZEN_OPENAPI) {
+      try {
+        expected = Buffer.from(frozenOpenApi(tagged.toString('utf-8'), tag), 'utf-8');
+      } catch (err) {
+        problems.push(`api/${FROZEN_API_DIR}/${rel}: ${(err as Error).message}`);
+        continue;
+      }
+    }
+    if (!expected.equals(readFileSync(join(apiDir, FROZEN_API_DIR, rel)))) {
+      problems.push(
+        `api/${FROZEN_API_DIR}/${rel}: differs from ${atTag} at tag ${tag}` +
+          (rel === FROZEN_OPENAPI ? `, rewritten for /api/${FROZEN_API_DIR}/ (frozenOpenApi)` : ''),
+      );
     }
   }
   for (const { mode, rel } of entriesAt(repoRoot, commit)) {
@@ -146,10 +161,11 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
     throw new Error(
       `the frozen v1 API is not what tag ${tag} holds: ${problems.join('; ')}. Every file but ` +
         `${FROZEN_OPENAPI} is a byte copy of ${API_REL}/<file> at the tag; restore one with ` +
-        `git cat-file blob ${tag}:${API_REL}/<file> > ${API_REL}/${FROZEN_API_DIR}/<file>.`,
+        `git cat-file blob ${tag}:${API_REL}/<file> > ${API_REL}/${FROZEN_API_DIR}/<file>. ` +
+        `${FROZEN_OPENAPI} is frozenOpenApi (frozen-api.ts) of the tag's.`,
     );
   }
-  return { status: 'matches', tag, compared, skipped };
+  return { status: 'matches', tag, compared };
 }
 
 /**
@@ -173,15 +189,11 @@ export function runCli(argv: string[], repoRoot: string): { code: number; stdout
         stderr: '',
       };
     }
-    const skipped =
-      result.skipped.length > 0
-        ? `; ${result.skipped.join(', ')} is emitted for /api/${FROZEN_API_DIR}/ rather than copied, so it was not compared`
-        : '';
     return {
       code: 0,
       stdout:
         `${LABEL}: ${result.compared} files under ${API_REL}/${FROZEN_API_DIR}/ are byte for byte ` +
-        `${API_REL}/ at tag ${result.tag}${skipped}.\n`,
+        `${API_REL}/ at tag ${result.tag}, ${FROZEN_OPENAPI} as rewritten for /api/${FROZEN_API_DIR}/.\n`,
       stderr: '',
     };
   } catch (err) {

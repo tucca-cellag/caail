@@ -623,14 +623,29 @@ describe('the frozen copy is checked out byte for byte', () => {
 
 describe('checkFrozenApiTag(): the frozen copy against the tag it was copied from', () => {
   /** The v2 files as the tag holds them, at site/public/api/ in the scratch repository. */
+  /** The tag's openapi.json as the generator writes it: paths under /api/, the mirror on main. */
+  const TAG_OPENAPI_DOC = {
+    openapi: '3.1.0',
+    info: { title: 'fixture', description: `Mirrored at ${RAW_MIRROR_BASE}, by filename.` },
+    paths: { '/api/index.json': { get: { responses: { '200': { $ref: '#/components/schemas/Manifest' } } } } },
+    components: { schemas: { Manifest: { type: 'object' } } },
+  };
   const AT_TAG: Record<string, string> = {
     'index.json': '{"fixture":"the manifest at the tag"}\n',
     'papers.json': '{"fixture":"papers at the tag"}\n',
     'nested/deep.json': '{"fixture":"a nested file at the tag"}\n',
-    'openapi.json': '{"paths":{"/api/index.json":{}}}\n',
+    'openapi.json': JSON.stringify(TAG_OPENAPI_DOC, null, 2) + '\n',
   };
-  /** The frozen openapi.json, emitted for /api/v1/ rather than copied. */
-  const EMITTED_OPENAPI = '{"paths":{"/api/v1/index.json":{}}}\n';
+  /** The frozen openapi.json: the tag's, rewritten for /api/v1/ and the tag, written out by hand. */
+  const EMITTED_DOC = {
+    ...TAG_OPENAPI_DOC,
+    info: {
+      ...TAG_OPENAPI_DOC.info,
+      description: `Mirrored at https://raw.githubusercontent.com/tucca-cellag/caail/${FAKE_TAG}/site/public/api/, by filename.`,
+    },
+    paths: { '/api/v1/index.json': TAG_OPENAPI_DOC.paths['/api/index.json'] },
+  };
+  const EMITTED_OPENAPI = JSON.stringify(EMITTED_DOC, null, 2) + '\n';
 
   /**
    * A scratch repository whose commit tagged `tagName` holds AT_TAG under site/public/api/, with
@@ -673,20 +688,42 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     writeFileSync(join(v1, 'FROZEN.json'), JSON.stringify({ ...m, tag }, null, 2) + '\n');
   }
 
-  it('passes when every copied file is byte for byte the file at the tag, openapi.json aside', () => {
+  it("passes when every file is the tag's byte for byte, and openapi.json is its derivation", () => {
     const { root } = taggedRepo();
-    expect(checkFrozenApiTag(root)).toEqual({
-      status: 'matches',
-      tag: FAKE_TAG,
-      compared: 3,
-      skipped: ['openapi.json'],
-    });
+    expect(EMITTED_OPENAPI).toBe(frozenOpenApi(AT_TAG['openapi.json']!, FAKE_TAG));
+    expect(checkFrozenApiTag(root)).toEqual({ status: 'matches', tag: FAKE_TAG, compared: 4 });
+  });
+
+  it('fails on an openapi.json whose schema was edited and its hash pasted into FROZEN.json', () => {
+    const { root, apiDir, v1 } = taggedRepo();
+    const edited = JSON.stringify({ ...EMITTED_DOC, components: { schemas: { Manifest: { type: 'array' } } } }, null, 2) + '\n';
+    writeFileSync(join(v1, 'openapi.json'), edited);
+    const m = JSON.parse(readFileSync(join(v1, 'FROZEN.json'), 'utf-8'));
+    m.sha256['openapi.json'] = sha256(edited);
+    writeFileSync(join(v1, 'FROZEN.json'), JSON.stringify(m, null, 2) + '\n');
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified' });
+    expect(() => checkFrozenApiTag(root)).toThrow(
+      `api/v1/openapi.json: differs from site/public/api/openapi.json at tag ${FAKE_TAG}, rewritten for /api/v1/`,
+    );
+  });
+
+  it('fails on a tag with no openapi.json, and on one it cannot derive', () => {
+    const { 'openapi.json': _doc, ...noDoc } = AT_TAG;
+    const { 'nested/deep.json': _n, ...copied } = noDoc;
+    const without = taggedRepo({ atTag: noDoc, frozen: { ...copied, 'nested/deep.json': AT_TAG['nested/deep.json']!, 'openapi.json': EMITTED_OPENAPI } });
+    expect(() => checkFrozenApiTag(without.root)).toThrow(
+      `api/v1/openapi.json: site/public/api/openapi.json is not at tag ${FAKE_TAG}`,
+    );
+    const underivable = taggedRepo({ atTag: { ...AT_TAG, 'openapi.json': '{"fixture":"no paths"}\n' } });
+    expect(() => checkFrozenApiTag(underivable.root)).toThrow(
+      "api/v1/openapi.json: frozenOpenApi: the tag's openapi.json has no paths",
+    );
   });
 
   it('compares a file over 1 MiB', () => {
     const big = '{"pad":"' + 'x'.repeat(1_100_000) + '"}\n';
     const { root } = taggedRepo({ atTag: { ...AT_TAG, 'big.json': big } });
-    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 4 });
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 5 });
   });
 
   it('prints the validated tag for the workflow to fetch, and nothing when there is no copy', () => {
@@ -720,7 +757,7 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
 
   it('passes with an annotated tag', () => {
     const { root } = taggedRepo({ annotated: true });
-    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 3 });
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 4 });
   });
 
   it('does nothing when v1/ is absent, even outside a git repository', () => {
@@ -742,10 +779,11 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
 
   it('fails on a copy of 2 of the 12 files the tag holds, naming each one left out', () => {
     const atTag = Object.fromEntries(V2_FILES.map((n) => [n, `{"fixture":"${n} at the tag"}\n`]));
+    atTag['openapi.json'] = AT_TAG['openapi.json']!;
     const kept = ['index.json', 'matrix.json'];
     const { root } = taggedRepo({
       atTag,
-      frozen: { ...Object.fromEntries(kept.map((n) => [n, atTag[n]!])), 'openapi.json': v1Openapi(kept) },
+      frozen: { ...Object.fromEntries(kept.map((n) => [n, atTag[n]!])), 'openapi.json': EMITTED_OPENAPI },
     });
     const message = errorOf(() => checkFrozenApiTag(root));
     const left = V2_FILES.filter((n) => !kept.includes(n) && n !== 'openapi.json');
@@ -759,9 +797,9 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
   it('passes a copy that leaves out a file in a subdirectory at the tag', () => {
     const { 'nested/deep.json': _nested, 'openapi.json': _v2, ...topLevel } = AT_TAG;
     const { root } = taggedRepo({
-      frozen: { ...topLevel, 'openapi.json': v1Openapi(Object.keys(topLevel)) },
+      frozen: { ...topLevel, 'openapi.json': EMITTED_OPENAPI },
     });
-    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 2 });
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 3 });
   });
 
   it('fails on a listed file the tag does not hold', () => {

@@ -25,8 +25,8 @@
  *
  * The hashes show that the files are what FROZEN.json records, not that FROZEN.json records
  * what the tag holds: a hand edit with its new hash pasted in passes them. `api:check-frozen`
- * (frozen-api-tag.ts) compares the copied files with the tag, and runs in CI rather than
- * here, since it needs git and the tag and the deploy runs parse.
+ * (frozen-api-tag.ts) compares every file with the tag, `openapi.json` with its derivation,
+ * and runs in CI rather than here, since it needs git and the tag and the deploy runs parse.
  *
  * `removeOn` is recorded and never compared with today. The Pages deploy runs parse, so a
  * check that failed once that date had passed would take the site down on a calendar
