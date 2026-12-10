@@ -17,6 +17,11 @@
  * its bytes, and every listed file must be there. Any difference fails parse, naming each
  * file. A `v1/` that does not exist passes, and the check says nothing.
  *
+ * `v1/openapi.json` is the one file that is not a byte copy: it is emitted once, describing
+ * the v1 files where they are served. So every one of its `paths` must be under `/api/v1/`,
+ * no string in it may name `/main/site/public/api/` (the v2 files), and a raw-mirror URL must
+ * name the manifest's tag. A byte copy of the v2 document would send a v1 client to v2 files.
+ *
  * `removeOn` is recorded and never compared with today. The Pages deploy runs parse, so a
  * check that failed once that date had passed would take the site down on a calendar
  * day. Removing the copy is a deliberate commit, and a missing `v1/` passes.
@@ -51,6 +56,14 @@ interface FrozenManifest {
 }
 
 const WHERE = `api/${FROZEN_API_DIR}`;
+/** The frozen OpenAPI document, the one file under v1/ that is not a byte copy. */
+export const FROZEN_OPENAPI = 'openapi.json';
+/** Where the frozen files are served, which every path in the frozen OpenAPI document must be under. */
+const V1_PATH_PREFIX = `/api/${FROZEN_API_DIR}/`;
+/** Where the v2 files are on main. A frozen document naming it sends a v1 client to v2 files. */
+const MAIN_API = '/main/site/public/api/';
+/** A raw-mirror URL of the API files, with the ref it names captured. */
+const RAW_MIRROR = /https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(\S+?)\/site\/public\/api\//g;
 const MANIFEST_FIELDS = ['tag', 'removeOn', 'sha256'] as const;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -116,6 +129,49 @@ function parseManifest(text: string): FrozenManifest {
   };
 }
 
+/** Every string in a parsed JSON value, object keys included. */
+function strings(value: unknown, acc: string[] = []): string[] {
+  if (typeof value === 'string') acc.push(value);
+  else if (Array.isArray(value)) for (const v of value) strings(v, acc);
+  else if (value !== null && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      acc.push(k);
+      strings(v, acc);
+    }
+  }
+  return acc;
+}
+
+/** What is wrong with the frozen OpenAPI document `text`, for a copy taken from `tag`. */
+function openapiProblems(text: string, tag: string): string[] {
+  const at = `${WHERE}/${FROZEN_OPENAPI}`;
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return [`${at}: is not valid JSON`];
+  }
+  const problems: string[] = [];
+  const paths = (doc as { paths?: unknown } | null)?.paths;
+  const keys = paths !== null && typeof paths === 'object' && !Array.isArray(paths) ? Object.keys(paths) : [];
+  if (keys.length === 0) problems.push(`${at}: has no paths`);
+  for (const key of keys) {
+    if (!key.startsWith(V1_PATH_PREFIX)) {
+      problems.push(`${at}: path ${JSON.stringify(key)} is not under ${V1_PATH_PREFIX}, so it sends a v1 client to a v2 file`);
+    }
+  }
+  // Read from the parsed strings rather than the text, so an escaped slash cannot hide a URL.
+  const all = strings(doc);
+  if (all.some((str) => str.includes(MAIN_API))) {
+    problems.push(`${at}: names ${MAIN_API}, the v2 files on main; a raw-mirror URL must name tag ${tag}`);
+  }
+  const refs = new Set(all.flatMap((str) => [...str.matchAll(RAW_MIRROR)].map((m) => m[1]!)));
+  for (const ref of [...refs].sort()) {
+    if (ref !== tag && ref !== 'main') problems.push(`${at}: a raw-mirror URL names ${ref}, not tag ${tag}`);
+  }
+  return problems;
+}
+
 /**
  * Every entry under `dir`, as paths relative to it with forward slashes, sorted: regular
  * files in `files`, anything else that is not a directory in `irregular`.
@@ -177,10 +233,14 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
       problems.push(`${WHERE}/${rel}: its bytes differ from the sha256 ${FROZEN_MANIFEST} records`);
     }
   }
+  if (present.includes(FROZEN_OPENAPI)) {
+    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), manifest.tag));
+  }
   if (problems.length > 0) {
     throw new Error(
-      `the frozen v1 API no longer matches ${WHERE}/${FROZEN_MANIFEST}: ${problems.join('; ')}. ` +
-        `Nothing regenerates ${WHERE}/, so each file must be as it was copied from tag ${manifest.tag}.`,
+      `the frozen v1 API is not as ${WHERE}/${FROZEN_MANIFEST} records it: ${problems.join('; ')}. ` +
+        `Nothing regenerates ${WHERE}/, so each file must be as it was copied from tag ${manifest.tag}, ` +
+        `and ${FROZEN_OPENAPI} as it was emitted for ${V1_PATH_PREFIX}.`,
     );
   }
   return { status: 'verified', tag: manifest.tag, removeOn: manifest.removeOn, files: present.length };

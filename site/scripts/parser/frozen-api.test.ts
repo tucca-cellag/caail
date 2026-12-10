@@ -323,6 +323,71 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
   });
 });
 
+describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () => {
+  const RAW = 'https://raw.githubusercontent.com/tucca-cellag/caail';
+
+  /** A frozen openapi.json with `paths` keys and a description, as text. */
+  function openapiText(paths: string[], description: string): string {
+    const doc = {
+      openapi: '3.1.0',
+      info: { title: 'fixture', version: '1', description },
+      paths: Object.fromEntries(paths.map((p) => [p, { get: {} }])),
+    };
+    return JSON.stringify(doc, null, 2) + '\n';
+  }
+
+  /** The message verifyFrozenApi throws for a v1/ holding `openapi.json` as `text`, or ''. */
+  function messageFor(text: string): string {
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, { ...V1_FILES, 'openapi.json': text });
+    return errorOf(() => verifyFrozenApi(apiDir));
+  }
+
+  it('passes with every path under /api/v1/ and a raw-mirror URL naming the tag', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const text = openapiText(
+      ['/api/v1/index.json', '/api/v1/papers.json'],
+      `Also at ${RAW}/${FAKE_TAG}/site/public/api/, the files as they were at the tag.`,
+    );
+    writeFrozen(apiDir, { ...V1_FILES, 'openapi.json': text });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 4 });
+  });
+
+  it('fails on a path outside /api/v1/, naming it', () => {
+    const message = messageFor(openapiText(['/api/v1/index.json', '/api/papers.json'], 'x'));
+    expect(message).toContain('api/v1/openapi.json: path "/api/papers.json" is not under /api/v1/');
+    expect(message).not.toContain('"/api/v1/index.json"');
+  });
+
+  it('fails on a URL naming the v2 files on main', () => {
+    const message = messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/main/site/public/api/`));
+    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/');
+  });
+
+  it('fails on a main URL written with escaped slashes', () => {
+    const text = openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/main/site/public/api/`).replaceAll('/', '\\/');
+    expect(JSON.parse(text).info.description).toContain('/main/site/public/api/');
+    expect(messageFor(text)).toContain('api/v1/openapi.json: names /main/site/public/api/');
+  });
+
+  it('fails on a raw-mirror URL naming another tag', () => {
+    const message = messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/v0.9.0/site/public/api/`));
+    expect(message).toContain(`api/v1/openapi.json: a raw-mirror URL names v0.9.0, not tag ${FAKE_TAG}`);
+  });
+
+  it('fails on no paths, and on a file that is not JSON', () => {
+    expect(messageFor(openapiText([], 'x'))).toContain('api/v1/openapi.json: has no paths');
+    expect(messageFor('{ "openapi": ')).toContain('api/v1/openapi.json: is not valid JSON');
+  });
+
+  it("fails on a byte copy of today's v2 openapi.json", () => {
+    const today = readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'openapi.json'), 'utf-8');
+    const message = messageFor(today);
+    expect(message).toContain('api/v1/openapi.json: path "/api/index.json" is not under /api/v1/');
+    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/');
+  });
+});
+
 describe('pnpm parse beside a frozen v1/', () => {
   const CORPUS_DATE = '2026-01-02';
 
