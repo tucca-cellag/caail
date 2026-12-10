@@ -354,6 +354,19 @@ describe('a registry missing items v1 served', () => {
     for (const m of MISSING) expect(r.detail, m).not.toContain(m);
   });
 
+  it('names the first 10 unresolved ids and counts the rest, as the id map rules do', () => {
+    const tools = (today('catalog.json').software as { itemId: string }[]).map((e) => e.itemId).filter((x) => LIVE.includes(x));
+    const gone = tools.slice(0, 25);
+    expect(gone).toHaveLength(25);
+    const r = result(dbWith(LIVE.filter((x) => !gone.includes(x))), rootWith());
+    expect(r.ok).toBe(false);
+    const sorted = [...gone].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const named = sorted.filter((x) => r.detail.includes(`${x} (`));
+    expect(named, 'the ids named').toEqual(sorted.slice(0, 10));
+    expect(r.detail).toMatch(/^25 id\(s\) resolve neither/);
+    expect(r.detail).toContain(', and 15 more. Record each there');
+  });
+
   it('passes with an id map it cannot read when every id v1 served is live, since none needs the map', () => {
     expect(result(dbWith(live), rootWithBrokenMap()).ok, 'the same map with items missing').toBe(false);
     expect(result(dbWith(LIVE), rootWithBrokenMap()).ok).toBe(true);

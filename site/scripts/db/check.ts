@@ -1565,7 +1565,8 @@ export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
  * An id map that cannot be read at all (`fileProblem`) lists nothing the rule can see, so when an
  * id is not live the rule says so once, naming the map's problem, rather than naming every such id
  * as unrecorded: each may be in the map already. With every id live the map is not needed and the
- * rule passes; `checkIdMap` reports the map in its own right.
+ * rule passes; `checkIdMap` reports the map in its own right. Otherwise it names the first 10
+ * unresolved ids, as `checkIdMap` names its problems, and counts the rest.
  */
 export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
   const read = readFrozenV1ItemIds(frozenV1DirOf(repoRoot));
@@ -1584,11 +1585,12 @@ export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckRes
         `(${map.fileProblem}). Fix the file; db:check then names any id it does not list`,
     );
   } else if (unresolved.length) {
-    const named = unresolved.map(({ id, where }) =>
+    const named = unresolved.slice(0, 10).map(({ id, where }) =>
       `${id} (${where[0]}${where.length > 1 ? ` and ${where.length - 1} other field(s)` : ''})`);
+    const rest = unresolved.length - named.length;
     parts.push(
       `${unresolved.length} id(s) resolve neither as a live item nor as a v1Id in site/db/id-map.json: ` +
-        `${named.join(', ')}. Record each there as retired, renamed or a duplicate, or restore the item`,
+        `${named.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}. Record each there as retired, renamed or a duplicate, or restore the item`,
     );
   }
   return [ok(FROZEN_V1_IDS_LABEL, parts.length === 0, parts.join('. '))];
