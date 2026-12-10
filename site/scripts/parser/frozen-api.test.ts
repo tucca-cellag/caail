@@ -912,6 +912,12 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     );
   });
 
+  it('reads a path holding a tab whole', () => {
+    const { root } = taggedRepo({ atTag: { ...AT_TAG, 'a\tb.json': '{"fixture":"a name with a tab"}\n' } });
+    expect(git(root, ['ls-tree', '-z', FAKE_TAG, '--', 'site/public/api/'])).toContain('site/public/api/a\tb.json');
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 5 });
+  });
+
   it('passes an executable file at the tag', () => {
     const { root } = taggedRepo({ executable: ['papers.json'] });
     expect(git(root, ['ls-tree', FAKE_TAG, '--', 'site/public/api/papers.json'])).toMatch(/^100755 blob /);

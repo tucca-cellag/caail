@@ -85,8 +85,11 @@ function entriesAt(repo: string, commit: string): Array<{ mode: string; rel: str
     .split('\0')
     .filter(Boolean)
     .map((entry) => {
-      // `<mode> <type> <object>\t<path>`
-      const [meta, path] = entry.split('\t') as [string, string];
+      // `<mode> <type> <object>\t<path>`. Split at the first tab only: with -z the path is written
+      // as it is, and a path may hold a tab of its own.
+      const tab = entry.indexOf('\t');
+      const meta = entry.slice(0, tab);
+      const path = entry.slice(tab + 1);
       return { mode: meta.split(' ')[0]!, rel: path.slice(API_REL.length + 1) };
     })
     .sort((a, b) => (a.rel < b.rel ? -1 : 1));
