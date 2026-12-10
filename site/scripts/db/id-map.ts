@@ -156,13 +156,6 @@ export interface IdMapRef {
   crossType: boolean;
 }
 
-/** The refs of entries that already fit the schema. */
-export function refsOf(entries: readonly IdMapEntry[]): IdMapRef[] {
-  return entries.map((e) => e.kind === 'retired'
-    ? { v1Id: e.v1Id, kind: e.kind, crossType: false }
-    : { v1Id: e.v1Id, kind: e.kind, successor: e.successor, crossType: e.crossType === true });
-}
-
 /** The ref an entry carries, or undefined when its v1Id cannot be read. */
 function refOf(raw: Record<string, unknown>): IdMapRef | undefined {
   const text = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
@@ -242,11 +235,10 @@ export interface IdMapFacts {
 
 /**
  * Where the entries disagree with each other or with the DB, one list of problems per rule, each
- * problem naming the entry by its v1 id. Every rule reads `refs`, the ids of every entry that has
- * readable ones whether or not it fits the schema (`loadIdMap` returns them; `refsOf` gives the
- * refs of entries already known to fit), so a schema problem in an entry hides none of its other
- * problems until it is fixed. A rule passes over an entry only when the entry lacks the ids that
- * rule needs, and the schema rule then names what is wrong:
+ * problem naming the entry by its v1 id. Every rule reads `refs`, which `loadIdMap` returns: the ids
+ * of every entry that has readable ones, whether or not it fits the schema, so a schema problem in
+ * an entry hides none of its other problems until it is fixed. A rule passes over an entry only
+ * when the entry lacks the ids that rule needs, and the schema rule then names what is wrong:
  *
  *   - `papers` needs a v1 id written as a paper id (`paper:N`, as `V1_ID` takes it);
  *   - the successor and type rules need a renamed or duplicate entry whose successor is an item
