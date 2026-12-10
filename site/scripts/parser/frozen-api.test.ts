@@ -840,7 +840,10 @@ describe('the ask Worker takes in no v1 file', () => {
     'builds from top-level v2 endpoint files only (scripts/%s)',
     (script) => {
       const text = readFileSync(join(REPO_ROOT, 'workers', 'ask', 'scripts', script), 'utf-8');
-      const count = (s: string) => text.split(s).length - 1;
+      // The lines of code: a comment line may name anything, so it is not read.
+      const lines = text.split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line));
+      const code = lines.join('\n');
+      const count = (s: string) => code.split(s).length - 1;
       const DECLARATION = "const API_DIR = new URL('../../../site/public/api/', import.meta.url);";
       const HELPER = "const read = (file: string) => JSON.parse(readFileSync(new URL(file, API_DIR), 'utf8'));";
       // The API directory is reached only through the read helper: declared once and used once,
@@ -849,10 +852,9 @@ describe('the ask Worker takes in no v1 file', () => {
       expect(count(HELPER), 'the read helper').toBe(1);
       expect(count('API_DIR'), 'API_DIR is used outside the read helper').toBe(2);
       // No other line of code names the directory, as a path of its own.
-      const code = text.split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line));
-      expect(code.filter((line) => line.includes('public/api') && !line.includes(DECLARATION))).toEqual([]);
+      expect(lines.filter((line) => line.includes('public/api') && !line.includes(DECLARATION))).toEqual([]);
       // Each file it reads through the helper, by name.
-      const args = [...text.matchAll(/\bread\(([^)]*)\)/g)].map((m) => m[1]!);
+      const args = [...code.matchAll(/\bread\(([^)]*)\)/g)].map((m) => m[1]!);
       expect(args.length).toBeGreaterThan(0);
       const names = args.map((a) => /^'([^'/]+)'$/.exec(a)?.[1] ?? `<not a plain file name: ${a}>`);
       expect(names.map((n) => API_PREFIX + n).filter(notV2Endpoint)).toEqual([]);
