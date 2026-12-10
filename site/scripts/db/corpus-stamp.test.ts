@@ -11,7 +11,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
@@ -20,11 +20,13 @@ import {
   ndjsonDirOf,
   readStampedDate,
   STAMP_COMMAND,
+  STAMPED_BESIDE,
   STAMPED_FILES,
   stampAfterWriting,
   stampCorpus,
   stampPathFor,
 } from './corpus-stamp.js';
+import { ID_MAP_FILE, ID_MAP_PATH, idMapPathOf } from './id-map.js';
 import { checkStampOrder, latestStampDate, stampOrderProblem } from './check-stamp-order.js';
 import { NDJSON_DIR, RefusalError, REPO_ROOT, TABLES_PK } from './lib.js';
 import { parseStampArgs } from './stamp.js';
@@ -96,6 +98,60 @@ describe('hashNdjson', () => {
     };
     // Decoded as UTF-8, 0xFF and 0xFE both become U+FFFD.
     expect(withByte(0xff)).not.toBe(withByte(0xfe));
+  });
+});
+
+describe('the id map beside the NDJSON', () => {
+  const base = { [A]: '{"id":1}\n', [B]: '{"id":2}\n' };
+  const MAP = '{"entries":[]}\n';
+
+  it('is the one file beside the NDJSON the stamp also hashes, at the path the id map is read from', () => {
+    expect([...STAMPED_BESIDE]).toEqual([ID_MAP_FILE]);
+    expect(join(dirname(NDJSON_DIR), ID_MAP_FILE)).toBe(ID_MAP_PATH);
+  });
+
+  it('moves the hash when a map is added or changed, folding CRLF as for the tables, and not while there is none', () => {
+    const root = repo(base);
+    const dir = ndjsonDirOf(root);
+    // No map, or an empty file, leaves the hash as it was, so no stamp made before is re-dated.
+    expect(hashNdjson(dir)).toBe(hashOf(base));
+    writeFileSync(idMapPathOf(root), '');
+    expect(hashNdjson(dir)).toBe(hashOf(base));
+
+    writeFileSync(idMapPathOf(root), MAP);
+    const added = hashNdjson(dir);
+    expect(added).not.toBe(hashOf(base));
+    writeFileSync(idMapPathOf(root), '{"entries":[{"v1Id":"sw:fixture-gone"}]}\n');
+    expect(hashNdjson(dir)).not.toBe(added);
+    writeFileSync(idMapPathOf(root), MAP.replace('\n', '\r\n'));
+    expect(hashNdjson(dir)).toBe(added);
+  });
+
+  it('hashes the map apart from a table holding the same bytes', () => {
+    const withMap = repo({ [A]: base[A] });
+    writeFileSync(idMapPathOf(withMap), MAP);
+    expect(hashNdjson(ndjsonDirOf(withMap)), 'the map is hashed').not.toBe(hashOf({ [A]: base[A] }));
+    expect(hashNdjson(ndjsonDirOf(withMap))).not.toBe(hashOf({ [A]: base[A], [B]: MAP }));
+  });
+
+  it('refuses a stamp once only the map changes, naming the map, and a re-stamp dates the change', () => {
+    const root = repo({ [A]: '{"id":1}\n' });
+    const dir = ndjsonDirOf(root);
+    stampCorpus(dir, day('2026-11-14'));
+    writeFileSync(idMapPathOf(root), MAP);
+
+    expect(inspectStamp(dir).problem, 'a change to the map alone left the stamp matching').not.toBeNull();
+    expect(inspectStamp(dir).problem).toMatch(/the NDJSON or the id map beside it changed after it was stamped/);
+    expect(() => readStampedDate(dir)).toThrow(new RegExp(`id map beside it changed after it was stamped.*${STAMP_COMMAND}`));
+    expect(stampCorpus(dir, day('2026-11-19'))).toMatchObject({ changed: true, stamp: { date: '2026-11-19' } });
+    expect(readStampedDate(dir)).toBe('2026-11-19');
+  });
+
+  it('reports a map it cannot read by its path, rather than hashing it as empty', () => {
+    const root = repo(base);
+    mkdirSync(idMapPathOf(root));
+    expect(() => hashNdjson(ndjsonDirOf(root))).toThrow(idMapPathOf(root));
+    expect(inspectStamp(ndjsonDirOf(root))).toMatchObject({ actual: null, stamp: null });
   });
 });
 

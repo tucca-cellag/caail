@@ -10,7 +10,8 @@
  * date stored in a file that the edit itself changes has neither problem.
  *
  * The stamp is `corpus-stamp.json`, beside the `ndjson/` directory it dates, holding the date and
- * a sha256 of that directory's table files (`hashNdjson`). `stampCorpus` rewrites it whenever the
+ * a sha256 of that directory's table files and of the id map beside it, when there is one
+ * (`hashNdjson`). `stampCorpus` rewrites it whenever the
  * stored hash no longer matches, dated the stamping machine's UTC day. Every db command that writes
  * the NDJSON runs it as its last step, and so does `db:emit`, which ends every edit flow, a hand
  * edit to the NDJSON included; `db:stamp` runs it alone. `readStampedDate`, behind the parser's
@@ -34,8 +35,16 @@
  * re-dated with `db:stamp --redate` (`stampCorpus`'s `redate`). Its header says what it lets
  * through.
  *
- * It takes the table list and `RefusalError` from `lib.ts` and nothing else from the DB layer, and needs no git, so
- * `pnpm parse` dates its output the same way in a shallow clone or a tarball.
+ * The id map (`id-map.json`, id-map.ts) sits beside the `ndjson/` directory rather than in it, since
+ * it is no table, but the agent API serves it as id-map.json with the corpus date every API file
+ * carries, and a publish run can change it and nothing else. So the hash covers it when it exists
+ * (`STAMPED_BESIDE`): a change to the map alone makes the stamp stale like a change to a table, and
+ * the re-stamp dates it. An absent or empty map adds nothing, so a corpus with no map hashes as it
+ * did before the map was hashed, and no stamp made then is re-dated.
+ *
+ * It takes the table list and `RefusalError` from `lib.ts` and the id map's file name from
+ * id-map.ts, and needs no git, so `pnpm parse` dates its output the same way in a shallow clone or
+ * a tarball.
  */
 
 import { createHash } from 'node:crypto';
@@ -43,6 +52,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { CORPUS_DATE_FORMAT } from '../parser/corpus-date-format.js';
+import { ID_MAP_FILE } from './id-map.js';
 import { RefusalError, TABLES_PK } from './lib.js';
 
 /** The stamp's file name. It lives beside the `ndjson/` directory it dates (`stampPathFor`). */
@@ -51,7 +61,7 @@ export const STAMP_FILE = 'corpus-stamp.json';
 /** The command that stamps the NDJSON as it stands, named by every refusal. */
 export const STAMP_COMMAND = 'pnpm --dir site db:stamp';
 
-/** What the stamp holds: the day it was stamped (UTC) and the hash of the NDJSON it dates. */
+/** What the stamp holds: the day it was stamped (UTC) and the hash of the NDJSON it dates, with the id map beside it when there is one. */
 export interface CorpusStamp {
   date: string;
   sha256: string;
@@ -68,11 +78,23 @@ export function stampPathFor(ndjsonDir: string): string {
 }
 
 /**
- * The files the stamp hashes: one per table `importNdjson` reads, in name order. Any other file in
+ * The NDJSON files the stamp hashes: one per table `importNdjson` reads, in name order (the file
+ * beside them it also hashes is `STAMPED_BESIDE`). Any other file in
  * the directory is ignored, as the importer ignores it, so a stray or untracked one (a scratch
  * export, a mergetool's `_BACKUP_` copy) cannot give a local checkout a hash CI never sees.
  */
 export const STAMPED_FILES: readonly string[] = Object.keys(TABLES_PK).map((t) => `${t}.ndjson`).sort();
+
+/**
+ * The files beside the `ndjson/` directory the stamp also hashes, when each exists: the id map,
+ * which the agent API serves with the corpus date (see the header).
+ */
+export const STAMPED_BESIDE: readonly string[] = [ID_MAP_FILE];
+
+/** Each file of `STAMPED_BESIDE` that exists beside `ndjsonDir`. */
+function besideThere(ndjsonDir: string): string[] {
+  return STAMPED_BESIDE.filter((name) => existsSync(join(dirname(ndjsonDir), name)));
+}
 
 /** `bytes` with every CR that ends a CRLF pair removed, and nothing else touched. */
 function foldCrlf(bytes: Buffer): Buffer {
@@ -98,15 +120,32 @@ function foldCrlf(bytes: Buffer): Buffer {
  * on Windows, for example). `importNdjson` already tolerates CRLF, and the fold is why `db:check`
  * passes on a tree identical to the commit however it was checked out. Throws
  * when `ndjsonDir` is not a readable directory, since every table would otherwise read as empty.
+ *
+ * After the tables, each file of `STAMPED_BESIDE` beside `ndjsonDir` is hashed the same way, under
+ * its own name, which no table's can equal (a table's ends in `.ndjson`). One that is absent or
+ * empty contributes nothing, so the hash of a corpus with no id map is what it was before the map
+ * was hashed. One that exists but cannot be read throws, naming its path, rather than hashing as
+ * empty.
  */
 export function hashNdjson(ndjsonDir: string, files: readonly string[] = STAMPED_FILES): string {
   readdirSync(ndjsonDir);
   const all = createHash('sha256');
+  const add = (name: string, bytes: Buffer) => {
+    if (bytes.length > 0) all.update(`${name}\n${createHash('sha256').update(foldCrlf(bytes)).digest('hex')}\n`);
+  };
   for (const name of files) {
     const path = join(ndjsonDir, name);
-    const bytes = existsSync(path) ? foldCrlf(readFileSync(path)) : Buffer.alloc(0);
-    if (bytes.length === 0) continue;
-    all.update(`${name}\n${createHash('sha256').update(bytes).digest('hex')}\n`);
+    add(name, existsSync(path) ? readFileSync(path) : Buffer.alloc(0));
+  }
+  for (const name of besideThere(ndjsonDir)) {
+    const path = join(dirname(ndjsonDir), name);
+    let bytes: Buffer;
+    try {
+      bytes = readFileSync(path);
+    } catch (err) {
+      throw new Error(`${path}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    add(name, bytes);
   }
   return all.digest('hex');
 }
@@ -177,13 +216,16 @@ export function inspectStamp(ndjsonDir: string): StampInspection {
   if ('problem' in parsed) return { path, stamp: null, actual, problem: `${path} ${parsed.problem}` };
   const { stamp } = parsed;
   if (stamp.sha256 !== actual) {
+    // Named only when it is there, so a corpus with no id map reads exactly as it always did.
+    const map = besideThere(ndjsonDir).length > 0;
     return {
       path,
       stamp,
       actual,
       problem:
-        `${path} records the NDJSON hash ${stamp.sha256.slice(0, 12)}…, but ${ndjsonDir} now hashes to ` +
-        `${actual.slice(0, 12)}…: the NDJSON changed after it was stamped`,
+        `${path} records the NDJSON hash ${stamp.sha256.slice(0, 12)}…, but ${ndjsonDir}` +
+        `${map ? ' and the id map beside it now hash' : ' now hashes'} to ${actual.slice(0, 12)}…: ` +
+        `the NDJSON${map ? ' or the id map beside it' : ''} changed after it was stamped`,
     };
   }
   return { path, stamp, actual, problem: null };

@@ -1,12 +1,14 @@
 /**
  * What a corpus date dates, checked against what the corpus stamp actually hashes
- * (tucca-cellag/caail-planning#153). The stamp hashes every table in `TABLES_PK`, so the served
- * wording has to cover each one, or say why a table needs no word of its own.
+ * (tucca-cellag/caail-planning#153). The stamp hashes every table in `TABLES_PK`, and each file of
+ * `STAMPED_BESIDE` that exists, so the served wording has to cover each one, or say why it needs no
+ * word of its own.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import { TABLES_PK } from '../db/lib.js';
+import { STAMPED_BESIDE } from '../db/corpus-stamp.js';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 
 /**
@@ -30,11 +32,14 @@ const COVERAGE: Record<string, readonly string[] | { none: string }> = {
   topics: ['topics'],
   item_topics: ['topics'],
   aliases: { none: 'alternative ids for the records above' },
+  // The stamp hashes it when it exists, so a change to it alone moves the date. Whether the served
+  // wording should name it is a curator's call; until then it reads as a record about the records.
+  'id-map.json': { none: 'the v1 ids that no longer name a current item, a record about the records above' },
 };
 
 describe('CORPUS_DATE_COVERS', () => {
-  it('places every table the corpus stamp hashes, and no other', () => {
-    expect(Object.keys(COVERAGE).sort()).toEqual(Object.keys(TABLES_PK).sort());
+  it('places every table the corpus stamp hashes, and each file beside them it hashes, and no other', () => {
+    expect(Object.keys(COVERAGE).sort()).toEqual([...Object.keys(TABLES_PK), ...STAMPED_BESIDE].sort());
   });
 
   it('names a word for every table that needs one', () => {

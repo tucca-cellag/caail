@@ -4,7 +4,8 @@
  * `site/db/id-map.json` (id-map.ts) records each item id v1 served that no longer names a current
  * item: retired, renamed or a duplicate. An agent that recorded such an id needs to find out what
  * became of it, and the agent API is where it looks, so `pnpm parse` serves the map there beside
- * the other files, with the `corpusDate` every one of them carries.
+ * the other files, with the `corpusDate` every one of them carries. The corpus stamp hashes the
+ * map when it exists (`STAMPED_BESIDE` in corpus-stamp.ts), so that date moves when the map does.
  *
  * What is served, and why in this form:
  *

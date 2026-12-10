@@ -14,16 +14,20 @@
  * ## Why the file sits outside `site/db/ndjson/`
  *
  * The NDJSON directory is one file per DB table, and each of those files is imported by
- * `importNdjson`, exported by `db:export` and hashed into the corpus stamp. This file is none of
- * those: it describes ids the DB no longer holds, so it has no table, and a JSON file in that
- * directory would be read by no import and rewritten by no export. It sits beside the directory,
- * where `schema.sql` and `corpus-stamp.json` already describe the corpus without being part of it.
+ * `importNdjson`, exported by `db:export` and hashed into the corpus stamp. This file is neither
+ * imported nor exported: it describes ids the DB no longer holds, so it has no table, and a JSON
+ * file in that directory would be read by no import and rewritten by no export. It sits beside the
+ * directory, where `schema.sql` and `corpus-stamp.json` already describe the corpus without being
+ * part of it. The corpus stamp hashes it too when it exists (`STAMPED_BESIDE` in corpus-stamp.ts),
+ * since the agent API serves it as id-map.json with the corpus date (parser/id-map-api.ts), so a
+ * change to it alone needs a re-stamp (`db:stamp`) before `pnpm parse` will run.
  *
  * ## What is checked where
  *
  * `IdMapEntrySchema` checks each entry on its own. `idMapProblems` checks the entries against each
  * other and against what the DB holds; `db:check` runs both through `checkIdMap` in check.ts, one
- * result per rule in `ID_MAP_CHECKS`.
+ * result per rule in `ID_MAP_CHECKS`. `db:check` also refuses an item id the frozen v1 API serves
+ * that is neither live nor a v1Id here (`checkFrozenV1Ids`, frozen-v1-ids.ts).
  *
  * ## Why a list
  *
@@ -47,9 +51,12 @@ import { RefusalError } from './lib.js';
 
 export { ID_MAP_KINDS };
 
+/** The id map's file name. It sits in `site/db/`, beside the `ndjson/` directory. */
+export const ID_MAP_FILE = 'id-map.json';
+
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
-  return join(repoRoot, 'site', 'db', 'id-map.json');
+  return join(repoRoot, 'site', 'db', ID_MAP_FILE);
 }
 
 /** Absolute path to this checkout's id map, stable regardless of cwd. */

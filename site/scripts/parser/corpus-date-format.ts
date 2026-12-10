@@ -14,10 +14,12 @@ export const CORPUS_DATE_FORMAT = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * What a corpus date dates, in the reader's words: every table the corpus stamp hashes, which is
- * every table in `TABLES_PK` (`site/scripts/db/lib.ts`). `versionNote` in `index.json`, the OpenAPI
- * description and the llms files' corpus-date line all say it through these two constants, never in
- * a copy of their own (tucca-cellag/caail-planning#153), and `corpus-date-format.test.ts`
- * fails when a table is added that no word here covers.
+ * every table in `TABLES_PK` (`site/scripts/db/lib.ts`). The stamp also hashes the id map beside
+ * them when it exists (`STAMPED_BESIDE` in corpus-stamp.ts), which these words do not name.
+ * `versionNote` in `index.json`, the OpenAPI description and the llms files' corpus-date line all
+ * say it through these two constants, never in a copy of their own
+ * (tucca-cellag/caail-planning#153), and `corpus-date-format.test.ts` fails when a table, or a file
+ * beside them, is added to what the stamp hashes without being placed against these words.
  */
 export const CORPUS_DATE_COVERS =
   "CAAIL's catalog records (the papers, software, databases, datasets and field reports, the studies " +
