@@ -22,6 +22,7 @@ import {
   symlinkSync,
   utimesSync,
   writeFileSync,
+  chmodSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -597,7 +598,16 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
    * a frozen copy of it (openapi.json emitted, not copied) written beside it under v1/.
    */
   function taggedRepo(
-    opts: { annotated?: boolean; tagName?: string; atTag?: Record<string, string>; frozen?: Record<string, string> } = {},
+    opts: {
+      annotated?: boolean;
+      tagName?: string;
+      atTag?: Record<string, string>;
+      /** Symbolic links to commit at the tag, path to target, both under site/public/api/. */
+      links?: Record<string, string>;
+      /** Files to commit with the executable bit. */
+      executable?: string[];
+      frozen?: Record<string, string>;
+    } = {},
   ) {
     const root = tempRoot();
     const apiDir = join(root, 'site', 'public', 'api');
@@ -607,6 +617,8 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
       mkdirSync(dirname(join(apiDir, rel)), { recursive: true });
       writeFileSync(join(apiDir, rel), body);
     }
+    for (const [rel, target] of Object.entries(opts.links ?? {})) symlinkSync(target, join(apiDir, rel));
+    for (const rel of opts.executable ?? []) chmodSync(join(apiDir, rel), 0o755);
     git(root, ['add', '-A']);
     git(root, ['commit', '-q', '-m', 'the last v1 files']);
     const tagName = opts.tagName ?? FAKE_TAG;
@@ -651,6 +663,20 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     expect(out.code).toBe(1);
     expect(out.stdout).toBe('');
     expect(out.stderr).toMatch(/tag: must be a tag name of letters, digits/);
+  });
+
+  it('fails on a symbolic link at the tag, naming it and its mode', () => {
+    const { root } = taggedRepo({ links: { 'latest.json': 'papers.json' } });
+    expect(git(root, ['ls-tree', FAKE_TAG, '--', 'site/public/api/latest.json'])).toMatch(/^120000 blob /);
+    expect(() => checkFrozenApiTag(root)).toThrow(
+      `site/public/api/latest.json at tag ${FAKE_TAG}: mode 120000, not a regular file`,
+    );
+  });
+
+  it('passes an executable file at the tag', () => {
+    const { root } = taggedRepo({ executable: ['papers.json'] });
+    expect(git(root, ['ls-tree', FAKE_TAG, '--', 'site/public/api/papers.json'])).toMatch(/^100755 blob /);
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches' });
   });
 
   it('passes with an annotated tag', () => {

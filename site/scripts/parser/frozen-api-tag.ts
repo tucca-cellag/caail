@@ -16,7 +16,9 @@
  * with `git cat-file blob`. `openapi.json` is not compared: it is emitted once for `/api/v1/`
  * rather than copied, and parse checks what it may say. And the copy must be whole: every file
  * directly in `site/public/api/` at the tag must be in the manifest. Files in a subdirectory
- * there are not required.
+ * there are not required. Every entry under `site/public/api/` at the tag, at any depth, must be
+ * a regular file (mode 100644 or 100755): a symbolic link's blob is its target's name, so a
+ * copy of what it points at could never match it, and a submodule has no bytes at all.
  *
  * It fails closed. A tag this clone cannot resolve under `refs/tags/`, a branch of the same
  * name included, or a directory that is not a git repository, fails rather than passes, so
@@ -58,18 +60,24 @@ const git = (repo: string, args: string[]): Buffer =>
     maxBuffer: Number.POSITIVE_INFINITY,
   });
 
-/** The names of the files directly in `site/public/api/` at `commit`, subdirectories aside. */
-function topLevelFilesAt(repo: string, commit: string): string[] {
-  const listing = git(repo, ['ls-tree', '-z', commit, '--', `${API_REL}/`]).toString('utf-8');
+/** The modes git gives a regular file. */
+const REGULAR_FILE_MODES = new Set(['100644', '100755']);
+
+/**
+ * Every entry under `site/public/api/` at `commit`, at any depth, with its mode and its path
+ * relative to that directory, sorted by path. Directories are walked, not listed.
+ */
+function entriesAt(repo: string, commit: string): Array<{ mode: string; rel: string }> {
+  const listing = git(repo, ['ls-tree', '-r', '-z', commit, '--', `${API_REL}/`]).toString('utf-8');
   return listing
     .split('\0')
     .filter(Boolean)
-    .flatMap((entry) => {
+    .map((entry) => {
       // `<mode> <type> <object>\t<path>`
       const [meta, path] = entry.split('\t') as [string, string];
-      return meta.split(' ')[1] === 'blob' ? [path.slice(API_REL.length + 1)] : [];
+      return { mode: meta.split(' ')[0]!, rel: path.slice(API_REL.length + 1) };
     })
-    .sort();
+    .sort((a, b) => (a.rel < b.rel ? -1 : 1));
 }
 
 /** The commit `refs/tags/<tag>` names, or a thrown error naming the tag and what git said. */
@@ -127,9 +135,11 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
       problems.push(`api/${FROZEN_API_DIR}/${rel}: differs from ${atTag} at tag ${tag}`);
     }
   }
-  for (const name of topLevelFilesAt(repoRoot, commit)) {
-    if (!manifest.sha256.has(name)) {
-      problems.push(`api/${FROZEN_API_DIR}/${name}: missing from the copy, though ${API_REL}/${name} is at tag ${tag}`);
+  for (const { mode, rel } of entriesAt(repoRoot, commit)) {
+    if (!REGULAR_FILE_MODES.has(mode)) {
+      problems.push(`${API_REL}/${rel} at tag ${tag}: mode ${mode}, not a regular file`);
+    } else if (!rel.includes('/') && !manifest.sha256.has(rel)) {
+      problems.push(`api/${FROZEN_API_DIR}/${rel}: missing from the copy, though ${API_REL}/${rel} is at tag ${tag}`);
     }
   }
   if (problems.length > 0) {
