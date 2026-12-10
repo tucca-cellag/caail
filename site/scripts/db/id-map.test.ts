@@ -18,7 +18,7 @@ import { join } from 'node:path';
 
 import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
 import { checkIdMap, checkIntegrity, checkV1IdShape, runChecks, runDbCheck, V1_ID_SHAPE_LABEL, type CheckResult } from './check.js';
-import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
+import { importNdjson, NDJSON_DIR, openDb, RefusalError, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
 import { addItem, type ItemAdd } from './mutate.js';
 import { itemTypeOf } from './item-ids.js';
@@ -60,7 +60,7 @@ describe('readIdMap', () => {
   it('returns an empty list, and prints nothing, when the file does not exist', () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
     expect(readIdMap(join(TMP, 'no-such-id-map.json'))).toEqual([]);
-    expect(loadIdMap(join(TMP, 'no-such-id-map.json'))).toEqual({ entries: [], problems: [], refs: [] });
+    expect(loadIdMap(join(TMP, 'no-such-id-map.json'))).toEqual({ entries: [], problems: [], refs: [], fileProblem: null });
     for (const s of spies) expect(s).not.toHaveBeenCalled();
   });
 
@@ -702,5 +702,28 @@ describe('db:add\'s minter keeps clear of every v1Id in the id map under its roo
     const paths = fixtureRoot();
     const db = importNdjson(paths.ndjsonDir);
     expect(addItem(db, foo(db), paths.root)).toBe('sw:foo');
+  });
+
+  /** A bare root whose id map is `text`, or a directory where the file should be. */
+  const rootWithMap = (text: string | 'a directory'): string => {
+    const root = mkdtempSync(join(TMP, 'map-root-'));
+    mkdirSync(join(root, 'site', 'db'), { recursive: true });
+    if (text === 'a directory') mkdirSync(idMapPathOf(root));
+    else writeFileSync(idMapPathOf(root), text);
+    return root;
+  };
+  const bareFoo: ItemAdd = { type: 'software', name: 'Foo', url: 'https://example.org/foo-new', group: 'Fixture group', body: 'Summary: a made-up tool.' };
+
+  it.each([
+    ['not JSON', `{ "entries": [ ${JSON.stringify({ ...RETIRED, v1Id: 'sw:foo' })}, ] }`],
+    ['holding no entries list', '[]'],
+    ['writing entries twice', '{ "entries": [], "entries": [] }'],
+    ['a directory', 'a directory'],
+  ])('refuses, minting nothing, when the id map under its root is %s', (_name, text) => {
+    const root = rootWithMap(text);
+    const db = openDb();
+    expect(() => addItem(db, bareFoo, root)).toThrow(RefusalError);
+    expect(() => addItem(db, bareFoo, root)).toThrow(idMapPathOf(root));
+    expect(db.prepare('SELECT COUNT(*) AS n FROM items').get()).toEqual({ n: 0 });
   });
 });

@@ -42,6 +42,7 @@ import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
 import { ITEM_PREFIX, isItemId, itemTypeOf } from './item-ids.js';
+import { RefusalError } from './lib.js';
 
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
@@ -237,36 +238,51 @@ function refOf(raw: Record<string, unknown>): IdMapRef | undefined {
 }
 
 /**
+ * What `loadIdMap` read: the entries that fit the schema, one problem per failing entry (or one
+ * for the file), the refs of every entry whose ids can be read, and `fileProblem`, set when the
+ * file is there but cannot be read as a list of entries at all.
+ */
+export interface LoadedIdMap {
+  entries: IdMapEntry[];
+  problems: string[];
+  refs: IdMapRef[];
+  /** Why the file yields no entries at all: unreadable, not JSON, a top-level key written twice, or no `entries` list. Null otherwise. */
+  fileProblem: string | null;
+}
+
+/** A file that yields no entries, for `problem`. */
+const unusable = (problem: string): LoadedIdMap => ({ entries: [], problems: [problem], refs: [], fileProblem: problem });
+
+/**
  * Read the id map, checking each entry against the schema. Returns the entries that pass, one
  * problem per failing entry, naming it, and the refs of every entry whose ids can be read, valid
- * or not, in file order. An absent file is all three empty; a file that cannot be read, is not
- * JSON, or is not `{ "entries": [...] }` is one problem and nothing else.
+ * or not, in file order. An absent file is all empty; a file that cannot be read, is not JSON,
+ * writes a top-level key twice, or is not `{ "entries": [...] }` is one problem, also given as
+ * `fileProblem`, and nothing else.
  */
-export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; problems: string[]; refs: IdMapRef[] } {
-  if (!existsSync(path)) return { entries: [], problems: [], refs: [] };
+export function loadIdMap(path: string = ID_MAP_PATH): LoadedIdMap {
+  if (!existsSync(path)) return { entries: [], problems: [], refs: [], fileProblem: null };
   // Read and parse apart, so a file that is there but unreadable (a directory, no permission)
   // says so rather than reading as bad JSON, which would send a curator to fix its contents.
   let text: string;
   try {
     text = readFileSync(path, 'utf-8');
   } catch (err) {
-    return { entries: [], problems: [`cannot read (${(err as Error).message})`], refs: [] };
+    return unusable(`cannot read (${(err as Error).message})`);
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    return { entries: [], problems: [`not JSON (${(err as Error).message})`], refs: [] };
+    return unusable(`not JSON (${(err as Error).message})`);
   }
   // A key written twice reached JSON.parse as its last value alone. At the top level that is a
   // second list of entries, a problem with the file; inside an entry, a problem with that entry.
   const repeats = repeatedKeys(text);
   const fileRepeats = repeats.filter((r) => r.path.length === 0);
-  if (fileRepeats.length) return { entries: [], problems: fileRepeats.map((r) => repeatLine(r, [])), refs: [] };
+  if (fileRepeats.length) return unusable(fileRepeats.map((r) => repeatLine(r, [])).join('; '));
   const file = IdMapFileSchema.safeParse(parsed);
-  if (!file.success) {
-    return { entries: [], problems: ['must be an object holding one key, "entries", whose value is a list'], refs: [] };
-  }
+  if (!file.success) return unusable('must be an object holding one key, "entries", whose value is a list');
   const repeatsIn = new Map<number, string[]>();
   for (const r of repeats) {
     const [, index, ...below] = r.path;
@@ -289,7 +305,23 @@ export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; 
     if (lines.length) problems.push(`${entryName(i, raw)}: ${lines.join('; ')}`);
     else if (entry.success) entries.push(entry.data);
   });
-  return { entries, problems, refs };
+  return { entries, problems, refs, fileProblem: null };
+}
+
+/**
+ * The ids a minter must treat as taken: every readable v1Id in the id map under `repoRoot`, read
+ * through `idMapPathOf` as the checks read it, whether or not its entry fits the schema (an
+ * entry's own problems are db:check's to report). Refuses when the file is there but yields no
+ * entries at all (`fileProblem`), since a minter that went on would mint with no reservation.
+ */
+export function reservedV1Ids(repoRoot: string): Set<string> {
+  const path = idMapPathOf(repoRoot);
+  const { refs, fileProblem } = loadIdMap(path);
+  if (fileProblem !== null) {
+    throw new RefusalError(`No id was minted: the id map ${path} cannot be read as a list of entries (${fileProblem}). ` +
+      'The ids it lists must stay out of use, so fix the file first.');
+  }
+  return new Set(refs.map((r) => r.v1Id));
 }
 
 /** Every key an entry may carry, in the schema's own order, read from the schema so the label cannot drift from it. */

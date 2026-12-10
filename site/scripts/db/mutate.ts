@@ -13,7 +13,7 @@
  */
 
 import { frozenSlug, ACCESSION, RefusalError, REPO_ROOT, type Db } from './lib.js';
-import { idMapPathOf, loadIdMap } from './id-map.js';
+import { reservedV1Ids } from './id-map.js';
 import { INVENTORY_PAGES } from '../parser/datasets.js';
 
 /**
@@ -33,15 +33,6 @@ function nextFreeId(db: Db, base: string, reserved: ReadonlySet<string>): string
   return id;
 }
 
-/**
- * Every v1Id the id map under `repoRoot` lists, read through the path the checks read
- * (`idMapPathOf`), from every entry whose v1Id can be read, whether or not it fits the
- * schema. Paper ids need no reserving: a new paper takes the number after every held and
- * tombstoned one, and the id map's papers rule requires a tombstone for every retired paper.
- */
-function idMapV1Ids(repoRoot: string): Set<string> {
-  return new Set(loadIdMap(idMapPathOf(repoRoot)).refs.map((r) => r.v1Id));
-}
 
 export interface PaperAdd {
   type: 'paper';
@@ -99,10 +90,13 @@ function areaKey(db: Db, area: string): string {
  * after items/papers rows are already inserted — rolls back instead of leaving partial
  * state (matters for any caller that reuses one Db handle across several addItem calls).
  * `repoRoot` is the checkout whose id map holds the v1 ids no new id may take, as
- * `runChecks` reads it; db:add passes the root it regenerates into.
+ * `runChecks` reads it; db:add passes the root it regenerates into. Refuses, adding nothing,
+ * when that map is there but cannot be read as a list of entries (`reservedV1Ids`). Paper ids
+ * need no reserving: a new paper takes the number after every held and tombstoned one, and the
+ * id map's papers rule requires a tombstone for every retired paper.
  */
 export function addItem(db: Db, spec: ItemAdd, repoRoot: string = REPO_ROOT): string {
-  const reserved = idMapV1Ids(repoRoot);
+  const reserved = reservedV1Ids(repoRoot);
   db.exec('SAVEPOINT add_item');
   try {
     const id = addItemImpl(db, spec, reserved);
