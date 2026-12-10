@@ -205,9 +205,12 @@ export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; 
   return { entries, problems, refs };
 }
 
+/** Every key an entry may carry, in the schema's own order, read from the schema so the label cannot drift from it. */
+const ENTRY_KEYS: readonly string[] = [...new Set(IdMapEntrySchema.options.flatMap((o) => Object.keys(o.shape)))];
+
 /** The rules db:check holds the id map to, keyed by name, each as the label db:check prints. */
 export const ID_MAP_CHECKS = {
-  schema: 'id-map.json: every entry fits the schema (kind, v1Id, doi, url, title, reason, date, and a successor exactly when its kind takes one)',
+  schema: `id-map.json: every entry fits the schema for its kind, using only the keys ${ENTRY_KEYS.slice(0, -1).join(', ')} and ${ENTRY_KEYS.at(-1)}`,
   unique: 'id-map.json: no v1Id is listed twice',
   notLive: 'id-map.json: no v1Id is still a live item',
   successor: 'id-map.json: every successor is a live item and is not itself a v1Id (no chains or cycles)',

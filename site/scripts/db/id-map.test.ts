@@ -16,7 +16,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
+import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
 import { checkIdMap, checkIntegrity, runChecks, runDbCheck, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
@@ -280,6 +280,16 @@ const rule = (results: CheckResult[], key: Rule): CheckResult =>
 /** The rules that failed. */
 const failedRules = (results: CheckResult[]): Rule[] =>
   (Object.keys(ID_MAP_CHECKS) as Rule[]).filter((k) => !rule(results, k).ok);
+
+describe('the schema rule\'s label', () => {
+  it('names exactly the keys an entry may carry, as the schema itself lists them', () => {
+    const keys = [...new Set(IdMapEntrySchema.options.flatMap((o) => Object.keys(o.shape)))];
+    expect(keys, 'a key only one kind takes is counted').toContain('crossType');
+    for (const key of keys) expect(ID_MAP_CHECKS.schema, key).toContain(key);
+    const named = ID_MAP_CHECKS.schema.match(/only the keys (.+)$/)?.[1].split(/, | and /) ?? [];
+    expect(named.sort()).toEqual([...keys].sort());
+  });
+});
 
 describe('checkIdMap: passes', () => {
   it('reports one result per rule, all passing, when the file is absent', () => {
