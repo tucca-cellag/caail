@@ -5,19 +5,22 @@
  *      every schema violation is reported naming its entry, and the reader refuses it.
  *   B. Guard: `checkIdMap`, which db:check runs, passes an absent or valid file and fails each
  *      rule it holds, naming the entry, against an in-memory DB.
+ *   C. Root: `runChecks` and `checkAndRegenerate` read the id map of the root they are given.
  *
  * Every fixture is built here, in a temp directory or an in-memory DB, with made-up ids and
  * reason text.
  */
 
 import { afterAll, afterEach, describe, it, expect, vi } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, loadIdMap, readIdMap } from './id-map.js';
-import { checkIdMap, runDbCheck, type CheckResult } from './check.js';
-import { importNdjson, openDb, type Db } from './lib.js';
+import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
+import { checkIdMap, runChecks, runDbCheck, type CheckResult } from './check.js';
+import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
+import { checkAndRegenerate } from './regenerate.js';
+import { stampPathFor } from './corpus-stamp.js';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-id-map-'));
 afterAll(() => rmSync(TMP, { recursive: true, force: true }));
@@ -355,5 +358,57 @@ describe('checkIdMap: paper ids and their tombstones', () => {
 
   it('does not require a tombstone to appear in the file', () => {
     expect(failedRules(check(dbWith(LIVE, [9001, 9002]), RETIRED))).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// C. Root: the id map read is the one under the root the caller names
+// ---------------------------------------------------------------------------
+
+/**
+ * A copy of what runChecks and checkAndRegenerate read and write (the NDJSON, every root-level
+ * Markdown file, Datasets/ and ResearchAreas/), holding `idMap`, when given, as its own
+ * site/db/id-map.json. Copied rather than linked, so a write lands in the copy.
+ */
+function fixtureRoot(idMap?: unknown): { ndjsonDir: string; root: string } {
+  const base = mkdtempSync(join(TMP, 'root-'));
+  const ndjsonDir = join(base, 'ndjson');
+  const root = join(base, 'root');
+  cpSync(NDJSON_DIR, ndjsonDir, { recursive: true });
+  mkdirSync(root);
+  for (const f of readdirSync(REPO_ROOT)) if (f.endsWith('.md')) cpSync(join(REPO_ROOT, f), join(root, f));
+  for (const d of ['Datasets', 'ResearchAreas']) cpSync(join(REPO_ROOT, d), join(root, d), { recursive: true });
+  if (idMap !== undefined) {
+    mkdirSync(join(root, 'site', 'db'), { recursive: true });
+    writeFileSync(idMapPathOf(root), JSON.stringify(idMap));
+  }
+  return { ndjsonDir, root };
+}
+
+describe('the id map comes from the root the caller names', () => {
+  const BAD = { entries: [{ ...RETIRED, kind: 'archived' }] };
+
+  it('derives the path from a repo root, and the default from the repo', () => {
+    expect(idMapPathOf('/fixture-root')).toBe(join('/fixture-root', 'site', 'db', 'id-map.json'));
+    expect(ID_MAP_PATH).toBe(idMapPathOf(REPO_ROOT));
+  });
+
+  it('runChecks fails on the bad id map a fixture root holds', () => {
+    const { ndjsonDir, root } = fixtureRoot(BAD);
+    const schema = runChecks(importNdjson(ndjsonDir), root).find((r) => r.label === ID_MAP_CHECKS.schema)!;
+    expect(schema.ok).toBe(false);
+    expect(schema.detail).toContain('entries[0] (sw:fixture-gone)');
+  });
+
+  it('runChecks passes every id map rule for a fixture root that holds none', () => {
+    const { ndjsonDir, root } = fixtureRoot();
+    const results = runChecks(importNdjson(ndjsonDir), root);
+    for (const label of Object.values(ID_MAP_CHECKS)) expect(results.find((r) => r.label === label)?.ok, label).toBe(true);
+  });
+
+  it('checkAndRegenerate refuses, writing no stamp, when its root holds a bad id map', () => {
+    const paths = fixtureRoot(BAD);
+    expect(() => checkAndRegenerate(importNdjson(paths.ndjsonDir), 'fixture change', paths)).toThrow(ID_MAP_CHECKS.schema);
+    expect(existsSync(stampPathFor(paths.ndjsonDir)), 'a refused change stamped the NDJSON').toBe(false);
   });
 });

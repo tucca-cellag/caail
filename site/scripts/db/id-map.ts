@@ -35,14 +35,20 @@
  */
 
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
 
-/** Absolute path to the committed id map, stable regardless of cwd. */
-export const ID_MAP_PATH: string = fileURLToPath(new URL('../../db/id-map.json', import.meta.url));
+/** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
+export function idMapPathOf(repoRoot: string): string {
+  return join(repoRoot, 'site', 'db', 'id-map.json');
+}
+
+/** Absolute path to this checkout's id map, stable regardless of cwd. */
+export const ID_MAP_PATH: string = idMapPathOf(fileURLToPath(new URL('../../../', import.meta.url)));
 
 /** The kinds whose item lives on under another id, so whose entry names a successor. */
 const MOVED_KINDS = ['renamed', 'duplicate'] as const;

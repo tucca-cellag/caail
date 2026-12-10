@@ -42,7 +42,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
-import { ID_MAP_CHECKS, ID_MAP_PATH, idMapProblems, loadIdMap } from './id-map.js';
+import { ID_MAP_CHECKS, ID_MAP_PATH, idMapPathOf, idMapProblems, loadIdMap } from './id-map.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
 import { ON_REQUEST_PAGES } from '../parser/datasets.js';
 import { strayInventoryTables } from './extract.js';
@@ -1538,7 +1538,8 @@ export function checkRowTagParity(db: Db): CheckResult[] {
  * The id map (`site/db/id-map.json`, id-map.ts): the v1 ids that stop resolving at v2. One result
  * per rule in `ID_MAP_CHECKS`: each entry fits the schema, and the entries agree with each other
  * and with this DB (`idMapProblems`). An absent file passes every rule, since it does not exist
- * until the v2 launch.
+ * until the v2 launch. `runChecks` passes the map under the root it was given (`idMapPathOf`), so
+ * a fixture root is checked against its own map and never the checkout's.
  */
 export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
   const { entries, problems: schema } = loadIdMap(path);
@@ -1558,7 +1559,7 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
     ...checkCatalogHeadings(db), ...checkLicenses(db), ...checkManualLicenseKeys(db),
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
     ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db),
-    ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db), ...checkIdMap(db)];
+    ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db), ...checkIdMap(db, idMapPathOf(repoRoot))];
 }
 
 export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON it dates`;
