@@ -381,7 +381,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
     expect(result(dbWith('Cow', [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }])).ok).toBe(true);
   });
 
-  it('refuses a statement holding any quote mark but an apostrophe after a letter, wherever it sits', () => {
+  it('refuses a statement holding any quote mark but an apostrophe or prime after a letter or digit, wherever it sits', () => {
     const wrapped = [
       '"Data shared on request."', '“Data shared on request.”',
       '"Data shared on request.”', '„Data shared on request.“',
@@ -421,14 +421,29 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       // fullwidth single, halfwidth corners, the vertical CJK forms and the low reversed double
       'Data in the ＇raw＇ folder.', 'Data in the ｢raw｣ folder.', 'Data in the ﹁raw﹂ folder.',
       'Data in the ﹃raw﹄ folder.', 'Data in the ⹂raw” folder.',
+      // an apostrophe or prime before a digit rather than after one
+      'Data from the \'2010 cohort shared on request.', 'Data from the (’2010) cohort shared on request.',
+      'Sequences of the ′5 end shared on request.', 'Cores ″2 wide shared on request.',
     ];
     for (const statement of wrapped) {
       const r = result(dbWith('Cow', [{ ...ROW, statement }]));
       expect(r.ok, statement).toBe(false);
       expect(r.detail, statement).toContain(
         `${ROW.doi}: statement holds a quote mark, which reads as a quotation; a statement is CAAIL's own ` +
-          'wording and holds no quote mark apart from an apostrophe after a letter',
+          'wording and holds no quote mark apart from an apostrophe or prime after a letter or digit',
       );
+    }
+  });
+
+  it('passes an apostrophe or prime directly after a digit', () => {
+    const passing = [
+      'Data from the 2010\'s cohort shared on request.', 'Data from the 2010’s cohort shared on request.',
+      'Sequences of the 5\' end shared on request.', 'Sequences of the 5’ end shared on request.',
+      'Sequences of the 3′-UTR shared on request.', 'Cores 2″ wide shared on request.',
+      'Data held in the authors′ lab.', // a prime after a letter, as an apostrophe
+    ];
+    for (const statement of passing) {
+      expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
     }
   });
 
