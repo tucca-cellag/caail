@@ -337,6 +337,17 @@ export const ID_MAP_CHECKS = {
   papers: 'id-map.json: a retired paper id has its tombstone in retired_paper_ids, and no paper id is renamed or a duplicate',
 } as const;
 
+/**
+ * What is wrong with a v1Id that is still a live item, and how to fix it, with the entry named
+ * `name`. One wording for db:check's `notLive` rule and for db:bootstrap, which refuses such an id
+ * before it seeds (`refuseStillLiveV1Ids`). It never advises dropping the entry: an id listed here
+ * stays out of use for good. The usual cause is an entry written before its item was removed; the
+ * other is a mistyped v1Id that happens to name a different live item.
+ */
+export function stillLiveProblem(name: string): string {
+  return `${name} is still a live item, but an id listed here stays out of use: if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it`;
+}
+
 /** The rules that compare entries with each other and with the DB, rather than one entry with the schema. */
 export type IdMapRule = Exclude<keyof typeof ID_MAP_CHECKS, 'schema'>;
 
@@ -386,12 +397,7 @@ export function idMapProblems(refs: readonly IdMapRef[], facts: IdMapFacts): Rec
 
   for (const r of refs) {
     const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
-    if (facts.liveIds.has(r.v1Id)) {
-      // Never advise dropping the entry: an id listed here stays out of use for good. The usual
-      // cause is an entry written before its item was removed; the other is a mistyped v1Id
-      // that happens to name a different live item.
-      out.notLive.push(`${name} is still a live item, but an id listed here stays out of use: if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it`);
-    }
+    if (facts.liveIds.has(r.v1Id)) out.notLive.push(stillLiveProblem(name));
     if (V1_ID.test(r.v1Id) && itemTypeOf(r.v1Id) === 'paper') {
       if (r.kind !== undefined && (MOVED_KINDS as readonly string[]).includes(r.kind)) {
         out.papers.push(`${name}: a paper id is never renamed or a duplicate; a paper that leaves is retired, with its tombstone`);

@@ -6,6 +6,9 @@
  *   B. Guard: `checkIdMap`, which db:check runs, passes an absent or valid file and fails each
  *      rule it holds, naming the entry, against an in-memory DB.
  *   C. Root: `runChecks` and `checkAndRegenerate` read the id map of the root they are given.
+ *   D. Minting: db:add's minter keeps clear of every v1Id the id map lists.
+ *   E. Seeding: db:bootstrap's seed keeps clear of the same v1Ids.
+ *   F. Bootstrap: a v1Id the committed NDJSON still holds as live is refused before any seeding.
  *
  * Every fixture is built here, in a temp directory or an in-memory DB, with made-up ids and
  * reason text.
@@ -26,6 +29,7 @@ import { checkAndRegenerate } from './regenerate.js';
 import { addItem, type ItemAdd } from './mutate.js';
 import { itemTypeOf } from './item-ids.js';
 import { stampPathFor } from './corpus-stamp.js';
+import { refuseStillLiveV1Ids } from './bootstrap.js';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-id-map-'));
 afterAll(() => rmSync(TMP, { recursive: true, force: true }));
@@ -800,5 +804,56 @@ describe('the seed keeps clear of every reserved v1Id, on every path that mints 
   it.skipIf(existsSync(ID_MAP_PATH))('mints today\'s ids unchanged while this checkout holds no id map (a dry run of db:bootstrap)', () => {
     expect(reservedV1Ids(REPO_ROOT).size).toBe(0);
     expect(dryBootstrap(reservedV1Ids(REPO_ROOT))).toEqual(dryBootstrap(new Set()));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// F. Bootstrap: a reserved v1Id that the committed NDJSON still holds is refused, not renamed
+// ---------------------------------------------------------------------------
+
+describe('db:bootstrap refuses a reserved v1Id that the committed NDJSON still holds as live', () => {
+  /** An NDJSON directory whose items.ndjson holds `ids`, one row each as db:export writes them. */
+  const ndjsonWith = (...ids: string[]): string => {
+    const dir = mkdtempSync(join(TMP, 'ndjson-'));
+    const rows = ids.map((id) => JSON.stringify({ id, type: itemTypeOf(id), slug: id.slice(id.indexOf(':') + 1) }));
+    writeFileSync(join(dir, 'items.ndjson'), rows.join('\n') + '\n');
+    return dir;
+  };
+  /** The message `refuseStillLiveV1Ids` refuses with, or undefined when it passes. */
+  const refusal = (reserved: ReadonlySet<string>, dir: string): string | undefined => {
+    try {
+      refuseStillLiveV1Ids(reserved, dir);
+    } catch (err) {
+      expect(err).toBeInstanceOf(RefusalError);
+      return (err as Error).message;
+    }
+    return undefined;
+  };
+
+  it('names every reserved v1Id that is still live, saying how to fix it, and no other id', () => {
+    const dir = ndjsonWith('report:fixture-x', 'sw:fixture-kept', 'paper:9001');
+    const message = refusal(new Set(['report:fixture-x', 'sw:fixture-gone', 'paper:9001']), dir);
+    expect(message, 'a live reserved v1Id was not refused').toBeDefined();
+    expect(message).toContain(join(dir, 'items.ndjson'));
+    for (const id of ['report:fixture-x', 'paper:9001']) {
+      expect(message).toContain(`${id} is still a live item, but an id listed here stays out of use: ` +
+        'if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it');
+    }
+    expect(message).not.toContain('sw:fixture-gone');
+    expect(message).not.toContain('sw:fixture-kept');
+    // As db:check's rule never does, it never advises dropping the entry: a listed id stays out of use.
+    expect(message).not.toContain('drop');
+  });
+
+  it('passes when no reserved v1Id is live', () => {
+    expect(refusal(new Set(['sw:fixture-gone', 'report:fixture-x-2']), ndjsonWith('report:fixture-x', 'sw:fixture-kept'))).toBeUndefined();
+  });
+
+  it('passes with nothing reserved', () => {
+    expect(refusal(new Set(), ndjsonWith('report:fixture-x'))).toBeUndefined();
+  });
+
+  it('passes when the directory holds no items.ndjson, as on a first import', () => {
+    expect(refusal(new Set(['report:fixture-x']), mkdtempSync(join(TMP, 'ndjson-empty-')))).toBeUndefined();
   });
 });
