@@ -89,6 +89,15 @@ const WHERE = `api/${FROZEN_API_DIR}`;
 /** The frozen OpenAPI document, the one file under v1/ that is not a byte copy. */
 export const FROZEN_OPENAPI = 'openapi.json';
 const MANIFEST_FIELDS = ['tag', 'removeOn', 'mirrorBase', 'pathPrefix', 'sha256'] as const;
+/**
+ * Files an operating system leaves in a folder it shows: Finder's `.DS_Store` and `._` AppleDouble
+ * files, Windows Explorer's `Thumbs.db`, `ehthumbs.db` and `desktop.ini`. Still refused, since the
+ * build would publish one, but named as something to delete rather than something to record.
+ */
+function isOsMetadata(rel: string): boolean {
+  const base = rel.split('/').pop()!;
+  return ['.ds_store', 'thumbs.db', 'ehthumbs.db', 'desktop.ini'].includes(base.toLowerCase()) || base.startsWith('._');
+}
 /** A raw-mirror base, with its owner, repository and ref captured. */
 const MIRROR_BASE = /^https:\/\/raw\.githubusercontent\.com\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/site\/public\/api\/$/;
 /** A path prefix the copy can be served under: plain segments, then `/api/v1/`. */
@@ -301,7 +310,10 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
   for (const rel of present) {
     const recorded = manifest.sha256.get(rel);
     if (recorded === undefined) {
-      problems.push(`${WHERE}/${rel}: not listed in ${FROZEN_MANIFEST}`);
+      problems.push(
+        `${WHERE}/${rel}: not listed in ${FROZEN_MANIFEST}` +
+          (isOsMetadata(rel) ? '; it is operating-system metadata, not part of the copy, so delete it' : ''),
+      );
       continue;
     }
     const actual = createHash('sha256').update(readFileSync(join(dir, rel))).digest('hex');

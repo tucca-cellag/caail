@@ -316,6 +316,27 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     },
   );
 
+  it.each([['.DS_Store'], ['nested/.DS_Store'], ['Thumbs.db'], ['desktop.ini'], ['._papers.json']])(
+    'on an OS metadata file %s, saying to delete it',
+    (rel) => {
+      const apiDir = join(tempRoot(), 'api');
+      const v1 = writeFrozen(apiDir, V1_FILES);
+      writeFileSync(join(v1, rel), 'metadata');
+      expect(() => verifyFrozenApi(apiDir)).toThrow(
+        `api/v1/${rel}: not listed in FROZEN.json; it is operating-system metadata, not part of the copy, so delete it`,
+      );
+    },
+  );
+
+  it('on an ordinary unlisted file, without telling anyone to delete it', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const v1 = writeFrozen(apiDir, V1_FILES);
+    writeFileSync(join(v1, 'DS_Store.json'), '{}\n');
+    const message = errorOf(() => verifyFrozenApi(apiDir));
+    expect(message).toContain('api/v1/DS_Store.json: not listed in FROZEN.json');
+    expect(message).not.toContain('delete it');
+  });
+
   it('on every problem at once, not only the first', () => {
     const apiDir = join(tempRoot(), 'api');
     const v1 = writeFrozen(apiDir, V1_FILES);
