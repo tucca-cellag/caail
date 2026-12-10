@@ -8,10 +8,13 @@
  * two equal in both directions.
  *
  * It is not the only place a prefix is written. The minters in mutate.ts (`db:add`) and seed.ts
- * (`db:bootstrap`) still spell `sw` and `db` themselves; an id they mint with a prefix this map
- * does not give its type fails `checkIntegrity` after the fact, inside `db:add` before anything is
- * written and in `db:check` after a bootstrap. A few readers in the parser and in site/src also
- * spell catalog prefixes, and nothing holds those to this map.
+ * (`db:bootstrap`) still spell every prefix themselves. An item they mint under a prefix this map
+ * does not give its type fails `checkIntegrity` after the fact: in `db:add`, which builds the item
+ * in memory and runs the checks before it emits, exports or stamps anything (and mints nothing
+ * while new items are paused), and in `db:check` after a bootstrap. A misspelt prefix in an id
+ * they only refer to, such as the topic an item is tagged with, names no item instead: `db:add`
+ * refuses it as an unknown topic, and the bootstrap's insert fails its foreign key. A few readers
+ * in the parser and in site/src also spell catalog prefixes, and nothing holds those to this map.
  *
  * No imports, so the parser can use it without loading the DB.
  */
