@@ -12,7 +12,7 @@
  */
 
 import { afterAll, afterEach, describe, it, expect, vi } from 'vitest';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -181,6 +181,36 @@ describe('loadIdMap: schema violations name their entry', () => {
     const { entries, problems } = loadIdMap(mapFile({ entries: [RETIRED, { ...RENAMED, kind: 'moved' }, DUPLICATE] }));
     expect(problems).toHaveLength(1);
     expect(entries).toEqual([RETIRED, DUPLICATE]);
+  });
+
+  it('reports a file it cannot read as unreadable, with the error code, not as "not JSON"', () => {
+    const dir = mkdtempSync(join(TMP, 'unreadable-'));
+    const asDirectory = join(dir, 'id-map.json');
+    mkdirSync(asDirectory);
+    const [p] = loadIdMap(asDirectory).problems;
+    expect(p).toContain('cannot read');
+    expect(p).toContain('EISDIR');
+    expect(p).not.toContain('not JSON');
+    expect(() => readIdMap(asDirectory)).toThrow('cannot read');
+  });
+
+  it.skipIf(process.getuid?.() === 0)('reports a file without read permission as unreadable, not as "not JSON"', () => {
+    const path = mapFile({ entries: [] });
+    chmodSync(path, 0o000);
+    try {
+      const [p] = loadIdMap(path).problems;
+      expect(p).toContain('cannot read');
+      expect(p).toContain('EACCES');
+      expect(p).not.toContain('not JSON');
+    } finally {
+      chmodSync(path, 0o644);
+    }
+  });
+
+  it('keeps "not JSON" for a file it read but could not parse', () => {
+    const [p] = loadIdMap(mapFile('{ not json')).problems;
+    expect(p).toContain('not JSON');
+    expect(p).not.toContain('cannot read');
   });
 
   it('refuses a file that is not JSON, is empty, or is not an object holding only an entries list', () => {

@@ -139,13 +139,21 @@ function issueLine(issue: ZodError['issues'][number]): string {
 /**
  * Read the id map, checking each entry against the schema. Returns the entries that pass, and one
  * problem per failing entry, naming it. An absent file is `{ entries: [], problems: [] }`; a file
- * that is not JSON, or not `{ "entries": [...] }`, is one problem and no entries.
+ * that cannot be read, is not JSON, or is not `{ "entries": [...] }` is one problem and no entries.
  */
 export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; problems: string[] } {
   if (!existsSync(path)) return { entries: [], problems: [] };
+  // Read and parse apart, so a file that is there but unreadable (a directory, no permission)
+  // says so rather than reading as bad JSON, which would send a curator to fix its contents.
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf-8');
+  } catch (err) {
+    return { entries: [], problems: [`cannot read (${(err as Error).message})`] };
+  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(readFileSync(path, 'utf-8'));
+    parsed = JSON.parse(text);
   } catch (err) {
     return { entries: [], problems: [`not JSON (${(err as Error).message})`] };
   }
