@@ -38,7 +38,7 @@ A benchmark from OpenAI researchers (Li & Ho) for AI agents performing realistic
 
 ## [GPQA](https://huggingface.co/datasets/Idavidrein/gpqa)
 
-The "Google-proof" graduate-level Q&A benchmark — 448 hard multiple-choice questions written and validated by domain experts in biology, physics, and chemistry, where PhD-level experts reach ~65% accuracy and skilled non-experts only ~34% even with unrestricted web access. Distributed as a gated Hugging Face dataset (`Idavidrein/gpqa`); the bundled scoring code and the diamond/main/extended splits live at [`idavidrein/gpqa`](https://github.com/idavidrein/gpqa). Companion to [Papers.md ref #156](../Papers.md#156) (Rein et al. 2023). The biology subset is a fast expert-level competence probe for any LLM a cell-ag team intends to lean on for literature reasoning.
+The Google-proof graduate-level Q&A benchmark — 448 hard multiple-choice questions written and validated by domain experts in biology, physics, and chemistry, where PhD-level experts reach ~65% accuracy and skilled non-experts only ~34% even with unrestricted web access. Distributed as a gated Hugging Face dataset (`Idavidrein/gpqa`); the bundled scoring code and the diamond/main/extended splits live at [`idavidrein/gpqa`](https://github.com/idavidrein/gpqa). Companion to [Papers.md ref #156](../Papers.md#156) (Rein et al. 2023). The biology subset is a fast expert-level competence probe for any LLM a cell-ag team intends to lean on for literature reasoning.
 
 ## [Humanity's Last Exam](https://huggingface.co/datasets/cais/hle)
 
