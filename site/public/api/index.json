@@ -2,7 +2,7 @@
   "name": "CAAIL: Cellular Agriculture AI Library",
   "corpusDate": "2026-12-05",
   "apiVersion": 1,
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "versionNote": "corpusDate dates CAAIL's catalog records (the papers, software, databases, datasets and field reports, the studies whose data are shared only on request, and the topics and matrix axes they are filed under), not other served data, such as citation counts or the taxonomy definitions. apiVersion changes only at a redesign of the whole API. schemaVersion counts changes to the shape of these files, everything openapi.json's paths and components describe (with the OpenAPI version and JSON Schema dialect they are read under), the endpoint descriptions included: treat any difference in it as a change of shape. openapi.json's info.version is the string apiVersion.schemaVersion, two whole numbers joined by a dot and not a decimal (1.10 follows 1.9), so compare schemaVersion itself. It does not count the keys of open maps, which the content names: an inventory row's `columns` (each page's own table headers), `counts.papersBySection` (the section names), and the maps in taxonomy.json and topics.json keyed by label or slug. Record schemaVersion with what you build against: if it differs on a later fetch, check openapi.json before trusting a field.",
   "status": "beta",
   "placementsUnderReview": true,
@@ -81,6 +81,10 @@
     {
       "path": "taxonomy.json",
       "use": "What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — \"Bioprocess & Scale-Up\" is both a matrix column and a theme, with different text. `definitions` is the flat matrix lookup (areas + methods only); look a theme up under `axes.theme`. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too) and `fieldCore` for terms that name cellular agriculture itself; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes."
+    },
+    {
+      "path": "id-map.json",
+      "use": "Item ids that version 1 of this API served and that no longer name a current item, each with what happened to it (`kind`), the id that holds the item now where it lives on (`successor`), and the item's own DOI, URL and title. Look an id up here when one you recorded no longer resolves; `itemsNote` says what each field holds."
     },
     {
       "path": "openapi.json",

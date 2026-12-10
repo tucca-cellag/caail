@@ -10,6 +10,7 @@
 import { z } from 'zod';
 
 import { CORPUS_DATE_FORMAT } from './corpus-date-format.js';
+import { ID_MAP_KINDS } from '../db/id-map-kinds.js';
 import {
   TOPIC_CONTENT_TYPES,
   TOPIC_TYPE_KEYS,
@@ -1283,6 +1284,32 @@ export const ApiTaxonomySchema = TaxonomyDataSchema.extend({
   searchTerms: SearchTermsSchema,
   corpusDate: CorpusDateSchema,
 }).strict();
+
+/**
+ * One entry of the served id map (id-map-api.ts): an item id v1 served that no longer names a
+ * current item, as `site/db/id-map.json` records it. The kinds are read from id-map-kinds.ts, the
+ * list the id map's own schema uses. Every key is always present except `crossType`, which is
+ * present, and true, only where the successor is of another type: `successor` is null on a
+ * retired entry rather than absent, so a consumer reads one shape for every kind.
+ */
+export const ApiIdMapItemSchema = z.strictObject({
+  kind: z.enum(ID_MAP_KINDS),
+  v1Id: z.string(),
+  doi: z.string().nullable(),
+  url: z.string().nullable(),
+  title: z.string(),
+  reason: z.string(),
+  date: z.iso.date(),
+  successor: z.string().nullable(),
+  crossType: z.literal(true).optional(),
+});
+
+/** id-map.json: the item entries under `items`, a key of their own, with the note that explains them. */
+export const ApiIdMapSchema = z.strictObject({
+  corpusDate: CorpusDateSchema,
+  itemsNote: z.string(),
+  items: z.array(ApiIdMapItemSchema),
+});
 
 export type ApiManifest = z.infer<typeof ApiManifestSchema>;
 export type ApiMatrix = z.infer<typeof ApiMatrixSchema>;

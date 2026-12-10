@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "CAAIL agent API",
-    "version": "1.3",
+    "version": "1.4",
     "summary": "Static JSON endpoints describing the Cellular Agriculture AI Library.",
     "description": "Static JSON files, served by GET, with nothing to install or authenticate. Generated from the same schemas that validate the payloads, in the same build step that writes them. The paths below are absolute on the site's origin, https://caail.tufts.edu. The same files are mirrored per-filename at https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/, which some clients can reach when that origin is not allow-listed. Resolve that mirror by filename; do not join the paths below onto it. The version above is `<apiVersion>.<schemaVersion>`, two whole numbers as served in index.json, not a decimal: apiVersion changes only at a redesign of the whole API, and schemaVersion counts changes to the paths and components below, and to the OpenAPI version and JSON Schema dialect above (index.json's `versionNote` says exactly what it covers), so record it to tell a change of shape from a change of content. `x-corpus-date`, and each file's `corpusDate`, dates CAAIL's catalog records (the papers, software, databases, datasets and field reports, the studies whose data are shared only on request, and the topics and matrix axes they are filed under), not other served data, such as citation counts or the taxonomy definitions. Before schema version 1 (November 2026), `info.version` carried the corpus date; `x-corpus-date` carries it now.",
     "license": {
@@ -215,6 +215,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Taxonomy"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/id-map.json": {
+      "get": {
+        "operationId": "getIdMap",
+        "summary": "Item ids from version 1 that no longer name a current item",
+        "description": "Item ids that version 1 of this API served and that no longer name a current item, one entry each under `items`, sorted by `v1Id` in character-code order. `kind` says what happened to the id: `retired`, the item left CAAIL and nothing replaces it; `renamed`, the same item is now held under the id in `successor`; `duplicate`, the id was a second one for an item CAAIL holds under `successor`. `successor` is null on a retired entry. `crossType` is present, set to true, only where the successor is an item of another type. `doi`, `url` and `title` are the item's own, so it can be recognised if it turns up again; `reason` says briefly why the id changed, and `date` is the day it changed.",
+        "responses": {
+          "200": {
+            "description": "Item ids from version 1 that no longer name a current item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdMap"
                 }
               }
             }
@@ -926,6 +945,30 @@
           "axes",
           "searchTerms",
           "corpusDate"
+        ],
+        "additionalProperties": false
+      },
+      "IdMap": {
+        "type": "object",
+        "properties": {
+          "corpusDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "itemsNote": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdMapItem"
+            }
+          }
+        },
+        "required": [
+          "corpusDate",
+          "itemsNote",
+          "items"
         ],
         "additionalProperties": false
       },
@@ -2251,6 +2294,78 @@
           "connectedNodes",
           "isolatedNodes",
           "largestComponent"
+        ],
+        "additionalProperties": false
+      },
+      "IdMapItem": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "retired",
+              "renamed",
+              "duplicate"
+            ]
+          },
+          "v1Id": {
+            "type": "string"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "successor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crossType": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "kind",
+          "v1Id",
+          "doi",
+          "url",
+          "title",
+          "reason",
+          "date",
+          "successor"
         ],
         "additionalProperties": false
       }

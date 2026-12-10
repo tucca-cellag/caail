@@ -43,6 +43,8 @@ import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE, type TopicIndexKey } from '../
 import { isUnderBase, RETIRED_BASES, SITE_BASE, SITE_URL } from '../../src/content/site-config.ts';
 import { CATALOG_SOURCES } from './catalog.js';
 import { ndjsonDirOf, readStampedDate } from '../db/corpus-stamp.js';
+import { readIdMap, type IdMapEntry } from '../db/id-map.js';
+import { buildIdMapApi, ID_MAP_API_FILE, ID_MAP_USE } from './id-map-api.js';
 import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
 import { HAS_SCHEME, repoRelativePath, resolveCaailHref } from '../remark/rewrite-caail-links.ts';
 import { htmlLinkAttrs, markdownLinkTargets, scanHtml, type LinkTarget } from './link-targets.js';
@@ -504,6 +506,12 @@ export interface AgentApiInputs {
    * different-people exclusions, and would still pass every check downstream.
    */
   graph: Graph;
+  /**
+   * The id map's entries (`site/db/id-map.json`), served as id-map.json. Defaults to `readIdMap()`
+   * of this checkout, which reads an absent file as no entries and throws on a map with any
+   * problem. generate-data reads it before writing anything and passes it in.
+   */
+  idMap?: readonly IdMapEntry[];
   /** ISO date stamped onto every response. Defaults to `readCorpusDate()`. */
   corpusDate?: string;
   /**
@@ -1061,6 +1069,7 @@ export function buildManifest(
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },
       { path: 'topics.json', use: TOPICS_MANIFEST_USE },
       { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat matrix lookup (areas + methods only); look a theme up under `axes.theme`. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too) and `fieldCore` for terms that name cellular agriculture itself; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
+      { path: ID_MAP_API_FILE, use: ID_MAP_USE },
       { path: OPENAPI_FILE, use: 'OpenAPI 3.1 description of every endpoint above, generated from the schemas that validate them. Read this instead of guessing a key.' },
     ],
     repositoryActivity: REPOSITORY_ACTIVITY,
@@ -1136,6 +1145,7 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
       },
     },
     { name: 'taxonomy.json', body: { ...(inputs.taxonomy as object), corpusDate } },
+    { name: ID_MAP_API_FILE, body: buildIdMapApi(inputs.idMap ?? readIdMap(), corpusDate) },
   ];
 
   // Every body is checked against its published schema BEFORE anything is written, so a

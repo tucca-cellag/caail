@@ -26,12 +26,15 @@ import { z } from 'zod';
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
+import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION } from './id-map-api.js';
 
 import {
   ApiCatalogIndexRowSchema,
   ApiCatalogIndexSchema,
   ApiCatalogSchema,
   ApiDatasetsSchema,
+  ApiIdMapItemSchema,
+  ApiIdMapSchema,
   ApiManifestSchema,
   ApiMatrixCellSchema,
   ApiMatrixSchema,
@@ -287,6 +290,13 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'collection run (the `contract` says when it changes). An empty area list is deliberate: term ' +
       'matching never assigns that area, and a curator assigns it to work found through method terms.',
   },
+  {
+    file: ID_MAP_API_FILE,
+    id: 'IdMap',
+    schema: ApiIdMapSchema,
+    summary: 'Item ids from version 1 that no longer name a current item',
+    description: ID_MAP_DESCRIPTION,
+  },
 ];
 
 /**
@@ -400,6 +410,7 @@ const SHARED_SCHEMAS: ReadonlyArray<readonly [string, z.ZodType]> = [
   ['SharedAuthorEdge', GraphEdgeSchema],
   ['CitationEdge', CitationEdgeSchema],
   ['GraphModeStats', GraphModeStatsSchema],
+  ['IdMapItem', ApiIdMapItemSchema],
 ];
 
 /**
