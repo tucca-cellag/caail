@@ -272,7 +272,9 @@ export function idMapProblems(refs: readonly IdMapRef[], facts: IdMapFacts): Rec
   for (const r of refs) {
     const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
     if (facts.liveIds.has(r.v1Id)) {
-      out.notLive.push(`${name} is still a live item; remove the item, or drop the entry`);
+      // Never advise dropping the entry: an id listed here stays out of use for good, so a live
+      // item under it (a new one minted onto it, or one the change left in place) moves instead.
+      out.notLive.push(`${name} is still a live item; an id listed here stays out of use, so the item holding it must take another id`);
     }
     if (V1_ID.test(r.v1Id) && itemTypeOf(r.v1Id) === 'paper') {
       if (r.kind !== undefined && (MOVED_KINDS as readonly string[]).includes(r.kind)) {

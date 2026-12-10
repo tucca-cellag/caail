@@ -346,6 +346,13 @@ describe('checkIdMap: no v1Id still live', () => {
     expect(failedRules(results)).toEqual(['notLive']);
     expect(rule(results, 'notLive').detail).toContain(entry.v1Id);
   });
+
+  it('says the listed id stays out of use and the item must take another, never to drop the entry', () => {
+    const detail = rule(check(dbWith([...LIVE, RETIRED.v1Id]), RETIRED), 'notLive').detail;
+    expect(detail).toContain('sw:fixture-gone (retired) is still a live item');
+    expect(detail).toContain('the item holding it must take another id');
+    expect(detail).not.toContain('drop');
+  });
 });
 
 describe('checkIdMap: a successor is held to the id rule db:check applies to live ids', () => {
