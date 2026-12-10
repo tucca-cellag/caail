@@ -671,8 +671,18 @@ describe('the ask Worker takes in no v1 file', () => {
     'builds from top-level v2 endpoint files only (scripts/%s)',
     (script) => {
       const text = readFileSync(join(REPO_ROOT, 'workers', 'ask', 'scripts', script), 'utf-8');
-      // The one directory it reads from, and each file it reads by name.
-      expect(text).toContain("const API_DIR = new URL('../../../site/public/api/', import.meta.url);");
+      const count = (s: string) => text.split(s).length - 1;
+      const DECLARATION = "const API_DIR = new URL('../../../site/public/api/', import.meta.url);";
+      const HELPER = "const read = (file: string) => JSON.parse(readFileSync(new URL(file, API_DIR), 'utf8'));";
+      // The API directory is reached only through the read helper: declared once and used once,
+      // inside it. A second use, such as `readFileSync(new URL('v1/x.json', API_DIR))`, fails here.
+      expect(count(DECLARATION), 'the API_DIR declaration').toBe(1);
+      expect(count(HELPER), 'the read helper').toBe(1);
+      expect(count('API_DIR'), 'API_DIR is used outside the read helper').toBe(2);
+      // No other line of code names the directory, as a path of its own.
+      const code = text.split('\n').filter((line) => !/^\s*(\/\/|\/?\*)/.test(line));
+      expect(code.filter((line) => line.includes('public/api') && !line.includes(DECLARATION))).toEqual([]);
+      // Each file it reads through the helper, by name.
       const args = [...text.matchAll(/\bread\(([^)]*)\)/g)].map((m) => m[1]!);
       expect(args.length).toBeGreaterThan(0);
       const names = args.map((a) => /^'([^'/]+)'$/.exec(a)?.[1] ?? `<not a plain file name: ${a}>`);
