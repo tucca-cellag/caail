@@ -46,10 +46,10 @@ import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
 import { ID_MAP_KINDS, MOVED_KINDS } from './id-map-kinds.js';
-import { ITEM_PREFIX, isItemId, itemTypeOf } from './item-ids.js';
+import { ITEM_PREFIX, isItemId, itemTypeOf, SLUGGED_PREFIXES, V1_ID } from './item-ids.js';
 import { RefusalError } from './lib.js';
 
-export { ID_MAP_KINDS };
+export { ID_MAP_KINDS, V1_ID };
 
 /** The id map's file name. It sits in `site/db/`, beside the `ndjson/` directory. */
 export const ID_MAP_FILE = 'id-map.json';
@@ -62,20 +62,8 @@ export function idMapPathOf(repoRoot: string): string {
 /** Absolute path to this checkout's id map, stable regardless of cwd. */
 export const ID_MAP_PATH: string = idMapPathOf(fileURLToPath(new URL('../../../', import.meta.url)));
 
-/** The prefixes of items with a slug a consumer may bookmark: every one but papers (numbered) and topics. */
-const SLUGGED_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
-  .filter(([type]) => type !== 'paper' && type !== 'topic')
-  .map(([, prefix]) => prefix);
-
-/**
- * An id as v1 served it: the paper prefix and a ref id with no leading zero, or one of
- * `SLUGGED_PREFIXES` and a slug of lowercase letters and digits joined by single hyphens, which
- * is every form `slugify` mints. Topics are not items a consumer bookmarks, so a topic id is not
- * one. Built from `ITEM_PREFIX`, whose prefixes are lowercase letters, so none needs escaping.
- */
-export const V1_ID = new RegExp(
-  `^(?:${ITEM_PREFIX.paper}:[1-9]\\d*|(?:${SLUGGED_PREFIXES.join('|')}):[a-z0-9]+(?:-[a-z0-9]+)*)$`,
-);
+// V1_ID, the shape of an id v1 served, is defined in item-ids.ts beside the prefixes it is built
+// from, so the served id map's schema (parser/types.ts) can read it without loading this module.
 
 const slugged = SLUGGED_PREFIXES.map((p) => `${p}:`);
 const V1_ID_FORMS = `${ITEM_PREFIX.paper}:N, or ${slugged.slice(0, -1).join(', ')} or ${slugged.at(-1)} and a lowercase slug`;

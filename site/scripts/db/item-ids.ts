@@ -1,5 +1,6 @@
 /**
- * item-ids.ts: the item types and the prefix each type's ids carry.
+ * item-ids.ts: the item types and the prefix each type's ids carry, and the shape of an id v1
+ * served (`V1_ID`), which is built from them.
  *
  * An item's id is its type's prefix, a colon, and its slug (`sw:alphafold`, `paper:249`). This is
  * the one map db:check's id-format rule (`checkIntegrity`) and the id map (id-map.ts) read; they,
@@ -63,3 +64,20 @@ export function isItemId(id: string): boolean {
   const type = itemTypeOf(id);
   return type !== undefined && itemIdOf(type, id.slice(id.indexOf(':') + 1)) === id;
 }
+
+/** The prefixes of items with a slug a consumer may bookmark: every one but papers (numbered) and topics. */
+export const SLUGGED_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
+  .filter(([type]) => type !== 'paper' && type !== 'topic')
+  .map(([, prefix]) => prefix);
+
+/**
+ * An id as v1 served it: the paper prefix and a ref id with no leading zero, or one of
+ * `SLUGGED_PREFIXES` and a slug of lowercase letters and digits joined by single hyphens, which
+ * is every form `slugify` mints. Topics are not items a consumer bookmarks, so a topic id is not
+ * one. Built from `ITEM_PREFIX`, whose prefixes are lowercase letters, so none needs escaping.
+ * The id map (id-map.ts) holds every `v1Id` to it, and the served id map's schema
+ * (`ApiIdMapItemSchema` in parser/types.ts) reads it from here, which loads no DB.
+ */
+export const V1_ID = new RegExp(
+  `^(?:${ITEM_PREFIX.paper}:[1-9]\\d*|(?:${SLUGGED_PREFIXES.join('|')}):[a-z0-9]+(?:-[a-z0-9]+)*)$`,
+);
