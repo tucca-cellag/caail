@@ -417,7 +417,7 @@ function datasetEntries(datasets: ApiFiles['datasets']): CorpusEntry[] {
       text: lines(
         study.study,
         `Study on the ${study.page} datasets page whose data are shared only on request. CAAIL lists the study and holds none of its data.`,
-        `Data availability statement: ${plain(study.statement)}`,
+        `Data availability (CAAIL's summary): ${plain(study.statement)}`,
         `Paper DOI: ${study.paperDoi}`,
       ),
     };
