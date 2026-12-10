@@ -2,7 +2,7 @@
  * corpus-stamp.ts: the corpus date, stored as data beside the NDJSON it dates
  * (tucca-cellag/caail-planning#655).
  *
- * Every file under `site/public/api/` carries a `corpusDate`, and `site/public/llms.txt` carries
+ * Every file parse writes under `site/public/api/` carries a `corpusDate`, and `site/public/llms.txt` carries
  * the same date on its `Corpus date:` line. It used to be derived from git, as the committer date
  * of the last commit touching `site/db/ndjson`, which made every catalog edit its own input: the
  * API parsed before the commit carried the previous commit's date, so `lint-papers.yml`'s sync
