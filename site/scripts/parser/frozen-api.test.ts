@@ -499,6 +499,19 @@ describe('frozenOpenApi(): the tag\'s openapi.json, rewritten for /api/v1/', () 
     expect(frozenOpenApi(JSON.stringify(tagDoc, null, 2) + '\n', 'v1.1.0')).toBe(JSON.stringify(expected, null, 2) + '\n');
   });
 
+  it('points the mirror at the tag inside a path item too', () => {
+    const doc = {
+      ...tagDoc,
+      paths: { '/api/papers.json': { get: { description: `Also at ${RAW_MIRROR_BASE}papers.json` } } },
+    };
+    const out = JSON.parse(frozenOpenApi(JSON.stringify(doc), 'v1.1.0')) as {
+      paths: Record<string, { get: { description: string } }>;
+    };
+    expect(out.paths['/api/v1/papers.json']!.get.description).toBe(
+      'Also at https://raw.githubusercontent.com/tucca-cellag/caail/v1.1.0/site/public/api/papers.json',
+    );
+  });
+
   it('writes the document as the parser writes openapi.json', () => {
     const out = frozenOpenApi(JSON.stringify(tagDoc), 'v1.1.0');
     expect(out).toBe(serializeApiFile(OPENAPI_FILE, JSON.parse(out)));

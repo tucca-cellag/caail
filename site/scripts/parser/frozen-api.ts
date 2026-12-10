@@ -308,16 +308,18 @@ export function frozenOpenApi(tagOpenApiText: string, tag: string): string {
   if (paths === null || typeof paths !== 'object' || Array.isArray(paths) || Object.keys(paths).length === 0) {
     throw new Error(`${what} has no paths`);
   }
+  const onTag = rawMirrorAt(tag);
+  const toTag = (str: string) => str.split(RAW_MIRROR_BASE).join(onTag);
+  // Each item is mapped like the rest of the document; only its key is renamed.
   const moved: Array<[string, unknown]> = [];
   for (const [key, item] of Object.entries(paths)) {
     const name = key.startsWith(PATH_PREFIX) ? key.slice(PATH_PREFIX.length) : '';
     if (!/^[^/]+$/.test(name) || name === FROZEN_API_DIR) {
       throw new Error(`${what} has the path ${JSON.stringify(key)}, which is not ${PATH_PREFIX}<file>`);
     }
-    moved.push([`${V1_PATH_PREFIX}${name}`, item]);
+    moved.push([`${V1_PATH_PREFIX}${name}`, mapStrings(item, toTag)]);
   }
-  const onTag = rawMirrorAt(tag);
-  const rewritten = mapStrings(doc, (str) => str.split(RAW_MIRROR_BASE).join(onTag)) as Record<string, unknown>;
+  const rewritten = mapStrings(doc, toTag) as Record<string, unknown>;
   rewritten.paths = Object.fromEntries(moved);
   return JSON.stringify(rewritten, null, 2) + '\n';
 }
