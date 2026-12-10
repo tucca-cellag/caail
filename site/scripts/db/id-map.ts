@@ -140,19 +140,29 @@ export interface RepeatedKey {
 }
 
 /**
- * Every key that an object in `text` writes more than once. `text` must be JSON that `JSON.parse`
- * has already accepted, which keeps only the last of equal keys without a word, so an entry
- * written with two `kind`s would otherwise be read as its second. Keys are compared after
- * unescaping, as `JSON.parse` compares them, so `"kind"` and `"kind"` are one key.
+ * Every key that an object in `text` writes more than once. Meant for JSON that `JSON.parse` has
+ * already accepted, which keeps only the last of equal keys without a word, so an entry written
+ * with two `kind`s would otherwise be read as its second. Keys are compared after unescaping, as
+ * `JSON.parse` compares them, so `"kind"` and `"\u006bind"` are one key. Every scan stops at the
+ * end of `text`: text that ends before a string, an object or a list is closed throws an Error
+ * saying so, rather than being read past its end.
  */
 export function repeatedKeys(text: string): RepeatedKey[] {
   const out: RepeatedKey[] = [];
   let i = 0;
+  /** Throws when the text has run out before `what`, which is open, is closed. */
+  const notEnded = (what: string): void => {
+    if (i >= text.length) throw new Error(`repeatedKeys: the text ends before ${what} is closed, so it is not JSON`);
+  };
   const skipSpace = () => { while (i < text.length && ' \t\n\r'.includes(text[i])) i += 1; };
   const readString = (): string => {
     const start = i;
     i += 1;
-    while (text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
+    for (;;) {
+      notEnded('a string');
+      if (text[i] === '"') break;
+      i += text[i] === '\\' ? 2 : 1;
+    }
     i += 1;
     return text.slice(start, i);
   };
@@ -161,16 +171,20 @@ export function repeatedKeys(text: string): RepeatedKey[] {
     if (text[i] === '{') {
       i += 1;
       skipSpace();
+      notEnded('an object');
       const counts = new Map<string, number>();
       if (text[i] === '}') { i += 1; return; }
       for (;;) {
         skipSpace();
+        notEnded('an object');
         const key = JSON.parse(readString()) as string;
         skipSpace();
+        notEnded('an object');
         i += 1; // the colon
         readValue([...path, key]);
         counts.set(key, (counts.get(key) ?? 0) + 1);
         skipSpace();
+        notEnded('an object');
         const closing = text[i] === '}';
         i += 1; // a comma, or the closing brace
         if (closing) break;
@@ -179,10 +193,12 @@ export function repeatedKeys(text: string): RepeatedKey[] {
     } else if (text[i] === '[') {
       i += 1;
       skipSpace();
+      notEnded('a list');
       if (text[i] === ']') { i += 1; return; }
       for (let n = 0; ; n += 1) {
         readValue([...path, n]);
         skipSpace();
+        notEnded('a list');
         const closing = text[i] === ']';
         i += 1;
         if (closing) break;

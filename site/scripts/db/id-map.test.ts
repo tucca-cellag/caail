@@ -2,7 +2,8 @@
  * id-map.test.ts: the committed list of v1 ids that leave or change at v2 (`site/db/id-map.json`).
  *
  *   A. Reader: an absent file reads as an empty list, silently; a valid file reads back whole;
- *      every schema violation is reported naming its entry, and the reader refuses it.
+ *      every schema violation is reported naming its entry, and the reader refuses it. The
+ *      repeated-key scan stops at the end of its text.
  *   B. Guard: `checkIdMap`, which db:check runs, passes an absent or valid file and fails each
  *      rule it holds, naming the entry, against an in-memory DB.
  *   C. Root: `runChecks` and `checkAndRegenerate` read the id map of the root they are given.
@@ -15,16 +16,20 @@
  */
 
 import { afterAll, afterEach, describe, it, expect, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap, reservedV1Ids, type IdMapRef } from './id-map.js';
+import {
+  ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap, repeatedKeys, reservedV1Ids,
+  type IdMapRef, type RepeatedKey,
+} from './id-map.js';
 import { seedCatalog, seedDatasets, seedPapers, seedReports } from './seed.js';
 import { extractCatalogEntries, extractReports } from './extract.js';
 import { buildPapersModel } from '../parser/papers.js';
 import { checkIdMap, checkIntegrity, checkV1IdShape, runChecks, runDbCheck, V1_ID_SHAPE_LABEL, type CheckResult } from './check.js';
-import { importNdjson, NDJSON_DIR, openDb, RefusalError, REPO_ROOT, type Db } from './lib.js';
+import { importNdjson, NDJSON_DIR, openDb, RefusalError, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
 import { addItem, type ItemAdd } from './mutate.js';
 import { itemTypeOf } from './item-ids.js';
@@ -288,6 +293,73 @@ describe('loadIdMap: schema violations name their entry', () => {
       expect(entries, content).toEqual([]);
       expect(problems, content).toHaveLength(1);
     }
+  });
+});
+
+describe('repeatedKeys: stops at the end of its text', () => {
+  /** How long the child below may take; it is killed after that. */
+  const CHILD_MS = 15_000;
+
+  /**
+   * What `repeatedKeys` does with each of `texts`, one result per text it finished, in order, run
+   * in a child process that is killed after `CHILD_MS`. A scan that runs past the end of its text
+   * never returns, and in this process a loop that never returns holds the thread vitest's own
+   * timeout runs on, so it would hang the suite rather than fail the test.
+   */
+  const inChild = (texts: string[]): { finished: Array<{ threw?: string; returned?: RepeatedKey[] }>; killed: boolean } => {
+    const script = 'const { repeatedKeys } = await import(process.argv[1]);\n' +
+      'for (const text of process.argv.slice(2)) {\n' +
+      '  try { console.log(JSON.stringify({ returned: repeatedKeys(text) })); }\n' +
+      '  catch (err) { console.log(JSON.stringify({ threw: err instanceof Error ? err.message : String(err) })); }\n' +
+      '}\n';
+    const idMapModule = new URL('./id-map.ts', import.meta.url).href;
+    const run = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', script, idMapModule, ...texts], {
+      cwd: SITE_ROOT,
+      encoding: 'utf-8',
+      timeout: CHILD_MS,
+      killSignal: 'SIGKILL',
+      env: { ...process.env, NODE_OPTIONS: '--experimental-sqlite --no-warnings' },
+    });
+    const killed = run.signal !== null;
+    if (!killed && run.status !== 0) throw new Error(`the child exited ${run.status}: ${run.stderr}`);
+    return { finished: run.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line)), killed };
+  };
+
+  /** Each text, and what it leaves open when it ends. */
+  const UNCLOSED: Array<[string, string]> = [
+    ['{"entries": ["abc', 'a string'],
+    ['{"v1Id": "sw:fixture\\', 'a string'],
+    ['{"entries": [', 'a list'],
+    ['[1, 2', 'a list'],
+    ['{"kind": "retired"', 'an object'],
+    ['{"a": {"b": 1}', 'an object'],
+    ['{"kind"', 'an object'],
+  ];
+
+  it('throws, rather than reading on, when its text ends inside a string, an object or a list', () => {
+    const { finished, killed } = inChild(UNCLOSED.map(([text]) => text));
+    const stuck = UNCLOSED[finished.length]?.[0];
+    expect(killed, `repeatedKeys did not return within ${CHILD_MS / 1000} s on ${JSON.stringify(stuck)}`).toBe(false);
+    expect(finished).toHaveLength(UNCLOSED.length);
+    finished.forEach((result, k) => {
+      const [text, open] = UNCLOSED[k];
+      expect(result, text).toEqual({ threw: `repeatedKeys: the text ends before ${open} is closed, so it is not JSON` });
+    });
+  }, 2 * CHILD_MS);
+
+  it('returns what it always has on JSON that closes all it opens', () => {
+    const nested = '{"a": 1, "a": 2, "b": {"c": [1, {"d": 1, "d": 2, "d": 3}]}}';
+    // A value holding an escaped quote, brackets and an escaped backslash, none of which is a key.
+    const tricky = '{"k": "a \\" } { [ \\\\", "k": 2, "e": {}, "l": []}';
+    const plain = ['{}', '[]', '"x"', '1', 'null', '{"a": [1, 2], "b": true}'];
+    for (const text of [nested, tricky, ...plain]) expect(() => JSON.parse(text), text).not.toThrow();
+
+    expect(repeatedKeys(nested)).toEqual([
+      { path: ['b', 'c', 1], key: 'd', times: 3 },
+      { path: [], key: 'a', times: 2 },
+    ]);
+    expect(repeatedKeys(tricky)).toEqual([{ path: [], key: 'k', times: 2 }]);
+    for (const text of plain) expect(repeatedKeys(text), text).toEqual([]);
   });
 });
 
