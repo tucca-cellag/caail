@@ -35,6 +35,8 @@
  *    id map can list it (checkV1IdShape).
  *  - the id map: every entry of site/db/id-map.json fits its schema and agrees with the
  *    others and with the DB; an absent file passes (checkIdMap, rules in id-map.ts).
+ *  - the frozen v1 API: every item id site/public/api/v1/ serves is a live item or a v1Id in
+ *    the id map, read by v1's shape; no copy passes (checkFrozenV1Ids, reader in frozen-v1-ids.ts).
  *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
  *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
  */
@@ -45,6 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
 import { ID_MAP_CHECKS, ID_MAP_PATH, idMapPathOf, idMapProblems, loadIdMap, V1_ID } from './id-map.js';
+import { FROZEN_V1_IDS_LABEL, frozenV1DirOf, readFrozenV1ItemIds, unresolvedV1Ids } from './frozen-v1-ids.js';
 import { itemIdOf, itemTypeOf } from './item-ids.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
 import { ON_REQUEST_PAGES } from '../parser/datasets.js';
@@ -1552,6 +1555,34 @@ export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
       `${found[rule].length} problem(s): ${found[rule].slice(0, 10).join('; ')}`));
 }
 
+/**
+ * The frozen copy of the v1 agent API under `repoRoot` (`site/public/api/v1/`, frozen-v1-ids.ts):
+ * every item id it serves resolves, as a live item in this DB's registry or as a v1Id of any kind
+ * in the id map under the same root, and the copy reads by v1's shape. One result. Passes with
+ * nothing to check when there is no copy. It is in `runChecks`, so db:remove refuses to remove an
+ * item v1 served until the id map lists it, and db:add and db:check run it too.
+ */
+export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
+  const read = readFrozenV1ItemIds(frozenV1DirOf(repoRoot));
+  if (read.status === 'absent') return [ok(FROZEN_V1_IDS_LABEL, true)];
+  const liveIds = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
+  const listed = new Set(loadIdMap(idMapPathOf(repoRoot)).refs.map((r) => r.v1Id));
+  const unresolved = unresolvedV1Ids(read, liveIds, listed);
+  const parts: string[] = [];
+  if (read.problems.length) {
+    parts.push(`${read.problems.length} problem(s) reading it by v1's shape, so its ids cannot all be read: ${read.problems.join('; ')}`);
+  }
+  if (unresolved.length) {
+    const named = unresolved.map(({ id, where }) =>
+      `${id} (${where[0]}${where.length > 1 ? ` and ${where.length - 1} other field(s)` : ''})`);
+    parts.push(
+      `${unresolved.length} id(s) resolve neither as a live item nor as a v1Id in site/db/id-map.json: ` +
+        `${named.join(', ')}. Record each there as retired, renamed or a duplicate, or restore the item`,
+    );
+  }
+  return [ok(FROZEN_V1_IDS_LABEL, parts.length === 0, parts.join('. '))];
+}
+
 export const V1_ID_SHAPE_LABEL =
   'items: while v1 is served, every live id but a topic\'s has the shape of a v1 id (V1_ID), so the id map can list it when it leaves or moves';
 
@@ -1579,7 +1610,7 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
     ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db),
     ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db), ...checkV1IdShape(db),
-    ...checkIdMap(db, idMapPathOf(repoRoot))];
+    ...checkIdMap(db, idMapPathOf(repoRoot)), ...checkFrozenV1Ids(db, repoRoot)];
 }
 
 export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON it dates`;
