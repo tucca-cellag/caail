@@ -294,11 +294,11 @@ export function idMapProblems(
 
 /**
  * The id map's entries, or an empty list when the file does not exist. Throws, naming the file
- * and every failing entry, when any entry breaks the schema, so a caller never works from part
- * of the list.
+ * and every problem, when the file cannot be read or parsed or any entry breaks the schema, so a
+ * caller never works from part of the list.
  */
 export function readIdMap(path: string = ID_MAP_PATH): IdMapEntry[] {
   const { entries, problems } = loadIdMap(path);
-  if (problems.length) throw new Error(`id map ${path} breaks its schema:\n  - ${problems.join('\n  - ')}`);
+  if (problems.length) throw new Error(`id map ${path} cannot be used:\n  - ${problems.join('\n  - ')}`);
   return entries;
 }

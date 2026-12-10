@@ -205,6 +205,7 @@ describe('loadIdMap: schema violations name their entry', () => {
     expect(p).toContain('EISDIR');
     expect(p).not.toContain('not JSON');
     expect(() => readIdMap(asDirectory)).toThrow('cannot read');
+    expect(() => readIdMap(asDirectory)).not.toThrow('schema');
   });
 
   it.skipIf(process.getuid?.() === 0)('reports a file without read permission as unreadable, not as "not JSON"', () => {
