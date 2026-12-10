@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
-import { checkIdMap, checkIntegrity, runChecks, runDbCheck, type CheckResult } from './check.js';
+import { checkIdMap, checkIntegrity, checkV1IdShape, runChecks, runDbCheck, V1_ID_SHAPE_LABEL, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
 import { addItem, type ItemAdd } from './mutate.js';
@@ -289,6 +289,25 @@ describe('the schema rule\'s label', () => {
     for (const key of keys) expect(ID_MAP_CHECKS.schema, key).toContain(key);
     const named = ID_MAP_CHECKS.schema.match(/only the keys (.+)$/)?.[1].split(/, | and /) ?? [];
     expect(named.sort()).toEqual([...keys].sort());
+  });
+});
+
+describe('checkV1IdShape: every live id but a topic\'s has the shape of a v1 id while v1 is served', () => {
+  const result = (ids: string[]) => checkV1IdShape(dbWith(ids)).find((r) => r.label === V1_ID_SHAPE_LABEL)!;
+
+  it('passes v1-shaped ids of every type, and a topic id of any shape', () => {
+    expect(result(['paper:12', 'sw:fixture-a', 'db:fixture-b', 'ds:fixture-c-2', 'report:fixture-d', 'topic:Odd_Topic.x']).ok).toBe(true);
+  });
+
+  it.each(['ds:foo.bar', 'sw:Foo', 'paper:012', 'sw:fixture--x', 'db:fixture_b'])('fails on the live id %s, naming it', (id) => {
+    const r = result(['sw:fixture-a', id]);
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain(id);
+    expect(r.detail).not.toContain('sw:fixture-a');
+  });
+
+  it('runs as part of db:check, and passes on the committed corpus', () => {
+    expect(runDbCheck(importNdjson()).find((r) => r.label === V1_ID_SHAPE_LABEL)?.ok).toBe(true);
   });
 });
 
