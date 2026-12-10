@@ -11,20 +11,24 @@
  *     "tag": "<the git tag the copy was taken from>",
  *     "removeOn": "YYYY-MM-DD",
  *     "mirrorBase": "https://raw.githubusercontent.com/<owner>/<repo>/<ref>/site/public/api/",
+ *     "sourcePrefix": "<the path the tag's openapi.json puts its files under, ending in /api/>",
  *     "pathPrefix": "<the path the copy is served under, ending in /api/v1/>",
  *     "sha256": { "<path under v1/>": "<64 lowercase hex digits>", ... }
  *   }
  *
- * `mirrorBase` and `pathPrefix` are the values the copy was made with: the raw-mirror URL the
- * tag's `openapi.json` names, and where the copy is served. The launch records today's values
+ * `mirrorBase`, `sourcePrefix` and `pathPrefix` are the values the copy was made with: the
+ * raw-mirror URL the tag's `openapi.json` names, the prefix its paths sit under, and where the
+ * copy is served. The two prefixes are recorded apart because they can part: the tag's are fixed
+ * at the tag, and the serving one moves with the site base. The launch records today's values
  * when it freezes, and the checks here read them from FROZEN.json, never from today's code
  * (`RAW_MIRROR_BASE`, `PATH_PREFIX`), so no later change to that code fails parse, and with it
  * the deploy. That keeps the site up; it does not keep the copy right. A new site base moves
  * where the copy is served while its `openapi.json` still describes the old prefix, so the copy
- * needs a re-derived `openapi.json` and a new `pathPrefix`. `api:check-frozen`, which runs in CI
- * and never in parse, fails until that is done, naming both prefixes. The recorded `mirrorBase`
- * is not compared with today's: it is the URL the tag's document names, wherever the
- * repository has moved since.
+ * needs `openapi.json` re-derived for the new `pathPrefix` from the same `sourcePrefix`, and the
+ * new `pathPrefix` recorded. `api:check-frozen`, which runs in CI and never in parse, fails until
+ * that is done, naming both prefixes and the call that re-derives it. The recorded `mirrorBase`
+ * is not compared with today's: it is the URL the tag's document names, wherever the repository
+ * has moved since.
  *
  * Every file under `v1/` except FROZEN.json itself must be listed, with the SHA-256 of
  * its bytes, and every listed file must be there. Any difference fails parse, naming each
@@ -81,7 +85,9 @@ export interface FrozenManifest {
   removeOn: string;
   /** The raw-mirror URL the tag's openapi.json names, on the ref it was generated for. */
   mirrorBase: string;
-  /** Where the copy is served: the tag's path prefix with `v1/` after it, such as `/api/v1/`. */
+  /** The prefix the tag's openapi.json puts its paths under, such as `/api/`. */
+  sourcePrefix: string;
+  /** Where the copy is served, ending in `/api/v1/`, such as `/api/v1/`. */
   pathPrefix: string;
   /**
    * Path under v1/ to its recorded hash. A Map, not the parsed object, so a file named like a key
@@ -93,7 +99,7 @@ export interface FrozenManifest {
 const WHERE = `api/${FROZEN_API_DIR}`;
 /** The frozen OpenAPI document, the one file under v1/ that is not a byte copy. */
 export const FROZEN_OPENAPI = 'openapi.json';
-const MANIFEST_FIELDS = ['tag', 'removeOn', 'mirrorBase', 'pathPrefix', 'sha256'] as const;
+const MANIFEST_FIELDS = ['tag', 'removeOn', 'mirrorBase', 'sourcePrefix', 'pathPrefix', 'sha256'] as const;
 /**
  * Files an operating system leaves in a folder it shows: Finder's `.DS_Store` and `._` AppleDouble
  * files, Windows Explorer's `Thumbs.db`, `ehthumbs.db` and `desktop.ini`. Still refused, since the
@@ -107,15 +113,20 @@ function isOsMetadata(rel: string): boolean {
 const MIRROR_BASE = /^https:\/\/raw\.githubusercontent\.com\/([^/\s]+)\/([^/\s]+)\/([^/\s]+)\/site\/public\/api\/$/;
 /** A path prefix the copy can be served under: plain segments, then `/api/v1/`. */
 const PATH_PREFIX_RULE = new RegExp(String.raw`^(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*/api/${FROZEN_API_DIR}/$`);
+/** A path prefix the tag's paths can sit under: plain segments, then `/api/`. */
+const SOURCE_PREFIX_RULE = /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/api\/$/;
 
 /** What is wrong with a recorded mirror base or path prefix, if anything. */
-function recordedValueProblems(mirrorBase: unknown, pathPrefix: unknown): string[] {
+function recordedValueProblems(mirrorBase: unknown, sourcePrefix: unknown, pathPrefix: unknown): string[] {
   const problems: string[] = [];
   if (typeof mirrorBase !== 'string' || !MIRROR_BASE.test(mirrorBase)) {
     problems.push(
       'mirrorBase: must be the raw-mirror URL the tag\'s openapi.json names, ' +
         'https://raw.githubusercontent.com/<owner>/<repo>/<ref>/site/public/api/',
     );
+  }
+  if (typeof sourcePrefix !== 'string' || !SOURCE_PREFIX_RULE.test(sourcePrefix)) {
+    problems.push("sourcePrefix: must be the path the tag's openapi.json puts its files under, plain segments ending in /api/");
   }
   if (typeof pathPrefix !== 'string' || !PATH_PREFIX_RULE.test(pathPrefix) || pathPrefix.split('/').includes('..')) {
     problems.push(`pathPrefix: must be the path the copy is served under, plain segments ending in /api/${FROZEN_API_DIR}/`);
@@ -166,7 +177,7 @@ function parseManifest(text: string): FrozenManifest {
   if (!isCalendarDate(m.removeOn)) {
     problems.push('removeOn: must be a calendar date written YYYY-MM-DD, the day the copy is to be removed');
   }
-  problems.push(...recordedValueProblems(m.mirrorBase, m.pathPrefix));
+  problems.push(...recordedValueProblems(m.mirrorBase, m.sourcePrefix, m.pathPrefix));
   const hashes = m.sha256;
   if (hashes === null || typeof hashes !== 'object' || Array.isArray(hashes)) {
     problems.push('sha256: must map each file under v1/ to its hash');
@@ -187,6 +198,7 @@ function parseManifest(text: string): FrozenManifest {
     tag: m.tag as string,
     removeOn: m.removeOn as string,
     mirrorBase: m.mirrorBase as string,
+    sourcePrefix: m.sourcePrefix as string,
     pathPrefix: m.pathPrefix as string,
     sha256: new Map(Object.entries(hashes as Record<string, string>)),
   };
@@ -362,34 +374,36 @@ export interface FrozenAt {
   tag: string;
   /** The raw-mirror URL the tag's openapi.json names. */
   mirrorBase: string;
+  /** The prefix the tag's openapi.json puts its paths under, ending in `/api/`. */
+  sourcePrefix: string;
   /** Where the copy is served, ending in `/api/v1/`. */
   pathPrefix: string;
 }
 
 /**
  * The frozen copy's `openapi.json`, derived from `tagOpenApiText`, the tag's
- * `site/public/api/openapi.json`, with the values in `at`. Each `paths` key `<prefix><name>`
- * becomes `<pathPrefix><name>`, where `<prefix>` is `pathPrefix` without its `v1/`, and every
- * `mirrorBase` becomes the same URL at the tag, where the files the copy was taken from are
- * top-level. Nothing else changes, and the result is written as the parser writes
- * `openapi.json`: two-space JSON and a newline (`serializeApiFile`).
+ * `site/public/api/openapi.json`, with the values in `at`. Each `paths` key
+ * `<sourcePrefix><name>` becomes `<pathPrefix><name>`, and every `mirrorBase` becomes the same
+ * URL at the tag, where the files the copy was taken from are top-level. Nothing else changes,
+ * and the result is written as the parser writes `openapi.json`: two-space JSON and a newline
+ * (`serializeApiFile`).
  *
- * The launch emits the copy's `openapi.json` with this, passing today's values
- * (`{ tag, mirrorBase: RAW_MIRROR_BASE, pathPrefix: PATH_PREFIX + 'v1/' }`, from openapi.ts) and
- * recording the same two in FROZEN.json. `api:check-frozen` (frozen-api-tag.ts) passes the
+ * The launch emits the copy's `openapi.json` with this, passing today's values (`{ tag,
+ * mirrorBase: RAW_MIRROR_BASE, sourcePrefix: PATH_PREFIX, pathPrefix: PATH_PREFIX + 'v1/' }`,
+ * from openapi.ts) and recording the same three in FROZEN.json. After a site-base change it is
+ * called again with the recorded `sourcePrefix` and the new `pathPrefix`. `api:check-frozen` (frozen-api-tag.ts) passes the
  * recorded ones and compares the committed file with the result byte for byte, which ties its
  * schemas, descriptions and every URL in it to the tag. Throws on a document it cannot derive,
  * naming the problem, including one that never names `mirrorBase`.
  */
 export function frozenOpenApi(tagOpenApiText: string, at: FrozenAt): string {
   const what = 'frozenOpenApi: the tag\'s openapi.json';
-  const { tag, mirrorBase, pathPrefix } = at;
+  const { tag, mirrorBase, sourcePrefix, pathPrefix } = at;
   if (!FROZEN_TAG.test(tag)) throw new Error(`frozenOpenApi: ${JSON.stringify(tag)} is not a tag name (${FROZEN_TAG})`);
-  const valueProblems = recordedValueProblems(mirrorBase, pathPrefix);
+  const valueProblems = recordedValueProblems(mirrorBase, sourcePrefix, pathPrefix);
   if (valueProblems.length > 0) throw new Error(`frozenOpenApi: ${valueProblems.join('; ')}`);
   const [, owner, repo] = MIRROR_BASE.exec(mirrorBase)!;
   const onTag = `https://raw.githubusercontent.com/${owner}/${repo}/${tag}/site/public/api/`;
-  const sourcePrefix = pathPrefix.slice(0, -`${FROZEN_API_DIR}/`.length);
   let doc: unknown;
   try {
     doc = JSON.parse(tagOpenApiText);

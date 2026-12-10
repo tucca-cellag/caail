@@ -130,7 +130,11 @@ function tagCommit(repo: string, tag: string): string {
  * tag its FROZEN.json names. Returns `absent` when there is no `v1/`, and `matches` when every
  * listed file but `openapi.json` is the tag's byte for byte; throws otherwise, naming each file.
  */
-export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
+export function checkFrozenApiTag(
+  repoRoot: string,
+  /** Where the site serves the copy today; a test passes another to stand for a moved site base. */
+  servedAt = `${PATH_PREFIX}${FROZEN_API_DIR}/`,
+): FrozenTagResult {
   const apiDir = join(repoRoot, ...API_REL.split('/'));
   // Everything parse checks first, so a changed or unlisted file is named the same way here.
   if (verifyFrozenApi(apiDir).status === 'absent') return { status: 'absent' };
@@ -141,12 +145,14 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
   const commit = tagCommit(repoRoot, tag);
 
   const problems: string[] = [];
-  const servedAt = `${PATH_PREFIX}${FROZEN_API_DIR}/`;
   if (manifest.pathPrefix !== servedAt) {
     problems.push(
       `${FROZEN_MANIFEST} records pathPrefix ${manifest.pathPrefix}, but the site now serves the copy under ` +
-        `${servedAt} (PATH_PREFIX + "${FROZEN_API_DIR}/"); the copy's ${FROZEN_OPENAPI} describes the old prefix, ` +
-        `so it needs emitting again for the new one, with pathPrefix recorded to match`,
+        `${servedAt} (PATH_PREFIX + "${FROZEN_API_DIR}/"), and the copy's ${FROZEN_OPENAPI} describes the old ` +
+        `prefix. Re-derive it with frozenOpenApi(<${API_REL}/${FROZEN_OPENAPI} at tag ${tag}>, { tag: "${tag}", ` +
+        `mirrorBase: "${manifest.mirrorBase}", sourcePrefix: "${manifest.sourcePrefix}", pathPrefix: "${servedAt}" }), ` +
+        `write it to ${API_REL}/${FROZEN_API_DIR}/${FROZEN_OPENAPI}, and record pathPrefix "${servedAt}" and ` +
+        `the file's new sha256 in ${FROZEN_MANIFEST}`,
     );
   }
   let compared = 0;
@@ -169,7 +175,12 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
     let expected: Buffer = tagged;
     if (rel === FROZEN_OPENAPI) {
       try {
-        const at = { tag, mirrorBase: manifest.mirrorBase, pathPrefix: manifest.pathPrefix };
+        const at = {
+          tag,
+          mirrorBase: manifest.mirrorBase,
+          sourcePrefix: manifest.sourcePrefix,
+          pathPrefix: manifest.pathPrefix,
+        };
         expected = Buffer.from(frozenOpenApi(tagged.toString('utf-8'), at), 'utf-8');
       } catch (err) {
         problems.push(`api/${FROZEN_API_DIR}/${rel}: ${(err as Error).message}`);
