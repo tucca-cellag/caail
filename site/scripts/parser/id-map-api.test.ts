@@ -231,7 +231,7 @@ describe('what the id map tells a reader', () => {
 
   /** Words that would say how much of v1 the map covers. */
   const COVERAGE = /\b(every|all|complete|completely|full|exhaustive|whole)\b/i;
-  const EM_DASH = '—';
+  const EM_DASH = '\u2014';
 
   it.each(Object.entries(texts))('%s claims nothing about how much the map covers', (_name, text) => {
     expect(COVERAGE.test('it lists every v1 id'), 'the guard catches a claim').toBe(true);
