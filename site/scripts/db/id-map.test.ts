@@ -479,6 +479,12 @@ describe('checkIdMap: an entry that breaks the schema still meets every rule it 
     expect(rule(results, 'schema').detail).not.toContain('crossType');
   });
 
+  it.each(['topic:fixture-subject', 'sw:Fixture_Old'])('never runs the type rule, or suggests crossType, for the v1Id %s, which is no v1 id', (v1Id) => {
+    const results = check(dbWith(LIVE), { ...RENAMED, v1Id, successor: 'ds:fixture-new-name' });
+    expect(failedRules(results)).toEqual(['schema']);
+    expect(results.filter((r) => !r.ok).map((r) => r.detail).join(' ')).not.toContain('crossType');
+  });
+
   it('skips a rule an entry lacks the ids for: a mis-written paper id, an unknown successor prefix, a successor on a retired entry', () => {
     expect(failedRules(check(dbWith(LIVE, [7]), { ...RETIRED, v1Id: 'paper:07' }))).toEqual(['schema']);
     expect(failedRules(check(dbWith(LIVE), { ...RENAMED, successor: 'xx:fixture' }))).toEqual(['schema']);

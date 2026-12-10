@@ -243,7 +243,7 @@ export interface IdMapFacts {
  *   - `papers` needs a v1 id written as a paper id (`paper:N`, as `V1_ID` takes it);
  *   - the successor and type rules need a renamed or duplicate entry whose successor is an item
  *     id other than a topic's (a topic is refused outright by the schema, so no rule here ever
- *     suggests `crossType` for one), and the type rule also needs a v1 id with an item prefix.
+ *     suggests `crossType` for one), and the type rule also needs a v1Id that `V1_ID` takes.
  *
  *   - `unique`: a v1 id is listed once, whatever its kind; two records for one id would tell a
  *     reader two different things about it.
@@ -291,9 +291,11 @@ export function idMapProblems(refs: readonly IdMapRef[], facts: IdMapFacts): Rec
     if (times.has(s)) {
       out.successor.push(`${name}: successor ${s} is itself listed as a v1Id; point it at the id that holds the item now`);
     }
+    // Only a v1 id has a type worth comparing; any other (a topic id, a mis-written slug) is
+    // refused by the schema, and advising crossType for it would send a curator the wrong way.
+    if (!V1_ID.test(r.v1Id)) continue;
     const from = itemTypeOf(r.v1Id);
     const to = itemTypeOf(s);
-    if (from === undefined) continue;
     if (from !== to && !r.crossType) {
       out.type.push(`${name}: successor ${s} is a ${to}, not a ${from}; check the prefix, or set "crossType": true if the move between types is deliberate`);
     }
