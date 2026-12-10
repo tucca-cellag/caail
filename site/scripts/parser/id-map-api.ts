@@ -28,8 +28,10 @@
  *
  * The served text is written here once and reused: `ID_MAP_ITEMS_NOTE` in the file,
  * `ID_MAP_DESCRIPTION` in openapi.json, `ID_MAP_USE` in index.json. None of it says how much of
- * v1 the map covers; id-map-api.test.ts holds that, and that every backticked word is a key the
- * file serves or a kind.
+ * v1 the map covers, and `ID_MAP_USE`, which sends an agent here, says an id missing from the map
+ * is not evidence about what became of it, as the query skill and llms.txt say where they name
+ * the map. id-map-api.test.ts holds those, and that every backticked word is a key the file serves
+ * or a kind.
  */
 
 import type { IdMapEntry } from '../db/id-map.js';
@@ -66,7 +68,8 @@ export const ID_MAP_USE =
   'Item ids that version 1 of this API served and that no longer name a current item, each with what ' +
   'happened to it (`kind`), the id that holds the item now where it lives on (`successor`), and the ' +
   "item's own DOI, URL and title. Look an id up here when one you recorded no longer resolves; " +
-  '`itemsNote` says what each field holds.';
+  'an id missing from the map is not evidence about what became of it. `itemsNote` says what each ' +
+  'field holds.';
 
 /** One served entry. */
 export type ApiIdMapItem = z.infer<typeof ApiIdMapItemSchema>;

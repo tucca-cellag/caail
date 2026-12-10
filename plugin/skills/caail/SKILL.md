@@ -38,7 +38,7 @@ https://caail.tufts.edu/api/ if you want to read one in a browser.
 | "What data exists for <species>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/datasets.json — `entries` are curated portals and atlases, `inventory` the per-study deposits, `onRequest` studies whose data are shared only on request (not datasets). Filter any by `page` |
 | "What's the latest field / state-of-the-industry report?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/reports.json — recurring institutional surveys (GFI State of the Industry, etc.), one record per edition |
 | "What does CAAIL mean by <method or area>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/taxonomy.json — read before trusting or disputing a placement |
-| "An id I recorded no longer resolves" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/id-map.json: look it up as a `v1Id` under `items`, and use its `successor`, where it has one |
+| "An id I recorded no longer resolves" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/id-map.json: look it up as a `v1Id` under `items`, and use its `successor`, where it has one; an id missing from the map is not evidence about what became of it |
 
 The papers endpoint carries DOI, code, data and model URLs, post-publication `notices`, topics, license and citation count per entry, so
 you can usually answer without fetching anything else.

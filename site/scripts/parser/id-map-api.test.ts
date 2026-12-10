@@ -7,7 +7,9 @@
  *      validates it, and the build reads the checkout's map when none is passed.
  *   C. Refusal: a map with any problem fails the build naming it, before anything is written.
  *   D. Wording: the served text names only keys the file serves, claims nothing about how
- *      much the map covers, and has no em dash.
+ *      much the map covers, and has no em dash. Its line in index.json, the query skill's row
+ *      and llms.txt's gloss each say an id missing from the map is not evidence, and the last two
+ *      claim no coverage either.
  *
  * Every id map here is built in a temp directory, with made-up ids and reason text.
  */
@@ -15,9 +17,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { buildAgentApi, serializeApiFile } from './agent-api.js';
 import { generateData } from './generate-data.js';
@@ -336,8 +339,29 @@ describe('a map with any problem', () => {
 // D. Wording
 // ---------------------------------------------------------------------------
 
+/** The committed lines outside the parser that send an agent to the id map. */
+const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+/** The query skill's row on the id map: every line of plugin/skills/caail/SKILL.md naming it. */
+const SKILL_ROWS = readFileSync(join(REPO_ROOT, 'plugin', 'skills', 'caail', 'SKILL.md'), 'utf-8')
+  .split('\n').filter((l) => l.includes(ID_MAP_API_FILE));
+/** llms.txt's gloss on the id map: the parenthesis after its name in the endpoint list. */
+const LLMS_GLOSSES = [...readFileSync(join(REPO_ROOT, 'site', 'public', 'llms.txt'), 'utf-8')
+  .matchAll(/`id-map\.json` \(([^)]*)\)/g)].map((m) => m[1]!);
+
 describe('what the id map tells a reader', () => {
   const texts = { itemsNote: ID_MAP_ITEMS_NOTE, use: ID_MAP_USE, description: ID_MAP_DESCRIPTION };
+  /** The texts that tell an agent to look an id up here, each of which must say what a miss means. */
+  const lookups = { use: ID_MAP_USE, skillRow: SKILL_ROWS.join('\n'), llmsGloss: LLMS_GLOSSES.join('\n') };
+
+  it('finds the one line on the id map in the query skill, and the one gloss in llms.txt', () => {
+    expect(SKILL_ROWS).toHaveLength(1);
+    expect(LLMS_GLOSSES).toHaveLength(1);
+  });
+
+  // A map lists what a publish run recorded, so an id it lacks may still have left or moved.
+  it.each(Object.entries(lookups))('%s says an id missing from the map is no evidence about it', (_name, text) => {
+    expect(text).toMatch(/an id missing from the map is not evidence about what became of it/);
+  });
 
   it.each(Object.entries(texts))('%s is written', (_name, text) => {
     expect(text.length).toBeGreaterThan(40);
@@ -356,7 +380,7 @@ describe('what the id map tells a reader', () => {
   const COVERAGE = /\b(every|all|complete|completely|full|exhaustive|whole)\b/i;
   const EM_DASH = '\u2014';
 
-  it.each(Object.entries(texts))('%s claims nothing about how much the map covers', (_name, text) => {
+  it.each(Object.entries({ ...texts, ...lookups }))('%s claims nothing about how much the map covers', (_name, text) => {
     expect(COVERAGE.test('it lists every v1 id'), 'the guard catches a claim').toBe(true);
     expect(text.length).toBeGreaterThan(40);
     expect(text).not.toMatch(COVERAGE);
