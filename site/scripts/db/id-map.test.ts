@@ -270,3 +270,30 @@ describe('checkIdMap: no v1Id still live', () => {
     expect(rule(results, 'notLive').detail).toContain(entry.v1Id);
   });
 });
+
+describe('checkIdMap: every successor live, and no v1Id', () => {
+  it.each([RENAMED, DUPLICATE])('fails on a $kind successor the DB does not hold, naming the entry', (entry) => {
+    const results = check(dbWith(LIVE.filter((id) => id !== entry.successor)), entry);
+    expect(failedRules(results)).toEqual(['successor']);
+    expect(rule(results, 'successor').detail).toContain(`${entry.v1Id} (${entry.kind}): successor ${entry.successor} is not a live item`);
+  });
+
+  const moved = (v1Id: string, successor: string) => ({ ...RENAMED, v1Id, successor });
+
+  it('fails on a chain: a successor that is itself listed as a v1Id', () => {
+    const results = check(dbWith([...LIVE, 'ds:fixture-c']), moved('ds:fixture-a', 'ds:fixture-b'), moved('ds:fixture-b', 'ds:fixture-c'));
+    expect(failedRules(results)).toEqual(['successor']);
+    expect(rule(results, 'successor').detail).toContain('ds:fixture-a (renamed): successor ds:fixture-b is itself listed as a v1Id');
+  });
+
+  it('fails on a cycle, naming both entries, and on an entry that names itself', () => {
+    const cycle = rule(check(dbWith(LIVE), moved('ds:fixture-a', 'ds:fixture-b'), moved('ds:fixture-b', 'ds:fixture-a')), 'successor');
+    expect(cycle.ok).toBe(false);
+    expect(cycle.detail).toContain('ds:fixture-a (renamed): successor ds:fixture-b is itself listed as a v1Id');
+    expect(cycle.detail).toContain('ds:fixture-b (renamed): successor ds:fixture-a is itself listed as a v1Id');
+
+    const self = rule(check(dbWith(LIVE), moved('ds:fixture-a', 'ds:fixture-a')), 'successor');
+    expect(self.ok).toBe(false);
+    expect(self.detail).toContain('ds:fixture-a (renamed): successor ds:fixture-a is itself listed as a v1Id');
+  });
+});

@@ -140,6 +140,7 @@ export const ID_MAP_CHECKS = {
   schema: 'id-map.json: every entry fits the schema (kind, v1Id, doi, url, title, reason, date, and a successor exactly when its kind takes one)',
   unique: 'id-map.json: no v1Id is listed twice',
   notLive: 'id-map.json: no v1Id is still a live item',
+  successor: 'id-map.json: every successor is a live item and is not itself a v1Id (no chains or cycles)',
 } as const;
 
 /** The rules that compare entries with each other and with the DB, rather than one entry with the schema. */
@@ -159,16 +160,28 @@ export interface IdMapFacts {
  *     reader two different things about it.
  *   - `notLive`: a v1 id is not in the registry, since v2 must not serve an id this file says
  *     has left or moved.
+ *   - `successor`: a successor is in the registry, and is no v1 id of this file. A successor that
+ *     is itself listed would send a reader to an id that also stopped resolving: a chain, which
+ *     the reader has to follow, or a cycle, which never ends. Each entry points straight at the
+ *     id that holds the item now.
  */
 export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts): Record<IdMapRule, string[]> {
-  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [] };
+  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [] };
   const times = new Map<string, number>();
   for (const e of entries) times.set(e.v1Id, (times.get(e.v1Id) ?? 0) + 1);
   for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
 
   for (const e of entries) {
+    const name = `${e.v1Id} (${e.kind})`;
     if (facts.liveIds.has(e.v1Id)) {
-      out.notLive.push(`${e.v1Id} (${e.kind}) is still a live item; remove the item, or drop the entry`);
+      out.notLive.push(`${name} is still a live item; remove the item, or drop the entry`);
+    }
+    if (e.kind === 'retired') continue;
+    if (!facts.liveIds.has(e.successor)) {
+      out.successor.push(`${name}: successor ${e.successor} is not a live item`);
+    }
+    if (times.has(e.successor)) {
+      out.successor.push(`${name}: successor ${e.successor} is itself listed as a v1Id; point it at the id that holds the item now`);
     }
   }
   return out;
