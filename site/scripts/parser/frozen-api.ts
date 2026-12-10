@@ -15,7 +15,9 @@
  *
  * Every file under `v1/` except FROZEN.json itself must be listed, with the SHA-256 of
  * its bytes, and every listed file must be there. Any difference fails parse, naming each
- * file. A `v1/` that does not exist passes, and the check says nothing.
+ * file. A `v1/` that does not exist passes, and the check says nothing. No other directory,
+ * and no symbolic link, may sit in the API directory: a `v0/` or a `V1/` would be served
+ * unchecked, so it fails, named exactly as it is on disk.
  *
  * `v1/openapi.json` is the one file that is not a byte copy: it is `frozenOpenApi` of the
  * tag's, which moves every path under `/api/v1/` and points the raw mirror at the tag, and a
@@ -37,7 +39,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 
 import { PATH_PREFIX, RAW_MIRROR_BASE } from './openapi.js';
@@ -192,6 +194,29 @@ function walk(dir: string, prefix = '', acc = { files: [] as string[], irregular
 }
 
 /**
+ * Each entry directly in `apiDir` that is a directory other than exactly `v1` (case counts) or a
+ * symbolic link, described; none when `apiDir` does not exist.
+ */
+function strayEntries(apiDir: string): string[] {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(apiDir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  return entries
+    .sort((a, b) => (a.name < b.name ? -1 : 1))
+    .flatMap((e) => {
+      if (e.isSymbolicLink()) return [`api/${e.name}: a symbolic link under api/`];
+      if (e.isDirectory() && e.name !== FROZEN_API_DIR) {
+        return [`api/${e.name}: a directory under api/; the only one allowed is ${WHERE}/`];
+      }
+      return [];
+    });
+}
+
+/**
  * The FROZEN.json of `<apiDir>/v1/`, checked field by field, or null when there is no `v1/`.
  * Reads only. Throws when `v1` is not a directory or its manifest is missing or malformed.
  */
@@ -225,6 +250,13 @@ export function readFrozenManifest(apiDir: string): FrozenManifest | null {
  * file that is changed, missing or unlisted, or what is wrong with the manifest.
  */
 export function verifyFrozenApi(apiDir: string): FrozenApiResult {
+  const stray = strayEntries(apiDir);
+  if (stray.length > 0) {
+    throw new Error(
+      `${stray.join('; ')}. The API directory holds the files parse writes and one directory, ` +
+        `${WHERE}/, the frozen copy, which is checked against its ${FROZEN_MANIFEST}; nothing else there is checked`,
+    );
+  }
   const manifest = readFrozenManifest(apiDir);
   if (manifest === null) return { status: 'absent' };
   const dir = join(apiDir, FROZEN_API_DIR);

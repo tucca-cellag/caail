@@ -323,6 +323,28 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     expect(message).toContain(FAKE_TAG);
   });
 
+  it.each([['v0'], ['V1'], ['v2']])('on a directory api/%s/ beside the frozen copy, naming it', (name) => {
+    const apiDir = join(tempRoot(), 'api');
+    mkdirSync(join(apiDir, name), { recursive: true });
+    writeFileSync(join(apiDir, name, 'papers.json'), '{"fixture":"edited by hand, no manifest"}\n');
+    expect(readdirSync(apiDir)).toEqual([name]);
+    expect(() => verifyFrozenApi(apiDir)).toThrow(`api/${name}: a directory under api/; the only one allowed is api/v1/`);
+  });
+
+  it('on a stray directory even when api/v1/ is a good copy', () => {
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, V1_FILES);
+    mkdirSync(join(apiDir, 'v0'));
+    expect(() => verifyFrozenApi(apiDir)).toThrow('api/v0: a directory under api/');
+  });
+
+  it('on a symbolic link in the API directory', () => {
+    const apiDir = join(tempRoot(), 'api');
+    mkdirSync(apiDir, { recursive: true });
+    symlinkSync(tempRoot(), join(apiDir, 'v2'));
+    expect(() => verifyFrozenApi(apiDir)).toThrow('api/v2: a symbolic link under api/');
+  });
+
   it('on a missing manifest', () => {
     const apiDir = join(tempRoot(), 'api');
     const v1 = writeFrozen(apiDir, V1_FILES);
@@ -701,6 +723,11 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     git(root, ['commit', '-q', '-m', 'the last v1 files']);
     const tagName = opts.tagName ?? FAKE_TAG;
     git(root, opts.annotated ? ['tag', '-a', '-m', 'v1', tagName] : ['tag', tagName]);
+    // The working tree then holds what it holds at a freeze: flat files and v1/, nothing else.
+    // The tag keeps its directories and links, which is what is checked.
+    for (const e of readdirSync(apiDir, { withFileTypes: true })) {
+      if (e.isDirectory() || e.isSymbolicLink()) rmSync(join(apiDir, e.name), { recursive: true });
+    }
     const { 'openapi.json': _v2, ...copied } = atTag;
     writeFrozen(apiDir, opts.frozen ?? { ...copied, 'openapi.json': EMITTED_OPENAPI });
     return { root, apiDir, v1: join(apiDir, 'v1') };
