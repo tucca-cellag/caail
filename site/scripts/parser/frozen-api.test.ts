@@ -529,6 +529,14 @@ describe('the frozen copy is checked out byte for byte', () => {
     expect(attr('site/public/api/x.json')).toBe('site/public/api/x.json: text: unspecified');
   });
 
+  it("is in test.yml's path filters, so an edit to .gitattributes alone runs these tests", () => {
+    const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'test.yml'), 'utf-8')) as {
+      on: Record<'pull_request' | 'push', { paths: string[] }>;
+    };
+    expect(workflow.on.pull_request.paths).toContain('.gitattributes');
+    expect(workflow.on.push.paths).toContain('.gitattributes');
+  });
+
   it("keeps LF under core.autocrlf=true with this repository's .gitattributes", () => {
     const lf = '{\n  "fixture": "v1 papers"\n}\n';
     const rel = 'site/public/api/v1/papers.json';
