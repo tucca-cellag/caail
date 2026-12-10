@@ -17,6 +17,12 @@
  * directory would be read by no import and rewritten by no export. It sits beside the directory,
  * where `schema.sql` and `corpus-stamp.json` already describe the corpus without being part of it.
  *
+ * ## What is checked where
+ *
+ * `IdMapEntrySchema` checks each entry on its own. `idMapProblems` checks the entries against each
+ * other and against what the DB holds; `db:check` runs both through `checkIdMap` in check.ts, one
+ * result per rule in `ID_MAP_CHECKS`.
+ *
  * ## Why a list
  *
  * The file is a list rather than an object keyed by v1 id because `JSON.parse` keeps the last of
@@ -127,6 +133,45 @@ export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; 
     else problems.push(`${entryName(i, raw)}: ${entry.error.issues.map(issueLine).join('; ')}`);
   });
   return { entries, problems };
+}
+
+/** The rules db:check holds the id map to, keyed by name, each as the label db:check prints. */
+export const ID_MAP_CHECKS = {
+  schema: 'id-map.json: every entry fits the schema (kind, v1Id, doi, url, title, reason, date, and a successor exactly when its kind takes one)',
+  unique: 'id-map.json: no v1Id is listed twice',
+  notLive: 'id-map.json: no v1Id is still a live item',
+} as const;
+
+/** The rules that compare entries with each other and with the DB, rather than one entry with the schema. */
+export type IdMapRule = Exclude<keyof typeof ID_MAP_CHECKS, 'schema'>;
+
+/** What the DB holds that the rules compare the entries with. */
+export interface IdMapFacts {
+  /** Every id in the item registry. */
+  liveIds: ReadonlySet<string>;
+}
+
+/**
+ * Where the entries disagree with each other or with the DB, one list of problems per rule, each
+ * problem naming the entry by its v1 id. Takes entries that already fit the schema (`loadIdMap`).
+ *
+ *   - `unique`: a v1 id is listed once, whatever its kind; two records for one id would tell a
+ *     reader two different things about it.
+ *   - `notLive`: a v1 id is not in the registry, since v2 must not serve an id this file says
+ *     has left or moved.
+ */
+export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts): Record<IdMapRule, string[]> {
+  const out: Record<IdMapRule, string[]> = { unique: [], notLive: [] };
+  const times = new Map<string, number>();
+  for (const e of entries) times.set(e.v1Id, (times.get(e.v1Id) ?? 0) + 1);
+  for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
+
+  for (const e of entries) {
+    if (facts.liveIds.has(e.v1Id)) {
+      out.notLive.push(`${e.v1Id} (${e.kind}) is still a live item; remove the item, or drop the entry`);
+    }
+  }
+  return out;
 }
 
 /**

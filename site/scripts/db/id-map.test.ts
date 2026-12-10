@@ -3,8 +3,11 @@
  *
  *   A. Reader: an absent file reads as an empty list, silently; a valid file reads back whole;
  *      every schema violation is reported naming its entry, and the reader refuses it.
+ *   B. Guard: `checkIdMap`, which db:check runs, passes an absent or valid file and fails each
+ *      rule it holds, naming the entry, against an in-memory DB.
  *
- * Every fixture is built here, in a temp directory, with made-up ids and reason text.
+ * Every fixture is built here, in a temp directory or an in-memory DB, with made-up ids and
+ * reason text.
  */
 
 import { afterAll, afterEach, describe, it, expect, vi } from 'vitest';
@@ -12,7 +15,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_PATH, loadIdMap, readIdMap } from './id-map.js';
+import { ID_MAP_CHECKS, ID_MAP_PATH, loadIdMap, readIdMap } from './id-map.js';
+import { checkIdMap, runDbCheck, type CheckResult } from './check.js';
+import { importNdjson, openDb, type Db } from './lib.js';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-id-map-'));
 afterAll(() => rmSync(TMP, { recursive: true, force: true }));
@@ -173,5 +178,95 @@ describe('loadIdMap: schema violations name their entry', () => {
       expect(entries, content).toEqual([]);
       expect(problems, content).toHaveLength(1);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B. Guard: checkIdMap, run by db:check
+// ---------------------------------------------------------------------------
+
+const TYPE_OF_PREFIX: Record<string, string> = { paper: 'paper', sw: 'software', db: 'database', ds: 'dataset', report: 'report' };
+
+/** An in-memory DB whose registry holds exactly `ids` (foreign keys off: no detail rows needed). */
+function dbWith(ids: readonly string[]): Db {
+  const db = openDb();
+  db.exec('PRAGMA foreign_keys = OFF');
+  const ins = db.prepare('INSERT INTO items(id,type,slug) VALUES(?,?,?)');
+  for (const id of ids) {
+    const [prefix, slug] = id.split(':');
+    ins.run(id, TYPE_OF_PREFIX[prefix], slug);
+  }
+  return db;
+}
+
+/** The live items the valid fixtures point at: each successor, and nothing they retire. */
+const LIVE = ['ds:fixture-new-name', 'db:fixture-held', 'sw:fixture-held'];
+
+/** checkIdMap over a file holding `entries`. */
+const check = (db: Db, ...entries: unknown[]): CheckResult[] => checkIdMap(db, mapFile({ entries }));
+
+type Rule = keyof typeof ID_MAP_CHECKS;
+
+/** The result of one rule. */
+const rule = (results: CheckResult[], key: Rule): CheckResult =>
+  results.find((r) => r.label === ID_MAP_CHECKS[key])!;
+
+/** The rules that failed. */
+const failedRules = (results: CheckResult[]): Rule[] =>
+  (Object.keys(ID_MAP_CHECKS) as Rule[]).filter((k) => !rule(results, k).ok);
+
+describe('checkIdMap: passes', () => {
+  it('reports one result per rule, all passing, when the file is absent', () => {
+    const results = checkIdMap(dbWith(LIVE), join(TMP, 'absent-id-map.json'));
+    expect(results.map((r) => r.label)).toEqual(Object.values(ID_MAP_CHECKS));
+    expect(failedRules(results)).toEqual([]);
+  });
+
+  it('passes a valid file holding all three kinds', () => {
+    expect(failedRules(check(dbWith(LIVE), RETIRED, RENAMED, DUPLICATE))).toEqual([]);
+  });
+
+  it('runs as part of db:check, and passes on the committed repo', () => {
+    const results = runDbCheck(importNdjson());
+    for (const label of Object.values(ID_MAP_CHECKS)) {
+      expect(results.find((r) => r.label === label)?.ok, label).toBe(true);
+    }
+  });
+});
+
+describe('checkIdMap: schema violations fail db:check naming the entry', () => {
+  const cases: Array<[string, { v1Id: string }]> = [
+    ['an unknown kind', { ...RETIRED, kind: 'archived' }],
+    ['a bad date', { ...RETIRED, date: '2026-02-30' }],
+    ['a successor on a retired entry', { ...RETIRED, successor: 'sw:fixture-held' }],
+    ['a renamed entry with no successor', { ...RENAMED, successor: undefined }],
+    ['a duplicate entry with no successor', { ...DUPLICATE, successor: null }],
+  ];
+  it.each(cases)('fails on %s', (_name, bad) => {
+    const results = check(dbWith(LIVE), RENAMED, bad);
+    expect(failedRules(results)).toEqual(['schema']);
+    expect(rule(results, 'schema').detail).toContain(`entries[1] (${bad.v1Id})`);
+  });
+
+  it('fails on a file that is not JSON', () => {
+    const results = checkIdMap(dbWith(LIVE), mapFile('{ not json'));
+    expect(failedRules(results)).toEqual(['schema']);
+    expect(rule(results, 'schema').detail).toContain('not JSON');
+  });
+});
+
+describe('checkIdMap: no v1Id twice', () => {
+  it('fails on a v1Id listed twice, even under two kinds, naming it', () => {
+    const results = check(dbWith(LIVE), RETIRED, RENAMED, { ...RETIRED, kind: 'renamed', successor: 'sw:fixture-held' });
+    expect(failedRules(results)).toEqual(['unique']);
+    expect(rule(results, 'unique').detail).toContain('sw:fixture-gone is listed 2 times');
+  });
+});
+
+describe('checkIdMap: no v1Id still live', () => {
+  it.each([RETIRED, RENAMED, DUPLICATE])('fails on a $kind v1Id the DB still holds, naming it', (entry) => {
+    const results = check(dbWith([...LIVE, entry.v1Id]), entry);
+    expect(failedRules(results)).toEqual(['notLive']);
+    expect(rule(results, 'notLive').detail).toContain(entry.v1Id);
   });
 });

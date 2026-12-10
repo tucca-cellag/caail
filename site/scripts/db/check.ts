@@ -31,6 +31,8 @@
  *  - curated entries' own deposit links: keys resolve, values are http(s) links to a deposit
  *    rather than a paper or a family accession, the column matches dataset-data-links.json
  *    (checkDataLinks).
+ *  - the id map: every entry of site/db/id-map.json fits its schema and agrees with the
+ *    others and with the DB; an absent file passes (checkIdMap, rules in id-map.ts).
  *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
  *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
  */
@@ -40,6 +42,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
+import { ID_MAP_CHECKS, ID_MAP_PATH, idMapProblems, loadIdMap } from './id-map.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
 import { ON_REQUEST_PAGES } from '../parser/datasets.js';
 import { strayInventoryTables } from './extract.js';
@@ -1531,6 +1534,21 @@ export function checkRowTagParity(db: Db): CheckResult[] {
   return out;
 }
 
+/**
+ * The id map (`site/db/id-map.json`, id-map.ts): the v1 ids that stop resolving at v2. One result
+ * per rule in `ID_MAP_CHECKS`: each entry fits the schema, and the entries agree with each other
+ * and with this DB (`idMapProblems`). An absent file passes every rule, since it does not exist
+ * until the v2 launch.
+ */
+export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
+  const { entries, problems: schema } = loadIdMap(path);
+  const liveIds = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
+  const found: Record<keyof typeof ID_MAP_CHECKS, string[]> = { schema, ...idMapProblems(entries, { liveIds }) };
+  return (Object.keys(ID_MAP_CHECKS) as (keyof typeof ID_MAP_CHECKS)[]).map((rule) =>
+    ok(ID_MAP_CHECKS[rule], found[rule].length === 0,
+      `${found[rule].length} problem(s): ${found[rule].slice(0, 10).join('; ')}`));
+}
+
 /** Run every guard against a DB. Returns all results (ok + failing). */
 export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
   return [...checkIntegrity(db), ...checkReachability(db), ...checkColumnDrift(db, repoRoot),
@@ -1539,7 +1557,7 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
     ...checkCatalogHeadings(db), ...checkLicenses(db), ...checkManualLicenseKeys(db),
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
     ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db),
-    ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db)];
+    ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db), ...checkIdMap(db)];
 }
 
 export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON it dates`;
