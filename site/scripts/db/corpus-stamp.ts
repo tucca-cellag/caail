@@ -37,7 +37,7 @@
  *
  * The id map (`id-map.json`, id-map.ts) sits beside the `ndjson/` directory rather than in it, since
  * it is no table, but the agent API serves it as id-map.json with the corpus date every API file
- * carries, and a publish run can change it and nothing else. So the hash covers it when it exists
+ * carries, and it can change while every table stays the same. So the hash covers it when it exists
  * (`STAMPED_BESIDE`): a change to the map alone makes the stamp stale like a change to a table, and
  * the re-stamp dates it. It is hashed by what it lists rather than by its bytes (`idMapHashBytes`),
  * since the served id-map.json is built from what it lists: re-indenting it or reordering entries

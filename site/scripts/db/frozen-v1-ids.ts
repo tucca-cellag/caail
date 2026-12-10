@@ -11,8 +11,7 @@
  *
  * That is all the rule covers. Until the copy exists it has nothing to read and passes, so an
  * item the live v1 API serves can be removed with no entry. An id that left before the freeze is
- * recorded in the map by the publish run, from the planning board's list of retirements, and
- * nothing here checks that it was.
+ * in the map only if whatever writes the map recorded it, and nothing here checks that it was.
  *
  * ## Which ids
  *

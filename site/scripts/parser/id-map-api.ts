@@ -14,7 +14,7 @@
  *     present only where the entry sets it, as in the file, since its absence is what says the
  *     successor keeps the type.
  *   - The entries are sorted by `v1Id`, compared by UTF-16 code unit, so the served order does not
- *     depend on the order a publish run happened to write the file in, and the order is the one
+ *     depend on the order the file happens to be written in, and the order is the one
  *     the served text states. The sort is stable, so two entries with one v1Id (which db:check
  *     refuses) keep their file order.
  *   - They sit under `items`, in an object, so another key can be added beside it later without

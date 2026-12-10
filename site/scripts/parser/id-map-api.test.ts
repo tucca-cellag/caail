@@ -358,7 +358,7 @@ describe('what the id map tells a reader', () => {
     expect(LLMS_GLOSSES).toHaveLength(1);
   });
 
-  // A map lists what a publish run recorded, so an id it lacks may still have left or moved.
+  // A map lists only what was recorded in it, so an id it lacks may still have left or moved.
   it.each(Object.entries(lookups))('%s says an id missing from the map is no evidence about it', (_name, text) => {
     expect(text).toMatch(/an id missing from the map is not evidence about what became of it/);
   });
