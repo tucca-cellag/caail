@@ -369,6 +369,18 @@ describe('checkIdMap: a successor is held to the id rule db:check applies to liv
   });
 });
 
+describe('checkIdMap: a topic is never a successor', () => {
+  const TOPIC = 'topic:fixture-subject';
+  it.each([['renamed', true], ['renamed', false], ['duplicate', true], ['duplicate', false]])(
+    'fails a %s entry whose successor is a live topic (crossType set: %s), and never suggests the flag', (kind, crossType) => {
+      const entry = { ...RENAMED, kind, v1Id: 'sw:fixture-old', successor: TOPIC, ...(crossType ? { crossType: true } : {}) };
+      const results = check(dbWith([...LIVE, TOPIC]), entry);
+      expect(failedRules(results)).toEqual(['schema']);
+      expect(rule(results, 'schema').detail).toContain(`entries[0] (sw:fixture-old): successor ${'is a topic'}`);
+      expect(results.filter((r) => !r.ok).map((r) => r.detail).join(' ')).not.toContain('crossType');
+    });
+});
+
 describe('checkIdMap: every successor live, and no v1Id', () => {
   it.each([RENAMED, DUPLICATE])('fails on a $kind successor the DB does not hold, naming the entry', (entry) => {
     const results = check(dbWith(LIVE.filter((id) => id !== entry.successor)), entry);

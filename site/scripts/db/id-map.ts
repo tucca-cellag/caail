@@ -102,16 +102,22 @@ const RetiredEntry = z.strictObject({
     .optional(),
 });
 
-const ITEM_ID_FORMS = `one of ${Object.values(ITEM_PREFIX).map((p) => `${p}:`).join(', ')} and a slug`;
+/** The prefixes a successor may carry: every item type's but a topic's, since a topic holds no item. */
+const SUCCESSOR_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
+  .filter(([type]) => type !== 'topic')
+  .map(([, prefix]) => `${prefix}:`);
+const SUCCESSOR_FORMS = `one of ${SUCCESSOR_PREFIXES.join(', ')} and a slug`;
 
 const MovedEntry = z.strictObject({
   kind: z.enum(MOVED_KINDS),
   ...common,
   // A current id, so it is held to the rule db:check holds every live id to (isItemId), not to
   // V1_ID: an id minted after v1 need not have the shape every v1 id happens to have. The
-  // successor rule then requires it to be live.
-  successor: z.string({ error: `needs the id that holds the item now (${ITEM_ID_FORMS})` })
-    .refine(isItemId, { error: `is not an item id (${ITEM_ID_FORMS})` }),
+  // successor rule then requires it to be live. A topic id passes that rule but is refused
+  // outright, whatever `crossType` says: a topic is a subject tag, so no item moves to one.
+  successor: z.string({ error: `needs the id that holds the item now (${SUCCESSOR_FORMS})` })
+    .refine(isItemId, { error: `is not an item id (${SUCCESSOR_FORMS})`, abort: true })
+    .refine((id) => itemTypeOf(id) !== 'topic', { error: 'is a topic, which tags items and holds none, so no item moves to it' }),
   /** Set, to `true` and nothing else, only when the successor is of another type: a deliberate move. */
   crossType: z.literal(true, { error: 'is true when the successor is of another type, and absent otherwise' }).optional(),
 });
