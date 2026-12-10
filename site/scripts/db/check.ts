@@ -581,7 +581,8 @@ export const ON_REQUEST_LABEL =
   'datasets_on_request: every row has a bare DOI that fits a link and that no inventory row\'s Paper ' +
   'cell links and no curated entry\'s doi or heading link names, a non-Benchmarks dataset page, a study and a ' +
   'statement that fit a table cell, a statement that renders as stored, neither starts nor ends with ' +
-  'whitespace and does not start with a quote mark, and an ordinal counting its page\'s list from 0';
+  'whitespace, holds no double quote mark and does not open with any quote mark, and an ordinal counting ' +
+  'its page\'s list from 0';
 
 /**
  * The accession families `ACCESSION_SOURCE` admits, as a curator reads them (`GSE…, PRJ…, E-MTAB-…`):
@@ -850,18 +851,25 @@ export const ENTRY_ROW_TWINS_LABEL =
 export const ZENODO_TWO_WAYS_LABEL =
   'dataset_entries x dataset_rows: no row on an entry\'s page lists as a deposit the Zenodo record the entry reads as a document';
 
-/** Every quote mark, straight or curly, single or double, guillemets included. */
-const QUOTE_MARKS = '"“”„‟«»\'‘’‚‛‹›';
+/**
+ * Double-type quote marks: straight and curly doubles, the low-9 and reversed doubles, single and
+ * double guillemets, the fullwidth double, and the CJK corner brackets and double prime marks.
+ */
+const DOUBLE_QUOTE_MARKS = '"“”„‟«»‹›＂「」『』〝〞〟';
+
+/** Single quote marks, which double as apostrophes, so they are refused only as a first character. */
+const SINGLE_QUOTE_MARKS = '\'‘’‚‛＇';
 
 /**
- * A statement that opens with a quote mark of any kind, whatever follows. The list states each
- * study's data availability in CAAIL's own words and the page adds no marks of its own, and a
- * statement in CAAIL's words never needs to open with a quote mark, so one that does reads as
- * a quotation, however it ends (`“…” (Author et al. YEAR)`, `"…")`, `“…”…`). Marks later in a
- * statement are not judged: a quoted word mid-sentence passes, and so does a statement that ends
- * with a mark (a possessive apostrophe, `Data held in the authors'`).
+ * A statement that holds a double quote mark anywhere, or opens with any quote mark. The list
+ * states each study's data availability in one line of CAAIL's own words and the page adds no
+ * marks of its own, and such a line never needs a double quote mark or a quote mark as its first
+ * character, so either one makes it read as a quotation, wherever the quoted text sits (behind a
+ * lead-in, `The authors state: "…"`, in a bracket, `("…")`, or around one word). A single mark
+ * after the first character is allowed, since it is nearly always an apostrophe
+ * (`Data held in the authors'`, `Ask the authors' lab.`).
  */
-const STARTS_WITH_QUOTE = new RegExp(`^[${QUOTE_MARKS}]`);
+const QUOTATION_MARKS = new RegExp(`[${DOUBLE_QUOTE_MARKS}]|^[${SINGLE_QUOTE_MARKS}]`);
 
 /**
  * Whether a statement renders as the words stored. db:emit writes it into a table cell as
@@ -919,9 +927,9 @@ export function pageDefinitions(src: string): string {
  * The statement is a short line in CAAIL's own words saying what the paper's data availability
  * statement says, served as stored by the API and written raw into the page, so it must also
  * render there as stored (`statementRendersAsStored`), must not start or end with whitespace,
- * which the page's table trims away, and must not start with a quote mark (`STARTS_WITH_QUOTE`),
- * whatever follows, since it would then read as a quotation. A statement holding a quoted word
- * mid-sentence, or ending with a mark, passes.
+ * which the page's table trims away, and must hold no double quote mark and not open with any
+ * quote mark (`QUOTATION_MARKS`), since it would then read as a quotation. An apostrophe after the
+ * first character passes.
  *
  * Ordinals count each page's list from 0 in table order, which is what `db:bootstrap` writes
  * from the pages, so adding a row to one page renumbers no other. A hand-typed ordinal that
@@ -987,8 +995,8 @@ export function checkOnRequest(db: Db, repoRoot: string = REPO_ROOT): CheckResul
     if (!r.statement.trim() || unsafe(r.statement)) problems.push(`${r.doi}: statement is empty or holds a | or line break`);
     else if (r.statement !== r.statement.trim()) {
       problems.push(`${r.doi}: statement starts or ends with whitespace, which the page's table trims away`);
-    } else if (STARTS_WITH_QUOTE.test(r.statement)) {
-      problems.push(`${r.doi}: statement starts with a quote mark, so it reads as a quotation; a statement is CAAIL's own wording and must not be a quotation`);
+    } else if (QUOTATION_MARKS.test(r.statement)) {
+      problems.push(`${r.doi}: statement holds a double quote mark or opens with a quote mark, so it reads as a quotation; a statement is CAAIL's own wording, holds no double quote mark and does not open with any quote mark`);
     } else if (!statementRendersAsStored(r.statement, definitions.get(r.page))) {
       problems.push(`${r.doi}: statement holds Markdown or HTML, so the page would show different words or markup from the ones the API serves`);
     }

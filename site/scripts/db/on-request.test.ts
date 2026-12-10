@@ -293,7 +293,7 @@ describe('extractOnRequest', () => {
     expect(quoted!.statement).toBe('"Data shared on request."');
     const r = result(dbWith('Cow', [{ ...ROW, statement: quoted!.statement }]));
     expect(r.ok).toBe(false);
-    expect(r.detail).toContain(`${ROW.doi}: statement starts with a quote mark`);
+    expect(r.detail).toContain(`${ROW.doi}: statement holds a double quote mark or opens with a quote mark`);
   });
 });
 
@@ -381,7 +381,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
     expect(result(dbWith('Cow', [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }])).ok).toBe(true);
   });
 
-  it('refuses a statement that starts with a quote mark, of any kind and whatever follows, as a quotation', () => {
+  it('refuses a statement that holds a double quote mark anywhere or opens with any quote mark', () => {
     const wrapped = [
       '"Data shared on request."', '“Data shared on request.”',
       '"Data shared on request.”', '„Data shared on request.“',
@@ -399,23 +399,31 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       '“Data shared on request.” (Hu et al. 2024)', '"Data shared on request.")', '“Data shared on request”…',
       // opening with a quoted word, whatever the end
       '"Raw" data shared on request.', '"Raw" data held in the authors\'', '«Raw» data shared on request.',
+      // a quotation behind a lead-in or a bracket
+      'The authors state: "Data shared on request."', '("Data shared on request.")',
+      // fullwidth and CJK marks, and the remaining double and single openers
+      '＂Data shared on request.＂', '「Data shared on request.」', '『Data shared on request.』',
+      '〝Data shared on request.〞', '‟Data shared on request.', '‛Data shared on request.',
+      // a double mark anywhere, even around one word
+      'Data in the "raw" folder, shared on request.', 'Ask the authors for the "raw counts"',
+      'Data in the “raw” folder, shared on request.', 'Data in the 「raw」 folder, shared on request.',
     ];
     for (const statement of wrapped) {
       const r = result(dbWith('Cow', [{ ...ROW, statement }]));
       expect(r.ok, statement).toBe(false);
       expect(r.detail, statement).toContain(
-        `${ROW.doi}: statement starts with a quote mark, so it reads as a quotation; ` +
-          'a statement is CAAIL\'s own wording and must not be a quotation',
+        `${ROW.doi}: statement holds a double quote mark or opens with a quote mark, so it reads as a quotation; ` +
+          'a statement is CAAIL\'s own wording, holds no double quote mark and does not open with any quote mark',
       );
     }
   });
 
-  it('passes a statement holding a quoted word or ending with a mark, so long as it does not start with one', () => {
+  it('passes an apostrophe anywhere but the first character', () => {
     const passing = [
-      'Data in the "raw" folder, shared on request.', // a quoted word mid-sentence
-      'Ask the authors for the "raw counts"', // ends with a quoted word
       "Data held in the authors'", // ends with a possessive apostrophe
       "Ask the authors' lab.",
+      'Data shared by the authors’ lab on request.', // a curly apostrophe
+      'Data shared by the corresponding author on reasonable request; further data are in the article\'s supplementary material.',
     ];
     for (const statement of passing) {
       expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
