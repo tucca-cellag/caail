@@ -43,8 +43,8 @@
  * did before the map was hashed, and no stamp made then is re-dated.
  *
  * It takes the table list and `RefusalError` from `lib.ts` and the id map's file name from
- * id-map.ts, and needs no git, so `pnpm parse` dates its output the same way in a shallow clone or
- * a tarball.
+ * id-map-kinds.ts, which imports nothing, rather than from the id map's reader, and needs no git,
+ * so `pnpm parse` dates its output the same way in a shallow clone or a tarball.
  */
 
 import { createHash } from 'node:crypto';
@@ -52,7 +52,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 import { CORPUS_DATE_FORMAT } from '../parser/corpus-date-format.js';
-import { ID_MAP_FILE } from './id-map.js';
+import { ID_MAP_FILE } from './id-map-kinds.js';
 import { RefusalError, TABLES_PK } from './lib.js';
 
 /** The stamp's file name. It lives beside the `ndjson/` directory it dates (`stampPathFor`). */

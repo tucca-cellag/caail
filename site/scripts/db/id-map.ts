@@ -45,14 +45,11 @@ import { fileURLToPath } from 'node:url';
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
-import { ID_MAP_KINDS, MOVED_KINDS } from './id-map-kinds.js';
+import { ID_MAP_FILE, ID_MAP_KINDS, MOVED_KINDS } from './id-map-kinds.js';
 import { ITEM_PREFIX, isItemId, itemTypeOf, SLUGGED_PREFIXES, V1_ID } from './item-ids.js';
 import { RefusalError } from './lib.js';
 
-export { ID_MAP_KINDS, V1_ID };
-
-/** The id map's file name. It sits in `site/db/`, beside the `ndjson/` directory. */
-export const ID_MAP_FILE = 'id-map.json';
+export { ID_MAP_FILE, ID_MAP_KINDS, V1_ID };
 
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
