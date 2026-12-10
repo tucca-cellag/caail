@@ -185,6 +185,13 @@ describe('verifyFrozenApi(): passes', () => {
     expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', removeOn: '2001-02-03' });
   });
 
+  it('with files named like keys every object inherits, when FROZEN.json lists them', () => {
+    const apiDir = join(tempRoot(), 'api');
+    // A computed key, since `__proto__:` in an object literal sets the prototype instead.
+    writeFrozen(apiDir, { constructor: 'a\n', toString: 'b\n', ['__proto__']: 'c\n' });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 3 });
+  });
+
   it('reading only: the tree is byte-identical afterwards, mtimes included', () => {
     const apiDir = join(tempRoot(), 'api');
     const v1 = writeFrozen(apiDir, V1_FILES);
@@ -230,6 +237,18 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/extra\.json: not listed in FROZEN\.json/);
     expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/more\/stray\.json: not listed in FROZEN\.json/);
   });
+
+  it.each([['constructor'], ['toString'], ['__proto__']])(
+    'on an unlisted file named %s, as unlisted rather than as changed',
+    (name) => {
+      const apiDir = join(tempRoot(), 'api');
+      const v1 = writeFrozen(apiDir, V1_FILES);
+      writeFileSync(join(v1, name), '{}\n');
+      const message = errorOf(() => verifyFrozenApi(apiDir));
+      expect(message).toContain(`api/v1/${name}: not listed in FROZEN.json`);
+      expect(message).not.toMatch(/its bytes differ/);
+    },
+  );
 
   it('on every problem at once, not only the first', () => {
     const apiDir = join(tempRoot(), 'api');

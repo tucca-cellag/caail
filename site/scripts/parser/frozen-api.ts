@@ -43,7 +43,11 @@ export type FrozenApiResult =
 interface FrozenManifest {
   tag: string;
   removeOn: string;
-  sha256: Record<string, string>;
+  /**
+   * Path under v1/ to its recorded hash. A Map, not the parsed object, so a file named like a key
+   * every object inherits (`constructor`, `toString`, `__proto__`) is looked up as itself.
+   */
+  sha256: Map<string, string>;
 }
 
 const WHERE = `api/${FROZEN_API_DIR}`;
@@ -105,7 +109,11 @@ function parseManifest(text: string): FrozenManifest {
   if (problems.length > 0) {
     throw new Error(`${WHERE}/${FROZEN_MANIFEST} is malformed: ${problems.join('; ')}`);
   }
-  return m as unknown as FrozenManifest;
+  return {
+    tag: m.tag as string,
+    removeOn: m.removeOn as string,
+    sha256: new Map(Object.entries(hashes as Record<string, string>)),
+  };
 }
 
 /**
@@ -153,11 +161,11 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
   const { files, irregular } = walk(dir);
   const present = files.filter((rel) => rel !== FROZEN_MANIFEST);
   const problems: string[] = irregular.map((rel) => `${WHERE}/${rel}: not a regular file`);
-  for (const rel of Object.keys(manifest.sha256).sort()) {
+  for (const rel of [...manifest.sha256.keys()].sort()) {
     if (!present.includes(rel)) problems.push(`${WHERE}/${rel}: listed in ${FROZEN_MANIFEST} but missing`);
   }
   for (const rel of present) {
-    const recorded = manifest.sha256[rel];
+    const recorded = manifest.sha256.get(rel);
     if (recorded === undefined) {
       problems.push(`${WHERE}/${rel}: not listed in ${FROZEN_MANIFEST}`);
       continue;
