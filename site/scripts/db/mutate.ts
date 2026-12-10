@@ -33,7 +33,6 @@ function nextFreeId(db: Db, base: string, reserved: ReadonlySet<string>): string
   return id;
 }
 
-
 export interface PaperAdd {
   type: 'paper';
   raw: string;                                   // full citation markdown incl. <a id> is added if absent

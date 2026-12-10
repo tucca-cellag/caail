@@ -73,7 +73,6 @@ const SUBSERIES_PATH = join(SITE_ROOT, 'scripts', 'db', 'subseries.json');
 export interface CheckResult { label: string; ok: boolean; detail: string; }
 const ok = (label: string, cond: boolean, detail = ''): CheckResult => ({ label, ok: cond, detail });
 
-
 export function checkIntegrity(db: Db): CheckResult[] {
   const out: CheckResult[] = [];
   const fk = db.prepare('PRAGMA foreign_key_check').all() as unknown[];
