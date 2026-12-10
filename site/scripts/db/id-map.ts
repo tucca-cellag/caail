@@ -41,6 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
+import { ITEM_PREFIX, itemTypeOf } from './item-ids.js';
 
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
@@ -56,14 +57,23 @@ const MOVED_KINDS = ['renamed', 'duplicate'] as const;
 /** The kinds an entry can be. */
 export const ID_MAP_KINDS = ['retired', ...MOVED_KINDS] as const;
 
-/**
- * An id as v1 served it: `paper:` and a ref id with no leading zero, or `sw:`, `db:`, `ds:` or
- * `report:` and a slug of lowercase letters and digits joined by single hyphens, which is every
- * form `slugify` mints. Topics are not items a consumer bookmarks, so `topic:` is not one.
- */
-export const V1_ID = /^(?:paper:[1-9]\d*|(?:sw|db|ds|report):[a-z0-9]+(?:-[a-z0-9]+)*)$/;
+/** The prefixes of items with a slug a consumer may bookmark: every one but papers (numbered) and topics. */
+const SLUGGED_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
+  .filter(([type]) => type !== 'paper' && type !== 'topic')
+  .map(([, prefix]) => prefix);
 
-const V1_ID_FORMS = 'paper:N, or sw:, db:, ds: or report: and a lowercase slug';
+/**
+ * An id as v1 served it: the paper prefix and a ref id with no leading zero, or one of
+ * `SLUGGED_PREFIXES` and a slug of lowercase letters and digits joined by single hyphens, which
+ * is every form `slugify` mints. Topics are not items a consumer bookmarks, so a topic id is not
+ * one. Built from `ITEM_PREFIX`, whose prefixes are lowercase letters, so none needs escaping.
+ */
+export const V1_ID = new RegExp(
+  `^(?:${ITEM_PREFIX.paper}:[1-9]\\d*|(?:${SLUGGED_PREFIXES.join('|')}):[a-z0-9]+(?:-[a-z0-9]+)*)$`,
+);
+
+const slugged = SLUGGED_PREFIXES.map((p) => `${p}:`);
+const V1_ID_FORMS = `${ITEM_PREFIX.paper}:N, or ${slugged.slice(0, -1).join(', ')} or ${slugged.at(-1)} and a lowercase slug`;
 
 /** Non-empty, one line, no space at either end. */
 const ONE_LINE = /^\S(?:.*\S)?$/;
@@ -158,10 +168,6 @@ export const ID_MAP_CHECKS = {
   papers: 'id-map.json: a retired paper id has its tombstone in retired_paper_ids, and no paper id is renamed or a duplicate',
 } as const;
 
-/** An id's type, as its prefix names it. */
-const TYPE_OF: Record<string, string> = { paper: 'paper', sw: 'software', db: 'database', ds: 'dataset', report: 'report' };
-const typeOf = (id: string): string => TYPE_OF[id.slice(0, id.indexOf(':'))];
-
 /** The rules that compare entries with each other and with the DB, rather than one entry with the schema. */
 export type IdMapRule = Exclude<keyof typeof ID_MAP_CHECKS, 'schema'>;
 
@@ -206,10 +212,10 @@ export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts)
     if (facts.liveIds.has(e.v1Id)) {
       out.notLive.push(`${name} is still a live item; remove the item, or drop the entry`);
     }
-    if (typeOf(e.v1Id) === 'paper') {
+    if (itemTypeOf(e.v1Id) === 'paper') {
       if (e.kind !== 'retired') {
         out.papers.push(`${name}: a paper id is never renamed or a duplicate; a paper that leaves is retired, with its tombstone`);
-      } else if (!facts.tombstones.has(Number(e.v1Id.slice('paper:'.length)))) {
+      } else if (!facts.tombstones.has(Number(e.v1Id.slice(ITEM_PREFIX.paper.length + 1)))) {
         out.papers.push(`${name} has no tombstone in retired_paper_ids; db:remove records one`);
       }
     }
@@ -220,8 +226,8 @@ export function idMapProblems(entries: readonly IdMapEntry[], facts: IdMapFacts)
     if (times.has(e.successor)) {
       out.successor.push(`${name}: successor ${e.successor} is itself listed as a v1Id; point it at the id that holds the item now`);
     }
-    const from = typeOf(e.v1Id);
-    const to = typeOf(e.successor);
+    const from = itemTypeOf(e.v1Id);
+    const to = itemTypeOf(e.successor);
     if (from !== to && !e.crossType) {
       out.type.push(`${name}: successor ${e.successor} is a ${to}, not a ${from}; check the prefix, or set "crossType": true if the move between types is deliberate`);
     }

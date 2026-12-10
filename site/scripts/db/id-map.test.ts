@@ -20,6 +20,7 @@ import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, idMapPathOf, loadIdMap, readI
 import { checkIdMap, runChecks, runDbCheck, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
+import { itemTypeOf } from './item-ids.js';
 import { stampPathFor } from './corpus-stamp.js';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-id-map-'));
@@ -190,8 +191,6 @@ describe('loadIdMap: schema violations name their entry', () => {
 // B. Guard: checkIdMap, run by db:check
 // ---------------------------------------------------------------------------
 
-const TYPE_OF_PREFIX: Record<string, string> = { paper: 'paper', sw: 'software', db: 'database', ds: 'dataset', report: 'report' };
-
 /**
  * An in-memory DB whose registry holds exactly `ids`, and whose paper tombstones are exactly
  * `tombstones` (foreign keys off: no detail rows needed).
@@ -200,10 +199,7 @@ function dbWith(ids: readonly string[], tombstones: readonly number[] = []): Db 
   const db = openDb();
   db.exec('PRAGMA foreign_keys = OFF');
   const ins = db.prepare('INSERT INTO items(id,type,slug) VALUES(?,?,?)');
-  for (const id of ids) {
-    const [prefix, slug] = id.split(':');
-    ins.run(id, TYPE_OF_PREFIX[prefix], slug);
-  }
+  for (const id of ids) ins.run(id, itemTypeOf(id)!, id.slice(id.indexOf(':') + 1));
   const tomb = db.prepare('INSERT INTO retired_paper_ids(ref_id) VALUES(?)');
   for (const n of tombstones) tomb.run(n);
   return db;
