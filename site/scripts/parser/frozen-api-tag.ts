@@ -26,7 +26,8 @@
  *
  * It fails closed. A tag this clone cannot resolve under `refs/tags/`, a branch of the same
  * name included, or a directory that is not a git repository, fails rather than passes, so
- * `lint-papers.yml` fetches the tag before running it. When there is no `site/public/api/v1/`
+ * `lint-papers.yml` fetches the tag before running it. A git that cannot be run or does not
+ * finish fails too, naming git rather than the tag or the copy. When there is no `site/public/api/v1/`
  * it compares nothing and passes, which needs no git.
  */
 
@@ -146,6 +147,7 @@ function tagCommit(repo: string, tag: string): string {
   try {
     commit = git(repo, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}^{commit}`]).toString('utf-8').trim();
   } catch (err) {
+    if (err instanceof GitFailed) throw err;
     said = String((err as { stderr?: unknown }).stderr ?? '').trim();
   }
   if (commit) return commit;

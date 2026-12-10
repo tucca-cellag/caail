@@ -1100,6 +1100,15 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     expect(message).toContain('was killed by SIGKILL');
   });
 
+  it('fails naming git, not the clone, when git is killed while resolving the tag', () => {
+    const { root } = taggedRepo();
+    const bin = gitKilledWhen('[ "$1" = "-C" ] && [ "$3" = "rev-parse" ]');
+    const message = withPath(`${bin}:${process.env.PATH}`, () => errorOf(() => checkFrozenApiTag(root)));
+    expect(message).not.toContain('cannot be resolved');
+    expect(message).toContain(`git itself failed: git -C ${root} rev-parse `);
+    expect(message).toContain('was killed by SIGKILL');
+  });
+
   it('fails on what parse fails on, before reading the tag', () => {
     const { root, v1 } = taggedRepo();
     writeFileSync(join(v1, 'index.json'), 'changed\n');
