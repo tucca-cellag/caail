@@ -424,6 +424,11 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       // an apostrophe or prime before a digit rather than after one
       'Data from the \'2010 cohort shared on request.', 'Data from the (’2010) cohort shared on request.',
       'Sequences of the ′5 end shared on request.', 'Cores ″2 wide shared on request.',
+      // the modifier-letter apostrophe where no letter or digit precedes it
+      'ʼData shared on request.', 'Data in the ʼrawʼ folder.', 'Data (ʼrawʼ) shared on request.',
+      // the acute accent, fullwidth grave and the raised substitution marks, wherever they sit
+      'Data in the ´raw´ folder.', 'Data held in the author´s lab.', 'Data in the ｀raw folder.',
+      'Data in the ⸌raw⸍ folder.', 'Data held in the author⸍s lab.',
     ];
     for (const statement of wrapped) {
       const r = result(dbWith('Cow', [{ ...ROW, statement }]));
@@ -441,6 +446,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       'Sequences of the 5\' end shared on request.', 'Sequences of the 5’ end shared on request.',
       'Sequences of the 3′-UTR shared on request.', 'Cores 2″ wide shared on request.',
       'Data held in the authors′ lab.', // a prime after a letter, as an apostrophe
+      'Data held in the authorsʼ lab.', 'Data from the 2010ʼs cohort shared on request.', // the modifier-letter apostrophe
     ];
     for (const statement of passing) {
       expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
