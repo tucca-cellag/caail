@@ -854,15 +854,16 @@ export const ZENODO_TWO_WAYS_LABEL =
 /**
  * A quote mark in a statement, wherever it sits. The list states each study's data availability
  * in one line of CAAIL's own words, which needs no quote mark, so any one makes it read as a
- * quotation. A quote mark is any character with Unicode's `Quotation_Mark` property (straight,
+ * quotation. This refuses any character with Unicode's `Quotation_Mark` property (straight,
  * curly, low-9, guillemets, fullwidth, halfwidth, CJK corner brackets and their vertical forms),
- * or one of the quote-like marks that property leaves out: the primes and reversed primes, the
- * ornamental marks `❛ ❜ ❝ ❞ ❟ ❠`, the ditto mark `〃` and the backtick (TeX's ``` ``…'' ```).
- * The one exception is an apostrophe or prime, `'` `’` `′` `″`, directly after a letter (or a
- * combining mark on one) or a digit, as in `authors'`, `authors’ lab`, `article's`, `2010's`,
- * `5' end` and `3′-UTR`.
+ * and these quote-like marks outside that property: the primes and reversed primes, the
+ * ornamental marks `❛ ❜ ❝ ❞ ❟ ❠`, the ditto mark `〃`, the backtick (TeX's ``` ``…'' ```) and the
+ * fullwidth grave `｀`, the acute accent `´`, the raised substitution marks `⸌ ⸍`, and the
+ * modifier-letter apostrophe `ʼ`. The one exception is an apostrophe or prime, `'` `’` `ʼ` `′`
+ * `″`, directly after a letter (or a combining mark on one) or a digit, as in `authors'`,
+ * `authors’ lab`, `article's`, `2010's`, `5' end` and `3′-UTR`.
  */
-const QUOTATION_MARKS = /(?<![\p{L}\p{M}\p{Nd}])['’′″]|(?!['’])\p{Quotation_Mark}|[‴‵‶‷❛❜❝❞❟❠〃`]/u;
+const QUOTATION_MARKS = /(?<![\p{L}\p{M}\p{Nd}])['’ʼ′″]|(?!['’])\p{Quotation_Mark}|[‴‵‶‷❛❜❝❞❟❠〃`｀´⸌⸍]/u;
 
 /**
  * Whether a statement renders as the words stored. db:emit writes it into a table cell as
