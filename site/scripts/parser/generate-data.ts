@@ -42,6 +42,7 @@ import { PUBLIC_DIR, writeLlmsFull } from './llms-full.js';
 import { stampLlmsTxt, writeStampedLlmsTxt } from './llms-corpus-date.js';
 import { readStampedSchemaVersion } from './schema-stamp.js';
 import { buildAgentApi, writeAgentApi, publishSkillDoc, readCorpusDate } from './agent-api.js';
+import { describeFrozenApi, verifyFrozenApi, type FrozenApiResult } from './frozen-api.js';
 import {
   PapersDataSchema,
   CountsSchema,
@@ -77,11 +78,15 @@ export const DEFAULT_OUT_DIR: string = fileURLToPath(
  * Where the agent-facing static API is emitted. Under `public/`, so Astro copies it
  * verbatim into the deploy and every endpoint is live at the same moment the site is.
  *
- * Generated, but COMMITTED, unlike graph.json — every file under `site/public/api/` is
- * tracked, and none is gitignored. So a corpus change has to be parsed and the result
- * committed with it. `lint-papers.yml`'s "Agent API ↔ corpus sync guard" re-runs `parse`
- * and fails on any diff, which is what keeps the committed endpoints and their committed
- * `openapi.json` schema describing the same thing.
+ * Generated, but COMMITTED, unlike graph.json: every file parse writes under
+ * `site/public/api/` is tracked, and none is gitignored. So a corpus change has to be parsed
+ * and the result committed with it. `lint-papers.yml`'s "Agent API ↔ corpus sync guard"
+ * re-runs `parse` and fails on any diff, which is what keeps the committed endpoints and
+ * their committed `openapi.json` schema describing the same thing.
+ *
+ * The one directory under it that parse does not write is `v1/`, the frozen copy of the
+ * previous API version, which parse checks against its manifest and never touches
+ * (frozen-api.ts).
  */
 export const DEFAULT_API_DIR: string = fileURLToPath(
   new URL('../../public/api/', import.meta.url),
@@ -173,10 +178,17 @@ export function generateData(
   apiFiles: number;
   contributeTemplates: number;
   contributeParams: number;
+  /** The frozen copy of the v1 API under `apiDir/v1/`: absent, or checked against its manifest. */
+  frozenApi: FrozenApiResult;
 } {
   // Before any write, so a stale schema stamp refuses with every output untouched, whoever calls
   // this (tucca-cellag/caail-planning#153); the CLI reads it earlier still and passes it in.
   const apiSchemaVersion = schemaVersion ?? readStampedSchemaVersion();
+  // The frozen copy of the v1 API, served from apiDir/v1/ beside the API this writes. Checked
+  // read-only against its FROZEN.json before anything is written, so a changed, missing or
+  // unlisted file fails parse naming it, with every output untouched. Absent passes silently.
+  // Nothing below writes into v1/: writeAgentApi refuses any name that is not a bare file name.
+  const frozenApi = verifyFrozenApi(apiDir);
   // Reconcile the caail-contribute skill against the issue forms it composes URLs for. Emits
   // nothing: the skill ships as Markdown and the templates ship as YAML, so there is no artifact
   // to write, only an agreement to enforce. Checked at build time rather than only in the test
@@ -568,6 +580,7 @@ export function generateData(
     apiFiles: apiFiles.length,
     contributeTemplates: contributeClaims.length,
     contributeParams: contributeClaims.reduce((n, c) => n + c.prefill.length, 0),
+    frozenApi,
     // Count across all three axes, so this equals the number of `###` headings
     // in Taxonomy.md and can be checked against the file by eye. Counting
     // `definitions` instead would silently omit the themes.
@@ -654,6 +667,7 @@ if (isMain) {
       contributeParams,
       llmsBytes,
       llmsTxtRewritten,
+      frozenApi,
     } = writeParseOutputs(corpusDate, {
       outDir: DEFAULT_OUT_DIR,
       apiDir: DEFAULT_API_DIR,
@@ -675,6 +689,10 @@ if (isMain) {
     );
     // eslint-disable-next-line no-console
     console.log('counts:', counts);
+    // Silent when there is no frozen v1 copy, which is every parse until v2 launches.
+    const frozenNote = describeFrozenApi(frozenApi);
+    // eslint-disable-next-line no-console
+    if (frozenNote) console.log(frozenNote);
     if (papersWithoutAuthorRecord.length) {
       // eslint-disable-next-line no-console
       console.log(
