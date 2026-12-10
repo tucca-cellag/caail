@@ -163,8 +163,10 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
       continue;
     }
     const actual = createHash('sha256').update(readFileSync(join(dir, rel))).digest('hex');
+    // Neither hash is printed. The file's own hash is what a hand edit would paste into the
+    // manifest to make this pass, and the recorded one is already in the manifest.
     if (actual !== recorded) {
-      problems.push(`${WHERE}/${rel}: its sha256 is ${actual}, ${FROZEN_MANIFEST} records ${recorded}`);
+      problems.push(`${WHERE}/${rel}: its bytes differ from the sha256 ${FROZEN_MANIFEST} records`);
     }
   }
   if (problems.length > 0) {

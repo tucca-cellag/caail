@@ -114,6 +114,16 @@ function ageTree(dir: string): void {
 /** Every file the v2 API writes: each endpoint, and the OpenAPI document describing them. */
 const V2_FILES = [...API_ENDPOINTS.map((e) => e.file), OPENAPI_FILE];
 
+/** The message `fn` throws, or '' when it does not throw. */
+function errorOf(fn: () => unknown): string {
+  try {
+    fn();
+  } catch (err) {
+    return (err as Error).message;
+  }
+  return '';
+}
+
 /** A plausible frozen copy: two endpoint-named files and one nested file. */
 const V1_FILES: Record<string, string> = {
   'index.json': '{"fixture":"a v1 manifest, not a real one"}\n',
@@ -186,18 +196,22 @@ describe('verifyFrozenApi(): passes', () => {
 });
 
 describe('verifyFrozenApi(): fails, naming the problem', () => {
-  it('on a changed byte', () => {
+  it('on a changed byte, printing no hash a hand edit could paste into FROZEN.json', () => {
     const apiDir = join(tempRoot(), 'api');
     const v1 = writeFrozen(apiDir, V1_FILES);
-    writeFileSync(join(v1, 'papers.json'), '{"fixture":"v1 paperz"}\n');
-    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/papers\.json: its sha256 is [0-9a-f]{64}, FROZEN\.json records [0-9a-f]{64}/);
+    const edited = '{"fixture":"v1 paperz"}\n';
+    writeFileSync(join(v1, 'papers.json'), edited);
+    const message = errorOf(() => verifyFrozenApi(apiDir));
+    expect(message, 'the edited bytes\' hash is printed').not.toContain(sha256(edited));
+    expect(message).not.toMatch(/[0-9a-f]{64}/);
+    expect(message).toMatch(/api\/v1\/papers\.json: its bytes differ from the sha256 FROZEN\.json records/);
   });
 
   it('on a changed byte in a nested file', () => {
     const apiDir = join(tempRoot(), 'api');
     const v1 = writeFrozen(apiDir, V1_FILES);
     writeFileSync(join(v1, 'nested', 'deep.json'), '{"fixture":"changed"}\n');
-    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/nested\/deep\.json: its sha256/);
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/nested\/deep\.json: its bytes differ/);
   });
 
   it('on a file missing from v1/', () => {
@@ -223,13 +237,8 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     writeFileSync(join(v1, 'papers.json'), 'changed\n');
     rmSync(join(v1, 'index.json'));
     writeFileSync(join(v1, 'extra.json'), '{}\n');
-    let message = '';
-    try {
-      verifyFrozenApi(apiDir);
-    } catch (err) {
-      message = (err as Error).message;
-    }
-    expect(message).toMatch(/papers\.json: its sha256/);
+    const message = errorOf(() => verifyFrozenApi(apiDir));
+    expect(message).toMatch(/papers\.json: its bytes differ/);
     expect(message).toMatch(/index\.json: listed in FROZEN\.json but missing/);
     expect(message).toMatch(/extra\.json: not listed in FROZEN\.json/);
     expect(message).toContain(FAKE_TAG);
@@ -354,7 +363,7 @@ describe('pnpm parse beside a frozen v1/', () => {
     writeFileSync(join(bad.v1, 'index.json'), '{"fixture":"edited by hand"}\n');
     utimesSync(join(bad.v1, 'index.json'), OLD_TIME, OLD_TIME);
     const badBefore = snapshot(bad.v1);
-    expect(() => writeParseOutputs(CORPUS_DATE, bad.dirs)).toThrow(/api\/v1\/index\.json: its sha256/);
+    expect(() => writeParseOutputs(CORPUS_DATE, bad.dirs)).toThrow(/api\/v1\/index\.json: its bytes differ/);
     expect(readdirSync(bad.root)).toEqual(['public']);
     expect(readdirSync(bad.dirs.publicDir).sort()).toEqual(['api', 'llms.txt']);
     expect(readdirSync(bad.dirs.apiDir)).toEqual(['v1']);
