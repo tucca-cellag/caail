@@ -50,10 +50,12 @@ export const FROZEN_MANIFEST = 'FROZEN.json';
 
 /**
  * What FROZEN.json's `tag` may be: letters, digits, `.`, `_` and `-`, starting with a letter or
- * digit. The one statement of the rule. `lint-papers.yml` puts the tag into a fetch refspec, and
- * takes it from `api:check-frozen --print-tag`, which prints it only after this has passed it.
+ * digit, with no `..` and not ending in `.` or `.lock`, which git refuses in a ref name. The one
+ * statement of the rule. `lint-papers.yml` puts the tag into a fetch refspec, and takes it from
+ * `api:check-frozen --print-tag`, which prints it only after this has passed it.
+ * `api:check-frozen` also asks `git check-ref-format` before it uses the tag.
  */
-export const FROZEN_TAG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+export const FROZEN_TAG = /^(?!.*\.\.)(?!.*\.$)(?!.*\.lock$)[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** What `verifyFrozenApi` found: no frozen copy, or one whose every file matched. */
 export type FrozenApiResult =
@@ -113,8 +115,8 @@ function parseManifest(text: string): FrozenManifest {
   }
   if (typeof m.tag !== 'string' || !FROZEN_TAG.test(m.tag)) {
     problems.push(
-      'tag: must be a tag name of letters, digits, ".", "_" and "-", starting with a letter or digit ' +
-        `(${FROZEN_TAG}), the git tag the copy was taken from`,
+      'tag: must be a tag name of letters, digits, ".", "_" and "-", starting with a letter or digit, ' +
+        `with no ".." and not ending in "." or ".lock" (${FROZEN_TAG}), the git tag the copy was taken from`,
     );
   }
   if (!isCalendarDate(m.removeOn)) {

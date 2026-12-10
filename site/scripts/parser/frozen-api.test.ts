@@ -37,7 +37,7 @@ import {
   verifyFrozenApi,
 } from './frozen-api.js';
 import { serializeApiFile, writeAgentApi } from './agent-api.js';
-import { checkFrozenApiTag, runCli } from './frozen-api-tag.js';
+import { checkFrozenApiTag, runCli, tagRefProblem } from './frozen-api-tag.js';
 import { parse as parseYaml } from 'yaml';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
@@ -352,6 +352,9 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     ['a tag with a plus', { tag: 'v1.0.0+api' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
     ['a tag starting with a dash', { tag: '-v1' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
     ['a tag starting with a dot', { tag: '.v1' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag with two dots in a row', { tag: 'v1..2' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag ending in .lock', { tag: 'v1.lock' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
+    ['a tag ending in a dot', { tag: 'v1.0.' }, /tag: must be a tag name of letters, digits, "\.", "_" and "-", starting with a letter or digit/],
     ['no removal date', { removeOn: undefined }, /removeOn: must be a calendar date written YYYY-MM-DD/],
     ['a date that does not exist', { removeOn: '2027-02-30' }, /removeOn: must be a calendar date/],
     ['a date in another format', { removeOn: '30/06/2027' }, /removeOn: must be a calendar date/],
@@ -389,10 +392,18 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
 
 describe('the tag rule lives in one place', () => {
   it('accepts a plain release tag', () => {
-    expect(['v1.1.0', 'v1', 'release_1-final', FAKE_TAG].filter((t) => !FROZEN_TAG.test(t))).toEqual([]);
+    expect(['v1.1.0', 'v1', 'v1.0.0-rc.1', 'release_1-final', 'v1.locked', FAKE_TAG].filter((t) => !FROZEN_TAG.test(t))).toEqual([]);
     const apiDir = join(tempRoot(), 'api');
     writeFrozen(apiDir, V1_FILES, { tag: 'v1.1.0' });
     expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', tag: 'v1.1.0' });
+  });
+
+  it('agrees with git about which names are tags, and api:check-frozen asks git too', () => {
+    for (const tag of ['v1.1.0', 'v1.0.0-rc.1', FAKE_TAG]) expect(tagRefProblem(tag), tag).toBeNull();
+    for (const tag of ['v1..2', 'v1.lock', 'v1.0.', 'v1@{0}']) {
+      expect(tagRefProblem(tag), tag).toMatch(new RegExp(`git check-ref-format refuses refs/tags/${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+      expect(FROZEN_TAG.test(tag), tag).toBe(false);
+    }
   });
 
   it("is not restated in lint-papers.yml, which takes the tag from api:check-frozen --print-tag", () => {

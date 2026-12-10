@@ -88,6 +88,19 @@ function entriesAt(repo: string, commit: string): Array<{ mode: string; rel: str
     .sort((a, b) => (a.rel < b.rel ? -1 : 1));
 }
 
+/**
+ * Why git would refuse `refs/tags/<tag>` as a ref name, or null when it accepts it. Asked of
+ * `git check-ref-format`, so a name `FROZEN_TAG` lets through is still checked by git itself.
+ */
+export function tagRefProblem(tag: string): string | null {
+  try {
+    execFileSync('git', ['check-ref-format', `refs/tags/${tag}`], { stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv() });
+    return null;
+  } catch {
+    return `git check-ref-format refuses refs/tags/${tag}, so ${JSON.stringify(tag)} is not a name git gives a tag`;
+  }
+}
+
 /** The commit `refs/tags/<tag>` names, or a thrown error naming the tag and what git said. */
 function tagCommit(repo: string, tag: string): string {
   let said = '';
@@ -116,6 +129,8 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
   if (verifyFrozenApi(apiDir).status === 'absent') return { status: 'absent' };
   const manifest = readFrozenManifest(apiDir)!;
   const tag = manifest.tag;
+  const refProblem = tagRefProblem(tag);
+  if (refProblem) throw new Error(`the tag ${FROZEN_MANIFEST} names: ${refProblem}`);
   const commit = tagCommit(repoRoot, tag);
 
   const problems: string[] = [];
