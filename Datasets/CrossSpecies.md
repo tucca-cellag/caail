@@ -36,7 +36,7 @@ The Halstead et al. 2020 *BMC Genomics* study builds consensus and tissue-specif
 
 ### [Mycelium mechanics & taste of fungi steak](https://doi.org/10.1016/j.actbio.2025.07.002)
 
-The Vervenne et al. 2025 *Acta Biomaterialia* paper characterizes the mechanical, rheological, and taste properties of mycelium "fungi steak," quantifying the moist, fibrous signature that makes fungal biomass a whole-cut meat analog. Catalogued here as a species-agnostic texture and scaffold reference: the target mechanical and sensory envelopes it reports are reusable across cultivated and fungal-meat programs regardless of animal species. The raw mechanical and rheological data and the analysis scripts are in the authors' GitHub repository ([`LivingMatterLab/CANN`](https://github.com/LivingMatterLab/CANN/tree/main/ARTMEAT/FungiSteak)).
+The Vervenne et al. 2025 *Acta Biomaterialia* paper characterizes the mechanical, rheological, and taste properties of a mycelium-based steak, quantifying the moist, fibrous signature that makes fungal biomass a whole-cut meat analog. Catalogued here as a species-agnostic texture and scaffold reference: the target mechanical and sensory envelopes it reports are reusable across cultivated and fungal-meat programs regardless of animal species. The raw mechanical and rheological data and the analysis scripts are in the authors' GitHub repository ([`LivingMatterLab/CANN`](https://github.com/LivingMatterLab/CANN/tree/main/ARTMEAT/FungiSteak)).
 
 ### [Lion's mane mushroom-steak characterization](https://doi.org/10.1016/j.crfs.2026.101403)
 
