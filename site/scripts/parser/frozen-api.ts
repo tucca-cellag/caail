@@ -17,19 +17,16 @@
  * its bytes, and every listed file must be there. Any difference fails parse, naming each
  * file. A `v1/` that does not exist passes, and the check says nothing.
  *
- * `v1/openapi.json` is the one file that is not a byte copy: it is emitted once, describing
- * the v1 files where they are served, and a copy without it fails. So every one of its `paths`
- * must be a plain path (no `.` or `..` segment, encoded or not) under `/api/v1/` naming a file
- * the copy holds; no absolute URL on the site's origin
- * may name `/api/` outside `/api/v1/`; no string in it may name `/main/site/public/api/`
- * outside `v1/` (the v2 files on main); and a raw-mirror URL on any other ref must name the
- * manifest's tag, as `<tag>` or `refs/tags/<tag>`. A byte copy of the v2 document would send
- * a v1 client to v2 files.
+ * `v1/openapi.json` is the one file that is not a byte copy: it is `frozenOpenApi` of the
+ * tag's, which moves every path under `/api/v1/` and points the raw mirror at the tag, and a
+ * copy without it fails. Parse checks only its shape, which needs no URL parsing: every
+ * `paths` key is exactly `/api/v1/<file>` with `<file>` one the copy holds, and there is no
+ * `servers` block (the generator writes none, so the paths resolve on the site's origin).
  *
  * The hashes show that the files are what FROZEN.json records, not that FROZEN.json records
  * what the tag holds: a hand edit with its new hash pasted in passes them. `api:check-frozen`
- * (frozen-api-tag.ts) compares the files with the tag, and runs in CI rather than here,
- * since it needs git and the tag and the deploy runs parse.
+ * (frozen-api-tag.ts) compares the copied files with the tag, and runs in CI rather than
+ * here, since it needs git and the tag and the deploy runs parse.
  *
  * `removeOn` is recorded and never compared with today. The Pages deploy runs parse, so a
  * check that failed once that date had passed would take the site down on a calendar
@@ -43,7 +40,6 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { PATH_PREFIX, RAW_MIRROR_BASE } from './openapi.js';
 
 /** The frozen copy's directory under the agent API's. */
@@ -78,25 +74,7 @@ const WHERE = `api/${FROZEN_API_DIR}`;
 /** The frozen OpenAPI document, the one file under v1/ that is not a byte copy. */
 export const FROZEN_OPENAPI = 'openapi.json';
 /** Where the frozen files are served, which every path in the frozen OpenAPI document must be under. */
-const V1_PATH_PREFIX = `/api/${FROZEN_API_DIR}/`;
-/**
- * The API files on main anywhere but the frozen copy, which are the v2 files. A frozen document
- * naming them sends a v1 client to v2 files; `main/site/public/api/v1/` is where the copy sits.
- */
-const MAIN_V2_API = /\/main\/site\/public\/api\/(?!v1\/)/;
-/** A raw-mirror URL of the API files, with the ref it names captured. */
-const RAW_MIRROR = /https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(\S+?)\/site\/public\/api\//g;
-/** The branch the main-URL rule above covers, as a raw-mirror URL may name it. */
-const MAIN_REFS = new Set(['main', 'refs/heads/main']);
-/** The site's host, escaped for a regular expression. */
-const SITE_HOST = new URL(SITE_ORIGIN).host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** An absolute URL on the site's host, any scheme or case, with its path (if any) captured. */
-const SITE_URL_ON_HOST = new RegExp(String.raw`(?:https?:)?//${SITE_HOST}(/[^\s"'<>]*)?`, 'gi');
-
-/** `path` as a browser resolves it on the site: dot segments, encoded or not, resolved. */
-function resolvedPath(path: string): string {
-  return new URL(path, SITE_ORIGIN).pathname;
-}
+const V1_PATH_PREFIX = `${PATH_PREFIX}${FROZEN_API_DIR}/`;
 const MANIFEST_FIELDS = ['tag', 'removeOn', 'sha256'] as const;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -165,24 +143,12 @@ function parseManifest(text: string): FrozenManifest {
   };
 }
 
-/** Every string in a parsed JSON value, object keys included. */
-function strings(value: unknown, acc: string[] = []): string[] {
-  if (typeof value === 'string') acc.push(value);
-  else if (Array.isArray(value)) for (const v of value) strings(v, acc);
-  else if (value !== null && typeof value === 'object') {
-    for (const [k, v] of Object.entries(value)) {
-      acc.push(k);
-      strings(v, acc);
-    }
-  }
-  return acc;
-}
-
 /**
- * What is wrong with the frozen OpenAPI document `text`, for a copy taken from `tag` that holds
- * the files `present` (paths under v1/).
+ * What is wrong with the shape of the frozen OpenAPI document `text`, for a copy that holds the
+ * files `present` (paths under v1/). No URL is parsed: a path either is `/api/v1/<file>` for a
+ * held file, character for character, or it is refused.
  */
-function openapiProblems(text: string, tag: string, present: ReadonlySet<string>): string[] {
+function openapiProblems(text: string, present: ReadonlySet<string>): string[] {
   const at = `${WHERE}/${FROZEN_OPENAPI}`;
   let doc: unknown;
   try {
@@ -190,46 +156,21 @@ function openapiProblems(text: string, tag: string, present: ReadonlySet<string>
   } catch {
     return [`${at}: is not valid JSON`];
   }
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return [`${at}: is not a JSON object`];
   const problems: string[] = [];
-  const paths = (doc as { paths?: unknown } | null)?.paths;
+  if (Object.hasOwn(doc, 'servers')) {
+    problems.push(`${at}: has a servers block; the generator writes none, so its paths resolve on the site's origin`);
+  }
+  const paths = (doc as { paths?: unknown }).paths;
   const keys = paths !== null && typeof paths === 'object' && !Array.isArray(paths) ? Object.keys(paths) : [];
   if (keys.length === 0) problems.push(`${at}: has no paths`);
   for (const key of keys) {
-    const resolved = resolvedPath(key);
-    if (resolved !== key) {
-      problems.push(`${at}: path ${JSON.stringify(key)} resolves to ${resolved}; write it as a plain path under ${V1_PATH_PREFIX}`);
-    } else if (!key.startsWith(V1_PATH_PREFIX)) {
-      problems.push(`${at}: path ${JSON.stringify(key)} is not under ${V1_PATH_PREFIX}, so it sends a v1 client to a v2 file`);
-    } else if (!present.has(key.slice(V1_PATH_PREFIX.length))) {
+    const name = key.startsWith(V1_PATH_PREFIX) ? key.slice(V1_PATH_PREFIX.length) : '';
+    if (!/^[^/]+$/.test(name)) {
+      problems.push(`${at}: path ${JSON.stringify(key)} is not ${V1_PATH_PREFIX}<file>`);
+    } else if (!present.has(name)) {
       problems.push(`${at}: path ${JSON.stringify(key)} names a file the copy does not hold`);
     }
-  }
-  // Read from the parsed strings rather than the text, so an escaped slash cannot hide a URL.
-  const all = strings(doc);
-  const absolute = new Set(
-    all.flatMap((str) =>
-      [...str.matchAll(SITE_URL_ON_HOST)]
-        .filter((m) => {
-          const resolved = resolvedPath(m[1] ?? '/');
-          return (resolved === '/api' || resolved.startsWith('/api/')) && !resolved.startsWith(V1_PATH_PREFIX);
-        })
-        .map((m) => m[0]),
-    ),
-  );
-  for (const url of [...absolute].sort()) {
-    problems.push(`${at}: names ${url}, which is not under ${SITE_ORIGIN}${V1_PATH_PREFIX}, so it sends a v1 client to a v2 file`);
-  }
-  if (all.some((str) => MAIN_V2_API.test(str))) {
-    problems.push(
-      `${at}: names /main/site/public/api/ outside v1/, the v2 files on main; name tag ${tag}, ` +
-        'or the frozen copy under main/site/public/api/v1/',
-    );
-  }
-  // A raw-mirror URL on main is the rule above's to judge. On any other ref it must name the tag.
-  const refs = new Set(all.flatMap((str) => [...str.matchAll(RAW_MIRROR)].map((m) => m[1]!)));
-  for (const ref of [...refs].sort()) {
-    if (MAIN_REFS.has(ref)) continue;
-    if (ref !== tag && ref !== `refs/tags/${tag}`) problems.push(`${at}: a raw-mirror URL names ${ref}, not tag ${tag}`);
   }
   return problems;
 }
@@ -306,7 +247,7 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
     }
   }
   if (present.includes(FROZEN_OPENAPI)) {
-    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), manifest.tag, new Set(present)));
+    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), new Set(present)));
   } else if (!manifest.sha256.has(FROZEN_OPENAPI)) {
     // A listed one that is gone is already reported above as missing.
     problems.push(
@@ -318,7 +259,7 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
     throw new Error(
       `the frozen v1 API is not as ${WHERE}/${FROZEN_MANIFEST} records it: ${problems.join('; ')}. ` +
         `Nothing regenerates ${WHERE}/, so each file must be as it was copied from tag ${manifest.tag}, ` +
-        `and ${FROZEN_OPENAPI} as it was emitted for ${V1_PATH_PREFIX}.`,
+        `and ${FROZEN_OPENAPI} as frozenOpenApi derived it from the tag's.`,
     );
   }
   return { status: 'verified', tag: manifest.tag, removeOn: manifest.removeOn, files: present.length };

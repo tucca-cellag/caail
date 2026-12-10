@@ -162,12 +162,12 @@ function v1Openapi(names: string[]): string {
   return JSON.stringify({ openapi: '3.1.0', info: { title: 'fixture', version: '1' }, paths }, null, 2) + '\n';
 }
 
-/** A plausible frozen copy: two endpoint-named files, one nested file, and the document describing them. */
+/** A plausible frozen copy: two endpoint-named files, one nested file, and a document describing the two. */
 const V1_FILES: Record<string, string> = {
   'index.json': '{"fixture":"a v1 manifest, not a real one"}\n',
   'papers.json': '{"fixture":"v1 papers"}\n',
   'nested/deep.json': '{"fixture":"a file one level down"}\n',
-  'openapi.json': v1Openapi(['index.json', 'papers.json', 'nested/deep.json']),
+  'openapi.json': v1Openapi(['index.json', 'papers.json']),
 };
 
 describe('the frozen copy lives where the decision put it', () => {
@@ -410,14 +410,13 @@ describe('the tag rule lives in one place', () => {
   });
 });
 
-describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () => {
-  const RAW = 'https://raw.githubusercontent.com/tucca-cellag/caail';
-
-  /** A frozen openapi.json with `paths` keys and a description, as text. */
-  function openapiText(paths: string[], description: string): string {
+describe('verifyFrozenApi(): the shape of the frozen openapi.json', () => {
+  /** A frozen openapi.json with `paths` keys and any `extra` top-level fields, as text. */
+  function openapiText(paths: string[], extra: Record<string, unknown> = {}): string {
     const doc = {
       openapi: '3.1.0',
-      info: { title: 'fixture', version: '1', description },
+      info: { title: 'fixture', version: '1' },
+      ...extra,
       paths: Object.fromEntries(paths.map((p) => [p, { get: {} }])),
     };
     return JSON.stringify(doc, null, 2) + '\n';
@@ -430,96 +429,45 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
     return errorOf(() => verifyFrozenApi(apiDir));
   }
 
-  it('passes with every path under /api/v1/ and a raw-mirror URL naming the tag', () => {
-    const apiDir = join(tempRoot(), 'api');
-    const text = openapiText(
-      ['/api/v1/index.json', '/api/v1/papers.json'],
-      `Also at ${RAW}/${FAKE_TAG}/site/public/api/, the files as they were at the tag.`,
-    );
-    writeFrozen(apiDir, { ...V1_FILES, 'openapi.json': text });
-    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 4 });
+  it('passes with every path /api/v1/<file> naming a file the copy holds', () => {
+    expect(messageFor(openapiText(['/api/v1/index.json', '/api/v1/papers.json']))).toBe('');
   });
 
   it.each([
-    ['the tag by its full ref name', `${RAW}/refs/tags/${FAKE_TAG}/site/public/api/`],
-    ['the frozen copy on main', `${RAW}/main/site/public/api/v1/`],
-    ['one frozen file on main', `${RAW}/main/site/public/api/v1/papers.json`],
-    ['the frozen copy on main, outside the raw mirror', 'https://github.com/tucca-cellag/caail/blob/main/site/public/api/v1/papers.json'],
-  ])('passes with a URL naming %s', (_what, url) => {
-    expect(messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${url}`))).toBe('');
-  });
-
-  it.each([
-    ['a v2 file on main', `${RAW}/main/site/public/api/papers.json`, 'names /main/site/public/api/ outside v1/'],
-    [
-      'a v2 file on main, outside the raw mirror',
-      'https://github.com/tucca-cellag/caail/blob/main/site/public/api/papers.json',
-      'names /main/site/public/api/ outside v1/',
-    ],
-    ['another tag by its full ref name', `${RAW}/refs/tags/v0.9.0/site/public/api/`, 'a raw-mirror URL names refs/tags/v0.9.0, not tag'],
-  ])('fails on a URL naming %s', (_what, url, problem) => {
-    expect(messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${url}`))).toContain(`api/v1/openapi.json: ${problem}`);
-  });
-
-  it.each([
-    ['a .. segment', '/api/v1/../papers.json', '/api/papers.json'],
-    ['a . segment', '/api/v1/./papers.json', '/api/v1/papers.json'],
-    ['an encoded .. segment', '/api/v1/%2e%2e/papers.json', '/api/papers.json'],
-  ])('fails on a path with %s, naming where it resolves', (_what, path, resolved) => {
-    const message = messageFor(openapiText(['/api/v1/index.json', path], 'x'));
-    expect(message).toContain(`api/v1/openapi.json: path ${JSON.stringify(path)} resolves to ${resolved}`);
-  });
-
-  it.each([
-    ['a v2 file', `${SITE_ORIGIN}/api/papers.json`],
-    ['a v2 file through a .. segment', `${SITE_ORIGIN}/api/v1/../papers.json`],
-    ['a v2 file, its host in capitals over http', `${SITE_ORIGIN.replace('https:', 'http:').toUpperCase()}/api/papers.json`],
-    ['the v2 directory', `${SITE_ORIGIN}/api/`],
-  ])('fails on an absolute site URL to %s', (_what, url) => {
-    const message = messageFor(openapiText(['/api/v1/index.json'], `See ${url} for more.`));
-    expect(message).toContain(`api/v1/openapi.json: names ${url}, which is not under ${SITE_ORIGIN}/api/v1/`);
-  });
-
-  it.each([
-    ['a frozen file', `${SITE_ORIGIN}/api/v1/papers.json`],
-    ['a site page', `${SITE_ORIGIN}/papers/explorer/`],
-    ['the origin alone, ending a sentence', `${SITE_ORIGIN}.`],
-  ])('passes with an absolute site URL to %s', (_what, url) => {
-    expect(messageFor(openapiText(['/api/v1/index.json'], `See ${url}`))).toBe('');
-  });
-
-  it('fails on a path outside /api/v1/, naming it', () => {
-    const message = messageFor(openapiText(['/api/v1/index.json', '/api/papers.json'], 'x'));
-    expect(message).toContain('api/v1/openapi.json: path "/api/papers.json" is not under /api/v1/');
+    ['a path outside /api/v1/', '/api/papers.json'],
+    ['a path in a subdirectory of /api/v1/', '/api/v1/nested/deep.json'],
+    ['a .. segment', '/api/v1/../papers.json'],
+    ['a . segment', '/api/v1/./papers.json'],
+    ['a doubled slash', '/api/v1//papers.json'],
+    ['/api/v1 with no file', '/api/v1'],
+    ['a key no URL parser accepts', '//[x'],
+  ])('fails on %s, naming the path', (_what, path) => {
+    const message = messageFor(openapiText(['/api/v1/index.json', path]));
+    expect(message).toContain(`api/v1/openapi.json: path ${JSON.stringify(path)} is not /api/v1/<file>`);
     expect(message).not.toContain('"/api/v1/index.json"');
   });
 
-  it('fails on a URL naming the v2 files on main', () => {
-    const message = messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/main/site/public/api/`));
-    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
+  it.each([['..'], ['%2e%2e']])('fails on /api/v1/%s, which names no file the copy holds', (name) => {
+    expect(messageFor(openapiText(['/api/v1/index.json', `/api/v1/${name}`]))).toContain(
+      `api/v1/openapi.json: path "/api/v1/${name}" names a file the copy does not hold`,
+    );
   });
 
-  it('fails on a main URL written with escaped slashes', () => {
-    const text = openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/main/site/public/api/`).replaceAll('/', '\\/');
-    expect(JSON.parse(text).info.description).toContain('/main/site/public/api/');
-    expect(messageFor(text)).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
+  it('fails on a servers block', () => {
+    expect(messageFor(openapiText(['/api/v1/index.json'], { servers: [{ url: '/api' }] }))).toContain(
+      'api/v1/openapi.json: has a servers block',
+    );
   });
 
-  it('fails on a raw-mirror URL naming another tag', () => {
-    const message = messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/v0.9.0/site/public/api/`));
-    expect(message).toContain(`api/v1/openapi.json: a raw-mirror URL names v0.9.0, not tag ${FAKE_TAG}`);
-  });
-
-  it('fails on no paths, and on a file that is not JSON', () => {
-    expect(messageFor(openapiText([], 'x'))).toContain('api/v1/openapi.json: has no paths');
+  it('fails on no paths, on a file that is not JSON, and on one that is not an object', () => {
+    expect(messageFor(openapiText([]))).toContain('api/v1/openapi.json: has no paths');
     expect(messageFor('{ "openapi": ')).toContain('api/v1/openapi.json: is not valid JSON');
+    expect(messageFor('[]\n')).toContain('api/v1/openapi.json: is not a JSON object');
   });
 
   it("fails on a byte copy of today's v2 openapi.json", () => {
     const today = readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'openapi.json'), 'utf-8');
-    const message = messageFor(today);
-    expect(message).toContain('api/v1/openapi.json: path "/api/index.json" is not under /api/v1/');
-    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
+    expect(messageFor(today)).toContain('api/v1/openapi.json: path "/api/index.json" is not /api/v1/<file>');
   });
 });
 
