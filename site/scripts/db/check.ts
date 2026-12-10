@@ -580,8 +580,8 @@ export const INVENTORY_CELLS_LABEL =
 export const ON_REQUEST_LABEL =
   'datasets_on_request: every row has a bare DOI that fits a link and that no inventory row\'s Paper ' +
   'cell links and no curated entry\'s doi or heading link names, a non-Benchmarks dataset page, a study and a ' +
-  'statement that fit a table cell, a statement that renders as stored and does not start with a quote ' +
-  'mark, and an ordinal counting its page\'s list from 0';
+  'statement that fit a table cell, a statement that renders as stored, neither starts nor ends with ' +
+  'whitespace and does not start with a quote mark, and an ordinal counting its page\'s list from 0';
 
 /**
  * The accession families `ACCESSION_SOURCE` admits, as a curator reads them (`GSE…, PRJ…, E-MTAB-…`):
