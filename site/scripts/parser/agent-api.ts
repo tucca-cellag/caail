@@ -509,7 +509,9 @@ export interface AgentApiInputs {
   /**
    * The id map's entries (`site/db/id-map.json`), served as id-map.json. Defaults to `readIdMap()`
    * of this checkout, which reads an absent file as no entries and throws on a map with any
-   * problem. generate-data reads it before writing anything and passes it in.
+   * problem. generate-data reads it before writing anything and passes it in. The file is dated
+   * `corpusDate`, and the corpus stamp behind that date hashes this checkout's map, so a caller
+   * passing another map must pass a date stamped over it, and only tests do.
    */
   idMap?: readonly IdMapEntry[];
   /** ISO date stamped onto every response. Defaults to `readCorpusDate()`. */

@@ -155,7 +155,9 @@ export function loadCitationCache(
  *   reads it before writing anything, so a stale schema stamp refuses the parse before any output
  *   changes; left out, `buildAgentApi` reads it, after the site data is written.
  * @param idMapPath  The id map served as the agent API's id-map.json. Defaults to this checkout's
- *   `site/db/id-map.json`; a test passes another.
+ *   `site/db/id-map.json`. The served file carries `corpusDate`, and the corpus stamp behind that
+ *   date hashes this checkout's map, so a caller passing another map must pass a date stamped over
+ *   it, and only tests do.
  */
 export function generateData(
   corpusDate: string,
