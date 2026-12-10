@@ -16,10 +16,15 @@
  *   }
  *
  * `mirrorBase` and `pathPrefix` are the values the copy was made with: the raw-mirror URL the
- * tag's `openapi.json` names, and where the copy is served. The checks read them from here and
- * never from today's code (`RAW_MIRROR_BASE`, `PATH_PREFIX`), so a later rename of the repository
- * or branch, or a new site base, leaves a correct copy correct rather than failing parse, and
- * with it the deploy. The launch records today's values when it freezes.
+ * tag's `openapi.json` names, and where the copy is served. The launch records today's values
+ * when it freezes, and the checks here read them from FROZEN.json, never from today's code
+ * (`RAW_MIRROR_BASE`, `PATH_PREFIX`), so no later change to that code fails parse, and with it
+ * the deploy. That keeps the site up; it does not keep the copy right. A new site base moves
+ * where the copy is served while its `openapi.json` still describes the old prefix, so the copy
+ * needs a re-derived `openapi.json` and a new `pathPrefix`. `api:check-frozen`, which runs in CI
+ * and never in parse, fails until that is done, naming both prefixes. The recorded `mirrorBase`
+ * is not compared with today's: it is the URL the tag's document names, wherever the
+ * repository has moved since.
  *
  * Every file under `v1/` except FROZEN.json itself must be listed, with the SHA-256 of
  * its bytes, and every listed file must be there. Any difference fails parse, naming each

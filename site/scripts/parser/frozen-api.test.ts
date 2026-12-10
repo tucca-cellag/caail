@@ -805,34 +805,51 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
     expect(checkFrozenApiTag(root)).toEqual({ status: 'matches', tag: FAKE_TAG, compared: 4 });
   });
 
-  it("passes a copy frozen with other values than today's, using the ones its manifest records", () => {
-    const recorded = {
-      mirrorBase: 'https://raw.githubusercontent.com/old-org/old-name/trunk/site/public/api/',
-      pathPrefix: '/old-base/api/v1/',
-    };
-    expect(recorded.mirrorBase).not.toBe(RAW_MIRROR_BASE);
-    expect(recorded.pathPrefix).not.toBe(`${PATH_PREFIX}v1/`);
+  /**
+   * A scratch repository whose tag's openapi.json was generated with `recorded`, frozen with the
+   * same values: the paths under `recorded.pathPrefix`, the mirror moved to the tag.
+   */
+  function frozenWith(recorded: { mirrorBase: string; pathPrefix: string }) {
+    const source = recorded.pathPrefix.slice(0, -'v1/'.length);
     const oldDoc = {
       ...TAG_OPENAPI_DOC,
       info: { ...TAG_OPENAPI_DOC.info, description: `Mirrored at ${recorded.mirrorBase}, by filename.` },
-      paths: { '/old-base/api/index.json': TAG_OPENAPI_DOC.paths['/api/index.json'] },
+      paths: { [`${source}index.json`]: TAG_OPENAPI_DOC.paths['/api/index.json'] },
     };
+    const [, owner, repo] = /^https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\//.exec(recorded.mirrorBase)!;
     const frozenDoc = {
       ...oldDoc,
       info: {
         ...oldDoc.info,
-        description: `Mirrored at https://raw.githubusercontent.com/old-org/old-name/${FAKE_TAG}/site/public/api/, by filename.`,
+        description: `Mirrored at https://raw.githubusercontent.com/${owner}/${repo}/${FAKE_TAG}/site/public/api/, by filename.`,
       },
-      paths: { '/old-base/api/v1/index.json': oldDoc.paths['/old-base/api/index.json'] },
+      paths: { [`${recorded.pathPrefix}index.json`]: TAG_OPENAPI_DOC.paths['/api/index.json'] },
     };
     const { 'openapi.json': _doc, 'nested/deep.json': _n, ...copied } = AT_TAG;
-    const { root, apiDir } = taggedRepo({
+    return taggedRepo({
       atTag: { ...AT_TAG, 'openapi.json': JSON.stringify(oldDoc, null, 2) + '\n' },
       frozen: { ...copied, 'openapi.json': JSON.stringify(frozenDoc, null, 2) + '\n' },
       manifest: recorded,
     });
+  }
+
+  it("passes a copy frozen with another mirror than today's, using the one its manifest records", () => {
+    const recorded = { mirrorBase: 'https://raw.githubusercontent.com/old-org/old-name/trunk/site/public/api/', pathPrefix: `${PATH_PREFIX}v1/` };
+    expect(recorded.mirrorBase).not.toBe(RAW_MIRROR_BASE);
+    const { root, apiDir } = frozenWith(recorded);
     expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified' });
     expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 3 });
+  });
+
+  it("fails api:check-frozen, and only it, on a recorded path prefix that is not today's, naming both", () => {
+    const recorded = { mirrorBase: RAW_MIRROR_BASE, pathPrefix: '/old-base/api/v1/' };
+    expect(recorded.pathPrefix).not.toBe(`${PATH_PREFIX}v1/`);
+    const { root, apiDir } = frozenWith(recorded);
+    // Parse, and with it the deploy, still passes the copy.
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified' });
+    expect(() => checkFrozenApiTag(root)).toThrow(
+      `FROZEN.json records pathPrefix /old-base/api/v1/, but the site now serves the copy under ${PATH_PREFIX}v1/`,
+    );
   });
 
   it('fails on a path that is not under the prefix the manifest records', () => {

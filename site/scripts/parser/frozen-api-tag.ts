@@ -17,7 +17,10 @@
  * with `frozenOpenApi` of the tag's `site/public/api/openapi.json`, which ties its schemas,
  * descriptions and every URL in it to the tag. And the copy must be whole: every file
  * directly in `site/public/api/` at the tag must be in the manifest. Files in a subdirectory
- * there are not required. Every entry under `site/public/api/` at the tag, at any depth, must be
+ * there are not required. The manifest's recorded `pathPrefix` must be where the site serves the
+ * copy today, `PATH_PREFIX` + `v1/`: parse checks the copy against the recorded one so a new site
+ * base cannot take the deploy down, and this is where the move is caught instead.
+ * Every entry under `site/public/api/` at the tag, at any depth, must be
  * a regular file (mode 100644 or 100755): a symbolic link's blob is its target's name, so a
  * copy of what it points at could never match it, and a submodule has no bytes at all.
  *
@@ -39,6 +42,7 @@ import {
   readFrozenManifest,
   verifyFrozenApi,
 } from './frozen-api.js';
+import { PATH_PREFIX } from './openapi.js';
 import { REPO_ROOT, runsAsMain } from '../db/lib.js';
 
 const LABEL = 'api:check-frozen';
@@ -134,6 +138,14 @@ export function checkFrozenApiTag(repoRoot: string): FrozenTagResult {
   const commit = tagCommit(repoRoot, tag);
 
   const problems: string[] = [];
+  const servedAt = `${PATH_PREFIX}${FROZEN_API_DIR}/`;
+  if (manifest.pathPrefix !== servedAt) {
+    problems.push(
+      `${FROZEN_MANIFEST} records pathPrefix ${manifest.pathPrefix}, but the site now serves the copy under ` +
+        `${servedAt} (PATH_PREFIX + "${FROZEN_API_DIR}/"); the copy's ${FROZEN_OPENAPI} describes the old prefix, ` +
+        `so it needs emitting again for the new one, with pathPrefix recorded to match`,
+    );
+  }
   let compared = 0;
   for (const rel of [...manifest.sha256.keys()].sort()) {
     compared += 1;
