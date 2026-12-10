@@ -283,6 +283,29 @@ jobs:
           git diff --exit-code -- site/public/api site/public/setup.md site/public/llms.txt \
             || { echo "::error::Committed site/public/api, site/public/setup.md or site/public/llms.txt is out of sync with the corpus. Run 'pnpm --dir site parse' and commit the result."; exit 1; }
 
+      # The frozen copy of the v1 agent API, when there is one, against the tag it was copied
+      # from. The step above runs parse, which checks site/public/api/v1/ against the hashes in
+      # its FROZEN.json offline, since the deploy runs parse too; a hand edit with its new hash
+      # pasted into FROZEN.json passes that. api:check-frozen (frozen-api-tag.ts) compares each
+      # copied file with the tag, and fails when it cannot resolve the tag. The checkout above
+      # fetched every tag already (fetch-depth: 0); this fetch fails the step when origin has no
+      # such tag. No --depth, since this clone is full-depth.
+      - name: Frozen v1 API ↔ tag check
+        run: |
+          if [ ! -d site/public/api/v1 ]; then
+            echo "No site/public/api/v1/, so there is no frozen copy to compare."
+            exit 0
+          fi
+          TAG=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("site/public/api/v1/FROZEN.json", "utf8")).tag)')
+          case "$TAG" in
+            ''|*[!A-Za-z0-9._-]*)
+              echo "::error::site/public/api/v1/FROZEN.json names the tag '$TAG', which is not a plain tag name."
+              exit 1
+              ;;
+          esac
+          git fetch --no-tags origin "refs/tags/$TAG:refs/tags/$TAG"
+          pnpm --dir site api:check-frozen
+
       - name: New-item guard result
         if: ${{ !cancelled() && steps.new-item-guard.outcome == 'failure' }}
         run: |
