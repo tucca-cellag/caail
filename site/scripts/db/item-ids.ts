@@ -1,11 +1,17 @@
 /**
- * item-ids.ts: the item types and the prefix each type's ids carry, as one source of truth.
+ * item-ids.ts: the item types and the prefix each type's ids carry.
  *
- * An item's id is its type's prefix, a colon, and its slug (`sw:alphafold`, `paper:249`). The
- * map was typed in three places (db:check's id-format rule, the id map's type rule, and a test)
- * and they had already diverged: one lacked `topic`. Import these rather than retyping them.
- * `schema.sql`'s `items.type` CHECK lists the same types; item-ids.test.ts holds the two equal in
- * both directions.
+ * An item's id is its type's prefix, a colon, and its slug (`sw:alphafold`, `paper:249`). This is
+ * the one map db:check's id-format rule (`checkIntegrity`) and the id map (id-map.ts) read; they,
+ * and a test, each used to type their own, and the copies had already diverged, one lacking
+ * `topic`. `schema.sql`'s `items.type` CHECK lists the same types, and item-ids.test.ts holds the
+ * two equal in both directions.
+ *
+ * It is not the only place a prefix is written. The minters in mutate.ts (`db:add`) and seed.ts
+ * (`db:bootstrap`) still spell `sw` and `db` themselves; an id they mint with a prefix this map
+ * does not give its type fails `checkIntegrity` after the fact, inside `db:add` before anything is
+ * written and in `db:check` after a bootstrap. A few readers in the parser and in site/src also
+ * spell catalog prefixes, and nothing holds those to this map.
  *
  * No imports, so the parser can use it without loading the DB.
  */
