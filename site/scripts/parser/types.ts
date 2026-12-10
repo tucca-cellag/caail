@@ -10,7 +10,7 @@
 import { z } from 'zod';
 
 import { CORPUS_DATE_FORMAT } from './corpus-date-format.js';
-import { DOI_SHAPE } from './doi-relation.js';
+import { DOI_SHAPE } from './doi-shape.js';
 import { MOVED_KINDS, ONE_LINE } from '../db/id-map-kinds.js';
 import { ITEM_PREFIX, V1_ID } from '../db/item-ids.js';
 import {
@@ -1323,9 +1323,10 @@ const idMapItemFields = {
  *
  * This zod schema holds each field to the id map's own rule: the moved kinds and the one-line form
  * of `title` and `reason` from id-map-kinds.ts, the `v1Id` form from item-ids.ts, the successor
- * form `SUCCESSOR_ID`, a bare DOI (`DOI_SHAPE`, doi-relation.ts) in lowercase, an http(s) URL
- * (`HTTP_URL`) and a calendar date. None of those modules loads the DB layer, which id-map.ts
- * does, so this module cannot import it, being loaded by site pages as well as by the parser.
+ * form `SUCCESSOR_ID`, a bare DOI (`DOI_SHAPE`, doi-shape.ts) in lowercase, an http(s) URL
+ * (`HTTP_URL`) and a calendar date. Each of those modules imports nothing, so this module, loaded
+ * by site pages as well as by the parser, loads no DB layer and no node: built-in through them;
+ * id-map.ts loads both, so this module cannot import it.
  *
  * The schema openapi.json publishes from it carries every rule but two, which JSON Schema cannot
  * state without refusing entries the id map accepts:
