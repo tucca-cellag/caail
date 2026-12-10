@@ -272,9 +272,10 @@ export function idMapProblems(refs: readonly IdMapRef[], facts: IdMapFacts): Rec
   for (const r of refs) {
     const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
     if (facts.liveIds.has(r.v1Id)) {
-      // Never advise dropping the entry: an id listed here stays out of use for good, so a live
-      // item under it (a new one minted onto it, or one the change left in place) moves instead.
-      out.notLive.push(`${name} is still a live item; an id listed here stays out of use, so the item holding it must take another id`);
+      // Never advise dropping the entry: an id listed here stays out of use for good. The usual
+      // cause is an entry written before its item was removed; the other is a mistyped v1Id
+      // that happens to name a different live item.
+      out.notLive.push(`${name} is still a live item, but an id listed here stays out of use: if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it`);
     }
     if (V1_ID.test(r.v1Id) && itemTypeOf(r.v1Id) === 'paper') {
       if (r.kind !== undefined && (MOVED_KINDS as readonly string[]).includes(r.kind)) {
