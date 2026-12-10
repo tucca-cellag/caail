@@ -20,8 +20,8 @@ import { checkAndRegenerate, type RegeneratePaths } from './regenerate.js';
 /**
  * New items are paused until CAAIL v2. Every item db:add can create is new, since `addItem`
  * mints a frozen id no held item has: a paper gets the ref id after every held and retired
- * one, and every other type a slug `nextFreeId` keeps clear of every id in `items`. So while
- * the pause holds, db:add refuses every descriptor, first, through `assertAddsOpen`: `main`
+ * one, and every other type a slug `nextFreeId` keeps clear of every id in `items` and every
+ * v1Id the id map lists. So while the pause holds, db:add refuses every descriptor, first, through `assertAddsOpen`: `main`
  * before it reads the descriptor file, and `dbAdd` before it reads the NDJSON or validates
  * the descriptor. Held items still change through the edit flow (db:build, edit, db:export,
  * db:emit), which this does not touch, and db:remove is unaffected.
