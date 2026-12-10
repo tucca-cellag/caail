@@ -5,8 +5,9 @@
  *   NODE_OPTIONS='--experimental-sqlite --no-warnings' pnpm --dir site db:stamp [--redate]
  *
  * Every db command that writes the NDJSON stamps it when it finishes, and so does `db:emit`, so this
- * is for an NDJSON change made any other way. A stamp that already matches is left unchanged, date
- * and all. `--redate` dates it today anyway, for three cases:
+ * is for an NDJSON change made any other way, and for a hand edit to the id map. A stamp that
+ * already matches is left unchanged, date and all. `--redate` dates it today anyway, for three
+ * cases:
  *
  *   - after resolving a stamp conflict in a merge or rebase, where one side's stamp can still match
  *     the merged NDJSON and keep its older date;
@@ -15,8 +16,9 @@
  *
  * `db:check-stamp-order` refuses a future date, and a stamp dated earlier than main's, until they
  * are re-dated; re-dating is right in all three cases whether or not it would refuse, with one
- * exception. When the NDJSON ends up identical to main's (a branch that reverts its own corpus
- * commit, or a merge where main already holds the change), the same corpus keeps main's stamp:
+ * exception. When the NDJSON and the id map end up identical to main's (a branch that reverts its
+ * own corpus commit, or a merge where main already holds the change), the same corpus keeps main's
+ * stamp:
  * restore it (`git checkout origin/main -- site/db/corpus-stamp.json`) rather than re-dating,
  * which the guard refuses as the same corpus under another date. Then run
  * `pnpm --dir site parse`, so the API and llms.txt carry the date, and commit the stamp, the NDJSON

@@ -88,8 +88,8 @@ export const STATUS = 'beta' as const;
 
 /**
  * What each of the manifest's three version signals dates (tucca-cellag/caail-planning#153). The
- * corpus date is narrowed to what it is stamped from, the NDJSON, in the shared words of
- * corpus-date-format.ts: other served data changes without moving it and gets its own signal case
+ * corpus date is narrowed to what it is stamped from, the NDJSON and the id map, in the shared
+ * words of corpus-date-format.ts: other served data changes without moving it and gets its own signal case
  * by case, as `searchTerms.sha256` does for the vocabulary. The schema version's coverage is said
  * here and only here, the OpenAPI description pointing at it: what `schemaHashOf` hashes, the
  * endpoint prose included, and the class of thing a consumer could mistake for shape that it
@@ -523,8 +523,8 @@ export interface AgentApiInputs {
 }
 
 /**
- * The corpus date: the day the newest change to the catalog records was stamped, read from
- * `site/db/corpus-stamp.json` (corpus-stamp.ts, tucca-cellag/caail-planning#655), not the
+ * The corpus date: the day the newest change to the catalog records or the id map was stamped,
+ * read from `site/db/corpus-stamp.json` (corpus-stamp.ts, tucca-cellag/caail-planning#655), not the
  * date this build ran.
  *
  * Using `new Date()` here would be both less true and actively broken: the emitted files
@@ -532,12 +532,12 @@ export interface AgentApiInputs {
  * later day would produce a one-line diff and fail the guard for no reason. It used to be
  * the committer date of the last commit touching the NDJSON, which made each catalog commit
  * its own input (a parse before the commit read the previous one's date) and let a rebase
- * move it. The stamp is committed with the NDJSON it dates, so a parse before the commit
- * already reads the new date, and only a re-stamp moves it: after a change to the NDJSON,
- * or a deliberate `db:stamp --redate` after a revert.
+ * move it. The stamp is committed with the NDJSON and id map it dates, so a parse before the
+ * commit already reads the new date, and only a re-stamp moves it: after a change to the NDJSON
+ * or the id map, or a deliberate `db:stamp --redate` after a revert.
  *
- * Throws when the stamp is missing, malformed or no longer matches the NDJSON, naming the
- * command that stamps it, so no output can carry a date belonging to another corpus. That is
+ * Throws when the stamp is missing, malformed or no longer matches the NDJSON and id map, naming
+ * the command that stamps it, so no output can carry a date belonging to another corpus. That is
  * deliberate even where it bites hardest: `pnpm build` runs the parse, so a stale stamp that
  * got past `lint-papers.yml`'s `db:check` onto main fails the Pages deploy until it is
  * re-stamped, rather than publishing a wrong date. It reads no git history, so a shallow
