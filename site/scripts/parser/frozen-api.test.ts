@@ -152,11 +152,18 @@ function git(cwd: string, args: string[], input?: string): string {
   }).trim();
 }
 
-/** A plausible frozen copy: two endpoint-named files and one nested file. */
+/** A frozen openapi.json describing `names`, each a file under v1/. */
+function v1Openapi(names: string[]): string {
+  const paths = Object.fromEntries(names.map((n) => [`/api/v1/${n}`, { get: {} }]));
+  return JSON.stringify({ openapi: '3.1.0', info: { title: 'fixture', version: '1' }, paths }, null, 2) + '\n';
+}
+
+/** A plausible frozen copy: two endpoint-named files, one nested file, and the document describing them. */
 const V1_FILES: Record<string, string> = {
   'index.json': '{"fixture":"a v1 manifest, not a real one"}\n',
   'papers.json': '{"fixture":"v1 papers"}\n',
   'nested/deep.json': '{"fixture":"a file one level down"}\n',
+  'openapi.json': v1Openapi(['index.json', 'papers.json', 'nested/deep.json']),
 };
 
 describe('the frozen copy lives where the decision put it', () => {
@@ -191,19 +198,20 @@ describe('verifyFrozenApi(): passes', () => {
     const apiDir = join(tempRoot(), 'api');
     writeFrozen(apiDir, V1_FILES);
     const result = verifyFrozenApi(apiDir);
-    expect(result).toEqual({ status: 'verified', tag: FAKE_TAG, removeOn: FAKE_REMOVE_ON, files: 3 });
+    expect(result).toEqual({ status: 'verified', tag: FAKE_TAG, removeOn: FAKE_REMOVE_ON, files: 4 });
     const note = describeFrozenApi(result);
     expect(note).toContain(FAKE_TAG);
     expect(note).toContain(FAKE_REMOVE_ON);
-    expect(note).toContain('3 files');
+    expect(note).toContain('4 files');
   });
 
   it('with a hash written by hand: the SHA-256 of "abc", in lowercase hex', () => {
     const apiDir = join(tempRoot(), 'api');
-    writeFrozen(apiDir, { 'abc.txt': 'abc' }, {
-      sha256: { 'abc.txt': 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+    const openapi = v1Openapi(['abc.txt']);
+    writeFrozen(apiDir, { 'abc.txt': 'abc', 'openapi.json': openapi }, {
+      sha256: { 'abc.txt': 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad', 'openapi.json': sha256(openapi) },
     });
-    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 1 });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 2 });
   });
 
   it('long after the removal date: the date is recorded, never enforced', () => {
@@ -216,8 +224,13 @@ describe('verifyFrozenApi(): passes', () => {
   it('with files named like keys every object inherits, when FROZEN.json lists them', () => {
     const apiDir = join(tempRoot(), 'api');
     // A computed key, since `__proto__:` in an object literal sets the prototype instead.
-    writeFrozen(apiDir, { constructor: 'a\n', toString: 'b\n', ['__proto__']: 'c\n' });
-    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 3 });
+    writeFrozen(apiDir, {
+      constructor: 'a\n',
+      toString: 'b\n',
+      ['__proto__']: 'c\n',
+      'openapi.json': v1Openapi(['constructor', 'toString', '__proto__']),
+    });
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 4 });
   });
 
   it('reading only: the tree is byte-identical afterwards, mtimes included', () => {
@@ -247,6 +260,21 @@ describe('verifyFrozenApi(): fails, naming the problem', () => {
     const v1 = writeFrozen(apiDir, V1_FILES);
     writeFileSync(join(v1, 'nested', 'deep.json'), '{"fixture":"changed"}\n');
     expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/nested\/deep\.json: its bytes differ/);
+  });
+
+  it('on a copy with no openapi.json', () => {
+    const apiDir = join(tempRoot(), 'api');
+    const { 'openapi.json': _doc, ...noDoc } = V1_FILES;
+    writeFrozen(apiDir, noDoc);
+    expect(() => verifyFrozenApi(apiDir)).toThrow(/api\/v1\/openapi\.json is missing: a frozen copy carries the OpenAPI document/);
+  });
+
+  it('on an openapi.json path to a file the copy does not hold', () => {
+    const apiDir = join(tempRoot(), 'api');
+    writeFrozen(apiDir, { ...V1_FILES, 'openapi.json': v1Openapi(['index.json', 'missing.json']) });
+    expect(() => verifyFrozenApi(apiDir)).toThrow(
+      'api/v1/openapi.json: path "/api/v1/missing.json" names a file the copy does not hold',
+    );
   });
 
   it('on a file missing from v1/', () => {
@@ -572,7 +600,11 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
 
   it('fails on a listed file the tag does not hold', () => {
     const { root } = taggedRepo({
-      frozen: { 'index.json': AT_TAG['index.json']!, 'extra.json': '{"fixture":"not at the tag"}\n' },
+      frozen: {
+        'index.json': AT_TAG['index.json']!,
+        'extra.json': '{"fixture":"not at the tag"}\n',
+        'openapi.json': EMITTED_OPENAPI,
+      },
     });
     expect(() => checkFrozenApiTag(root)).toThrow(
       `api/v1/extra.json: site/public/api/extra.json is not at tag ${FAKE_TAG}`,
@@ -594,7 +626,10 @@ describe('checkFrozenApiTag(): the frozen copy against the tag it was copied fro
 
   it('fails closed outside a git repository', () => {
     const root = tempRoot();
-    writeFrozen(join(root, 'site', 'public', 'api'), { 'index.json': AT_TAG['index.json']! });
+    writeFrozen(join(root, 'site', 'public', 'api'), {
+      'index.json': AT_TAG['index.json']!,
+      'openapi.json': EMITTED_OPENAPI,
+    });
     expect(() => checkFrozenApiTag(root)).toThrow(/cannot be resolved in this clone/);
   });
 
@@ -634,7 +669,7 @@ describe('pnpm parse beside a frozen v1/', () => {
   };
 
   it('verifies v1/ and leaves it byte-identical, mtimes included', () => {
-    expect(result.frozenApi).toEqual({ status: 'verified', tag: FAKE_TAG, removeOn: FAKE_REMOVE_ON, files: 3 });
+    expect(result.frozenApi).toEqual({ status: 'verified', tag: FAKE_TAG, removeOn: FAKE_REMOVE_ON, files: 4 });
     expect(snapshot(good.v1)).toEqual(before);
   });
 

@@ -18,8 +18,9 @@
  * file. A `v1/` that does not exist passes, and the check says nothing.
  *
  * `v1/openapi.json` is the one file that is not a byte copy: it is emitted once, describing
- * the v1 files where they are served. So every one of its `paths` must be a plain path (no
- * `.` or `..` segment, encoded or not) under `/api/v1/`; no absolute URL on the site's origin
+ * the v1 files where they are served, and a copy without it fails. So every one of its `paths`
+ * must be a plain path (no `.` or `..` segment, encoded or not) under `/api/v1/` naming a file
+ * the copy holds; no absolute URL on the site's origin
  * may name `/api/` outside `/api/v1/`; no string in it may name `/main/site/public/api/`
  * outside `v1/` (the v2 files on main); and a raw-mirror URL on any other ref must name the
  * manifest's tag, as `<tag>` or `refs/tags/<tag>`. A byte copy of the v2 document would send
@@ -166,8 +167,11 @@ function strings(value: unknown, acc: string[] = []): string[] {
   return acc;
 }
 
-/** What is wrong with the frozen OpenAPI document `text`, for a copy taken from `tag`. */
-function openapiProblems(text: string, tag: string): string[] {
+/**
+ * What is wrong with the frozen OpenAPI document `text`, for a copy taken from `tag` that holds
+ * the files `present` (paths under v1/).
+ */
+function openapiProblems(text: string, tag: string, present: ReadonlySet<string>): string[] {
   const at = `${WHERE}/${FROZEN_OPENAPI}`;
   let doc: unknown;
   try {
@@ -185,6 +189,8 @@ function openapiProblems(text: string, tag: string): string[] {
       problems.push(`${at}: path ${JSON.stringify(key)} resolves to ${resolved}; write it as a plain path under ${V1_PATH_PREFIX}`);
     } else if (!key.startsWith(V1_PATH_PREFIX)) {
       problems.push(`${at}: path ${JSON.stringify(key)} is not under ${V1_PATH_PREFIX}, so it sends a v1 client to a v2 file`);
+    } else if (!present.has(key.slice(V1_PATH_PREFIX.length))) {
+      problems.push(`${at}: path ${JSON.stringify(key)} names a file the copy does not hold`);
     }
   }
   // Read from the parsed strings rather than the text, so an escaped slash cannot hide a URL.
@@ -289,7 +295,13 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
     }
   }
   if (present.includes(FROZEN_OPENAPI)) {
-    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), manifest.tag));
+    problems.push(...openapiProblems(readFileSync(join(dir, FROZEN_OPENAPI), 'utf-8'), manifest.tag, new Set(present)));
+  } else if (!manifest.sha256.has(FROZEN_OPENAPI)) {
+    // A listed one that is gone is already reported above as missing.
+    problems.push(
+      `${WHERE}/${FROZEN_OPENAPI} is missing: a frozen copy carries the OpenAPI document that describes ` +
+        `it, emitted for ${V1_PATH_PREFIX}`,
+    );
   }
   if (problems.length > 0) {
     throw new Error(
