@@ -99,7 +99,7 @@ export function seedCatalog(
  * the item, store the verbatim `heading_md` + `body_md` in document order. The `report:`
  * namespace is exclusive to reports, so a local `seen` set is enough (no cross-table
  * sharing as the `ds:` namespace needs). The skeleton stores content only — no topic tag,
- * no series/license/doi — matching the T1 scope. Returns the entry count. `reserved` is the
+ * no series/license/doi, matching the T1 scope. Returns the entry count. `reserved` is the
  * id map's v1 ids, which no id may take, as in `seedCatalog`.
  */
 export function seedReports(db: Db, entries: ReportRaw[], reserved: ReadonlySet<string> = reservedV1Ids(REPO_ROOT)): number {
