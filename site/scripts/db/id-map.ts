@@ -1,0 +1,141 @@
+/**
+ * id-map.ts: the schema and reader for `site/db/id-map.json`, the committed list of v1 ids that
+ * stop resolving at v2, each recorded as one of three kinds:
+ *
+ *   - `retired`: the item leaves CAAIL and nothing replaces it;
+ *   - `renamed`: the same item, now held under a new id (`successor`);
+ *   - `duplicate`: a second id for an item CAAIL holds under another id (`successor`).
+ *
+ * Each entry also carries the item's own `doi`, `url` and `title`, so a reader can recognise the
+ * item if it turns up again, a short `reason`, and the `date` it changed.
+ *
+ * ## Why the file sits outside `site/db/ndjson/`
+ *
+ * The NDJSON directory is one file per DB table, and each of those files is imported by
+ * `importNdjson`, exported by `db:export` and hashed into the corpus stamp. This file is none of
+ * those: it describes ids the DB no longer holds, so it has no table, and a JSON file in that
+ * directory would be read by no import and rewritten by no export. It sits beside the directory,
+ * where `schema.sql` and `corpus-stamp.json` already describe the corpus without being part of it.
+ *
+ * ## Why a list
+ *
+ * The file is a list rather than an object keyed by v1 id because `JSON.parse` keeps the last of
+ * two equal keys without a word, which would hide a v1 id listed twice. A list keeps both, so the
+ * repeat can be refused.
+ *
+ * No disk writes. An absent file is an empty list: it does not exist until the v2 launch.
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { z } from 'zod';
+
+import { DOI_SHAPE } from '../parser/doi-relation.js';
+
+/** Absolute path to the committed id map, stable regardless of cwd. */
+export const ID_MAP_PATH: string = fileURLToPath(new URL('../../db/id-map.json', import.meta.url));
+
+/** The kinds an entry can be. */
+export const ID_MAP_KINDS = ['retired', 'renamed', 'duplicate'] as const;
+
+/**
+ * An id as v1 served it: `paper:` and a ref id with no leading zero, or `sw:`, `db:`, `ds:` or
+ * `report:` and a slug of lowercase letters and digits joined by single hyphens, which is every
+ * form `slugify` mints. Topics are not items a consumer bookmarks, so `topic:` is not one.
+ */
+export const V1_ID = /^(?:paper:[1-9]\d*|(?:sw|db|ds|report):[a-z0-9]+(?:-[a-z0-9]+)*)$/;
+
+const V1_ID_FORMS = 'paper:N, or sw:, db:, ds: or report: and a lowercase slug';
+
+/** Non-empty, one line, no space at either end. */
+const ONE_LINE = /^\S(?:.*\S)?$/;
+
+const v1Id = z.string({ error: `needs an id (${V1_ID_FORMS})` })
+  .regex(V1_ID, { error: `is not an id v1 served (${V1_ID_FORMS})` });
+
+const common = {
+  v1Id,
+  doi: z.string({ error: 'needs a bare DOI or null' })
+    .regex(DOI_SHAPE, { error: 'is not a bare DOI (10.…/…, with no https://doi.org/)' })
+    .refine((d) => d === d.toLowerCase(), { error: 'must be written in lowercase' })
+    .nullable(),
+  url: z.httpUrl({ error: 'needs an http(s) URL or null' }).nullable(),
+  title: z.string({ error: 'needs the item\'s own title' }).regex(ONE_LINE, { error: 'must be one non-empty line' }),
+  reason: z.string({ error: 'needs a short reason' }).regex(ONE_LINE, { error: 'must be one non-empty line' }),
+  date: z.iso.date({ error: 'needs a real date written YYYY-MM-DD' }),
+};
+
+const RetiredEntry = z.strictObject({
+  kind: z.literal('retired'),
+  ...common,
+  successor: z.null({ error: 'a retired entry has none; an item that lives on under another id is renamed or a duplicate' })
+    .optional(),
+});
+
+const MovedEntry = z.strictObject({
+  kind: z.enum(['renamed', 'duplicate']),
+  ...common,
+  successor: z.string({ error: `needs the id that holds the item now (${V1_ID_FORMS})` })
+    .regex(V1_ID, { error: `is not a current id (${V1_ID_FORMS})` }),
+});
+
+/** One entry of the id map. */
+export const IdMapEntrySchema = z.discriminatedUnion('kind', [RetiredEntry, MovedEntry], {
+  error: `must be one of ${ID_MAP_KINDS.map((k) => `"${k}"`).join(', ')}`,
+});
+export type IdMapEntry = z.infer<typeof IdMapEntrySchema>;
+
+/** The file: an object holding the list and nothing else. Entries are checked one by one. */
+const IdMapFileSchema = z.strictObject({ entries: z.array(z.unknown()) });
+
+/** How a problem names an entry: its position, and its v1 id when it has a readable one. */
+export function entryName(index: number, raw: unknown): string {
+  const id = (raw as { v1Id?: unknown } | null)?.v1Id;
+  return typeof id === 'string' && id !== '' ? `entries[${index}] (${id})` : `entries[${index}]`;
+}
+
+/** A zod issue as one line: the field it is about, then what is wrong. */
+function issueLine(issue: z.core.$ZodIssue): string {
+  if (issue.code === 'unrecognized_keys') return `unknown key ${issue.keys.map((k) => `"${k}"`).join(', ')}`;
+  const field = issue.path.length ? issue.path.map(String).join('.') : 'entry';
+  return `${field} ${issue.message}`;
+}
+
+/**
+ * Read the id map, checking each entry against the schema. Returns the entries that pass, and one
+ * problem per failing entry, naming it. An absent file is `{ entries: [], problems: [] }`; a file
+ * that is not JSON, or not `{ "entries": [...] }`, is one problem and no entries.
+ */
+export function loadIdMap(path: string = ID_MAP_PATH): { entries: IdMapEntry[]; problems: string[] } {
+  if (!existsSync(path)) return { entries: [], problems: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, 'utf-8'));
+  } catch (err) {
+    return { entries: [], problems: [`not JSON (${(err as Error).message})`] };
+  }
+  const file = IdMapFileSchema.safeParse(parsed);
+  if (!file.success) {
+    return { entries: [], problems: ['must be an object holding one key, "entries", whose value is a list'] };
+  }
+  const entries: IdMapEntry[] = [];
+  const problems: string[] = [];
+  file.data.entries.forEach((raw, i) => {
+    const entry = IdMapEntrySchema.safeParse(raw);
+    if (entry.success) entries.push(entry.data);
+    else problems.push(`${entryName(i, raw)}: ${entry.error.issues.map(issueLine).join('; ')}`);
+  });
+  return { entries, problems };
+}
+
+/**
+ * The id map's entries, or an empty list when the file does not exist. Throws, naming the file
+ * and every failing entry, when any entry breaks the schema, so a caller never works from part
+ * of the list.
+ */
+export function readIdMap(path: string = ID_MAP_PATH): IdMapEntry[] {
+  const { entries, problems } = loadIdMap(path);
+  if (problems.length) throw new Error(`id map ${path} breaks its schema:\n  - ${problems.join('\n  - ')}`);
+  return entries;
+}

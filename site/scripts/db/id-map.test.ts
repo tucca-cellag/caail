@@ -1,0 +1,177 @@
+/**
+ * id-map.test.ts: the committed list of v1 ids that leave or change at v2 (`site/db/id-map.json`).
+ *
+ *   A. Reader: an absent file reads as an empty list, silently; a valid file reads back whole;
+ *      every schema violation is reported naming its entry, and the reader refuses it.
+ *
+ * Every fixture is built here, in a temp directory, with made-up ids and reason text.
+ */
+
+import { afterAll, afterEach, describe, it, expect, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { ID_MAP_PATH, loadIdMap, readIdMap } from './id-map.js';
+
+const TMP = mkdtempSync(join(tmpdir(), 'caail-id-map-'));
+afterAll(() => rmSync(TMP, { recursive: true, force: true }));
+afterEach(() => vi.restoreAllMocks());
+
+let files = 0;
+/** Write `content` (JSON-encoded unless already a string) to a fresh temp file and return its path. */
+function mapFile(content: unknown): string {
+  const path = join(TMP, `id-map-${files++}.json`);
+  writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
+  return path;
+}
+
+const RETIRED = {
+  kind: 'retired', v1Id: 'sw:fixture-gone', doi: null, url: 'https://example.org/fixture-gone',
+  title: 'Fixture tool that leaves', reason: 'Made-up reason: out of scope.', date: '2026-01-15',
+};
+const RENAMED = {
+  kind: 'renamed', v1Id: 'ds:fixture-old-name', doi: '10.0000/fixture-1', url: null,
+  title: 'Fixture dataset', reason: 'Made-up reason: renamed.', date: '2026-01-15', successor: 'ds:fixture-new-name',
+};
+const DUPLICATE = {
+  kind: 'duplicate', v1Id: 'db:fixture-twin', doi: null, url: null,
+  title: 'Fixture database twin', reason: 'Made-up reason: listed twice.', date: '2026-01-16', successor: 'db:fixture-held',
+};
+
+/** The problems loadIdMap reports for a file holding `entries`. */
+const problemsFor = (...entries: unknown[]) => loadIdMap(mapFile({ entries })).problems;
+
+describe('readIdMap', () => {
+  it('defaults to site/db/id-map.json, outside the NDJSON directory', () => {
+    expect(ID_MAP_PATH.endsWith(join('site', 'db', 'id-map.json'))).toBe(true);
+  });
+
+  it('returns an empty list, and prints nothing, when the file does not exist', () => {
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
+    expect(readIdMap(join(TMP, 'no-such-id-map.json'))).toEqual([]);
+    expect(loadIdMap(join(TMP, 'no-such-id-map.json'))).toEqual({ entries: [], problems: [] });
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+  });
+
+  it('reads back a file holding all three kinds', () => {
+    const entries = [RETIRED, RENAMED, DUPLICATE];
+    expect(readIdMap(mapFile({ entries }))).toEqual(entries);
+  });
+
+  it('accepts a retired entry whose successor is null as well as one with none', () => {
+    expect(readIdMap(mapFile({ entries: [{ ...RETIRED, successor: null }] }))).toEqual([{ ...RETIRED, successor: null }]);
+  });
+
+  it('reads an empty list as an empty list', () => {
+    expect(readIdMap(mapFile({ entries: [] }))).toEqual([]);
+  });
+
+  it('throws, naming the file and the entry, when an entry breaks the schema', () => {
+    const path = mapFile({ entries: [RETIRED, { ...RENAMED, date: '2026-13-01' }] });
+    expect(() => readIdMap(path)).toThrow(path);
+    expect(() => readIdMap(path)).toThrow('entries[1] (ds:fixture-old-name)');
+  });
+});
+
+describe('loadIdMap: schema violations name their entry', () => {
+  it('reports nothing for a valid file', () => {
+    expect(problemsFor(RETIRED, RENAMED, DUPLICATE)).toEqual([]);
+  });
+
+  it('refuses a kind outside retired, renamed and duplicate', () => {
+    const [p] = problemsFor({ ...RETIRED, kind: 'archived' });
+    expect(p).toContain('entries[0] (sw:fixture-gone)');
+    expect(p).toContain('kind');
+  });
+
+  it('refuses a date that is not a real YYYY-MM-DD date', () => {
+    for (const date of ['2026-1-15', '2026-02-30', '15/01/2026', '2026-01-15T00:00:00Z', '']) {
+      const [p] = problemsFor(RETIRED, { ...RENAMED, date });
+      expect(p, date).toContain('entries[1] (ds:fixture-old-name)');
+      expect(p, date).toContain('date');
+    }
+  });
+
+  it('refuses a successor on a retired entry', () => {
+    const [p] = problemsFor({ ...RETIRED, successor: 'sw:fixture-new' });
+    expect(p).toContain('entries[0] (sw:fixture-gone)');
+    expect(p).toContain('successor');
+  });
+
+  it('refuses a renamed or duplicate entry with no successor, or a null one', () => {
+    for (const base of [RENAMED, DUPLICATE]) {
+      const { successor: _omit, ...without } = base;
+      for (const bad of [without, { ...base, successor: null }]) {
+        const [p] = problemsFor(bad);
+        expect(p, base.kind).toContain(`entries[0] (${base.v1Id})`);
+        expect(p, base.kind).toContain('successor');
+      }
+    }
+  });
+
+  it('refuses a v1Id or successor that is not an id v1 served', () => {
+    for (const v1Id of ['topic:fixture', 'sw:Fixture_Old', 'paper:07', 'paper:fixture', 'fixture', 'sw:']) {
+      const [p] = problemsFor({ ...RETIRED, v1Id });
+      expect(p, v1Id).toContain('entries[0]');
+      expect(p, v1Id).toContain('v1Id');
+    }
+    const [p] = problemsFor({ ...RENAMED, successor: 'https://example.org/fixture' });
+    expect(p).toContain('entries[0] (ds:fixture-old-name)');
+    expect(p).toContain('successor');
+  });
+
+  it('refuses a key the schema does not know, such as a misspelt successor', () => {
+    const [p] = problemsFor({ ...RETIRED, sucessor: 'sw:fixture-new' });
+    expect(p).toContain('entries[0] (sw:fixture-gone)');
+    expect(p).toContain('sucessor');
+  });
+
+  it('refuses a missing doi, url or title key rather than reading it as null', () => {
+    for (const key of ['doi', 'url', 'title', 'reason', 'date'] as const) {
+      const { [key]: _omit, ...without } = RETIRED;
+      const [p] = problemsFor(without);
+      expect(p, key).toContain('entries[0] (sw:fixture-gone)');
+      expect(p, key).toContain(key);
+    }
+  });
+
+  it('refuses a DOI written as a link or in capitals, and a url that is not http(s)', () => {
+    for (const doi of ['https://doi.org/10.0000/fixture-1', '10.0000/FIXTURE-1', 'fixture']) {
+      const [p] = problemsFor({ ...RENAMED, doi });
+      expect(p, doi).toContain('doi');
+    }
+    for (const url of ['ftp://example.org/fixture', 'example.org/fixture', '']) {
+      const [p] = problemsFor({ ...RETIRED, url });
+      expect(p, url).toContain('url');
+    }
+  });
+
+  it('refuses an empty title, and a reason that is blank, padded or runs over two lines', () => {
+    expect(problemsFor({ ...RETIRED, title: '' })[0]).toContain('title');
+    for (const reason of ['', ' ', ' Made-up reason.', 'Made-up reason.\nSecond line.']) {
+      const [p] = problemsFor({ ...RETIRED, reason });
+      expect(p, JSON.stringify(reason)).toContain('reason');
+    }
+  });
+
+  it('names an entry with no readable v1Id by its position alone', () => {
+    const { v1Id: _omit, ...without } = RETIRED;
+    const [p] = problemsFor(RETIRED, without);
+    expect(p).toMatch(/^entries\[1\]: /);
+  });
+
+  it('still returns the valid entries beside an invalid one', () => {
+    const { entries, problems } = loadIdMap(mapFile({ entries: [RETIRED, { ...RENAMED, kind: 'moved' }, DUPLICATE] }));
+    expect(problems).toHaveLength(1);
+    expect(entries).toEqual([RETIRED, DUPLICATE]);
+  });
+
+  it('refuses a file that is not JSON, is empty, or is not an object holding only an entries list', () => {
+    for (const content of ['{ not json', '', '[]', JSON.stringify([RETIRED]), JSON.stringify({ entries: [], extra: 1 }), JSON.stringify({ entries: {} })]) {
+      const { entries, problems } = loadIdMap(mapFile(content));
+      expect(entries, content).toEqual([]);
+      expect(problems, content).toHaveLength(1);
+    }
+  });
+});
