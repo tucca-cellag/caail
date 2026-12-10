@@ -22,6 +22,11 @@
  * no string in it may name `/main/site/public/api/` (the v2 files), and a raw-mirror URL must
  * name the manifest's tag. A byte copy of the v2 document would send a v1 client to v2 files.
  *
+ * The hashes show that the files are what FROZEN.json records, not that FROZEN.json records
+ * what the tag holds: a hand edit with its new hash pasted in passes them. `api:check-frozen`
+ * (frozen-api-tag.ts) compares the files with the tag, and runs in CI rather than here,
+ * since it needs git and the tag and the deploy runs parse.
+ *
  * `removeOn` is recorded and never compared with today. The Pages deploy runs parse, so a
  * check that failed once that date had passed would take the site down on a calendar
  * day. Removing the copy is a deliberate commit, and a missing `v1/` passes.
@@ -45,7 +50,7 @@ export type FrozenApiResult =
   | { status: 'absent' }
   | { status: 'verified'; tag: string; removeOn: string; files: number };
 
-interface FrozenManifest {
+export interface FrozenManifest {
   tag: string;
   removeOn: string;
   /**
@@ -187,17 +192,16 @@ function walk(dir: string, prefix = '', acc = { files: [] as string[], irregular
 }
 
 /**
- * Check `<apiDir>/v1/` against its FROZEN.json, reading only. Returns `absent` when there
- * is no `v1/`, and `verified` when every file matches; throws otherwise, naming each
- * file that is changed, missing or unlisted, or what is wrong with the manifest.
+ * The FROZEN.json of `<apiDir>/v1/`, checked field by field, or null when there is no `v1/`.
+ * Reads only. Throws when `v1` is not a directory or its manifest is missing or malformed.
  */
-export function verifyFrozenApi(apiDir: string): FrozenApiResult {
+export function readFrozenManifest(apiDir: string): FrozenManifest | null {
   const dir = join(apiDir, FROZEN_API_DIR);
   let isDir: boolean;
   try {
     isDir = lstatSync(dir).isDirectory();
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'absent' };
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
   if (!isDir) throw new Error(`${WHERE} is not a directory: a frozen copy of the v1 API is a directory of files`);
@@ -212,7 +216,18 @@ export function verifyFrozenApi(apiDir: string): FrozenApiResult {
         'that records its tag, its removal date and the hash of each file',
     );
   }
-  const manifest = parseManifest(text);
+  return parseManifest(text);
+}
+
+/**
+ * Check `<apiDir>/v1/` against its FROZEN.json, reading only. Returns `absent` when there
+ * is no `v1/`, and `verified` when every file matches; throws otherwise, naming each
+ * file that is changed, missing or unlisted, or what is wrong with the manifest.
+ */
+export function verifyFrozenApi(apiDir: string): FrozenApiResult {
+  const manifest = readFrozenManifest(apiDir);
+  if (manifest === null) return { status: 'absent' };
+  const dir = join(apiDir, FROZEN_API_DIR);
 
   const { files, irregular } = walk(dir);
   const present = files.filter((rel) => rel !== FROZEN_MANIFEST);

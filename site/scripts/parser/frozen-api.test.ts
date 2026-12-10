@@ -34,6 +34,7 @@ import {
   verifyFrozenApi,
 } from './frozen-api.js';
 import { writeAgentApi } from './agent-api.js';
+import { checkFrozenApiTag } from './frozen-api-tag.js';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
 import { API_ENDPOINTS, OPENAPI_FILE, PATH_PREFIX } from './openapi.js';
@@ -438,6 +439,111 @@ describe('the frozen copy is checked out byte for byte', () => {
     // The control: without the attribute this git does convert, so the test can see it.
     expect(checkedOut(null)).toContain('\r\n');
     expect(checkedOut(readFileSync(join(REPO_ROOT, '.gitattributes'), 'utf-8'))).toBe(lf);
+  });
+});
+
+describe('checkFrozenApiTag(): the frozen copy against the tag it was copied from', () => {
+  /** The v2 files as the tag holds them, at site/public/api/ in the scratch repository. */
+  const AT_TAG: Record<string, string> = {
+    'index.json': '{"fixture":"the manifest at the tag"}\n',
+    'papers.json': '{"fixture":"papers at the tag"}\n',
+    'nested/deep.json': '{"fixture":"a nested file at the tag"}\n',
+    'openapi.json': '{"paths":{"/api/index.json":{}}}\n',
+  };
+  /** The frozen openapi.json, emitted for /api/v1/ rather than copied. */
+  const EMITTED_OPENAPI = '{"paths":{"/api/v1/index.json":{}}}\n';
+
+  /**
+   * A scratch repository whose commit tagged `tagName` holds AT_TAG under site/public/api/, with
+   * a frozen copy of it (openapi.json emitted, not copied) written beside it under v1/.
+   */
+  function taggedRepo(opts: { annotated?: boolean; tagName?: string; frozen?: Record<string, string> } = {}) {
+    const root = tempRoot();
+    const apiDir = join(root, 'site', 'public', 'api');
+    git(root, ['init', '-q']);
+    for (const [rel, body] of Object.entries(AT_TAG)) {
+      mkdirSync(dirname(join(apiDir, rel)), { recursive: true });
+      writeFileSync(join(apiDir, rel), body);
+    }
+    git(root, ['add', '-A']);
+    git(root, ['commit', '-q', '-m', 'the last v1 files']);
+    const tagName = opts.tagName ?? FAKE_TAG;
+    git(root, opts.annotated ? ['tag', '-a', '-m', 'v1', tagName] : ['tag', tagName]);
+    const { 'openapi.json': _v2, ...copied } = AT_TAG;
+    writeFrozen(apiDir, opts.frozen ?? { ...copied, 'openapi.json': EMITTED_OPENAPI });
+    return { root, apiDir, v1: join(apiDir, 'v1') };
+  }
+
+  /** Point FROZEN.json at `tag`, keeping everything else. */
+  function retag(v1: string, tag: string): void {
+    const m = JSON.parse(readFileSync(join(v1, 'FROZEN.json'), 'utf-8'));
+    writeFileSync(join(v1, 'FROZEN.json'), JSON.stringify({ ...m, tag }, null, 2) + '\n');
+  }
+
+  it('passes when every copied file is byte for byte the file at the tag, openapi.json aside', () => {
+    const { root } = taggedRepo();
+    expect(checkFrozenApiTag(root)).toEqual({
+      status: 'matches',
+      tag: FAKE_TAG,
+      compared: 3,
+      skipped: ['openapi.json'],
+    });
+  });
+
+  it('passes with an annotated tag', () => {
+    const { root } = taggedRepo({ annotated: true });
+    expect(checkFrozenApiTag(root)).toMatchObject({ status: 'matches', compared: 3 });
+  });
+
+  it('does nothing when v1/ is absent, even outside a git repository', () => {
+    expect(checkFrozenApiTag(tempRoot())).toEqual({ status: 'absent' });
+  });
+
+  it('fails on a hand edit whose new hash was pasted into FROZEN.json, which parse passes', () => {
+    const { root, apiDir, v1 } = taggedRepo();
+    const edited = '{"fixture":"papers EDITED BY HAND"}\n';
+    writeFileSync(join(v1, 'papers.json'), edited);
+    const m = JSON.parse(readFileSync(join(v1, 'FROZEN.json'), 'utf-8'));
+    m.sha256['papers.json'] = sha256(edited);
+    writeFileSync(join(v1, 'FROZEN.json'), JSON.stringify(m, null, 2) + '\n');
+    expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified' });
+    expect(() => checkFrozenApiTag(root)).toThrow(
+      `api/v1/papers.json: differs from site/public/api/papers.json at tag ${FAKE_TAG}`,
+    );
+  });
+
+  it('fails on a listed file the tag does not hold', () => {
+    const { root } = taggedRepo({
+      frozen: { 'index.json': AT_TAG['index.json']!, 'extra.json': '{"fixture":"not at the tag"}\n' },
+    });
+    expect(() => checkFrozenApiTag(root)).toThrow(
+      `api/v1/extra.json: site/public/api/extra.json is not at tag ${FAKE_TAG}`,
+    );
+  });
+
+  it('fails closed on a tag this clone does not have', () => {
+    const { root, v1 } = taggedRepo();
+    retag(v1, 'no-such-tag');
+    expect(() => checkFrozenApiTag(root)).toThrow(/tag no-such-tag, which FROZEN\.json names, cannot be resolved in this clone/);
+  });
+
+  it('fails closed on a name that is a branch, not a tag', () => {
+    const { root, v1 } = taggedRepo();
+    git(root, ['branch', 'a-branch-not-a-tag']);
+    retag(v1, 'a-branch-not-a-tag');
+    expect(() => checkFrozenApiTag(root)).toThrow(/tag a-branch-not-a-tag, which FROZEN\.json names, cannot be resolved/);
+  });
+
+  it('fails closed outside a git repository', () => {
+    const root = tempRoot();
+    writeFrozen(join(root, 'site', 'public', 'api'), { 'index.json': AT_TAG['index.json']! });
+    expect(() => checkFrozenApiTag(root)).toThrow(/cannot be resolved in this clone/);
+  });
+
+  it('fails on what parse fails on, before reading the tag', () => {
+    const { root, v1 } = taggedRepo();
+    writeFileSync(join(v1, 'index.json'), 'changed\n');
+    expect(() => checkFrozenApiTag(root)).toThrow(/api\/v1\/index\.json: its bytes differ/);
   });
 });
 
