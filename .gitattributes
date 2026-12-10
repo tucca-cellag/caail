@@ -1,0 +1,4 @@
+# The frozen copy of the v1 agent API is checked against the sha256 of each file's bytes
+# (site/scripts/parser/frozen-api.ts). Line-ending conversion on checkout, such as
+# core.autocrlf=true, would change those bytes, so it is off for everything under it.
+site/public/api/v1/** -text

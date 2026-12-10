@@ -9,6 +9,7 @@
  */
 
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   lstatSync,
@@ -122,6 +123,31 @@ function errorOf(fn: () => unknown): string {
     return (err as Error).message;
   }
   return '';
+}
+
+/**
+ * The environment every git call here runs in: no machine config or attributes file, no
+ * inherited repository, and a fake identity.
+ */
+const GIT_ENV: NodeJS.ProcessEnv = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 'fixture',
+  GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+  GIT_COMMITTER_NAME: 'fixture',
+  GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+};
+for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) delete GIT_ENV[v];
+
+/** Run git in `cwd`, with `input` on stdin if given; returns stdout, trimmed. */
+function git(cwd: string, args: string[], input?: string): string {
+  return execFileSync('git', ['-C', cwd, '-c', 'core.attributesFile=/dev/null', ...args], {
+    encoding: 'utf-8',
+    env: GIT_ENV,
+    input,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
 }
 
 /** A plausible frozen copy: two endpoint-named files and one nested file. */
@@ -385,6 +411,33 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
     const message = messageFor(today);
     expect(message).toContain('api/v1/openapi.json: path "/api/index.json" is not under /api/v1/');
     expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/');
+  });
+});
+
+describe('the frozen copy is checked out byte for byte', () => {
+  it('has text conversion unset under site/public/api/v1/, and only there', () => {
+    const attr = (path: string) => git(REPO_ROOT, ['check-attr', 'text', '--', path]);
+    expect(attr('site/public/api/v1/x.json')).toBe('site/public/api/v1/x.json: text: unset');
+    expect(attr('site/public/api/v1/nested/x.json')).toBe('site/public/api/v1/nested/x.json: text: unset');
+    expect(attr('site/public/api/x.json')).toBe('site/public/api/x.json: text: unspecified');
+  });
+
+  it("keeps LF under core.autocrlf=true with this repository's .gitattributes", () => {
+    const lf = '{\n  "fixture": "v1 papers"\n}\n';
+    const rel = 'site/public/api/v1/papers.json';
+    /** The bytes a checkout with core.autocrlf=true writes for `lf`, under `attributes` if given. */
+    const checkedOut = (attributes: string | null): string => {
+      const root = tempRoot();
+      git(root, ['init', '-q']);
+      if (attributes !== null) writeFileSync(join(root, '.gitattributes'), attributes);
+      const blob = git(root, ['hash-object', '-w', '--stdin'], lf);
+      git(root, ['update-index', '--add', '--cacheinfo', `100644,${blob},${rel}`]);
+      git(root, ['-c', 'core.autocrlf=true', 'checkout-index', '-f', '--', rel]);
+      return readFileSync(join(root, rel), 'utf-8');
+    };
+    // The control: without the attribute this git does convert, so the test can see it.
+    expect(checkedOut(null)).toContain('\r\n');
+    expect(checkedOut(readFileSync(join(REPO_ROOT, '.gitattributes'), 'utf-8'))).toBe(lf);
   });
 });
 
