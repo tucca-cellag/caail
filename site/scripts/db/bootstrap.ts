@@ -14,6 +14,7 @@ import { buildPapersModel } from '../parser/papers.js';
 import { openDb, exportNdjson, exitOnRefusal, REPO_ROOT, NDJSON_DIR, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
 import { extractCatalogEntries, extractReports } from './extract.js';
+import { reservedV1Ids } from './id-map.js';
 import { seedPapers, seedCatalog, seedReports, seedDatasets, seedOnRequest, seedTopics, seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries } from './seed.js';
 
 /**
@@ -175,6 +176,15 @@ export function preserveCuratedTopics(db: Db, dir: string = NDJSON_DIR): number 
 
 export function main(): void {
   const db = openDb(); // :memory:
+  // The id map's v1 ids, which no minted id may take, read once through the path db:check reads,
+  // before anything is seeded: a map that cannot be read refuses here, so nothing is minted
+  // without the reservation db:add mints with.
+  let reserved: Set<string>;
+  try {
+    reserved = reservedV1Ids(REPO_ROOT);
+  } catch (err) {
+    exitOnRefusal(err);
+  }
 
   const papersPath = join(REPO_ROOT, 'Papers.md');
   const papers = buildPapersModel(papersPath);
@@ -182,15 +192,15 @@ export function main(): void {
 
   const sw = extractCatalogEntries(join(REPO_ROOT, 'Software.md'));
   const dbs = extractCatalogEntries(join(REPO_ROOT, 'Databases.md'));
-  seedCatalog(db, sw, 'software');
-  seedCatalog(db, dbs, 'database');
+  seedCatalog(db, sw, 'software', reserved);
+  seedCatalog(db, dbs, 'database', reserved);
 
   // Field reports (tucca-cellag/caail-planning#331) — a single DB-owned file at the repo root. Guarded by
   // existsSync so a checkout predating the file still bootstraps.
   const reportsPath = join(REPO_ROOT, 'FieldReports.md');
-  const reportCount = existsSync(reportsPath) ? seedReports(db, extractReports(reportsPath)) : 0;
+  const reportCount = existsSync(reportsPath) ? seedReports(db, extractReports(reportsPath), reserved) : 0;
 
-  const dsCounts = seedDatasets(db);
+  const dsCounts = seedDatasets(db, reserved);
   seedOnRequest(db);
   seedTopics(db);
   const preservedTopics = preserveCuratedTopics(db);

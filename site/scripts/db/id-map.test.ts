@@ -16,7 +16,10 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap } from './id-map.js';
+import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap, reservedV1Ids } from './id-map.js';
+import { seedCatalog, seedDatasets, seedPapers, seedReports } from './seed.js';
+import { extractCatalogEntries, extractReports } from './extract.js';
+import { buildPapersModel } from '../parser/papers.js';
 import { checkIdMap, checkIntegrity, checkV1IdShape, runChecks, runDbCheck, V1_ID_SHAPE_LABEL, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, RefusalError, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
@@ -714,6 +717,19 @@ describe('db:add\'s minter keeps clear of every v1Id in the id map under its roo
   };
   const bareFoo: ItemAdd = { type: 'software', name: 'Foo', url: 'https://example.org/foo-new', group: 'Fixture group', body: 'Summary: a made-up tool.' };
 
+  it('is matched by the seed: seeding the Software.md db:add wrote, with the same map, mints the same ids', () => {
+    const paths = fixtureRoot(retireFoo());
+    const db = importNdjson(paths.ndjsonDir);
+    expect(addItem(db, foo(db), paths.root)).toBe('sw:foo-2');
+    checkAndRegenerate(db, 'adding Foo', paths);
+
+    const seeded = openDb();
+    seedCatalog(seeded, extractCatalogEntries(join(paths.root, 'Software.md')), 'software', reservedV1Ids(paths.root));
+    const ids = (d: Db) => (d.prepare("SELECT id FROM items WHERE type='software' ORDER BY id").all() as { id: string }[]).map((r) => r.id);
+    expect(ids(seeded)).toContain('sw:foo-2');
+    expect(ids(seeded)).toEqual(ids(db));
+  });
+
   it.each([
     ['not JSON', `{ "entries": [ ${JSON.stringify({ ...RETIRED, v1Id: 'sw:foo' })}, ] }`],
     ['holding no entries list', '[]'],
@@ -725,5 +741,64 @@ describe('db:add\'s minter keeps clear of every v1Id in the id map under its roo
     expect(() => addItem(db, bareFoo, root)).toThrow(RefusalError);
     expect(() => addItem(db, bareFoo, root)).toThrow(idMapPathOf(root));
     expect(db.prepare('SELECT COUNT(*) AS n FROM items').get()).toEqual({ n: 0 });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// E. Seeding: db:bootstrap's seed keeps clear of the id map's v1Ids as db:add does
+// ---------------------------------------------------------------------------
+
+describe('the seed keeps clear of every reserved v1Id, on every path that mints a slug', () => {
+  const idsOf = (db: Db, type: string) =>
+    (db.prepare('SELECT id FROM items WHERE type=? ORDER BY rowid').all(type) as { id: string }[]).map((r) => r.id);
+
+  /** Seed one path with no reservation, then again reserving the first id it minted: that id must move. */
+  const movesAside = (type: string, seed: (db: Db, reserved: ReadonlySet<string>) => void) => {
+    const plain = openDb();
+    seed(plain, new Set());
+    const first = idsOf(plain, type)[0];
+    expect(first, `the ${type} path minted nothing to reserve`).toBeDefined();
+    const reserved = openDb();
+    seed(reserved, new Set([first]));
+    const ids = idsOf(reserved, type);
+    expect(ids).not.toContain(first);
+    expect(ids.length).toBe(idsOf(plain, type).length);
+  };
+
+  it('moves a reserved id aside when seeding software and databases', () => {
+    movesAside('software', (db, r) => seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Software.md')), 'software', r));
+    movesAside('database', (db, r) => seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Databases.md')), 'database', r));
+  });
+
+  it('moves a reserved id aside when seeding field reports', () => {
+    movesAside('report', (db, r) => seedReports(db, extractReports(join(REPO_ROOT, 'FieldReports.md')), r));
+  });
+
+  it('moves a reserved id aside when seeding dataset rows and curated entries', () => {
+    movesAside('dataset', (db, r) => seedDatasets(db, r));
+    // The first curated entry, seeded after every row, so reserving it moves an entry's id.
+    const plain = openDb();
+    seedDatasets(plain, new Set());
+    const entry = (plain.prepare('SELECT item_id FROM dataset_entries ORDER BY ordinal LIMIT 1').get() as { item_id: string }).item_id;
+    const reserved = openDb();
+    seedDatasets(reserved, new Set([entry]));
+    expect((reserved.prepare('SELECT item_id FROM dataset_entries ORDER BY ordinal LIMIT 1').get() as { item_id: string }).item_id).not.toBe(entry);
+  });
+
+  /** Every non-topic id db:bootstrap's seed sequence mints from today's corpus, in memory, with `reserved`. */
+  const dryBootstrap = (reserved: ReadonlySet<string>): string[] => {
+    const db = openDb();
+    const papersPath = join(REPO_ROOT, 'Papers.md');
+    seedPapers(db, buildPapersModel(papersPath), papersPath);
+    seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Software.md')), 'software', reserved);
+    seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Databases.md')), 'database', reserved);
+    seedReports(db, extractReports(join(REPO_ROOT, 'FieldReports.md')), reserved);
+    seedDatasets(db, reserved);
+    return (db.prepare("SELECT id FROM items WHERE type <> 'topic' ORDER BY id").all() as { id: string }[]).map((r) => r.id);
+  };
+
+  it.skipIf(existsSync(ID_MAP_PATH))('mints today\'s ids unchanged while this checkout holds no id map (a dry run of db:bootstrap)', () => {
+    expect(reservedV1Ids(REPO_ROOT).size).toBe(0);
+    expect(dryBootstrap(reservedV1Ids(REPO_ROOT))).toEqual(dryBootstrap(new Set()));
   });
 });
