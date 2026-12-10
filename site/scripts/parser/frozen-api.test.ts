@@ -380,6 +380,27 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
     expect(verifyFrozenApi(apiDir)).toMatchObject({ status: 'verified', files: 4 });
   });
 
+  it.each([
+    ['the tag by its full ref name', `${RAW}/refs/tags/${FAKE_TAG}/site/public/api/`],
+    ['the frozen copy on main', `${RAW}/main/site/public/api/v1/`],
+    ['one frozen file on main', `${RAW}/main/site/public/api/v1/papers.json`],
+    ['the frozen copy on main, outside the raw mirror', 'https://github.com/tucca-cellag/caail/blob/main/site/public/api/v1/papers.json'],
+  ])('passes with a URL naming %s', (_what, url) => {
+    expect(messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${url}`))).toBe('');
+  });
+
+  it.each([
+    ['a v2 file on main', `${RAW}/main/site/public/api/papers.json`, 'names /main/site/public/api/ outside v1/'],
+    [
+      'a v2 file on main, outside the raw mirror',
+      'https://github.com/tucca-cellag/caail/blob/main/site/public/api/papers.json',
+      'names /main/site/public/api/ outside v1/',
+    ],
+    ['another tag by its full ref name', `${RAW}/refs/tags/v0.9.0/site/public/api/`, 'a raw-mirror URL names refs/tags/v0.9.0, not tag'],
+  ])('fails on a URL naming %s', (_what, url, problem) => {
+    expect(messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${url}`))).toContain(`api/v1/openapi.json: ${problem}`);
+  });
+
   it('fails on a path outside /api/v1/, naming it', () => {
     const message = messageFor(openapiText(['/api/v1/index.json', '/api/papers.json'], 'x'));
     expect(message).toContain('api/v1/openapi.json: path "/api/papers.json" is not under /api/v1/');
@@ -388,13 +409,13 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
 
   it('fails on a URL naming the v2 files on main', () => {
     const message = messageFor(openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/main/site/public/api/`));
-    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/');
+    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
   });
 
   it('fails on a main URL written with escaped slashes', () => {
     const text = openapiText(['/api/v1/index.json'], `Mirror: ${RAW}/main/site/public/api/`).replaceAll('/', '\\/');
     expect(JSON.parse(text).info.description).toContain('/main/site/public/api/');
-    expect(messageFor(text)).toContain('api/v1/openapi.json: names /main/site/public/api/');
+    expect(messageFor(text)).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
   });
 
   it('fails on a raw-mirror URL naming another tag', () => {
@@ -411,7 +432,7 @@ describe('verifyFrozenApi(): the frozen openapi.json describes v1, not v2', () =
     const today = readFileSync(join(REPO_ROOT, 'site', 'public', 'api', 'openapi.json'), 'utf-8');
     const message = messageFor(today);
     expect(message).toContain('api/v1/openapi.json: path "/api/index.json" is not under /api/v1/');
-    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/');
+    expect(message).toContain('api/v1/openapi.json: names /main/site/public/api/ outside v1/');
   });
 });
 

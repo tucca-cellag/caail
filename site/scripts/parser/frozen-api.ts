@@ -18,9 +18,10 @@
  * file. A `v1/` that does not exist passes, and the check says nothing.
  *
  * `v1/openapi.json` is the one file that is not a byte copy: it is emitted once, describing
- * the v1 files where they are served. So every one of its `paths` must be under `/api/v1/`,
- * no string in it may name `/main/site/public/api/` (the v2 files), and a raw-mirror URL must
- * name the manifest's tag. A byte copy of the v2 document would send a v1 client to v2 files.
+ * the v1 files where they are served. So every one of its `paths` must be under `/api/v1/`, no
+ * string in it may name `/main/site/public/api/` outside `v1/` (the v2 files on main), and a
+ * raw-mirror URL on any other ref must name the manifest's tag, as `<tag>` or `refs/tags/<tag>`.
+ * A byte copy of the v2 document would send a v1 client to v2 files.
  *
  * The hashes show that the files are what FROZEN.json records, not that FROZEN.json records
  * what the tag holds: a hand edit with its new hash pasted in passes them. `api:check-frozen`
@@ -65,10 +66,15 @@ const WHERE = `api/${FROZEN_API_DIR}`;
 export const FROZEN_OPENAPI = 'openapi.json';
 /** Where the frozen files are served, which every path in the frozen OpenAPI document must be under. */
 const V1_PATH_PREFIX = `/api/${FROZEN_API_DIR}/`;
-/** Where the v2 files are on main. A frozen document naming it sends a v1 client to v2 files. */
-const MAIN_API = '/main/site/public/api/';
+/**
+ * The API files on main anywhere but the frozen copy, which are the v2 files. A frozen document
+ * naming them sends a v1 client to v2 files; `main/site/public/api/v1/` is where the copy sits.
+ */
+const MAIN_V2_API = /\/main\/site\/public\/api\/(?!v1\/)/;
 /** A raw-mirror URL of the API files, with the ref it names captured. */
 const RAW_MIRROR = /https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(\S+?)\/site\/public\/api\//g;
+/** The branch the main-URL rule above covers, as a raw-mirror URL may name it. */
+const MAIN_REFS = new Set(['main', 'refs/heads/main']);
 const MANIFEST_FIELDS = ['tag', 'removeOn', 'sha256'] as const;
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -167,12 +173,17 @@ function openapiProblems(text: string, tag: string): string[] {
   }
   // Read from the parsed strings rather than the text, so an escaped slash cannot hide a URL.
   const all = strings(doc);
-  if (all.some((str) => str.includes(MAIN_API))) {
-    problems.push(`${at}: names ${MAIN_API}, the v2 files on main; a raw-mirror URL must name tag ${tag}`);
+  if (all.some((str) => MAIN_V2_API.test(str))) {
+    problems.push(
+      `${at}: names /main/site/public/api/ outside v1/, the v2 files on main; name tag ${tag}, ` +
+        'or the frozen copy under main/site/public/api/v1/',
+    );
   }
+  // A raw-mirror URL on main is the rule above's to judge. On any other ref it must name the tag.
   const refs = new Set(all.flatMap((str) => [...str.matchAll(RAW_MIRROR)].map((m) => m[1]!)));
   for (const ref of [...refs].sort()) {
-    if (ref !== tag && ref !== 'main') problems.push(`${at}: a raw-mirror URL names ${ref}, not tag ${tag}`);
+    if (MAIN_REFS.has(ref)) continue;
+    if (ref !== tag && ref !== `refs/tags/${tag}`) problems.push(`${at}: a raw-mirror URL names ${ref}, not tag ${tag}`);
   }
   return problems;
 }
