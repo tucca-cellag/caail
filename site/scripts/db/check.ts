@@ -920,8 +920,8 @@ export function pageDefinitions(src: string): string {
  * The statement is a short line in CAAIL's own words saying what the paper's data availability
  * statement says, served as stored by the API and written raw into the page, so it must also
  * render there as stored (`statementRendersAsStored`), must not start or end with whitespace,
- * which the page's table trims away, and must hold no quote mark apart from an apostrophe after a
- * letter (`QUOTATION_MARKS`), since it would then read as a quotation.
+ * which the page's table trims away, and must hold no quote mark apart from an apostrophe or prime
+ * after a letter or digit (`QUOTATION_MARKS`), since it would then read as a quotation.
  *
  * Ordinals count each page's list from 0 in table order, which is what `db:bootstrap` writes
  * from the pages, so adding a row to one page renumbers no other. A hand-typed ordinal that
