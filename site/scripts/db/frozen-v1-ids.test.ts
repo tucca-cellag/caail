@@ -8,7 +8,8 @@
  *   C. Forms: a made-up id in any one field is named in its item-id form, and passes once the
  *      map lists it.
  *   D. Registry: with items of each form missing, each is named; the map listing them passes.
- *   E. Shape: a file, key, value or entry of a shape the reader does not know fails the rule.
+ *   E. Shape: a file, key, value or entry of a shape the reader does not know fails the rule, and
+ *      so does a file or directory that is there but cannot be read, without throwing.
  *   F. Absent: no v1/ is nothing to check.
  *   G. Wiring: db:check runs it, so db:remove refuses an item the frozen copy serves until the
  *      map lists it.
@@ -19,7 +20,9 @@
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -415,6 +418,51 @@ describe('a frozen copy of a shape the reader does not know fails the rule, nami
     const r = result(dbWith(LIVE), root);
     expect(r.ok).toBe(false);
     expect(r.detail).toMatch(named);
+  });
+});
+
+describe('a frozen copy that is there but cannot be read fails the rule, naming where, and throws nothing', () => {
+  // Root reads a mode-000 file or directory anyway, so these prove nothing run as root.
+  const asRoot = process.getuid?.() === 0;
+
+  /** `fn`'s result with `path` at mode 000 meanwhile, its mode put back whether or not `fn` throws. */
+  function unreadable<T>(path: string, fn: () => T): T {
+    const mode = statSync(path).mode & 0o7777;
+    chmodSync(path, 0o000);
+    try {
+      return fn();
+    } finally {
+      chmodSync(path, mode);
+    }
+  }
+
+  it.skipIf(asRoot)('reports a file it cannot read as unreadable, not as one that is not JSON', () => {
+    const root = rootWith();
+    const [read, r] = unreadable(join(frozenV1DirOf(root), 'matrix.json'), () =>
+      [readFrozenV1ItemIds(frozenV1DirOf(root)), result(dbWith(LIVE), root)] as const);
+    expect(read.problems).toEqual([expect.stringMatching(/^matrix\.json: cannot read \(EACCES/)]);
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/matrix\.json: cannot read/);
+  });
+
+  it.skipIf(asRoot)('reports a v1/ it cannot list as one problem naming it, rather than throwing', () => {
+    const root = rootWith();
+    const [read, r] = unreadable(frozenV1DirOf(root), () =>
+      [readFrozenV1ItemIds(frozenV1DirOf(root)), result(dbWith(LIVE), root)] as const);
+    expect(read.status).toBe('read');
+    expect(read.problems).toEqual([expect.stringMatching(/^api\/v1: cannot read \(EACCES: .*scandir/)]);
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/api\/v1: cannot read/);
+  });
+
+  it.skipIf(asRoot)('reports a v1/ it cannot look at as one problem naming it, rather than throwing', () => {
+    const root = rootWith();
+    const [read, r] = unreadable(join(root, 'site', 'public', 'api'), () =>
+      [readFrozenV1ItemIds(frozenV1DirOf(root)), result(dbWith(LIVE), root)] as const);
+    expect(read.status).toBe('read');
+    expect(read.problems).toEqual([expect.stringMatching(/^api\/v1: cannot read \(EACCES: .*lstat/)]);
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/api\/v1: cannot read/);
   });
 });
 

@@ -38,8 +38,9 @@
  * naming where it is, and any problem fails the rule, so a shape the reader does not know never
  * reads as a pass:
  *
- *   - a file the reader expects that is missing (other than one of `V1_OPTIONAL_FILES`) or is not
- *     JSON;
+ *   - `v1/` itself, when it cannot be looked at or listed (no permission, say), as one problem;
+ *   - a file the reader expects that is missing (other than one of `V1_OPTIONAL_FILES`), cannot
+ *     be read, or is not JSON;
  *   - a key it expects that is missing, or a list or an object where it expects the other;
  *   - a value that is not of the form its field writes (a string where v1 wrote a paper number,
  *     a `sw:` id in a list of datasets, a `kind` v1 never wrote);
@@ -49,14 +50,16 @@
  *     purpose is to carry ids, since an unknown key in any of them could carry ids no field reads;
  *   - a file or directory in the copy that the reader does not know, since it could carry ids.
  *
- * No `v1/` at all is no copy, and so nothing to check, as `verifyFrozenApi` treats it. Whether the
- * copy is byte for byte what its FROZEN.json records is `pnpm parse`'s check (verifyFrozenApi),
- * and whether that is what the tag holds is `api:check-frozen`'s; this reads what is on disk.
+ * No `v1/` at all (ENOENT) is no copy, and so nothing to check, as `verifyFrozenApi` treats it;
+ * any other error looking at it is the first problem above, so the rule fails rather than passing
+ * or throwing. Whether the copy is byte for byte what its FROZEN.json records is `pnpm parse`'s
+ * check (verifyFrozenApi), and whether that is what the tag holds is `api:check-frozen`'s; this
+ * reads what is on disk.
  *
  * Reads only.
  */
 
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { type Dirent, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { FROZEN_API_DIR, FROZEN_MANIFEST } from '../parser/frozen-api.js';
@@ -281,11 +284,23 @@ function idOf(value: unknown, form: Form, at: string): { id: string } | { proble
   }
 }
 
-/** The entries directly in `dir`, each a regular file or a directory, sorted; anything else is described. */
-function entriesOf(dir: string): { files: string[]; others: string[] } {
+/** How the copy is named in a problem when it cannot be looked at or listed. */
+const cannotRead = (err: unknown): string => `api/${FROZEN_API_DIR}: cannot read (${(err as Error).message})`;
+
+/**
+ * The entries directly in `dir`, each a regular file or a directory, sorted; anything else is
+ * described. When `dir` cannot be listed, why, as the one problem.
+ */
+function entriesOf(dir: string): { files: string[]; others: string[] } | { problem: string } {
   const files: string[] = [];
   const others: string[] = [];
-  for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+  let listed: Dirent[];
+  try {
+    listed = readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    return { problem: cannotRead(err) };
+  }
+  for (const e of listed.sort((a, b) => (a.name < b.name ? -1 : 1))) {
     if (e.isFile() && KNOWN_FILES.has(e.name)) files.push(e.name);
     else if (e.isFile()) others.push(`api/${FROZEN_API_DIR}/${e.name}: a file the v1 reader does not know`);
     else if (e.isDirectory()) others.push(`api/${FROZEN_API_DIR}/${e.name}: a directory the v1 reader does not know`);
@@ -307,23 +322,37 @@ export function readFrozenV1ItemIds(v1Dir: string): FrozenV1Ids {
     isDir = lstatSync(v1Dir).isDirectory();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { status: 'absent', ids, problems };
-    throw err;
+    // Any other error (no permission, a file on the path) rules the copy neither out nor in, so
+    // it is a problem: never a pass, and never a crash.
+    return { status: 'read', ids, problems: [cannotRead(err)] };
   }
   if (!isDir) return { status: 'read', ids, problems: [`api/${FROZEN_API_DIR} is not a directory`] };
 
-  const { files, others } = entriesOf(v1Dir);
+  const listed = entriesOf(v1Dir);
+  // A copy that cannot be listed has no file to read, and naming each as missing would mislead.
+  if ('problem' in listed) return { status: 'read', ids, problems: [listed.problem] };
+  const { files, others } = listed;
   problems.push(...others);
 
-  // Each file the fields and closed objects read, parsed once; a missing or unparsable one is one
-  // problem. A missing optional one is read as not served, so nothing below reads it.
+  // Each file the fields and closed objects read, parsed once; a missing, unreadable or
+  // unparsable one is one problem. A missing optional one is read as not served, so nothing below
+  // reads it. Read and parse apart, as the id map's reader does, so a file that is there but
+  // cannot be read says so rather than reading as bad JSON.
   const parsed = new Map<string, unknown>();
   for (const file of [...new Set([...V1_ID_FIELDS, ...CLOSED_OBJECTS].map((f) => f.file))]) {
     if (!files.includes(file)) {
       if (!V1_OPTIONAL_FILES.includes(file)) problems.push(`${file}: missing from api/${FROZEN_API_DIR}/, where v1 served it`);
       continue;
     }
+    let text: string;
     try {
-      parsed.set(file, JSON.parse(readFileSync(join(v1Dir, file), 'utf-8')));
+      text = readFileSync(join(v1Dir, file), 'utf-8');
+    } catch (err) {
+      problems.push(`${file}: cannot read (${(err as Error).message})`);
+      continue;
+    }
+    try {
+      parsed.set(file, JSON.parse(text));
     } catch (err) {
       problems.push(`${file}: not JSON (${(err as Error).message})`);
     }
