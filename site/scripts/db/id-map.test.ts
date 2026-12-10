@@ -19,7 +19,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap, reservedV1Ids } from './id-map.js';
+import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf, loadIdMap, readIdMap, reservedV1Ids, type IdMapRef } from './id-map.js';
 import { seedCatalog, seedDatasets, seedPapers, seedReports } from './seed.js';
 import { extractCatalogEntries, extractReports } from './extract.js';
 import { buildPapersModel } from '../parser/papers.js';
@@ -417,6 +417,38 @@ describe('checkIdMap: no v1Id still live', () => {
     expect(detail).toContain('if the item is leaving, db:remove it first');
     expect(detail).toContain('if the v1Id is mistyped, correct it');
     expect(detail).not.toContain('drop');
+  });
+
+  it('words a retired entry\'s line as it always has', () => {
+    const detail = rule(check(dbWith([...LIVE, RETIRED.v1Id]), RETIRED), 'notLive').detail;
+    expect(detail).toBe('1 problem(s): sw:fixture-gone (retired) is still a live item, but an id listed here stays out of use: ' +
+      'if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it');
+  });
+
+  it.each([RENAMED, DUPLICATE])('tells a $kind entry\'s item to move to its successor with every reference, never to be removed', (entry) => {
+    const detail = rule(check(dbWith([...LIVE, entry.v1Id]), entry), 'notLive').detail;
+    expect(detail).toBe(`1 problem(s): ${entry.v1Id} (${entry.kind}) is still a live item, but an id listed here stays out of use: ` +
+      `move the item to ${entry.successor} with every reference to ${entry.v1Id} (CLAUDE.md's id repair lists them); ` +
+      'if the v1Id is mistyped, correct it');
+    expect(detail).not.toContain('db:remove');
+    expect(detail).not.toContain('drop');
+  });
+
+  it('asks a moved entry with no successor to name one, still without db:remove', () => {
+    const { successor: _successor, ...noSuccessor } = RENAMED;
+    const detail = rule(check(dbWith([...LIVE, RENAMED.v1Id]), noSuccessor), 'notLive').detail;
+    expect(detail).toContain('ds:fixture-old-name (renamed) is still a live item');
+    expect(detail).toContain('move the item to its successor, which the entry must name, with every reference to ds:fixture-old-name');
+    expect(detail).not.toContain('db:remove');
+  });
+
+  it.each([
+    ['a kind that is none of the three', { ...RETIRED, kind: 'archived' }, 'sw:fixture-gone (archived)'],
+    ['no kind', (({ kind: _kind, ...rest }) => rest)(RETIRED), 'sw:fixture-gone'],
+  ])('gives an entry with %s the retired line', (_name, entry, name) => {
+    const detail = rule(check(dbWith([...LIVE, RETIRED.v1Id]), entry), 'notLive').detail;
+    expect(detail).toBe(`1 problem(s): ${name} is still a live item, but an id listed here stays out of use: ` +
+      'if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it');
   });
 });
 
@@ -819,10 +851,14 @@ describe('db:bootstrap refuses a reserved v1Id that the committed NDJSON still h
     writeFileSync(join(dir, 'items.ndjson'), rows.join('\n') + '\n');
     return dir;
   };
+  /** The refs `loadIdMap` reads from a map holding `entries`, as db:bootstrap's main() passes them. */
+  const refsFor = (...entries: object[]): IdMapRef[] => loadIdMap(mapFile({ entries })).refs;
+  /** A retired entry for `v1Id`. */
+  const retired = (v1Id: string) => ({ ...RETIRED, v1Id });
   /** The message `refuseStillLiveV1Ids` refuses with, or undefined when it passes. */
-  const refusal = (reserved: ReadonlySet<string>, dir: string): string | undefined => {
+  const refusal = (refs: readonly IdMapRef[], dir: string): string | undefined => {
     try {
-      refuseStillLiveV1Ids(reserved, dir);
+      refuseStillLiveV1Ids(refs, dir);
     } catch (err) {
       expect(err).toBeInstanceOf(RefusalError);
       return (err as Error).message;
@@ -832,11 +868,11 @@ describe('db:bootstrap refuses a reserved v1Id that the committed NDJSON still h
 
   it('names every reserved v1Id that is still live, saying how to fix it, and no other id', () => {
     const dir = ndjsonWith('report:fixture-x', 'sw:fixture-kept', 'paper:9001');
-    const message = refusal(new Set(['report:fixture-x', 'sw:fixture-gone', 'paper:9001']), dir);
+    const message = refusal(refsFor(retired('report:fixture-x'), retired('sw:fixture-gone'), retired('paper:9001')), dir);
     expect(message, 'a live reserved v1Id was not refused').toBeDefined();
     expect(message).toContain(join(dir, 'items.ndjson'));
     for (const id of ['report:fixture-x', 'paper:9001']) {
-      expect(message).toContain(`${id} is still a live item, but an id listed here stays out of use: ` +
+      expect(message).toContain(`${id} (retired) is still a live item, but an id listed here stays out of use: ` +
         'if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it');
     }
     expect(message).not.toContain('sw:fixture-gone');
@@ -845,15 +881,28 @@ describe('db:bootstrap refuses a reserved v1Id that the committed NDJSON still h
     expect(message).not.toContain('drop');
   });
 
+  it.each([RETIRED, RENAMED, DUPLICATE])('gives a live $kind v1Id the line db:check gives it', (entry) => {
+    const detail = rule(check(dbWith([...LIVE, entry.v1Id]), entry), 'notLive').detail;
+    expect(detail).toMatch(/^1 problem\(s\): /);
+    const fromCheck = detail.replace(/^1 problem\(s\): /, '');
+    const message = refusal(refsFor(entry), ndjsonWith(entry.v1Id));
+    expect(message, 'a live reserved v1Id was not refused').toBeDefined();
+    expect(message).toContain(`\n  - ${fromCheck}`);
+    if (entry.kind !== 'retired') {
+      expect(message).toContain(`move the item to ${entry.successor}`);
+      expect(message).not.toContain('db:remove');
+    }
+  });
+
   it('passes when no reserved v1Id is live', () => {
-    expect(refusal(new Set(['sw:fixture-gone', 'report:fixture-x-2']), ndjsonWith('report:fixture-x', 'sw:fixture-kept'))).toBeUndefined();
+    expect(refusal(refsFor(retired('sw:fixture-gone'), retired('report:fixture-x-2')), ndjsonWith('report:fixture-x', 'sw:fixture-kept'))).toBeUndefined();
   });
 
   it('passes with nothing reserved', () => {
-    expect(refusal(new Set(), ndjsonWith('report:fixture-x'))).toBeUndefined();
+    expect(refusal([], ndjsonWith('report:fixture-x'))).toBeUndefined();
   });
 
   it('passes when the directory holds no items.ndjson, as on a first import', () => {
-    expect(refusal(new Set(['report:fixture-x']), mkdtempSync(join(TMP, 'ndjson-empty-')))).toBeUndefined();
+    expect(refusal(refsFor(retired('report:fixture-x')), mkdtempSync(join(TMP, 'ndjson-empty-')))).toBeUndefined();
   });
 });

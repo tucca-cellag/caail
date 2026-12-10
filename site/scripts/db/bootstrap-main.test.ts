@@ -30,7 +30,7 @@ vi.mock('./lib.js', async (importOriginal) => {
 });
 
 import { exportNdjson, NDJSON_DIR, REPO_ROOT } from './lib.js';
-import { idMapPathOf } from './id-map.js';
+import { idMapPathOf, stillLiveProblem } from './id-map.js';
 import { main } from './bootstrap.js';
 
 afterAll(() => rmSync(REPO_ROOT, { recursive: true, force: true }));
@@ -79,10 +79,22 @@ describe('db:bootstrap main()', () => {
     writeFixture([retired(LIVE), retired('sw:fixture-not-live')]);
 
     const printed = refusalOfMain();
-    expect(printed).toContain(`${LIVE} is still a live item`);
+    expect(printed).toContain(`\n  - ${stillLiveProblem({ v1Id: LIVE, kind: 'retired' })}`);
     expect(printed).not.toContain('sw:fixture-not-live');
     expect(printed).not.toContain('sw:fixture-kept');
     expect(exportNdjson).not.toHaveBeenCalled();
     expect(readdirSync(NDJSON_DIR), 'main() wrote into the NDJSON directory').toEqual(['items.ndjson']);
+  });
+
+  it('tells a renamed entry\'s item to move to its successor, as db:check does, never to be removed', () => {
+    const renamed = { ...retired(LIVE), kind: 'renamed', successor: 'report:fixture-new' };
+    writeFixture([renamed]);
+
+    const printed = refusalOfMain();
+    expect(printed).toContain(`\n  - ${stillLiveProblem(renamed)}`);
+    expect(printed).toContain(`${LIVE} (renamed) is still a live item`);
+    expect(printed).toContain('move the item to report:fixture-new');
+    expect(printed).not.toContain('db:remove');
+    expect(exportNdjson).not.toHaveBeenCalled();
   });
 });

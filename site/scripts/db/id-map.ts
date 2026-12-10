@@ -309,19 +309,24 @@ export function loadIdMap(path: string = ID_MAP_PATH): LoadedIdMap {
 }
 
 /**
- * The ids a minter must treat as taken: every readable v1Id in the id map under `repoRoot`, read
- * through `idMapPathOf` as the checks read it, whether or not its entry fits the schema (an
- * entry's own problems are db:check's to report). Refuses when the file is there but yields no
- * entries at all (`fileProblem`), since a minter that went on would mint with no reservation.
+ * The refs of the id map under `repoRoot`: every entry whose v1Id can be read, read through
+ * `idMapPathOf` as the checks read it, whether or not the entry fits the schema (an entry's own
+ * problems are db:check's to report). Refuses when the file is there but yields no entries at all
+ * (`fileProblem`), since a minter that went on would mint with no reservation.
  */
-export function reservedV1Ids(repoRoot: string): Set<string> {
+export function reservedRefs(repoRoot: string): IdMapRef[] {
   const path = idMapPathOf(repoRoot);
   const { refs, fileProblem } = loadIdMap(path);
   if (fileProblem !== null) {
     throw new RefusalError(`No id was minted: the id map ${path} cannot be read as a list of entries (${fileProblem}). ` +
       'The ids it lists must stay out of use, so fix the file first.');
   }
-  return new Set(refs.map((r) => r.v1Id));
+  return refs;
+}
+
+/** The ids a minter must treat as taken: the v1Id of every ref `reservedRefs` reads, refusing as it does. */
+export function reservedV1Ids(repoRoot: string): Set<string> {
+  return new Set(reservedRefs(repoRoot).map((r) => r.v1Id));
 }
 
 /** Every key an entry may carry, in the schema's own order, read from the schema so the label cannot drift from it. */
@@ -337,15 +342,33 @@ export const ID_MAP_CHECKS = {
   papers: 'id-map.json: a retired paper id has its tombstone in retired_paper_ids, and no paper id is renamed or a duplicate',
 } as const;
 
+/** How a problem names an entry by its ref: its v1 id, and its kind when it has one. */
+function refName(r: Pick<IdMapRef, 'v1Id' | 'kind'>): string {
+  return r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
+}
+
 /**
- * What is wrong with a v1Id that is still a live item, and how to fix it, with the entry named
- * `name`. One wording for db:check's `notLive` rule and for db:bootstrap, which refuses such an id
- * before it seeds (`refuseStillLiveV1Ids`). It never advises dropping the entry: an id listed here
- * stays out of use for good. The usual cause is an entry written before its item was removed; the
- * other is a mistyped v1Id that happens to name a different live item.
+ * What is wrong with the v1Id of `ref` when it is still a live item, and how to fix it, worded by
+ * the entry's kind. One wording for db:check's `notLive` rule and for db:bootstrap, which refuses
+ * such an id before it seeds (`refuseStillLiveV1Ids`). Neither advises dropping the entry: an id
+ * listed here stays out of use for good. Either kind of line also allows for a mistyped v1Id that
+ * happens to name a different live item.
+ *
+ *   - `retired`, or a kind that cannot be read as one of the moved kinds: the item is leaving and
+ *     the entry was written before it was removed, so db:remove it.
+ *   - `renamed` or `duplicate`: the item is not leaving, it lives on under its successor, so the
+ *     fix is to move it there with every reference to the old id, as CLAUDE.md's id repair moves
+ *     them. db:remove would delete it instead, so the line never suggests it. It names the
+ *     successor when the entry has one.
  */
-export function stillLiveProblem(name: string): string {
-  return `${name} is still a live item, but an id listed here stays out of use: if the item is leaving, db:remove it first; if the v1Id is mistyped, correct it`;
+export function stillLiveProblem(ref: Pick<IdMapRef, 'v1Id' | 'kind' | 'successor'>): string {
+  const head = `${refName(ref)} is still a live item, but an id listed here stays out of use`;
+  const mistyped = 'if the v1Id is mistyped, correct it';
+  if (ref.kind === undefined || !(MOVED_KINDS as readonly string[]).includes(ref.kind)) {
+    return `${head}: if the item is leaving, db:remove it first; ${mistyped}`;
+  }
+  const to = ref.successor === undefined ? 'its successor, which the entry must name,' : ref.successor;
+  return `${head}: move the item to ${to} with every reference to ${ref.v1Id} (CLAUDE.md's id repair lists them); ${mistyped}`;
 }
 
 /** The rules that compare entries with each other and with the DB, rather than one entry with the schema. */
@@ -396,8 +419,8 @@ export function idMapProblems(refs: readonly IdMapRef[], facts: IdMapFacts): Rec
   for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
 
   for (const r of refs) {
-    const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
-    if (facts.liveIds.has(r.v1Id)) out.notLive.push(stillLiveProblem(name));
+    const name = refName(r);
+    if (facts.liveIds.has(r.v1Id)) out.notLive.push(stillLiveProblem(r));
     if (V1_ID.test(r.v1Id) && itemTypeOf(r.v1Id) === 'paper') {
       if (r.kind !== undefined && (MOVED_KINDS as readonly string[]).includes(r.kind)) {
         out.papers.push(`${name}: a paper id is never renamed or a duplicate; a paper that leaves is retired, with its tombstone`);

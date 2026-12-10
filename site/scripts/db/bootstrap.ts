@@ -14,34 +14,35 @@ import { buildPapersModel } from '../parser/papers.js';
 import { openDb, exportNdjson, exitOnRefusal, RefusalError, REPO_ROOT, NDJSON_DIR, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
 import { extractCatalogEntries, extractReports } from './extract.js';
-import { reservedV1Ids, stillLiveProblem } from './id-map.js';
+import { reservedRefs, stillLiveProblem, type IdMapRef } from './id-map.js';
 import { seedPapers, seedCatalog, seedReports, seedDatasets, seedOnRequest, seedTopics, seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries } from './seed.js';
 
 /**
- * Refuse when any of `reserved`, the id map's v1 ids, is still an id in the committed
- * `items.ndjson` under `dir`, which the bootstrap is about to replace. The map says each of those
- * ids has left or moved, yet the corpus still holds it, so one of the two is wrong: an entry
- * written before its item was removed, or a mistyped v1Id. Seeding on would not say so. A slugged
- * item under a reserved id is minted a suffixed id instead (`report:x` becomes `report:x-2`), so a
- * public id is renamed with the bootstrap exiting 0 and db:check passing; a tagged one fails later
- * in `preserveCuratedItemTopics` as an unrelated-looking "vocabulary drift". Names every such id,
- * in the map's order, each with the fix db:check's `notLive` rule gives. An absent `items.ndjson`
- * (a first import) holds nothing to compare.
+ * Refuse when the v1Id of any of `refs`, the id map's entries (`reservedRefs`), is still an id in
+ * the committed `items.ndjson` under `dir`, which the bootstrap is about to replace. The map says
+ * each of those ids has left or moved, yet the corpus still holds it, so one of the two is wrong:
+ * an entry written before its item was removed or moved, or a mistyped v1Id. Seeding on would not
+ * say so. A slugged item under a reserved id is minted a suffixed id instead (`report:x` becomes
+ * `report:x-2`), so a public id is renamed with the bootstrap exiting 0 and db:check passing; a
+ * tagged one fails later in `preserveCuratedItemTopics` as an unrelated-looking "vocabulary
+ * drift". Names every such entry, in the map's order, each with the fix db:check's `notLive` rule
+ * gives for its kind (`stillLiveProblem`). An absent `items.ndjson` (a first import) holds nothing
+ * to compare.
  */
-export function refuseStillLiveV1Ids(reserved: ReadonlySet<string>, dir: string = NDJSON_DIR): void {
+export function refuseStillLiveV1Ids(refs: readonly IdMapRef[], dir: string = NDJSON_DIR): void {
   const path = join(dir, 'items.ndjson');
-  if (reserved.size === 0 || !existsSync(path)) return;
+  if (refs.length === 0 || !existsSync(path)) return;
   const committed = new Set(
     readFileSync(path, 'utf-8').split('\n').filter((line) => line.trim())
       .map((line) => (JSON.parse(line) as { id: string }).id),
   );
-  const live = [...reserved].filter((id) => committed.has(id));
+  const live = refs.filter((r) => committed.has(r.v1Id));
   if (!live.length) return;
   throw new RefusalError(
     `No id was minted: the id map lists ${live.length === 1 ? 'a v1Id' : `${live.length} v1Ids`} that ${path} still ` +
       `holds as ${live.length === 1 ? 'a live item' : 'live items'}. A bootstrap now would mint such an item a new id, ` +
       'renaming an id v1 serves, or keep an id the map says has left or moved, so resolve each first:\n' +
-      live.map((id) => `  - ${stillLiveProblem(id)}`).join('\n'),
+      live.map((r) => `  - ${stillLiveProblem(r)}`).join('\n'),
   );
 }
 
@@ -204,14 +205,15 @@ export function preserveCuratedTopics(db: Db, dir: string = NDJSON_DIR): number 
 
 export function main(): void {
   const db = openDb(); // :memory:
-  // The id map's v1 ids, which no minted id may take, read once through the path db:check reads,
-  // before anything is seeded: a map that cannot be read refuses here, so nothing is minted
-  // without the reservation db:add mints with, and so does a map listing an id the committed
-  // NDJSON still holds, which the seed would otherwise rename.
+  // The id map's entries, read once through the path db:check reads, before anything is seeded:
+  // their v1 ids are the ones no minted id may take. A map that cannot be read refuses here, so
+  // nothing is minted without the reservation db:add mints with, and so does a map listing an id
+  // the committed NDJSON still holds, which the seed would otherwise rename.
   let reserved: Set<string>;
   try {
-    reserved = reservedV1Ids(REPO_ROOT);
-    refuseStillLiveV1Ids(reserved);
+    const refs = reservedRefs(REPO_ROOT);
+    reserved = new Set(refs.map((r) => r.v1Id));
+    refuseStillLiveV1Ids(refs);
   } catch (err) {
     exitOnRefusal(err);
   }
