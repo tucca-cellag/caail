@@ -20,7 +20,7 @@
  * directory, where `schema.sql` and `corpus-stamp.json` already describe the corpus without being
  * part of it. The corpus stamp hashes it too when it exists (`STAMPED_BESIDE` in corpus-stamp.ts),
  * since the agent API serves it as id-map.json with the corpus date (parser/id-map-api.ts), so a
- * change to it alone needs a re-stamp (`db:stamp`) before `pnpm parse` will run.
+ * change to what it lists alone needs a re-stamp (`db:stamp`) before `pnpm parse` will run.
  *
  * ## What is checked where
  *

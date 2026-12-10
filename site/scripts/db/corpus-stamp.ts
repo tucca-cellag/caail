@@ -39,8 +39,11 @@
  * it is no table, but the agent API serves it as id-map.json with the corpus date every API file
  * carries, and a publish run can change it and nothing else. So the hash covers it when it exists
  * (`STAMPED_BESIDE`): a change to the map alone makes the stamp stale like a change to a table, and
- * the re-stamp dates it. An absent or empty map adds nothing, so a corpus with no map hashes as it
- * did before the map was hashed, and no stamp made then is re-dated.
+ * the re-stamp dates it. It is hashed by what it lists rather than by its bytes (`idMapHashBytes`),
+ * since the served id-map.json is built from what it lists: re-indenting it or reordering its
+ * entries leaves the served file, and so the date, as they were. An absent or empty file, or a map
+ * listing no entry, adds nothing, so a corpus with no map hashes as it did before the map was
+ * hashed, and no stamp made then is re-dated.
  *
  * It takes the table list and `RefusalError` from `lib.ts` and the id map's file name from
  * id-map-kinds.ts, which imports nothing, rather than from the id map's reader, and needs no git,
@@ -121,11 +124,11 @@ function foldCrlf(bytes: Buffer): Buffer {
  * passes on a tree identical to the commit however it was checked out. Throws
  * when `ndjsonDir` is not a readable directory, since every table would otherwise read as empty.
  *
- * After the tables, each file of `STAMPED_BESIDE` beside `ndjsonDir` is hashed the same way, under
- * its own name, which no table's can equal (a table's ends in `.ndjson`). One that is absent or
- * empty contributes nothing, so the hash of a corpus with no id map is what it was before the map
- * was hashed. One that exists but cannot be read throws, naming its path, rather than hashing as
- * empty.
+ * After the tables, each file of `STAMPED_BESIDE` beside `ndjsonDir` is hashed under its own name,
+ * which no table's can equal (a table's ends in `.ndjson`), by the bytes `idMapHashBytes` gives for
+ * it rather than its own. One that is absent or empty, or a map listing no entry, contributes
+ * nothing, so the hash of a corpus with no id map is what it was before the map was hashed. One
+ * that exists but cannot be read throws, naming its path, rather than hashing as empty.
  */
 export function hashNdjson(ndjsonDir: string, files: readonly string[] = STAMPED_FILES): string {
   readdirSync(ndjsonDir);
@@ -145,9 +148,66 @@ export function hashNdjson(ndjsonDir: string, files: readonly string[] = STAMPED
     } catch (err) {
       throw new Error(`${path}: ${err instanceof Error ? err.message : String(err)}`);
     }
-    add(name, bytes);
+    add(name, idMapHashBytes(bytes));
   }
   return all.digest('hex');
+}
+
+/** Code-unit order, the same on every machine, unlike `localeCompare`. */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * `value` as JSON text with every object's keys sorted by code unit at every level and no space,
+ * so two texts that parse to the same value give the same string. `sortEntries`, given for the
+ * map's top level only, also sorts the one list whose order means nothing, its `entries`, by each
+ * entry's own text.
+ */
+function canonicalJson(value: unknown, sortEntries = false): string {
+  if (Array.isArray(value)) return `[${value.map((v) => canonicalJson(v)).join(',')}]`;
+  if (value !== null && typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    return `{${Object.keys(obj).sort(byCodeUnit).map((k) => {
+      const v = obj[k];
+      const text = sortEntries && k === 'entries' && Array.isArray(v)
+        ? `[${v.map((e) => canonicalJson(e)).sort(byCodeUnit).join(',')}]`
+        : canonicalJson(v);
+      return `${JSON.stringify(k)}:${text}`;
+    }).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** The canonical text of a map that lists no entry, which is hashed as no map. */
+const EMPTY_ID_MAP = '{"entries":[]}';
+
+/**
+ * The bytes the stamp hashes for the id map's `bytes`: what it lists, not how it is written.
+ *
+ *   - When it parses as JSON, its canonical text (`canonicalJson`): keys sorted at every level and
+ *     the `entries` list sorted by each entry's text, so re-indenting the file or reordering its
+ *     entries or their keys hashes alike, as the served id-map.json is alike. Any other change,
+ *     to a field, an entry or a key beside the list, moves it.
+ *   - A map whose canonical text is `{"entries":[]}` lists nothing, and hashes as no map (no
+ *     bytes), so creating one does not re-date the corpus.
+ *   - When it does not parse (not UTF-8, or not JSON, a byte-order mark included, as the reader
+ *     reads it), its raw bytes, so the hash still moves with it and db:check's id map rules report
+ *     the file.
+ *
+ * A key written twice is hashed as `JSON.parse` keeps it, the last; the id map's reader refuses
+ * such a file, so parse never serves one. This reads the map itself and loads no reader, so the
+ * stamp keeps its import of id-map-kinds.ts alone.
+ */
+function idMapHashBytes(bytes: Buffer): Buffer {
+  let parsed: unknown;
+  try {
+    // Fatal, so two different invalid sequences are not both read as U+FFFD; the mark kept, so a
+    // file the reader cannot parse is not read as one it can.
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes));
+  } catch {
+    return bytes;
+  }
+  const text = canonicalJson(parsed, true);
+  return text === EMPTY_ID_MAP ? Buffer.alloc(0) : Buffer.from(text, 'utf-8');
 }
 
 const SHA256 = /^[0-9a-f]{64}$/;

@@ -103,35 +103,97 @@ describe('hashNdjson', () => {
 
 describe('the id map beside the NDJSON', () => {
   const base = { [A]: '{"id":1}\n', [B]: '{"id":2}\n' };
-  const MAP = '{"entries":[]}\n';
+  /** Two made-up entries, as the id map lists them. */
+  const E1 = {
+    kind: 'retired', v1Id: 'sw:fixture-gone', doi: null, url: null, title: 'Fixture tool', reason: 'Made-up reason.', date: '2026-01-15',
+  };
+  const E2 = {
+    kind: 'renamed', v1Id: 'ds:fixture-old', doi: null, url: null, title: 'Fixture dataset', reason: 'Made-up reason.',
+    date: '2026-01-15', successor: 'ds:fixture-new',
+  };
+  /** A map listing both, written as a curator would, indented. */
+  const MAP = `${JSON.stringify({ entries: [E1, E2] }, null, 2)}\n`;
+
+  /** The hash of `base` with the map holding `text`, or with no map when `text` is null. */
+  const withMap = (text: string | null): string => {
+    const root = repo(base);
+    if (text !== null) writeFileSync(idMapPathOf(root), text);
+    return hashNdjson(ndjsonDirOf(root));
+  };
 
   it('is the one file beside the NDJSON the stamp also hashes, at the path the id map is read from', () => {
     expect([...STAMPED_BESIDE]).toEqual([ID_MAP_FILE]);
     expect(join(dirname(NDJSON_DIR), ID_MAP_FILE)).toBe(ID_MAP_PATH);
   });
 
-  it('moves the hash when a map is added or changed, folding CRLF as for the tables, and not while there is none', () => {
-    const root = repo(base);
-    const dir = ndjsonDirOf(root);
+  it('moves the hash when a map listing entries is added, and not while there is none or the file is empty', () => {
     // No map, or an empty file, leaves the hash as it was, so no stamp made before is re-dated.
-    expect(hashNdjson(dir)).toBe(hashOf(base));
-    writeFileSync(idMapPathOf(root), '');
-    expect(hashNdjson(dir)).toBe(hashOf(base));
+    expect(withMap(null)).toBe(hashOf(base));
+    expect(withMap('')).toBe(hashOf(base));
+    expect(withMap(MAP)).not.toBe(hashOf(base));
+  });
 
-    writeFileSync(idMapPathOf(root), MAP);
-    const added = hashNdjson(dir);
-    expect(added).not.toBe(hashOf(base));
-    writeFileSync(idMapPathOf(root), '{"entries":[{"v1Id":"sw:fixture-gone"}]}\n');
-    expect(hashNdjson(dir)).not.toBe(added);
-    writeFileSync(idMapPathOf(root), MAP.replace('\n', '\r\n'));
-    expect(hashNdjson(dir)).toBe(added);
+  it('leaves the hash alone when the map is re-indented, its keys reordered or its line endings changed', () => {
+    const h = withMap(MAP);
+    expect(withMap(JSON.stringify({ entries: [E1, E2] })), 'written on one line').toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1, E2] }, null, '\t')), 'indented with tabs').toBe(h);
+    const keysReversed = (e: object) => Object.fromEntries(Object.entries(e).reverse());
+    expect(withMap(JSON.stringify({ entries: [E1, E2].map(keysReversed) }, null, 2)), 'keys reversed').toBe(h);
+    expect(withMap(MAP.replaceAll('\n', '\r\n')), 'CRLF').toBe(h);
+  });
+
+  it('leaves the hash alone when the entries are listed in another order', () => {
+    expect(withMap(`${JSON.stringify({ entries: [E2, E1] }, null, 2)}\n`)).toBe(withMap(MAP));
+  });
+
+  it('hashes a map that lists no entry as no map at all', () => {
+    for (const empty of ['{"entries":[]}', '{"entries":[]}\n', '{\r\n  "entries": [ ]\r\n}\r\n']) {
+      expect(withMap(empty), JSON.stringify(empty)).toBe(hashOf(base));
+    }
+  });
+
+  it('moves the hash when an entry changes in any field, or one is added, dropped or repeated', () => {
+    const h = withMap(MAP);
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, reason: 'Another made-up reason.' }, E2] })), 'a reason').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, doi: '10.0000/fixture' }, E2] })), 'a DOI').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1, { ...E2, successor: 'ds:fixture-newer' }] })), 'a successor').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1] })), 'an entry dropped').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1, E2, E2] })), 'an entry repeated').not.toBe(h);
+    // A key beside the list is hashed too, though the reader refuses it.
+    expect(withMap(JSON.stringify({ entries: [E1, E2], extra: 1 })), 'a key beside the list').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [], extra: 1 })), 'a key beside an empty list').not.toBe(hashOf(base));
+  });
+
+  it('hashes a file that is not JSON by its bytes, folding CRLF, so it moves the hash and db:check reports it', () => {
+    const cut = '{"entries":[\n';
+    expect(withMap(cut)).not.toBe(hashOf(base));
+    expect(withMap(`${cut},`)).not.toBe(withMap(cut));
+    expect(withMap(cut.replace('\n', '\r\n'))).toBe(withMap(cut));
+    // Whitespace alone is not JSON either, so it is not read as an empty map.
+    expect(withMap(' \n')).not.toBe(hashOf(base));
+    // A byte-order mark makes the file one the reader cannot parse, so it is not read as the map without one.
+    expect(withMap(`\uFEFF${MAP}`)).not.toBe(withMap(MAP));
+  });
+
+  it('reads a map that is not valid UTF-8 by its bytes, so two different invalid bytes do not hash alike', () => {
+    const withByte = (b: number) => {
+      const root = repo(base);
+      const text = Buffer.from(JSON.stringify({ entries: [{ ...E1, title: 'X' }] }));
+      const at = text.indexOf('"X"') + 1;
+      writeFileSync(idMapPathOf(root), Buffer.concat([text.subarray(0, at), Buffer.from([b]), text.subarray(at + 1)]));
+      return hashNdjson(ndjsonDirOf(root));
+    };
+    // Decoded as UTF-8 with replacement, 0xFF and 0xFE both become U+FFFD.
+    expect(withByte(0xff)).not.toBe(withByte(0xfe));
   });
 
   it('hashes the map apart from a table holding the same bytes', () => {
-    const withMap = repo({ [A]: base[A] });
-    writeFileSync(idMapPathOf(withMap), MAP);
-    expect(hashNdjson(ndjsonDirOf(withMap)), 'the map is hashed').not.toBe(hashOf({ [A]: base[A] }));
-    expect(hashNdjson(ndjsonDirOf(withMap))).not.toBe(hashOf({ [A]: base[A], [B]: MAP }));
+    // Written in the form the map is hashed in: keys sorted, no space, no line ending.
+    const canonical = '{"entries":[{"v1Id":"sw:fixture-gone"}]}';
+    const root = repo({ [A]: base[A] });
+    writeFileSync(idMapPathOf(root), canonical);
+    expect(hashNdjson(ndjsonDirOf(root)), 'the map is hashed').not.toBe(hashOf({ [A]: base[A] }));
+    expect(hashNdjson(ndjsonDirOf(root))).not.toBe(hashOf({ [A]: base[A], [B]: canonical }));
   });
 
   it('refuses a stamp once only the map changes, naming the map, and a re-stamp dates the change', () => {
