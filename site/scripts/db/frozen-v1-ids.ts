@@ -6,7 +6,13 @@
  * served from there unchanged, so every id in them is one a consumer may have recorded. db:check
  * refuses any of them that resolves neither as a live item (the registry, `items.ndjson`) nor as a
  * v1Id of the id map (id-map.ts), whatever its kind. db:remove runs db:check's rules before it
- * writes, so an item v1 served cannot leave without an entry saying what became of its id.
+ * writes, so from the freeze on, an item the frozen copy serves cannot leave without an entry
+ * saying what became of its id.
+ *
+ * That is all the rule covers. Until the copy exists it has nothing to read and passes, so an
+ * item the live v1 API serves can be removed with no entry. An id that left before the freeze is
+ * recorded in the map by the publish run, from the planning board's list of retirements, and
+ * nothing here checks that it was.
  *
  * ## Which ids
  *

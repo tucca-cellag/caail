@@ -1559,8 +1559,10 @@ export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
  * The frozen copy of the v1 agent API under `repoRoot` (`site/public/api/v1/`, frozen-v1-ids.ts):
  * every item id it serves resolves, as a live item in this DB's registry or as a v1Id of any kind
  * in the id map under the same root, and the copy reads by v1's shape. One result. Passes with
- * nothing to check when there is no copy. It is in `runChecks`, so db:remove refuses to remove an
- * item v1 served until the id map lists it, and db:add and db:check run it too.
+ * nothing to check when there is no copy. It is in `runChecks`, so once the copy exists db:remove
+ * refuses to remove an item it serves until the id map lists it, and db:add and db:check run it
+ * too. Before then nothing here checks that an item leaving is in the map (frozen-v1-ids.ts says
+ * what records those).
  *
  * An id map that cannot be read at all (`fileProblem`) lists nothing the rule can see, so when an
  * id is not live the rule says so once, naming the map's problem, rather than naming every such id

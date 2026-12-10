@@ -10,7 +10,8 @@
  *   D. Registry: with items of each form missing, each is named; the map listing them passes.
  *   E. Shape: a file, key, value or entry of a shape the reader does not know fails the rule.
  *   F. Absent: no v1/ is nothing to check.
- *   G. Wiring: db:check runs it, so db:remove refuses an item v1 served until the map lists it.
+ *   G. Wiring: db:check runs it, so db:remove refuses an item the frozen copy serves until the
+ *      map lists it.
  *
  * The frozen copy in every fixture is built from today's committed site/public/api/*.json, which
  * the real copy will be made from, in a temp directory; no real v1/ is read or written. Ids and
@@ -479,7 +480,7 @@ describe('db:check runs the rule', () => {
     expect(r!.detail).toContain(tool);
   });
 
-  it('so db:remove refuses an item v1 served, writing nothing, until the id map lists it', () => {
+  it('so db:remove refuses an item the frozen copy serves, writing nothing, until the id map lists it', () => {
     const paths = repoFixture();
     expect(() => dbRemove(tool, paths)).toThrow(RefusalError);
     expect(() => dbRemove(tool, paths)).toThrow(FROZEN_V1_IDS_LABEL);
