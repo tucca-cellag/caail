@@ -83,8 +83,10 @@ const v1Id = z.string({ error: `needs an id (${V1_ID_FORMS})` })
 
 const common = {
   v1Id,
+  // The shape check aborts the rest, so a DOI written as a link gets one message, not a second
+  // about its case: making it bare is the fix, and its case is judged after.
   doi: z.string({ error: 'needs a bare DOI or null' })
-    .regex(DOI_SHAPE, { error: 'is not a bare DOI (10.…/…, with no https://doi.org/)' })
+    .regex(DOI_SHAPE, { error: 'is not a bare DOI (10.…/…, with no https://doi.org/)', abort: true })
     .refine((d) => d === d.toLowerCase(), { error: 'must be written in lowercase' })
     .nullable(),
   url: z.httpUrl({ error: 'needs an http(s) URL or null' }).nullable(),

@@ -163,6 +163,17 @@ describe('loadIdMap: schema violations name their entry', () => {
     }
   });
 
+  it('gives a bad DOI one message: "not a bare DOI" for a link in any case, "lowercase" only for a bare one', () => {
+    for (const doi of ['https://doi.org/10.0000/FIXTURE-1', 'https://doi.org/10.0000/fixture-1']) {
+      const [p] = problemsFor({ ...RENAMED, doi });
+      expect(p, doi).toContain('doi is not a bare DOI');
+      expect(p, doi).not.toContain('lowercase');
+    }
+    const [p] = problemsFor({ ...RENAMED, doi: '10.0000/FIXTURE-1' });
+    expect(p).toContain('doi must be written in lowercase');
+    expect(p).not.toContain('not a bare DOI');
+  });
+
   it('refuses an empty title, and a reason that is blank, padded or runs over two lines', () => {
     expect(problemsFor({ ...RETIRED, title: '' })[0]).toContain('title');
     for (const reason of ['', ' ', ' Made-up reason.', 'Made-up reason.\nSecond line.']) {
