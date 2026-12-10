@@ -438,6 +438,54 @@ describe('checkIdMap: an entry that breaks the schema still counts for repeats a
   });
 });
 
+describe('checkIdMap: an entry that breaks the schema still meets every rule it has the ids for', () => {
+  const BAD_DATE = '2026-02-30';
+
+  it('reports a retired paper:12 that is live, has no tombstone and a bad date under schema, notLive and papers at once', () => {
+    const results = check(dbWith([...LIVE, 'paper:12']), { ...RETIRED, v1Id: 'paper:12', date: BAD_DATE });
+    expect(failedRules(results)).toEqual(['schema', 'notLive', 'papers']);
+    expect(rule(results, 'notLive').detail).toContain('paper:12 (retired) is still a live item');
+    expect(rule(results, 'papers').detail).toContain('paper:12 (retired) has no tombstone in retired_paper_ids');
+  });
+
+  it('reports a renamed paper with a bad date under schema and papers', () => {
+    const results = check(dbWith([...LIVE, 'paper:13'], [12]), { ...RENAMED, v1Id: 'paper:12', successor: 'paper:13', date: BAD_DATE });
+    expect(failedRules(results)).toEqual(['schema', 'papers']);
+    expect(rule(results, 'papers').detail).toContain('paper:12 (renamed): a paper id is never renamed or a duplicate');
+  });
+
+  it('reports a ds to sw move with no crossType and a bad date under schema and type', () => {
+    const results = check(dbWith(LIVE), { ...RENAMED, v1Id: 'ds:fixture-old', successor: 'sw:fixture-held', date: BAD_DATE });
+    expect(failedRules(results)).toEqual(['schema', 'type']);
+    expect(rule(results, 'type').detail).toContain('ds:fixture-old (renamed): successor sw:fixture-held is a software, not a dataset');
+  });
+
+  it('passes the type rule for a declared move with a bad date, and fails it for a crossType that is not true', () => {
+    const moved = { ...RENAMED, v1Id: 'ds:fixture-old', successor: 'sw:fixture-held' };
+    expect(failedRules(check(dbWith(LIVE), { ...moved, crossType: true, date: BAD_DATE }))).toEqual(['schema']);
+    expect(failedRules(check(dbWith(LIVE), { ...moved, crossType: 'yes' }))).toEqual(['schema', 'type']);
+  });
+
+  it('reports a successor the DB does not hold, with a bad date, under schema and successor', () => {
+    const results = check(dbWith(LIVE), { ...RENAMED, successor: 'ds:fixture-nowhere', date: BAD_DATE });
+    expect(failedRules(results)).toEqual(['schema', 'successor']);
+    expect(rule(results, 'successor').detail).toContain('ds:fixture-old-name (renamed): successor ds:fixture-nowhere is not a live item');
+  });
+
+  it('still never suggests crossType for a topic successor with a bad date', () => {
+    const results = check(dbWith([...LIVE, 'topic:fixture-subject']),
+      { ...RENAMED, v1Id: 'sw:fixture-old', successor: 'topic:fixture-subject', date: BAD_DATE });
+    expect(failedRules(results)).toEqual(['schema']);
+    expect(rule(results, 'schema').detail).not.toContain('crossType');
+  });
+
+  it('skips a rule an entry lacks the ids for: a mis-written paper id, an unknown successor prefix, a successor on a retired entry', () => {
+    expect(failedRules(check(dbWith(LIVE, [7]), { ...RETIRED, v1Id: 'paper:07' }))).toEqual(['schema']);
+    expect(failedRules(check(dbWith(LIVE), { ...RENAMED, successor: 'xx:fixture' }))).toEqual(['schema']);
+    expect(failedRules(check(dbWith(LIVE), { ...RETIRED, successor: 'ds:fixture-nowhere' }))).toEqual(['schema']);
+  });
+});
+
 describe('checkIdMap: a successor keeps its type unless the entry declares the move', () => {
   const MOVED_TO_SOFTWARE = { ...RENAMED, v1Id: 'ds:fixture-moved', successor: 'sw:fixture-held', crossType: true };
 

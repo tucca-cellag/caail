@@ -145,26 +145,31 @@ function issueLine(issue: ZodError['issues'][number]): string {
 }
 
 /**
- * The ids an entry names, read from it whether or not it fits the schema: its `v1Id`, and its
- * `kind` and `successor` where they are strings. Only an object entry with a non-empty string
- * `v1Id` has one.
+ * What the rules read from an entry, whether or not it fits the schema: its `v1Id`, its `kind`
+ * and `successor` where they are non-empty strings, and whether it sets `crossType` to `true`.
+ * Only an object entry with a non-empty string `v1Id` has one.
  */
 export interface IdMapRef {
   v1Id: string;
   kind?: string;
   successor?: string;
+  crossType: boolean;
 }
 
 /** The refs of entries that already fit the schema. */
 export function refsOf(entries: readonly IdMapEntry[]): IdMapRef[] {
-  return entries.map((e) => ({ v1Id: e.v1Id, kind: e.kind, successor: e.kind === 'retired' ? undefined : e.successor }));
+  return entries.map((e) => e.kind === 'retired'
+    ? { v1Id: e.v1Id, kind: e.kind, crossType: false }
+    : { v1Id: e.v1Id, kind: e.kind, successor: e.successor, crossType: e.crossType === true });
 }
 
 /** The ref an entry carries, or undefined when its v1Id cannot be read. */
 function refOf(raw: Record<string, unknown>): IdMapRef | undefined {
   const text = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
   const v1Id = text(raw.v1Id);
-  return v1Id === undefined ? undefined : { v1Id, kind: text(raw.kind), successor: text(raw.successor) };
+  return v1Id === undefined
+    ? undefined
+    : { v1Id, kind: text(raw.kind), successor: text(raw.successor), crossType: raw.crossType === true };
 }
 
 /**
@@ -237,11 +242,16 @@ export interface IdMapFacts {
 
 /**
  * Where the entries disagree with each other or with the DB, one list of problems per rule, each
- * problem naming the entry by its v1 id. `unique`, and the chain half of `successor`, read `refs`:
- * the ids of every entry that has readable ones, whether or not it fits the schema, so an entry's
- * schema problem does not hide a repeat or a chain through it until that problem is fixed. The
- * other rules read `entries`, which fit the schema (`loadIdMap` returns both). `refs` defaults to
- * the entries' own.
+ * problem naming the entry by its v1 id. Every rule reads `refs`, the ids of every entry that has
+ * readable ones whether or not it fits the schema (`loadIdMap` returns them; `refsOf` gives the
+ * refs of entries already known to fit), so a schema problem in an entry hides none of its other
+ * problems until it is fixed. A rule passes over an entry only when the entry lacks the ids that
+ * rule needs, and the schema rule then names what is wrong:
+ *
+ *   - `papers` needs a v1 id written as a paper id (`paper:N`, as `V1_ID` takes it);
+ *   - the successor and type rules need a renamed or duplicate entry whose successor is an item
+ *     id other than a topic's (a topic is refused outright by the schema, so no rule here ever
+ *     suggests `crossType` for one), and the type rule also needs a v1 id with an item prefix.
  *
  *   - `unique`: a v1 id is listed once, whatever its kind; two records for one id would tell a
  *     reader two different things about it.
@@ -261,43 +271,42 @@ export interface IdMapFacts {
  *     removed at any time, before or after the v2 launch, while this file lists only the ids v1
  *     served that change at v2, so a tombstone need not appear here.
  */
-export function idMapProblems(
-  entries: readonly IdMapEntry[], facts: IdMapFacts, refs: readonly IdMapRef[] = refsOf(entries),
-): Record<IdMapRule, string[]> {
+export function idMapProblems(refs: readonly IdMapRef[], facts: IdMapFacts): Record<IdMapRule, string[]> {
   const out: Record<IdMapRule, string[]> = { unique: [], notLive: [], successor: [], type: [], papers: [] };
   const times = new Map<string, number>();
   for (const r of refs) times.set(r.v1Id, (times.get(r.v1Id) ?? 0) + 1);
   for (const [id, n] of times) if (n > 1) out.unique.push(`${id} is listed ${n} times`);
-  for (const r of refs) {
-    if (r.successor !== undefined && times.has(r.successor)) {
-      const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
-      out.successor.push(`${name}: successor ${r.successor} is itself listed as a v1Id; point it at the id that holds the item now`);
-    }
-  }
 
-  for (const e of entries) {
-    const name = `${e.v1Id} (${e.kind})`;
-    if (facts.liveIds.has(e.v1Id)) {
+  for (const r of refs) {
+    const name = r.kind === undefined ? r.v1Id : `${r.v1Id} (${r.kind})`;
+    if (facts.liveIds.has(r.v1Id)) {
       out.notLive.push(`${name} is still a live item; remove the item, or drop the entry`);
     }
-    if (itemTypeOf(e.v1Id) === 'paper') {
-      if (e.kind !== 'retired') {
+    if (V1_ID.test(r.v1Id) && itemTypeOf(r.v1Id) === 'paper') {
+      if (r.kind !== undefined && (MOVED_KINDS as readonly string[]).includes(r.kind)) {
         out.papers.push(`${name}: a paper id is never renamed or a duplicate; a paper that leaves is retired, with its tombstone`);
-      } else if (!facts.tombstones.has(Number(e.v1Id.slice(ITEM_PREFIX.paper.length + 1)))) {
+      } else if (r.kind === 'retired' && !facts.tombstones.has(Number(r.v1Id.slice(ITEM_PREFIX.paper.length + 1)))) {
         out.papers.push(`${name} has no tombstone in retired_paper_ids; db:remove records one`);
       }
     }
-    if (e.kind === 'retired') continue;
-    if (!facts.liveIds.has(e.successor)) {
-      out.successor.push(`${name}: successor ${e.successor} is not a live item`);
+
+    const s = r.successor;
+    const moved = r.kind !== undefined && (MOVED_KINDS as readonly string[]).includes(r.kind);
+    if (!moved || s === undefined || !isItemId(s) || itemTypeOf(s) === 'topic') continue;
+    if (!facts.liveIds.has(s)) {
+      out.successor.push(`${name}: successor ${s} is not a live item`);
     }
-    const from = itemTypeOf(e.v1Id);
-    const to = itemTypeOf(e.successor);
-    if (from !== to && !e.crossType) {
-      out.type.push(`${name}: successor ${e.successor} is a ${to}, not a ${from}; check the prefix, or set "crossType": true if the move between types is deliberate`);
+    if (times.has(s)) {
+      out.successor.push(`${name}: successor ${s} is itself listed as a v1Id; point it at the id that holds the item now`);
     }
-    if (from === to && e.crossType) {
-      out.type.push(`${name}: crossType is set, but successor ${e.successor} is a ${to} too; drop it`);
+    const from = itemTypeOf(r.v1Id);
+    const to = itemTypeOf(s);
+    if (from === undefined) continue;
+    if (from !== to && !r.crossType) {
+      out.type.push(`${name}: successor ${s} is a ${to}, not a ${from}; check the prefix, or set "crossType": true if the move between types is deliberate`);
+    }
+    if (from === to && r.crossType) {
+      out.type.push(`${name}: crossType is set, but successor ${s} is a ${to} too; drop it`);
     }
   }
   return out;
