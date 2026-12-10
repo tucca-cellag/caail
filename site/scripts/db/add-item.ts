@@ -53,7 +53,8 @@ export function dbAdd(spec: ItemAdd, paths: RegeneratePaths = {}): { id: string;
   assertAddsOpen();
 
   const db = importNdjson(paths.ndjsonDir);
-  const id = addItem(db, spec);
+  // The same root the checks below read, so the new id keeps clear of that root's id map.
+  const id = addItem(db, spec, paths.root);
   const written = checkAndRegenerate(db, `db:add: integrity check failed after adding ${id}`, paths);
   return { id, written };
 }

@@ -20,6 +20,7 @@ import { ID_MAP_CHECKS, ID_MAP_KINDS, ID_MAP_PATH, IdMapEntrySchema, idMapPathOf
 import { checkIdMap, checkIntegrity, runChecks, runDbCheck, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, REPO_ROOT, type Db } from './lib.js';
 import { checkAndRegenerate } from './regenerate.js';
+import { addItem, type ItemAdd } from './mutate.js';
 import { itemTypeOf } from './item-ids.js';
 import { stampPathFor } from './corpus-stamp.js';
 
@@ -601,5 +602,48 @@ describe('the id map comes from the root the caller names', () => {
     const paths = fixtureRoot(BAD);
     expect(() => checkAndRegenerate(importNdjson(paths.ndjsonDir), 'fixture change', paths)).toThrow(ID_MAP_CHECKS.schema);
     expect(existsSync(stampPathFor(paths.ndjsonDir)), 'a refused change stamped the NDJSON').toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// D. Minting: db:add's minter keeps clear of every v1Id the id map lists
+// ---------------------------------------------------------------------------
+
+describe('db:add\'s minter keeps clear of every v1Id in the id map under its root', () => {
+  const anyGroup = (db: Db) =>
+    (db.prepare("SELECT grp FROM catalog WHERE item_id IN (SELECT id FROM items WHERE type='software') LIMIT 1").get() as { grp: string }).grp;
+  const foo = (db: Db): ItemAdd =>
+    ({ type: 'software', name: 'Foo', url: 'https://example.org/foo-new', group: anyGroup(db), body: 'Summary: a made-up tool for this test.' });
+  const retireFoo = (extra: object = {}) => ({ entries: [{ ...RETIRED, v1Id: 'sw:foo', title: 'Foo', ...extra }] });
+  const free = (db: Db, ...ids: string[]) => {
+    for (const id of ids) expect(db.prepare('SELECT 1 FROM items WHERE id=?').get(id), `${id} is live in the corpus`).toBeUndefined();
+  };
+
+  it('mints sw:foo-2 for a new tool named Foo when the map retires sw:foo, and the db:add tail then passes', () => {
+    const paths = fixtureRoot(retireFoo());
+    const db = importNdjson(paths.ndjsonDir);
+    free(db, 'sw:foo', 'sw:foo-2');
+    expect(addItem(db, foo(db), paths.root)).toBe('sw:foo-2');
+    expect(checkAndRegenerate(db, 'adding Foo', paths).length).toBeGreaterThan(0);
+  });
+
+  it('keeps clear of the v1Id of an entry that breaks the schema too', () => {
+    const paths = fixtureRoot(retireFoo({ date: '2026-02-30' }));
+    const db = importNdjson(paths.ndjsonDir);
+    expect(addItem(db, foo(db), paths.root)).toBe('sw:foo-2');
+  });
+
+  it('keeps clear of a listed dataset id when it mints an inventory row', () => {
+    const paths = fixtureRoot({ entries: [{ ...RETIRED, v1Id: 'ds:fixture-row-alpha' }] });
+    const db = importNdjson(paths.ndjsonDir);
+    free(db, 'ds:fixture-row-alpha', 'ds:fixture-row-alpha-2');
+    const page = (db.prepare('SELECT page FROM dataset_rows LIMIT 1').get() as { page: string }).page;
+    expect(addItem(db, { type: 'dataset', page, cells: ['Fixture row alpha'] }, paths.root)).toBe('ds:fixture-row-alpha-2');
+  });
+
+  it('still mints sw:foo when the root it is given holds no id map', () => {
+    const paths = fixtureRoot();
+    const db = importNdjson(paths.ndjsonDir);
+    expect(addItem(db, foo(db), paths.root)).toBe('sw:foo');
   });
 });
