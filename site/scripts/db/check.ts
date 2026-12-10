@@ -37,8 +37,8 @@
  *    others and with the DB; an absent file passes (checkIdMap, rules in id-map.ts).
  *  - the frozen v1 API: every item id site/public/api/v1/ serves is a live item or a v1Id in
  *    the id map, read by v1's shape; no copy passes (checkFrozenV1Ids, reader in frozen-v1-ids.ts).
- *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
- *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
+ *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON and
+ *    id map on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -1613,12 +1613,12 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
     ...checkIdMap(db, idMapPathOf(repoRoot)), ...checkFrozenV1Ids(db, repoRoot)];
 }
 
-export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON it dates`;
+export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON and id map it dates`;
 
 /**
  * The corpus stamp (corpus-stamp.ts, tucca-cellag/caail-planning#655): it parses and its hash
- * matches the NDJSON in `ndjsonDir`, so the date every API file and llms.txt carry belongs to
- * this corpus. A merge of two corpus changes conflicts on the stamp, and either side of that
+ * matches the NDJSON in `ndjsonDir` and the id map beside it, so the date every API file and
+ * llms.txt carry belongs to this corpus. A merge of two corpus changes conflicts on the stamp, and either side of that
  * conflict usually fails here until a re-stamp. Not always: when one side's NDJSON contains the
  * other's, that side's stamp still matches and passes, and so does a stamp a revert or cherry-pick
  * restores. A date those leave going backwards is caught by `db:check-stamp-order` in CI, not here.

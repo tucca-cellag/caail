@@ -1,6 +1,6 @@
 /**
- * corpus-stamp.test.ts: the corpus stamp dates the NDJSON it hashes, refuses to date any other,
- * survives the git operations that moved the old commit-derived date, and is refused in CI when a
+ * corpus-stamp.test.ts: the corpus stamp dates the NDJSON and id map it hashes, refuses to date any
+ * other, survives the git operations that moved the old commit-derived date, and is refused in CI when a
  * change dates the corpus earlier than the tree it lands on (tucca-cellag/caail-planning#655).
  *
  * The git cases run against small synthetic repositories, never a clone of CAAIL, with git's
@@ -152,6 +152,14 @@ describe('the id map beside the NDJSON', () => {
     mkdirSync(idMapPathOf(root));
     expect(() => hashNdjson(ndjsonDirOf(root))).toThrow(idMapPathOf(root));
     expect(inspectStamp(ndjsonDirOf(root))).toMatchObject({ actual: null, stamp: null });
+    // The problem may not blame the NDJSON alone when the map is what could not be read.
+    expect(inspectStamp(ndjsonDirOf(root)).problem).toMatch(/or the id map beside it could not be read/);
+  });
+
+  it('names no id map when the NDJSON cannot be read and there is none', () => {
+    const missing = join(repo({}), 'site', 'db', 'nowhere');
+    expect(inspectStamp(missing).problem).toMatch(/^the NDJSON in .* could not be read \(ENOENT/);
+    expect(inspectStamp(missing).problem).not.toMatch(/id map/);
   });
 });
 

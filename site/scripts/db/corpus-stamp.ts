@@ -1,5 +1,5 @@
 /**
- * corpus-stamp.ts: the corpus date, stored as data beside the NDJSON it dates
+ * corpus-stamp.ts: the corpus date, stored as data beside the NDJSON and id map it dates
  * (tucca-cellag/caail-planning#655).
  *
  * Every file parse writes under `site/public/api/` carries a `corpusDate`, and `site/public/llms.txt` carries
@@ -27,8 +27,8 @@
  * neither, which `db:check` refuses until a re-stamp; when one side's NDJSON already contains the
  * other's, that side's stamp can still match and keep its older date, which the order guard below
  * refuses as going back. So a stamp conflict is resolved with `db:stamp --redate`, which dates the
- * merge that day either way, unless the merged NDJSON is identical to main's, when main's stamp is
- * restored instead (the same corpus keeps its stamp). A revert or a
+ * merge that day either way, unless the merged NDJSON and id map are identical to main's, when
+ * main's stamp is restored instead (the same corpus keeps its stamp). A revert or a
  * cherry-pick of a corpus commit restores an earlier stamp with its NDJSON, so the hash matches;
  * `db:check-stamp-order` (check-stamp-order.ts, run by `lint-papers.yml` against the tree a change
  * lands on) refuses one dated earlier than the tree's, and one dated in the future, until it is
@@ -184,17 +184,17 @@ export function parseStamp(text: string): { stamp: CorpusStamp } | { problem: st
   return { stamp: { date, sha256 } };
 }
 
-/** What `inspectStamp` found: the stamp if it parsed, the NDJSON's hash, and the problem, if any. */
+/** What `inspectStamp` found: the stamp if it parsed, the hash of the NDJSON and id map, and the problem, if any. */
 export interface StampInspection {
   path: string;
   stamp: CorpusStamp | null;
-  /** The NDJSON's hash, or null when the NDJSON could not be read, which no stamp can fix. */
+  /** The hash of the NDJSON and id map, or null when either could not be read, which no stamp can fix. */
   actual: string | null;
-  /** Null when the stamp parses and its hash matches the NDJSON. */
+  /** Null when the stamp parses and its hash matches the NDJSON and id map. */
   problem: string | null;
 }
 
-/** Read the stamp beside `ndjsonDir` and compare it with the NDJSON as it stands. Writes nothing. */
+/** Read the stamp beside `ndjsonDir` and compare it with the NDJSON and id map as they stand. Writes nothing. */
 export function inspectStamp(ndjsonDir: string): StampInspection {
   const path = stampPathFor(ndjsonDir);
   let actual: string;
@@ -202,7 +202,9 @@ export function inspectStamp(ndjsonDir: string): StampInspection {
     actual = hashNdjson(ndjsonDir);
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);
-    return { path, stamp: null, actual: null, problem: `the NDJSON in ${ndjsonDir} could not be read (${reason})` };
+    // The map named only when it is there, as below; the reason gives the path that failed.
+    const map = besideThere(ndjsonDir).length > 0 ? ' or the id map beside it' : '';
+    return { path, stamp: null, actual: null, problem: `the NDJSON in ${ndjsonDir}${map} could not be read (${reason})` };
   }
   if (!existsSync(path)) return { path, stamp: null, actual, problem: `${path} does not exist` };
   let text: string;
@@ -223,7 +225,7 @@ export function inspectStamp(ndjsonDir: string): StampInspection {
       stamp,
       actual,
       problem:
-        `${path} records the NDJSON hash ${stamp.sha256.slice(0, 12)}…, but ${ndjsonDir}` +
+        `${path} records the hash ${stamp.sha256.slice(0, 12)}…, but ${ndjsonDir}` +
         `${map ? ' and the id map beside it now hash' : ' now hashes'} to ${actual.slice(0, 12)}…: ` +
         `the NDJSON${map ? ' or the id map beside it' : ''} changed after it was stamped`,
     };
@@ -232,8 +234,8 @@ export function inspectStamp(ndjsonDir: string): StampInspection {
 }
 
 /**
- * `found.problem` with what to do about it: re-stamp, unless the NDJSON itself could not be read,
- * which a stamp cannot fix.
+ * `found.problem` with what to do about it: re-stamp, unless the NDJSON or the id map could not be
+ * read, which a stamp cannot fix.
  */
 export function stampProblemMessage(found: StampInspection): string {
   return found.actual === null
@@ -243,7 +245,7 @@ export function stampProblemMessage(found: StampInspection): string {
 
 /**
  * The stamped corpus date, refusing a stamp that is missing, malformed or no longer matches the
- * NDJSON, so a parse can never write a date that belongs to another corpus.
+ * NDJSON and id map, so a parse can never write a date that belongs to another corpus.
  */
 export function readStampedDate(ndjsonDir: string): string {
   const found = inspectStamp(ndjsonDir);
@@ -310,5 +312,5 @@ export function stampAfterWriting(ndjsonDir: string, written: string): StampResu
 export function describeStamp(result: StampResult): string {
   return result.changed
     ? `stamped the NDJSON: ${result.path} now dates it ${result.stamp.date} (${result.reason})`
-    : `the corpus stamp already matches the NDJSON (dated ${result.stamp.date}); left unchanged`;
+    : `the corpus stamp already matches the NDJSON and any id map beside it (dated ${result.stamp.date}); left unchanged`;
 }
