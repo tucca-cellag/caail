@@ -619,6 +619,12 @@ describe('checkV1DefinitionsRetired', () => {
     expect(r.detail).toMatch(/^cannot list ResearchAreas\/ under .*ENOENT/);
   });
 
+  it('fails both rules on the area list\'s own problems, an empty list included', () => {
+    const rs = checkV1DefinitionsRetired([], tree({ pages: [] }));
+    expect(failedLabels(rs)).toEqual([V1_DEFINITIONS_RETIRED_LABEL, V1_PAGES_RETIRED_LABEL]);
+    for (const r of rs) expect(r.detail).toBe('the v2 area list: no area was given, so every rule would pass while checking nothing');
+  });
+
   it('names v1\'s sections as taxonomy.ts files them today, its area and theme axes', () => {
     // The headings are typed here and in taxonomy.ts's AXIS_BY_SECTION. A misspelling here would
     // make the rule never fire, so the spelling is held to the parser's own reading of a fixture.

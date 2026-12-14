@@ -585,6 +585,11 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
   };
 }
 
+/** The area list's own problems (`areaListProblems`), one line each, for a check that takes the list to fail on first. */
+function listProblemLines(areas: readonly V2Area[]): string[] {
+  return Object.values(areaListProblems(areas)).flat().map((p) => `the v2 area list: ${p}`);
+}
+
 /**
  * Why `page` is not a bare file name, or null when it is. It must not be empty, hold a path
  * separator, or be `.` or `..` whole, so it names one file directly in ResearchAreas/; a dot run
@@ -723,7 +728,9 @@ export const V1_PAGES_RETIRED_LABEL = 'v1 definitions retired: every page Resear
  *     takes. It names each page no v2 area claims: a v1 column's page left behind.
  *
  * A Taxonomy.md or ResearchAreas/ that is missing or cannot be read fails the rule that reads it,
- * naming why, since a rule passing on a file it never read would report it as sound.
+ * naming why, since a rule passing on a file it never read would report it as sound. Both rules
+ * fail first on the area list's own problems (`areaListProblems`), as every spec-replacing check
+ * does, so an empty or repeating list never passes here.
  *
  * Nothing runs it yet, and nothing may until v1's data retires: main's db:check reads v1's
  * sections, and v1's pages stay beside v2's, until then. The change that retires v1's data adds
@@ -745,7 +752,9 @@ export function checkV1DefinitionsRetired(areas: readonly V2Area[], repoRoot: st
   const pages = 'error' in files
     ? ok(V1_PAGES_RETIRED_LABEL, false, files.error)
     : ok(V1_PAGES_RETIRED_LABEL, unclaimed.length === 0, named(unclaimed.map((f) => `ResearchAreas/${f} is no v2 area's page`)));
-  return [sections, pages];
+  const list = listProblemLines(areas);
+  return [sections, pages].map((r) => (list.length === 0 ? r
+    : ok(r.label, false, [...list, ...(r.ok ? [] : [r.detail])].join('; '))));
 }
 
 // ---------------------------------------------------------------------------
@@ -847,8 +856,7 @@ export function checkRetiredSubjectIds(ids: {
 
 /** One spec-replacing result: it passes only when the area list and the spec's own reading are sound. */
 function specResult(label: string, areas: readonly V2Area[], problems: readonly string[]): CheckResult[] {
-  const list = Object.values(areaListProblems(areas)).flat().map((p) => `the v2 area list: ${p}`);
-  const all = [...list, ...problems];
+  const all = [...listProblemLines(areas), ...problems];
   return [ok(label, all.length === 0, all.join('; '))];
 }
 
