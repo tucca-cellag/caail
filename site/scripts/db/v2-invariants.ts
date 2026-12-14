@@ -186,8 +186,12 @@ export const ONE_SUBJECT_AXIS_LABELS = {
   registry: 'one subject axis: no topic id is left in the item registry (items, type topic)',
 } as const;
 
+/**
+ * Whether the DB holds `name` as a table or a view. A view counts: the v2 axis may be built as
+ * one, and a retired table recreated as a view still serves its rows to anything that reads it.
+ */
 function hasTable(db: Db, name: string): boolean {
-  return db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name) !== undefined;
+  return db.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=?").get(name) !== undefined;
 }
 
 /** What one read found: its rows, each said as a string, or why SQLite refused the read. */
@@ -215,11 +219,12 @@ function noneFound(label: string, found: Found, said: (items: string[]) => strin
  * No item carries a subject classification outside the one area axis. One result per rule in
  * `ONE_SUBJECT_AXIS_LABELS`:
  *
- *   - `tables`: `v2AxisTables` names at least one table, each is in the DB, and none is a
- *     retired one, so the axis the rest of the rules leave standing is the v2 one and not v1's;
+ *   - `tables`: `v2AxisTables` names at least one table, each is in the DB as a table or a
+ *     view, and none is a retired one, so the axis the rest of the rules leave standing is the
+ *     v2 one and not v1's;
  *   - `themes`, `tags`, `links`, `aliases`: the retired tables hold no row, each naming what it
- *     found. A retired table that is gone altogether holds nothing, so either a dropped table or
- *     an empty one passes;
+ *     found, whether each is a table or a view. A retired table that is gone altogether holds
+ *     nothing, so either a dropped table or an empty one passes;
  *   - `registry`: no `topic:` id is left in `items`. A theme or tag is an item there, so emptying
  *     `topics` without it would leave subject ids behind that nothing defines.
  *

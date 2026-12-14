@@ -158,6 +158,19 @@ describe('checkOneSubjectAxis', () => {
     for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toBe(`cannot read ${table}: ${refusal}`);
   });
 
+  it('passes a v2 axis built as a view', () => {
+    const db = v2Db();
+    db.exec('CREATE VIEW v2_area_labels AS SELECT key, label FROM v2_areas');
+    expectAllPass(checkOneSubjectAxis(db, [...AXIS_TABLES, 'v2_area_labels']), ONE_AXIS);
+  });
+
+  it('fails naming an alias a retired table serves as a view', () => {
+    const db = v2DbLoose();
+    db.exec("DROP TABLE aliases; CREATE VIEW aliases AS SELECT 'Old Category' AS alias, 'topic:old-theme' AS topic_id");
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
+    expect(r.detail).toContain('"Old Category" -> topic:old-theme');
+  });
+
   it('fails naming a v2 axis table the DB does not hold', () => {
     const r = onlyFailure(checkOneSubjectAxis(v2Db(), [...AXIS_TABLES, 'v2_missing']), ONE_SUBJECT_AXIS_LABELS.tables);
     expect(r.detail).toContain('v2_missing');
