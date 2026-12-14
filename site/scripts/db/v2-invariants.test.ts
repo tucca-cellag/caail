@@ -789,11 +789,85 @@ function inventoryAnchors(): Array<{ file: string; title: string }> {
  */
 const WHOLE_FILES = ['scripts/parser/areas.test.ts'];
 
-/** The title of every `it` and `test` call in `src`, unescaped as the runner shows it. */
-function testTitles(src: string): string[] {
-  return [...src.matchAll(/\b(?:it|test)\(\s*(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)]
-    .map((m) => m[2]!.replace(/\\(.)/g, '$1'));
+const QUOTES = new Set(["'", '"', '`']);
+
+/** The index just past the string literal opening at `i`, or -1 when it does not close. */
+function pastString(src: string, i: number): number {
+  const q = src[i];
+  for (let j = i + 1; j < src.length; j += 1) {
+    if (src[j] === '\\') j += 1;
+    else if (src[j] === q) return j + 1;
+  }
+  return -1;
 }
+
+/** The index just past the `)` closing a group whose `(` sits just before `i`, or -1. */
+function pastGroup(src: string, i: number): number {
+  let depth = 1;
+  for (let j = i; j < src.length; j += 1) {
+    const c = src[j]!;
+    if (QUOTES.has(c)) {
+      const end = pastString(src, j);
+      if (end < 0) return -1;
+      j = end - 1;
+    } else if (c === '(' || c === '[' || c === '{') depth += 1;
+    else if (c === ')' || c === ']' || c === '}') {
+      depth -= 1;
+      if (depth === 0) return c === ')' ? j + 1 : -1;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The title of every `it` and `test` call in `src`, unescaped as the runner shows it: a bare call,
+ * one after any of `.skip`, `.only`, `.todo`, `.concurrent` and `.fails`, and one after
+ * `.each(...)`, whose table is skipped by bracket depth. A name after a `.` is a method and not
+ * the runner (a regex's `.test('x')`), so it is not read.
+ */
+function testTitles(src: string): string[] {
+  const titles: string[] = [];
+  const skipSpace = (i: number): number => { while (i < src.length && /\s/.test(src[i]!)) i += 1; return i; };
+  for (const m of src.matchAll(/(?<![.\w$])(?:it|test)((?:\.(?:skip|only|todo|concurrent|fails|each))*)\s*\(/g)) {
+    let i = m.index! + m[0].length;
+    if (m[1]!.endsWith('.each')) {
+      i = pastGroup(src, i);
+      if (i < 0) continue;
+      i = skipSpace(i);
+      if (src[i] !== '(') continue;
+      i += 1;
+    }
+    i = skipSpace(i);
+    if (!QUOTES.has(src[i]!)) continue;
+    const end = pastString(src, i);
+    if (end > 0) titles.push(src.slice(i + 1, end - 1).replace(/\\(.)/g, '$1'));
+  }
+  return titles;
+}
+
+describe('testTitles, the reader the inventory test uses', () => {
+  it('reads every form of test call, and no method that happens to be named test', () => {
+    const src = [
+      "it('plain', () => {});",
+      'test("double", () => {});',
+      "it.skip('skipped', () => {});",
+      'it.only(`only`, () => {});',
+      "it.todo('todo');",
+      "test.each([\n  [1, 'a (b)'],\n  [2, ')'],\n])('each %s', () => {});",
+      "it.each(WHOLE)( 'each spaced', () => {});",
+      "const re = /x/; re.test('not a title');",
+      "expect(/x/.test('nor this')).toBe(true);",
+      "describe('not a test', () => {});",
+    ].join('\n');
+    expect(testTitles(src)).toEqual(['plain', 'double', 'skipped', 'only', 'todo', 'each %s', 'each spaced']);
+  });
+
+  it('reads the it.each titles of this very file', () => {
+    const own = testTitles(readFileSync(fileURLToPath(import.meta.url), 'utf-8'));
+    expect(own).toContain('accounts for every test in %s, the v1 registry\'s own tests');
+    expect(own).toContain('fails naming the v1 section "## %s" while it remains');
+  });
+});
 
 describe('the spec inventory in the module header', () => {
   it.each(WHOLE_FILES)('accounts for every test in %s, the v1 registry\'s own tests', (file) => {
