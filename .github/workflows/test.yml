@@ -258,8 +258,10 @@ jobs:
             exit 1
           fi
           # The merge commit's first parent is the base it merges into, so this
-          # is the change as it would land. NUL-separated, so git quotes no name.
-          git diff -z --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths"
+          # is the change as it would land. NUL-separated, so git quotes no name,
+          # and --no-renames, so a file moved out of a suite path is listed by
+          # its old path too rather than only by the new one.
+          git diff -z --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths"
           suites=false
           while IFS= read -r -d '' path; do
             for pattern in "${patterns[@]}"; do

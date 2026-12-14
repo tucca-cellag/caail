@@ -215,8 +215,10 @@ JOB_LIST_ENV = "SUITE_PATHS"
 GATE = ("test.yml", "gate")
 GATE_ENV = ("CHANGES", "SUITES", "RESULTS")
 # The diff the change-detection step must ask git for: the merge commit GitHub
-# tests against its first parent, the base it merges into.
-CHANGES_DIFF = "diff -z --name-only HEAD^1 HEAD"
+# tests against its first parent, the base it merges into. --no-renames lists
+# both sides of a rename: with rename detection on, a file moved out of a suite
+# path is listed only by its new path, and the suites would skip.
+CHANGES_DIFF = "diff -z --name-only --no-renames HEAD^1 HEAD"
 
 
 def var_name(stem: str) -> str:

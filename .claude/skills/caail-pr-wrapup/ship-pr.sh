@@ -45,9 +45,11 @@ readonly -f gh_watch
 current_branch() { git rev-parse --abbrev-ref HEAD; }
 
 # Changed paths on this branch vs the default branch (merge-base diff).
+# --no-renames lists both sides of a rename, as test.yml's changes job does, so
+# a file moved out of a suite path predicts the suites it will run.
 changed_paths() {
   git fetch -q origin "$DEFAULT_BRANCH"
-  git diff --name-only "origin/${DEFAULT_BRANCH}...HEAD"
+  git diff --name-only --no-renames "origin/${DEFAULT_BRANCH}...HEAD"
 }
 
 # --- CI path filters -------------------------------------------------------
