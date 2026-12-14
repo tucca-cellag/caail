@@ -532,6 +532,15 @@ describe('checkV2AreaDefinitions', () => {
     ]);
     for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toContain('Taxonomy.md not found');
   });
+
+  it('fails every rule that reads Taxonomy.md, naming the read error, when it is a directory', () => {
+    const root = tree({ taxonomy: null });
+    mkdirSync(join(root, 'Taxonomy.md'));
+    let rs: CheckResult[] = [];
+    expect(() => { rs = checkV2AreaDefinitions(AREAS, root); }, 'a throw here would abort all of db:check').not.toThrow();
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.areaDefined, V2_AREA_LABELS.subAreaDefined, V2_AREA_LABELS.once, V2_AREA_LABELS.claimed]);
+    for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toMatch(/^cannot read Taxonomy\.md under .*EISDIR/);
+  });
 });
 
 describe('checkV1DefinitionsRetired', () => {
@@ -549,6 +558,14 @@ describe('checkV1DefinitionsRetired', () => {
     const v1 = V1_DEFINITION_SECTIONS.map((h) => `## ${h}\n\n### V1 Heading\n\nA v1 definition.\n`).join('\n');
     const r = onlyFailure(checkV1DefinitionsRetired(tree({ taxonomy: `${TAXONOMY}\n${v1}` })), V1_DEFINITIONS_RETIRED_LABEL);
     for (const h of V1_DEFINITION_SECTIONS) expect(r.detail).toContain(`"## ${h}"`);
+  });
+
+  it('fails naming the read error, without throwing, when Taxonomy.md is a directory', () => {
+    const root = tree({ taxonomy: null });
+    mkdirSync(join(root, 'Taxonomy.md'));
+    let rs: CheckResult[] = [];
+    expect(() => { rs = checkV1DefinitionsRetired(root); }, 'a throw here would abort all of db:check').not.toThrow();
+    expect(onlyFailure(rs, V1_DEFINITIONS_RETIRED_LABEL).detail).toMatch(/^cannot read Taxonomy\.md under .*EISDIR/);
   });
 
   it('fails naming the file when Taxonomy.md is absent', () => {

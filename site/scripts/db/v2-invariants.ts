@@ -221,7 +221,7 @@
  * Reads only: the DB it is given, and Taxonomy.md and ResearchAreas/ under the root it is given.
  */
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Heading, Root, RootContent } from 'mdast';
 import { toString as mdToString } from 'mdast-util-to-string';
@@ -574,6 +574,21 @@ function pageNameProblem(page: string): string | null {
   return null;
 }
 
+/**
+ * Taxonomy.md's text under `repoRoot`, or why it cannot be had: not found, or there but unreadable
+ * (a directory, say, or no permission). Never throws, as `researchAreaFiles` does not, so every
+ * rule that reads the file can fail naming the reason rather than abort db:check.
+ */
+function readTaxonomy(repoRoot: string): { text: string } | { problem: string } {
+  try {
+    return { text: readFileSync(join(repoRoot, 'Taxonomy.md'), 'utf-8') };
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT'
+      ? { problem: `Taxonomy.md not found at ${repoRoot}` }
+      : { problem: `cannot read Taxonomy.md under ${repoRoot}: ${(err as Error).message}` };
+  }
+}
+
 /** The names of the regular files directly in `ResearchAreas/` under `repoRoot`, or why it cannot be listed. */
 function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | { error: string } {
   try {
@@ -591,8 +606,8 @@ function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | {
  *
  *   - the area list's own rules (`areaListProblems`);
  *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
- *     section alone, so v1's sections beside it are never read here. A missing Taxonomy.md fails
- *     all four, naming the file, and the page rules still run;
+ *     section alone, so v1's sections beside it are never read here. A Taxonomy.md that is
+ *     missing or cannot be read fails all four, naming why, and the page rules still run;
  *   - `page`: every area's page is a bare file name (`pageNameProblem`), and
  *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
  *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
@@ -605,14 +620,13 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
     ...areaListProblems(areas), areaDefined: [], subAreaDefined: [], once: [], claimed: [], page: [],
   };
 
-  const taxonomyPath = join(repoRoot, 'Taxonomy.md');
-  if (!existsSync(taxonomyPath)) {
-    const absent = `Taxonomy.md not found at ${repoRoot}`;
-    // Every rule that reads Taxonomy.md fails on its absence: one that passed would report a
-    // file it never read as sound.
-    for (const rule of ['areaDefined', 'subAreaDefined', 'once', 'claimed'] as const) found[rule].push(absent);
+  const taxonomy = readTaxonomy(repoRoot);
+  if ('problem' in taxonomy) {
+    // Every rule that reads Taxonomy.md fails when it cannot be read, absent or otherwise: one
+    // that passed would report a file it never read as sound.
+    for (const rule of ['areaDefined', 'subAreaDefined', 'once', 'claimed'] as const) found[rule].push(taxonomy.problem);
   } else {
-    const defs = readV2Definitions(readFileSync(taxonomyPath, 'utf-8'));
+    const defs = readV2Definitions(taxonomy.text);
     const areaHeading = (a: V2Area): string => `"${hashes(R.areaDepth)} ${R.heading(a)}"`;
     found.areaDefined = areas
       .filter((a) => !defs.areas.get(R.heading(a))?.prose)
@@ -657,17 +671,17 @@ export const V1_DEFINITIONS_RETIRED_LABEL =
 /**
  * v1's definition sections (`V1_DEFINITION_SECTIONS`) are gone from Taxonomy.md under
  * `repoRoot`: the themes' definitions belong to the second subject axis, and v1's area section
- * to the column axis v2's section replaces. One result, naming each section still there; a missing
- * Taxonomy.md fails too, naming the file, since a rule passing on a file it never read would
- * report it as sound.
+ * to the column axis v2's section replaces. One result, naming each section still there; a
+ * Taxonomy.md that is missing or cannot be read fails too, naming why, since a rule passing on a
+ * file it never read would report it as sound.
  *
  * Nothing runs it yet, and nothing may until v1's data retires: main's db:check reads both
  * sections until then. The change that retires v1's data adds it to `runChecks` with the rest.
  */
 export function checkV1DefinitionsRetired(repoRoot: string): CheckResult[] {
-  const taxonomyPath = join(repoRoot, 'Taxonomy.md');
-  if (!existsSync(taxonomyPath)) return [ok(V1_DEFINITIONS_RETIRED_LABEL, false, `Taxonomy.md not found at ${repoRoot}`)];
-  const headings = sectionsAfter(parseMarkdown(readFileSync(taxonomyPath, 'utf-8')), 2).map((g) => g.heading);
+  const taxonomy = readTaxonomy(repoRoot);
+  if ('problem' in taxonomy) return [ok(V1_DEFINITIONS_RETIRED_LABEL, false, taxonomy.problem)];
+  const headings = sectionsAfter(parseMarkdown(taxonomy.text), 2).map((g) => g.heading);
   const left = V1_DEFINITION_SECTIONS.filter((h) => headings.includes(h)).map((h) => `Taxonomy.md still has "## ${h}"`);
   return [ok(V1_DEFINITIONS_RETIRED_LABEL, left.length === 0, left.join('; '))];
 }
