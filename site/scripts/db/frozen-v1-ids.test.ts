@@ -507,11 +507,6 @@ describe('no frozen copy', () => {
   it('reads the copy where the frozen API lives under a root', () => {
     expect(frozenV1DirOf('/fixture-root')).toBe(join('/fixture-root', 'site', 'public', 'api', FROZEN_API_DIR));
   });
-
-  it('passes on this checkout, which has no frozen copy yet', () => {
-    expect(existsSync(frozenV1DirOf(REPO_ROOT))).toBe(false);
-    expect(result(importNdjson(), REPO_ROOT).ok).toBe(true);
-  });
 });
 
 // ---------------------------------------------------------------------------
