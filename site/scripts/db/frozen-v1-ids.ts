@@ -47,7 +47,8 @@
  *   - a key v1 never wrote in an object whose keys it fixed (`CLOSED_OBJECTS`): a topic index
  *     entry, whose five lists are each a family of ids, and id-map.json and its entries, whose
  *     purpose is to carry ids, since an unknown key in any of them could carry ids no field reads;
- *   - a file or directory in the copy that the reader does not know, since it could carry ids.
+ *   - a file or directory in the copy that the reader does not know, since it could carry ids,
+ *     and a name it knows that is not a regular file, said once as that rather than as missing.
  *
  * No `v1/` at all (ENOENT) is no copy, and so nothing to check, as `verifyFrozenApi` treats it;
  * any other error looking at it is the first problem above, so the rule fails rather than passing
@@ -287,10 +288,10 @@ function idOf(value: unknown, form: Form, at: string): { id: string } | { proble
 const cannotRead = (err: unknown): string => `api/${FROZEN_API_DIR}: cannot read (${(err as Error).message})`;
 
 /**
- * The entries directly in `dir`, each a regular file or a directory, sorted; anything else is
- * described. When `dir` cannot be listed, why, as the one problem.
+ * The entries directly in `dir`, sorted: the regular files the reader knows, every name listed, and
+ * each other entry described. When `dir` cannot be listed, why, as the one problem.
  */
-function entriesOf(dir: string): { files: string[]; others: string[] } | { problem: string } {
+function entriesOf(dir: string): { files: string[]; names: string[]; others: string[] } | { problem: string } {
   const files: string[] = [];
   const others: string[] = [];
   let listed: Dirent[];
@@ -299,13 +300,16 @@ function entriesOf(dir: string): { files: string[]; others: string[] } | { probl
   } catch (err) {
     return { problem: cannotRead(err) };
   }
-  for (const e of listed.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-    if (e.isFile() && KNOWN_FILES.has(e.name)) files.push(e.name);
-    else if (e.isFile()) others.push(`api/${FROZEN_API_DIR}/${e.name}: a file the v1 reader does not know`);
-    else if (e.isDirectory()) others.push(`api/${FROZEN_API_DIR}/${e.name}: a directory the v1 reader does not know`);
-    else others.push(`api/${FROZEN_API_DIR}/${e.name}: not a regular file`);
+  listed.sort((a, b) => (a.name < b.name ? -1 : 1));
+  for (const e of listed) {
+    const where = `api/${FROZEN_API_DIR}/${e.name}`;
+    const known = KNOWN_FILES.has(e.name);
+    if (e.isFile() && known) files.push(e.name);
+    else if (e.isFile()) others.push(`${where}: a file the v1 reader does not know`);
+    else if (e.isDirectory()) others.push(known ? `${where}: a directory, where the v1 reader reads a file` : `${where}: a directory the v1 reader does not know`);
+    else others.push(`${where}: not a regular file`);
   }
-  return { files, others };
+  return { files, names: listed.map((e) => e.name), others };
 }
 
 /**
@@ -330,17 +334,20 @@ export function readFrozenV1ItemIds(v1Dir: string): FrozenV1Ids {
   const listed = entriesOf(v1Dir);
   // A copy that cannot be listed has no file to read, and naming each as missing would mislead.
   if ('problem' in listed) return { status: 'read', ids, problems: [listed.problem] };
-  const { files, others } = listed;
+  const { files, names, others } = listed;
   problems.push(...others);
 
   // Each file the fields and closed objects read, parsed once; a missing, unreadable or
   // unparsable one is one problem. A missing optional one is read as not served, so nothing below
-  // reads it. Read and parse apart, as the id map's reader does, so a file that is there but
+  // reads it. A name that is there but not a regular file was described above, so it is not also
+  // missing. Read and parse apart, as the id map's reader does, so a file that is there but
   // cannot be read says so rather than reading as bad JSON.
   const parsed = new Map<string, unknown>();
   for (const file of [...new Set([...V1_ID_FIELDS, ...CLOSED_OBJECTS].map((f) => f.file))]) {
     if (!files.includes(file)) {
-      if (!V1_OPTIONAL_FILES.includes(file)) problems.push(`${file}: missing from api/${FROZEN_API_DIR}/, where v1 served it`);
+      if (!names.includes(file) && !V1_OPTIONAL_FILES.includes(file)) {
+        problems.push(`${file}: missing from api/${FROZEN_API_DIR}/, where v1 served it`);
+      }
       continue;
     }
     let text: string;

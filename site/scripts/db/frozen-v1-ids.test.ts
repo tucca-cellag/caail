@@ -419,6 +419,17 @@ describe('a frozen copy of a shape the reader does not know fails the rule, nami
     expect(r.ok).toBe(false);
     expect(r.detail).toMatch(named);
   });
+
+  it('a directory named as a file it reads, once, as that: not as a name it does not know, nor as missing', () => {
+    const root = rootWith(without('matrix.json'));
+    mkdirSync(join(frozenV1DirOf(root), 'matrix.json'));
+    expect(readFrozenV1ItemIds(frozenV1DirOf(root)).problems).toEqual([
+      `api/${FROZEN_API_DIR}/matrix.json: a directory, where the v1 reader reads a file`,
+    ]);
+    const r = result(dbWith(LIVE), root);
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('matrix.json: a directory, where the v1 reader reads a file');
+  });
 });
 
 describe('a frozen copy that is there but cannot be read fails the rule, naming where, and throws nothing', () => {
