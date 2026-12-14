@@ -795,15 +795,18 @@ export function checkAreaKeys(found: readonly string[], areas: readonly V2Area[]
   return specResult(`${opts.what}: holds exactly the v2 area keys${opts.ordered ? ', in the v2 order' : ''}`, areas, problems);
 }
 
-/** `found` is the v2 area list in key, label and order. Replaces v1's 8 key and label pairs. */
+/**
+ * `found` is the v2 area list in key, label and order. Replaces v1's 8 key and label pairs. Key
+ * and label are compared apart, never joined into one string, which a `=` in either would make
+ * ambiguous, and each is shown quoted.
+ */
 export function checkAreaRegistry(found: ReadonlyArray<{ key: string; label: string }>, areas: readonly V2Area[], what: string): CheckResult[] {
-  const sig = (xs: ReadonlyArray<{ key: string; label: string }>): string[] => xs.map((x) => `${x.key}=${x.label}`);
-  const got = sig(found);
-  const want = sig(areas);
-  const at = Array.from({ length: Math.max(got.length, want.length) }, (_, i) => i).find((i) => got[i] !== want[i]);
+  const shown = (x: { key: string; label: string } | undefined): string =>
+    (x === undefined ? 'nothing' : `key ${JSON.stringify(x.key)} label ${JSON.stringify(x.label)}`);
+  const at = Array.from({ length: Math.max(found.length, areas.length) }, (_, i) => i)
+    .find((i) => found[i]?.key !== areas[i]?.key || found[i]?.label !== areas[i]?.label);
   return specResult(`${what}: holds the v2 areas in key, label and order`, areas, at === undefined ? [] : [
-    `entry ${at + 1} is ${got[at] ?? 'missing'}, where the v2 list has ${want[at] ?? 'nothing'}; ` +
-      `${what}: [${got.join(' | ')}]; v2: [${want.join(' | ')}]`,
+    `entry ${at + 1} is ${shown(found[at])}, where the v2 list has ${shown(areas[at])}`,
   ]);
 }
 

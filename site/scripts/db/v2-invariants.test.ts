@@ -748,7 +748,14 @@ describe('checkAreaRegistry', () => {
   it('fails on the right entries in another order', () => {
     const r = single(checkAreaRegistry([{ key: 'area-b', label: 'Area B' }, { key: 'area-a', label: 'Area A' }], AREAS, 'fixture registry'));
     expect(r.ok).toBe(false);
-    expect(r.detail).toContain('area-b=Area B');
+    expect(r.detail).toBe('entry 1 is key "area-b" label "Area B", where the v2 list has key "area-a" label "Area A"');
+  });
+
+  it('compares key and label apart, so a "=" in either cannot make two entries look alike', () => {
+    const v2: V2Area[] = [{ key: 'a', label: 'b=c', page: 'P', subAreas: [] }];
+    const r = single(checkAreaRegistry([{ key: 'a=b', label: 'c' }], v2, 'fixture registry'));
+    expect(r.ok, 'key a=b, label c passed for key a, label b=c').toBe(false);
+    expect(r.detail).toBe('entry 1 is key "a=b" label "c", where the v2 list has key "a" label "b=c"');
   });
 });
 
