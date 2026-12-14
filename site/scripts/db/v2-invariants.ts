@@ -35,7 +35,9 @@
  *   - `checkOneSubjectAxis(db, v2AxisTables)`: the names of the v2 axis tables. It reads the
  *     retired tables (`RETIRED_SUBJECT_TABLES`) and the item registry itself.
  *   - `checkV2AreaDefinitions(areas, repoRoot)`: the v2 area list (`V2Area`: key, label, page,
- *     and sub-areas, each a key and a label) and the root holding Taxonomy.md and ResearchAreas/.
+ *     and sub-areas, each a key and a label), built from the DB's v2 area rows, and the root
+ *     holding Taxonomy.md and ResearchAreas/. That the list is the DB's is the wiring change's to
+ *     assert; nothing here compares the two.
  *     How a v2 heading is written is `V2_DEFINITION_RULE`, the one place that says it.
  *   - `checkV1DefinitionsRetired(repoRoot)`: the root holding Taxonomy.md. It refuses each of
  *     `V1_DEFINITION_SECTIONS` still there, so it is wired only with the change that retires v1.
@@ -601,8 +603,15 @@ function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | {
 
 /**
  * Every v2 area and sub-area has its definition in Taxonomy.md, and every area its page, under
- * `repoRoot`. The v2 form of `checkTaxonomyAxes`'s area rule and of part 3 of
- * `checkAxisBijection` in check.ts. One result per rule in `V2_AREA_LABELS`, in that order:
+ * `repoRoot`. The v2 form of `checkTaxonomyAxes`'s area rule and of the page half of part 3 of
+ * `checkAxisBijection` in check.ts.
+ *
+ * The caller builds `areas` from the DB's v2 area rows, which do not exist yet. Part 3 also holds
+ * its page map to exactly the DB's areas; nothing here compares the list with the DB, so that
+ * agreement is the wiring change's to assert, beside the call. A list built any other way checks
+ * only itself.
+ *
+ * One result per rule in `V2_AREA_LABELS`, in that order:
  *
  *   - the area list's own rules (`areaListProblems`);
  *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's

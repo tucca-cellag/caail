@@ -1148,6 +1148,16 @@ describe('the module\'s doc comments', () => {
   });
 });
 
+describe('what checkV2AreaDefinitions leaves to its caller', () => {
+  it('is stated in its doc: the list comes from the DB, and the agreement is the wiring change\'s', () => {
+    const src = readFileSync(join(SITE, 'scripts', 'db', 'v2-invariants.ts'), 'utf-8');
+    const at = src.indexOf('export function checkV2AreaDefinitions');
+    const doc = src.slice(src.lastIndexOf('/**', at), at).split('\n').map((l) => l.replace(/^\s*\/?\*+\/?\s?/, '')).join(' ').replace(/\s+/g, ' ');
+    expect(doc, 'the doc does not say where the list comes from').toContain('The caller builds `areas` from the DB\'s v2 area rows');
+    expect(doc, 'the doc does not say who asserts the list is the DB\'s').toContain('that agreement is the wiring change\'s to assert');
+  });
+});
+
 describe('the parser precondition', () => {
   /** A doc comment's text, its `*` prefixes dropped and its whitespace collapsed. */
   const prose = (comment: string): string => comment.split('\n').map((l) => l.replace(/^\s*\/?\*+\/?\s?/, '')).join(' ').replace(/\s+/g, ' ');
