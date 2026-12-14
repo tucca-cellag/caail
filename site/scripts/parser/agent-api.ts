@@ -97,7 +97,9 @@ export const STATUS = 'beta' as const;
  * is content, not shape, so rewording this moves no version.
  */
 export const VERSION_NOTE =
-  `corpusDate dates ${CORPUS_DATE_COVERS}, not ${CORPUS_DATE_EXCLUDES}. ` +
+  // The exclusion is a sentence of its own: the covered words end on "a current item", and a
+  // trailing ", not ..." would read as more of what those ids no longer name.
+  `corpusDate dates ${CORPUS_DATE_COVERS}. It does not date ${CORPUS_DATE_EXCLUDES}. ` +
   'apiVersion changes only at a redesign of the whole API. schemaVersion counts changes to the ' +
   "shape of these files, everything openapi.json's paths and components describe (with the OpenAPI " +
   'version and JSON Schema dialect they are read under), the endpoint ' +

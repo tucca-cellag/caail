@@ -2,14 +2,19 @@
  * What a corpus date dates, checked against what the corpus stamp actually hashes
  * (tucca-cellag/caail-planning#153). The stamp hashes every table in `TABLES_PK`, and each file of
  * `STAMPED_BESIDE` that exists, so the served wording has to cover each one, or say why it needs no
- * word of its own.
+ * word of its own. Each text that composes the two constants is checked too, for how it joins them.
  */
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { TABLES_PK } from '../db/lib.js';
 import { STAMPED_BESIDE } from '../db/corpus-stamp.js';
+import { VERSION_NOTE } from './agent-api.js';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
+import { corpusDateNote } from './llms-corpus-date.js';
+import { buildOpenApiDocument } from './openapi.js';
 
 /**
  * Each stamped table and the words in `CORPUS_DATE_COVERS` that cover it, or null with the reason
@@ -52,5 +57,35 @@ describe('CORPUS_DATE_COVERS', () => {
   it('names what it does not date', () => {
     expect(CORPUS_DATE_EXCLUDES).toMatch(/citation counts/);
     expect(CORPUS_DATE_EXCLUDES).toMatch(/taxonomy definitions/);
+  });
+});
+
+/** The agent API page, whose line on the corpus date names the two constants as MDX expressions. */
+const AGENT_API_PAGE = fileURLToPath(new URL('../../src/content/docs/agent-api.mdx', import.meta.url));
+
+/** Each text that says what a corpus date dates, with the constants in place as its reader sees them. */
+const COMPOSED: ReadonlyArray<readonly [string, string]> = [
+  ["index.json's versionNote", VERSION_NOTE],
+  ["openapi.json's info.description", (buildOpenApiDocument('2026-01-15', 1) as { info: { description: string } }).info.description],
+  [
+    'the agent API page',
+    readFileSync(AGENT_API_PAGE, 'utf-8')
+      .replaceAll('{CORPUS_DATE_COVERS}', CORPUS_DATE_COVERS)
+      .replaceAll('{CORPUS_DATE_EXCLUDES}', CORPUS_DATE_EXCLUDES),
+  ],
+  ["llms.txt's corpus-date line", corpusDateNote('2026-01-15', 'llms.txt')],
+];
+
+describe('the texts that compose CORPUS_DATE_COVERS and CORPUS_DATE_EXCLUDES', () => {
+  // CORPUS_DATE_COVERS ends on "the version 1 ids that no longer name a current item", so an
+  // exclusion run on after it in the same sentence (", not other served data, ...") reads as one
+  // more thing those ids no longer name. Each text ends that sentence first, as
+  // llms-corpus-date.ts does.
+  it.each(COMPOSED)('%s says what the date does not date in a sentence of its own', (_name, text) => {
+    expect(text.split(CORPUS_DATE_COVERS)).toHaveLength(2);
+    expect(text).toContain(CORPUS_DATE_EXCLUDES);
+    const after = text.slice(text.indexOf(CORPUS_DATE_COVERS) + CORPUS_DATE_COVERS.length);
+    const stop = after.indexOf('.');
+    expect(stop === -1 ? after : after.slice(0, stop)).not.toContain(CORPUS_DATE_EXCLUDES);
   });
 });

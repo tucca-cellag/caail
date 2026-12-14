@@ -504,8 +504,10 @@ export function buildOpenApiDocument(corpusDate: string, schemaVersion: number):
         'changes to the paths and components below, and to the OpenAPI version and JSON Schema ' +
         'dialect above (index.json\'s `versionNote` says exactly ' +
         'what it covers), so record it to tell a change of shape from a change of content. ' +
-        `\`x-corpus-date\`, and each file's \`corpusDate\`, dates ${CORPUS_DATE_COVERS}, ` +
-        `not ${CORPUS_DATE_EXCLUDES}. ` +
+        // The exclusion is a sentence of its own: the covered words end on "a current item", and
+        // a trailing ", not ..." would read as more of what those ids no longer name.
+        `\`x-corpus-date\`, and each file's \`corpusDate\`, dates ${CORPUS_DATE_COVERS}. ` +
+        `It does not date ${CORPUS_DATE_EXCLUDES}. ` +
         // A one-time pointer for consumers written before schema version 1, when info.version
         // carried the date: nothing else can tell them the field changed meaning.
         'Before schema version 1 (November 2026), `info.version` carried the corpus date; ' +

@@ -337,7 +337,7 @@ describe('buildAgentApi', () => {
   it('says what each version signal dates, and narrows the corpus date to the catalog entries', () => {
     const manifest = files.find((f) => f.name === 'index.json')!.body as any;
     expect(manifest.versionNote).toBe(VERSION_NOTE);
-    expect(VERSION_NOTE).toContain(`corpusDate dates ${CORPUS_DATE_COVERS}, not ${CORPUS_DATE_EXCLUDES}.`);
+    expect(VERSION_NOTE).toContain(`corpusDate dates ${CORPUS_DATE_COVERS}. It does not date ${CORPUS_DATE_EXCLUDES}.`);
     expect(VERSION_NOTE).toMatch(/info\.version is the string apiVersion\.schemaVersion, two whole numbers/);
     expect(VERSION_NOTE).toMatch(/treat any difference in it as a change of shape/);
     // No promise of order: a pull request's base can lag main, so the guard cannot make one.
@@ -349,7 +349,7 @@ describe('buildAgentApi', () => {
       expect(VERSION_NOTE, key).toContain(key);
     }
     const doc = files.find((f) => f.name === 'openapi.json')!.body as any;
-    expect(doc.info.description).toContain(`dates ${CORPUS_DATE_COVERS}, not ${CORPUS_DATE_EXCLUDES}.`);
+    expect(doc.info.description).toContain(`dates ${CORPUS_DATE_COVERS}. It does not date ${CORPUS_DATE_EXCLUDES}.`);
     expect(doc.info.description).toMatch(/<apiVersion>\.<schemaVersion>/);
     expect(doc.info.description).toMatch(/`versionNote` says exactly what it covers/);
     // Consumers written when info.version held the date are told it moved.
