@@ -21,8 +21,11 @@ five are about the path filters:
    every file it should cover. Comparing strings without checking they are
    *interpretable* leaves the dangerous direction open.
 
-2. **Every paths-bearing workflow has a predictor**, so a new workflow cannot be
-   invisible to preflight.
+2. **Every paths-bearing workflow has a predictor, and every predictor a
+   workflow list**, so a new workflow cannot be invisible to preflight, and a
+   workflow that stops carrying a list (because it now starts on every change)
+   cannot leave its old list predicting from patterns nothing pins. Fixtures
+   check the second half in both directions on every run.
 
 3. **Each workflow's `pull_request` and `push` filters agree** where it has both.
    A filter that fires on PRs but not on pushes to main is the same silent gap
@@ -225,6 +228,40 @@ def wrapper_state(stem: str) -> tuple[str, bool, bool]:
     defined = re.search(rf"^{fn}\s*\(\)", src, re.MULTILINE) is not None
     called = re.search(rf"^\s+{fn}\s+\"\$p\"", src, re.MULTILINE) is not None
     return fn, defined, called
+
+
+# A pattern list in ship-pr.sh, and a predictor wrapper. `matches_any` is the
+# matcher every wrapper calls, not a predictor of its own.
+PATHS_VAR = re.compile(r"^([A-Z][A-Z0-9_]*_PATHS)=", re.MULTILINE)
+WRAPPER_FN = re.compile(r"^(matches_\w+)\s*\(\)", re.MULTILINE)
+MATCHER_HELPERS = {"matches_any"}
+
+
+def orphan_problems(src: str, stems: set[str]) -> list[str]:
+    """Pattern lists and wrappers in a ship-pr.sh source that mirror no workflow.
+
+    `stems` are the workflows that carry a paths list. The assertion above
+    looks only from a workflow to ship-pr.sh, so a workflow that stops carrying
+    a list (because it now starts on every change) drops out of it, and its
+    old list goes on predicting from patterns nothing pins.
+    """
+    problems = []
+    lists = {var_name(stem) for stem in stems}
+    wrappers = {"matches_" + stem.replace("-", "_") for stem in stems}
+    for var in sorted({m.group(1) for m in PATHS_VAR.finditer(src)} - lists):
+        problems.append(
+            f"{var} mirrors no workflow: no workflow named for it carries a paths "
+            "list, so preflight predicts from patterns nothing pins. If that "
+            "workflow now starts on every change, delete the list, its matches_* "
+            "wrapper and its call in cmd_preflight, and have preflight say so"
+        )
+    found = {m.group(1) for m in WRAPPER_FN.finditer(src)}
+    for fn in sorted(found - wrappers - MATCHER_HELPERS):
+        problems.append(
+            f"{fn}() predicts for no workflow: no workflow named for it carries a "
+            "paths list"
+        )
+    return problems
 
 
 def report(label: str, left: list[str], right: list[str],
@@ -677,6 +714,38 @@ MERGE_FIXTURES = (
 )
 
 
+# The orphan check the same way, against two workflows that carry a list. The
+# accepted source has a list and a wrapper for each, and the shared matcher.
+GOOD_ORPHAN_SH = """\
+TEST_PATHS='site/** *.md'
+GUARDS_PATHS='.github/workflows/**'
+matches_any() { :; }
+matches_test()   { matches_any "$1" "$TEST_PATHS"; }
+matches_guards() { matches_any "$1" "$GUARDS_PATHS"; }
+"""
+ORPHAN_STEMS = {"test", "guards"}
+REJECTED_ORPHAN_SH = [
+    (
+        "a list left behind",
+        "LINT_PAPERS_PATHS='Papers.md'\n" + GOOD_ORPHAN_SH,
+        "LINT_PAPERS_PATHS mirrors no workflow",
+    ),
+    (
+        "a wrapper left behind",
+        GOOD_ORPHAN_SH + 'matches_lint_papers() { matches_any "$1" "$X"; }\n',
+        "matches_lint_papers() predicts for no workflow",
+    ),
+]
+ORPHAN_FIXTURES = (
+    (
+        "ship-pr.sh predictors",
+        lambda s: orphan_problems(s, ORPHAN_STEMS),
+        GOOD_ORPHAN_SH,
+        REJECTED_ORPHAN_SH,
+    ),
+)
+
+
 def trigger_type_problems(name: str, doc) -> list[str]:
     """What breaks assertion 8 in one parsed workflow; empty when nothing does.
 
@@ -835,6 +904,29 @@ def main() -> int:
         elif not called:
             print(f"           {fn}() exists but cmd_preflight never calls it, so the "
                   "prediction is silently absent while every set comparison passes.")
+
+    print("\n=== the orphan check accepts and rejects its own fixtures ===")
+    failures = fixture_self_test(ORPHAN_FIXTURES)
+    if failures:
+        ok = False
+        print("  [FAIL] the check below cannot be trusted:")
+        for failure in failures:
+            print(f"           {failure}")
+    else:
+        print(
+            f"  [PASS] {sum(len(f[3]) for f in ORPHAN_FIXTURES)} rejected, "
+            f"{len(ORPHAN_FIXTURES)} accepted, as expected"
+        )
+
+    print("\n=== every list and wrapper in ship-pr.sh mirrors a workflow ===")
+    problems = orphan_problems(SHIP_PR.read_text(), {Path(wf).stem for wf in filters})
+    if problems:
+        ok = False
+        print("  [FAIL] ship-pr.sh predicts from a list nothing pins")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print("  [PASS] each *_PATHS list and matches_* wrapper has a workflow list")
 
     print("\n=== each workflow's pull_request and push filters agree ===")
     for wf, evs in filters.items():
