@@ -669,7 +669,27 @@ function inventoryAnchors(): Array<{ file: string; title: string }> {
     .flatMap((m) => [...m[2]!.matchAll(/`([^`]+)`/g)].map((t) => ({ file: m[1]!, title: t[1]! })));
 }
 
+/**
+ * Spec files that test the v1 area registry itself (AREAS and areaKeyForLabel), which v2
+ * rewrites. The later change needs the fate of every test in them, not only of those that name
+ * a v1 label, so the inventory must account for each.
+ */
+const WHOLE_FILES = ['scripts/parser/areas.test.ts'];
+
+/** The title of every `it` and `test` call in `src`, unescaped as the runner shows it. */
+function testTitles(src: string): string[] {
+  return [...src.matchAll(/\b(?:it|test)\(\s*(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)]
+    .map((m) => m[2]!.replace(/\\(.)/g, '$1'));
+}
+
 describe('the spec inventory in the module header', () => {
+  it.each(WHOLE_FILES)('accounts for every test in %s, the v1 registry\'s own tests', (file) => {
+    const titles = testTitles(readFileSync(join(SITE, file), 'utf-8'));
+    expect(titles.length, `no test title read from ${file}`).toBeGreaterThan(0);
+    const named = new Set(inventoryAnchors().filter((a) => a.file === file).map((a) => a.title));
+    expect(titles.filter((title) => !named.has(title)), `tests in ${file} the inventory does not account for`).toEqual([]);
+  });
+
   it('anchors no entry by a line number, which moves with any edit to the spec', () => {
     const byLine = inventoryLines().join(' ').match(/\S+\.(?:test|spec)\.ts:\d[\d, -]*/g) ?? [];
     expect(byLine, 'entries anchored by line number').toEqual([]);

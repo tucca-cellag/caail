@@ -67,9 +67,16 @@
  *     keys equal v1's 8 keys in order -> checkAreaKeys with `ordered`.
  *   - scripts/parser/areas.test.ts, `resolves each verbatim label to its key`: areaKeyForLabel
  *     resolves six of v1's labels -> checkLabelLookup.
+ *   - scripts/parser/areas.test.ts, `returns null for the retired AI Evaluation & Benchmarking
+ *     column`: a retired column's label resolves to null -> kept as written; no function here
+ *     replaces it. Any v1 label v2 retires can join it as a further null probe.
  *   - scripts/parser/areas.test.ts, `trims surrounding whitespace before matching` and `returns
- *     null for wrong case (no case-folding)`: the trim and case rules, probed with v1 labels ->
- *     checkPinnedAreas by label.
+ *     null for wrong case (no case-folding)`: the trim rule and the no-case-folding rule, each
+ *     probed with a v1 label -> kept: each keeps its trim or case assertion, and only its probe
+ *     label moves from a v1 label to a v2 one, which checkPinnedAreas by label holds to the list.
+ *   - scripts/parser/areas.test.ts, `returns null for completely unknown labels` and `never throws
+ *     on unknown input`: unknown labels resolve to null without a throw, probed with no v1 label
+ *     -> kept as written.
  *   - scripts/parser/papers.test.ts, `has 8 areas with the exact keys in column order`: the real
  *     Papers.md has v1's 8 keys in column order -> checkAreaKeys with `ordered`.
  *   - scripts/parser/papers.test.ts, `spot-checks the Deep Learning × cell cell`: pins the area
