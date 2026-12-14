@@ -1,8 +1,16 @@
 /**
  * v2-invariants.test.ts: the v2 subject-axis invariants, each tested both ways on synthetic
  * fixtures. A valid v2 fixture passes every rule, and a copy carrying exactly one defect fails
- * exactly one rule, whose detail names the defect. No fixture reads this checkout's own tree or
- * its vocabulary: the area keys (`area-a`, `area-a/sub-1`) are invented.
+ * exactly one rule, whose detail names the defect. The invariants' own fixtures read nothing of
+ * this checkout's tree or its vocabulary: the area keys (`area-a`, `area-a/sub-1`) are invented.
+ *
+ * The exceptions are the suites that hold this module's text to the tree it describes. They read
+ * v2-invariants.ts, this file, and the spec files the inventory names:
+ *   - "the module's doc comments"
+ *   - "what checkV2AreaDefinitions leaves to its caller"
+ *   - "the parser precondition"
+ *   - "readTestTitles, the reader the inventory test uses"
+ *   - "the spec inventory in the module header"
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -1319,5 +1327,25 @@ describe('the spec inventory in the module header', () => {
     const text = inventoryLines().join('\n');
     expect(text).toContain('Snapshot taken 2026-12-14');
     expect(text).toMatch(/^ {2}grep -rnE /m);
+  });
+});
+
+describe('this file\'s header', () => {
+  it('names, as the exceptions, exactly the suites that read this checkout\'s tree', () => {
+    const own = readFileSync(fileURLToPath(import.meta.url), 'utf-8');
+    const header = own.slice(0, own.indexOf('*/'));
+    const named = [...header.matchAll(/^ \* {3}- "(.+)"$/gm)].map((m) => m[1]!);
+    // A top-level suite reads the tree when its body reads a file under SITE or this file itself.
+    const lines = own.split('\n');
+    const readers: string[] = [];
+    lines.forEach((line, i) => {
+      const title = /^describe\((['"])(.*)\1, /.exec(line)?.[2]?.replace(/\\(.)/g, '$1');
+      if (title === undefined || title === 'this file\'s header') return;
+      const close = lines.findIndex((l, j) => j > i && l === '});');
+      const body = lines.slice(i, close).join('\n');
+      if (/\bSITE\b|import\.meta\.url/.test(body)) readers.push(title);
+    });
+    expect(readers.length, 'no suite reads the tree, so this would check nothing').toBeGreaterThan(0);
+    expect(named, 'the header\'s list of suites that read the tree').toEqual(readers);
   });
 });
