@@ -179,9 +179,17 @@ describe('checkOneSubjectAxis', () => {
     expect(r.detail).toContain('"Old Category" -> topic:old-theme');
   });
 
-  it('fails naming an alias left in a TEMP table of a retired name', () => {
-    const db = v2Db();
-    db.exec("CREATE TEMP TABLE aliases (alias TEXT, topic_id TEXT); INSERT INTO temp.aliases VALUES ('Old Category', 'topic:old-theme')");
+  it('fails naming an alias left in a TEMP table of a retired name, with none in main', () => {
+    const db = v2DbLoose();
+    db.exec("DROP TABLE aliases; CREATE TEMP TABLE aliases (alias TEXT, topic_id TEXT); INSERT INTO temp.aliases VALUES ('Old Category', 'topic:old-theme')");
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
+    expect(r.detail).toContain('"Old Category" -> topic:old-theme');
+  });
+
+  it('fails naming an alias in main that an empty TEMP table of the same name hides', () => {
+    // An unqualified read resolves to the temp table first, so it would see nothing here.
+    const db = v2DbLoose();
+    db.exec("INSERT INTO main.aliases VALUES ('Old Category', 'topic:old-theme'); CREATE TEMP TABLE aliases (alias TEXT, topic_id TEXT)");
     const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
     expect(r.detail).toContain('"Old Category" -> topic:old-theme');
   });
