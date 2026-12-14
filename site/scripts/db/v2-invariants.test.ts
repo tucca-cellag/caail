@@ -1,0 +1,299 @@
+/**
+ * v2-invariants.test.ts: the v2 subject-axis invariants, each tested both ways on synthetic
+ * fixtures. A valid v2 fixture passes every rule, and a copy carrying exactly one defect fails
+ * exactly one rule, whose detail names the defect. No fixture reads this checkout's own tree or
+ * its vocabulary: the area keys (`area-a`, `area-a/sub-1`) are invented.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { CheckResult } from './check.js';
+import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
+import { openDb, type Db } from './lib.js';
+import {
+  checkOneSubjectAxis,
+  checkRetiredSubjectIds,
+  checkV2AreaDefinitions,
+  ONE_SUBJECT_AXIS_LABELS,
+  retiredSubjectIdsLabel,
+  RETIRED_SUBJECT_TABLES,
+  V2_AREA_LABELS,
+  type SubjectIdsByFamily,
+  type V1SubjectFamily,
+  type V2Area,
+} from './v2-invariants.js';
+
+/** The labels of the rules that failed, in order. */
+const failedLabels = (rs: CheckResult[]): string[] => rs.filter((r) => !r.ok).map((r) => r.label);
+
+/** Asserts every rule in `labels` reported, in that order, and passed. */
+function expectAllPass(rs: CheckResult[], labels: readonly string[]): void {
+  expect(rs.map((r) => r.label)).toEqual([...labels]);
+  expect(failedLabels(rs), rs.filter((r) => !r.ok).map((r) => `${r.label}: ${r.detail}`).join('\n')).toEqual([]);
+}
+
+/** Asserts that `label`, and no other rule, failed, and returns its result. */
+function onlyFailure(rs: CheckResult[], label: string): CheckResult {
+  expect(failedLabels(rs)).toEqual([label]);
+  return rs.find((r) => r.label === label)!;
+}
+
+/** `text` with the one occurrence of `from` replaced by `to`; throws when `from` is absent or repeated. */
+function swap(text: string, from: string, to: string): string {
+  const n = text.split(from).length - 1;
+  if (n !== 1) throw new Error(`fixture edit: expected one ${JSON.stringify(from)}, found ${n}`);
+  return text.replace(from, to);
+}
+
+// ---------------------------------------------------------------------------
+// The v2 area list every fixture uses
+// ---------------------------------------------------------------------------
+
+const AREAS: readonly V2Area[] = [
+  { key: 'area-a', label: 'Area A', page: 'AreaA', subAreas: [{ key: 'area-a/sub-1', label: 'Sub One' }] },
+  { key: 'area-b', label: 'Area B', page: 'AreaB', subAreas: [] },
+];
+
+// ---------------------------------------------------------------------------
+// 1. One subject axis
+// ---------------------------------------------------------------------------
+
+const AXIS_TABLES = ['v2_areas', 'v2_sub_areas', 'v2_item_areas'];
+const ONE_AXIS = Object.values(ONE_SUBJECT_AXIS_LABELS);
+
+/** Today's schema, its retired subject tables empty, plus a v2 axis holding one tagged item. */
+function v2Db(): Db {
+  const db = openDb();
+  db.exec(`
+    CREATE TABLE v2_areas (key TEXT PRIMARY KEY, label TEXT NOT NULL);
+    CREATE TABLE v2_sub_areas (key TEXT PRIMARY KEY, area_key TEXT NOT NULL REFERENCES v2_areas(key), label TEXT NOT NULL);
+    CREATE TABLE v2_item_areas (item_id TEXT NOT NULL REFERENCES items(id), area_key TEXT NOT NULL, PRIMARY KEY (item_id, area_key));
+  `);
+  db.prepare('INSERT INTO v2_areas(key,label) VALUES(?,?)').run('area-a', 'Area A');
+  db.prepare('INSERT INTO v2_sub_areas(key,area_key,label) VALUES(?,?,?)').run('area-a/sub-1', 'area-a', 'Sub One');
+  db.prepare('INSERT INTO items(id,type,slug) VALUES(?,?,?)').run('paper:1', 'paper', '1');
+  db.prepare('INSERT INTO v2_item_areas(item_id,area_key) VALUES(?,?)').run('paper:1', 'area-a');
+  return db;
+}
+
+/** `v2Db()` with foreign keys off, so one retired row can be added with nothing else beside it. */
+function v2DbLoose(): Db {
+  const db = v2Db();
+  db.exec('PRAGMA foreign_keys = OFF');
+  return db;
+}
+
+describe('checkOneSubjectAxis', () => {
+  it('passes on a DB holding only the v2 axis, the retired subject tables empty', () => {
+    expectAllPass(checkOneSubjectAxis(v2Db(), AXIS_TABLES), ONE_AXIS);
+  });
+
+  it('passes on a DB whose retired subject tables are gone altogether', () => {
+    const db = v2Db();
+    for (const t of ['item_topics', 'aliases', 'topics']) db.exec(`DROP TABLE ${t}`);
+    expectAllPass(checkOneSubjectAxis(db, AXIS_TABLES), ONE_AXIS);
+  });
+
+  it('fails naming a subject theme left in topics', () => {
+    const db = v2DbLoose();
+    db.prepare("INSERT INTO topics(item_id,slug,label,tier,theme_slug,area_key) VALUES('topic:old-theme','old-theme','Old Theme','theme',NULL,NULL)").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.themes);
+    expect(r.detail).toContain('old-theme');
+  });
+
+  it('fails naming a fine tag left in topics', () => {
+    const db = v2DbLoose();
+    db.prepare("INSERT INTO topics(item_id,slug,label,tier,theme_slug,area_key) VALUES('topic:old-tag','old-tag','Old Tag','tag','old-theme',NULL)").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.tags);
+    expect(r.detail).toContain('old-tag');
+  });
+
+  it('fails naming an item-topic link left in item_topics', () => {
+    const db = v2DbLoose();
+    db.prepare("INSERT INTO item_topics(item_id,topic_id) VALUES('paper:1','topic:old-theme')").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.links);
+    expect(r.detail).toContain('paper:1');
+    expect(r.detail).toContain('topic:old-theme');
+  });
+
+  it('fails naming an alias left in aliases', () => {
+    const db = v2DbLoose();
+    db.prepare("INSERT INTO aliases(alias,topic_id) VALUES('Old Category','topic:old-theme')").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
+    expect(r.detail).toContain('Old Category');
+  });
+
+  it('fails naming a topic id left in the item registry', () => {
+    const db = v2Db();
+    db.prepare("INSERT INTO items(id,type,slug) VALUES('topic:old-theme','topic','old-theme')").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.registry);
+    expect(r.detail).toContain('topic:old-theme');
+  });
+
+  it('fails naming a v2 axis table the DB does not hold', () => {
+    const r = onlyFailure(checkOneSubjectAxis(v2Db(), [...AXIS_TABLES, 'v2_missing']), ONE_SUBJECT_AXIS_LABELS.tables);
+    expect(r.detail).toContain('v2_missing');
+  });
+
+  it.each(RETIRED_SUBJECT_TABLES)('fails when the v2 axis is said to include the retired table %s', (table) => {
+    const r = onlyFailure(checkOneSubjectAxis(v2Db(), [...AXIS_TABLES, table]), ONE_SUBJECT_AXIS_LABELS.tables);
+    expect(r.detail).toContain(table);
+  });
+
+  it('fails when no v2 axis table is named, rather than passing on nothing', () => {
+    const r = onlyFailure(checkOneSubjectAxis(v2Db(), []), ONE_SUBJECT_AXIS_LABELS.tables);
+    expect(r.detail).toMatch(/no v2 axis table/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. Every area has a definition and a page
+// ---------------------------------------------------------------------------
+
+const AREA_RULES = Object.values(V2_AREA_LABELS);
+
+const AREA_A_PROSE = 'Area A covers the first fixture subject.\n\n';
+const SUB_ONE = '#### Sub One\n\nSub One covers part of Area A.\n\n';
+const AREA_B = '### Area B\n\nArea B covers the second fixture subject.\n\n';
+const METHODS = '## AI/ML methods (rows)\n\n### Method M\n\nMethod M is a fixture method.\n';
+
+const TAXONOMY =
+  '# Taxonomy fixture\n\n' +
+  '## Research areas (columns)\n\nThe areas preamble.\n\n' +
+  `### Area A\n\n${AREA_A_PROSE}${SUB_ONE}${AREA_B}` +
+  METHODS;
+
+/** A fixture repo root: Taxonomy.md (none when `taxonomy` is null) and a ResearchAreas page per name. */
+function tree(opts: { taxonomy?: string | null; pages?: readonly string[] } = {}): string {
+  const root = mkdtempSync(join(tmpdir(), 'caail-v2-areas-'));
+  if (opts.taxonomy !== null) writeFileSync(join(root, 'Taxonomy.md'), opts.taxonomy ?? TAXONOMY);
+  mkdirSync(join(root, 'ResearchAreas'));
+  for (const p of opts.pages ?? ['AreaA', 'AreaB']) writeFileSync(join(root, 'ResearchAreas', `${p}.md`), `# ${p}\n`);
+  return root;
+}
+
+describe('checkV2AreaDefinitions', () => {
+  it('passes on a fixture tree where every area and sub-area is defined and every area has its page', () => {
+    expectAllPass(checkV2AreaDefinitions(AREAS, tree()), AREA_RULES);
+  });
+
+  it('fails naming an area with no definition heading', () => {
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, '') });
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.areaDefined);
+    expect(r.detail).toContain('area-b');
+    expect(r.detail).toContain('### Area B');
+  });
+
+  it('fails naming an area whose heading carries no prose of its own, only its sub-area\'s', () => {
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_A_PROSE, '') });
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.areaDefined);
+    expect(r.detail).toContain('area-a');
+    expect(r.detail).not.toContain('area-b');
+  });
+
+  it('fails naming an area defined only under another section of Taxonomy.md', () => {
+    const moved = swap(swap(TAXONOMY, AREA_B, ''), METHODS, `${METHODS}\n${AREA_B}`);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: moved })), V2_AREA_LABELS.areaDefined);
+    expect(r.detail).toContain('area-b');
+  });
+
+  it('fails naming a sub-area with no definition heading', () => {
+    const root = tree({ taxonomy: swap(TAXONOMY, SUB_ONE, '') });
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.subAreaDefined);
+    expect(r.detail).toContain('area-a/sub-1');
+    expect(r.detail).toContain('#### Sub One');
+  });
+
+  it('fails naming a sub-area defined under an area that is not its own', () => {
+    const moved = swap(swap(TAXONOMY, SUB_ONE, ''), AREA_B, `${AREA_B}${SUB_ONE}`);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: moved })), V2_AREA_LABELS.subAreaDefined);
+    expect(r.detail).toContain('area-a/sub-1');
+    expect(r.detail).toContain('### Area A');
+  });
+
+  it('fails naming an area whose page is not on disk', () => {
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ pages: ['AreaA'] })), V2_AREA_LABELS.page);
+    expect(r.detail).toContain('area-b');
+    expect(r.detail).toContain('ResearchAreas/AreaB.md');
+  });
+
+  it('fails naming a page two areas share', () => {
+    const shared = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: 'AreaA' } : a));
+    const r = onlyFailure(checkV2AreaDefinitions(shared, tree()), V2_AREA_LABELS.pageShared);
+    expect(r.detail).toContain('AreaA');
+  });
+
+  it('fails naming a heading written twice', () => {
+    const twice = swap(TAXONOMY, AREA_B, `${AREA_B}${AREA_B}`);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: twice })), V2_AREA_LABELS.once);
+    expect(r.detail).toContain('### Area B');
+  });
+
+  it('fails when the area list is empty, rather than passing on nothing', () => {
+    const r = onlyFailure(checkV2AreaDefinitions([], tree()), V2_AREA_LABELS.listed);
+    expect(r.detail).toMatch(/no area/);
+  });
+
+  it('fails the two definition rules, naming the file, when Taxonomy.md is absent, and still checks the pages', () => {
+    const rs = checkV2AreaDefinitions(AREAS, tree({ taxonomy: null }));
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.areaDefined, V2_AREA_LABELS.subAreaDefined]);
+    for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toContain('Taxonomy.md not found');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Every retired subject id is in the retirement map
+// ---------------------------------------------------------------------------
+
+const sets = (o: Record<V1SubjectFamily, string[]>): SubjectIdsByFamily =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Set(v)])) as SubjectIdsByFamily;
+
+/** v1 ids per family, each either carried by v2 or mapped, never both. */
+const SUBJECT_IDS = {
+  v1: { 'topic slug': ['t-1', 't-2'], 'area key': ['a-1', 'a-2'], alias: ['Al One', 'Al Two'], 'method label': ['M One', 'M Two'] },
+  carried: { 'topic slug': [], 'area key': ['a-1'], alias: [], 'method label': ['M One'] },
+  mapped: { 'topic slug': ['t-1', 't-2'], 'area key': ['a-2'], alias: ['Al One', 'Al Two'], 'method label': ['M Two'] },
+} satisfies Record<'v1' | 'carried' | 'mapped', Record<V1SubjectFamily, string[]>>;
+
+/** The fixture with `edit` applied to one family's lists, the others untouched. */
+function subjectIds(family: V1SubjectFamily, edit: (f: { v1: string[]; carried: string[]; mapped: string[] }) => void) {
+  const copy = structuredClone(SUBJECT_IDS);
+  const lists = { v1: copy.v1[family], carried: copy.carried[family], mapped: copy.mapped[family] };
+  edit(lists);
+  copy.v1[family] = lists.v1;
+  copy.carried[family] = lists.carried;
+  copy.mapped[family] = lists.mapped;
+  return { v1: sets(copy.v1), carried: sets(copy.carried), mapped: sets(copy.mapped) };
+}
+
+describe('checkRetiredSubjectIds', () => {
+  const labels = V1_UNCHECKED_FAMILIES.map(retiredSubjectIdsLabel);
+
+  it('passes when every v1 subject id is carried by v2 or mapped, and none is both', () => {
+    const ids = { v1: sets(SUBJECT_IDS.v1), carried: sets(SUBJECT_IDS.carried), mapped: sets(SUBJECT_IDS.mapped) };
+    expectAllPass(checkRetiredSubjectIds(ids), labels);
+  });
+
+  describe.each(V1_UNCHECKED_FAMILIES)('the %s family', (family) => {
+    const label = retiredSubjectIdsLabel(family);
+
+    it('fails naming a v1 id that is neither carried nor mapped', () => {
+      const r = onlyFailure(checkRetiredSubjectIds(subjectIds(family, (f) => { f.v1.push('dropped-id'); })), label);
+      expect(r.detail).toContain('dropped-id');
+    });
+
+    it('fails naming an id that is both carried and mapped', () => {
+      const ids = subjectIds(family, (f) => { f.carried.push(f.mapped[0]!); });
+      const r = onlyFailure(checkRetiredSubjectIds(ids), label);
+      expect(r.detail).toContain(SUBJECT_IDS.mapped[family][0]!);
+    });
+
+    it('fails when no v1 id is given, rather than passing on nothing', () => {
+      const r = onlyFailure(checkRetiredSubjectIds(subjectIds(family, (f) => { f.v1 = []; })), label);
+      expect(r.detail).toMatch(/no v1 .* id was given/);
+    });
+  });
+});
