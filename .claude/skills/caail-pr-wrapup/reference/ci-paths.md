@@ -45,72 +45,83 @@ changes the required check by hand.
 
 ## What runs when
 
-**The workflows are the source of truth; the table below is a snapshot** (taken 2026-11-14) kept only
+**The workflows are the source of truth; the table below is a snapshot** (taken 2026-12-14) kept only
 so step 4/6 expectations are legible without opening four YAML files. `preflight` computes its answer from the
-`LINT_PAPERS_PATHS` / `TEST_PATHS` / `DOCS_PATHS` / `GUARDS_PATHS` lists in `ship-pr.sh`, which mirror the
-YAML rather than being read from it. **Each is named for its workflow file** (`<stem uppercased, - to _>_PATHS`), and so is
-its `matches_<stem>` wrapper — that coupling is what lets the check derive what to look for instead of
-carrying its own list of workflows.
+`TEST_PATHS` / `DOCS_PATHS` / `GUARDS_PATHS` lists in `ship-pr.sh`, which mirror the YAML rather than
+being read from it, and states outright that the two required checks run on every pull request. **Each
+list is named for its workflow file** (`<stem uppercased, - to _>_PATHS`), and so is its `matches_<stem>`
+wrapper: that coupling is what lets the check derive what to look for instead of carrying its own list of
+workflows. `lint-papers.yml` starts on every change and carries no list, so it has neither.
+`TEST_PATHS` mirrors `test.yml`'s `SUITE_PATHS`, which decides whether the suites run on a pull request,
+so it predicts the suites, not whether `test.yml` starts.
 
-**Those lists are asserted against the YAML** by `check-ci-paths.py`, running in `guards.yml`. It also
-checks that every pattern is a form `path_matches` can evaluate, that `pull_request` and `push` filters
-agree **on the three workflows that have both** (`docs.yml` is push-only and exempt), and that canonical
-content reaches both `test.yml` and `docs.yml`. So the predictors can no longer drift unnoticed, which
-they did three times. Three more checks ride along that are not about paths. One is about watches: every
-`gh` watch in `ship-pr.sh` goes through its `gh_watch` wrapper, held to a floor between refreshes, and
-this skill's Markdown names no `gh` watch in its code at all, pointing at `ship-pr.sh watch-run` instead.
-So a watch written into a reference page's code turns `guards.yml` red (the script's docstring says
-why). The second keeps `--delete-branch` out of `ship-pr.sh` (`gotchas.md` says why). It parses nothing:
-any line holding `--delete-branch` fails, and so does any line naming both `gh` and `merge` that holds a
+**Those lists are asserted against the YAML** by `check-ci-paths.py`, running in `guards.yml`, and the
+other way too: a list or wrapper in `ship-pr.sh` whose workflow carries no list fails, so one cannot
+outlive its workflow's filter. It also checks that every pattern is a form `path_matches` can evaluate,
+that every list a workflow carries agrees (`guards.yml`'s `pull_request` and `push` filters, and
+`test.yml`'s push filter and `SUITE_PATHS`; `docs.yml` has one), and that canonical content reaches both
+`test.yml` and `docs.yml`. So the predictors can no longer drift unnoticed, which they did three times.
+It runs `test.yml`'s change-detection and gate scripts under bash against fixtures, with `ship-pr.sh`'s
+`matches_any` on the same cases, and it checks the required-checks table at the top of this page against
+the workflows. Three more checks ride along that are not about paths. One is about watches: every `gh`
+watch in `ship-pr.sh` goes through its `gh_watch` wrapper, held to a floor between refreshes, and this
+skill's Markdown names no `gh` watch in its code at all, pointing at `ship-pr.sh watch-run` instead. So a
+watch written into a reference page's code turns `guards.yml` red (the script's docstring says why). The
+second keeps `--delete-branch` out of `ship-pr.sh` (`gotchas.md` says why). It parses nothing: any line
+holding `--delete-branch` fails, and so does any line naming both `gh` and `merge` that holds a
 short-flag word with a `d` in it, such as `-d` or `-md`. It errs red on purpose, so a false alarm is
 fixed by putting the other command on its own line or rewording; a flag passed through an expansion such
-as `"$@"`, or `gh` spelled through a variable, still gets past it.
-The third fails if a workflow's `pull_request` trigger lists `types:`, since the gotchas row *Marking a
-PR ready runs no CI* rests on none doing so.
-**This prose table has no such guard** — if it disagrees with the YAML, the YAML
-wins and the table is the bug.
+as `"$@"`, or `gh` spelled through a variable, still gets past it. The third fails unless `test.yml`, and
+only `test.yml`, lists `types:` under a pull request trigger, with GitHub's three defaults and
+`ready_for_review`, since the gotchas row *Marking a PR ready runs only `test.yml`* rests on that.
+**This prose table has no such guard**: if it disagrees with the YAML, the YAML wins and the table is the
+bug.
 
 | Workflow | Trigger | Paths (snapshot) |
 | --- | --- | --- |
-| `lint-papers.yml` (matrix ↔ ref lint + `db:check`/`db:verify` + sync guards) | **pull_request** + push to main | `Papers.md`, `Software.md`, `Databases.md`, `FieldReports.md`, `OtherResources.md`, `Datasets/**`, `CONTRIBUTING.md`, `CLAUDE.md`, `Taxonomy.md`, `site/scripts/parser/**`, `site/scripts/db/**`, `site/db/**`, `site/src/content/site-config.ts`, `site/public/api/**`, `site/public/setup.md`, `site/public/llms.txt`, `plugin/skills/**`, `skills/**`, `.claude/skills/matrix-classification-audit/**`, `.claude/skills/zotero-collection-scope/**`, `.claude/skills/papers-dataset-audit/**`, `plugin-contribute/**`, `.github/ISSUE_TEMPLATE/**`, `site/package.json` |
-| `test.yml` (Worker config + vitest + Playwright/axe) | **pull_request** + push to main | `site/**`, `workers/**`, root `*.md`, `ResearchAreas/**`, `Methods/**`, `Datasets/**`, `Primers/**`, `.claude/hooks/**`, `.claude/settings.json`, the four `.claude/skills/matrix-classification-audit/` files in `TEST_PATHS` (`README.md`, `docling_sections.py`, `docling_sections.test.py`, `extract_matrix_corpus.py`), `.github/ISSUE_TEMPLATE/**`, `.github/workflows/test.yml`, `CITATION.cff`, `plugin-contribute/**`, `plugin/**`, `.claude-plugin/**`, `.gitignore`, `.worktreeinclude`, `.gitattributes`, `.env.example` |
+| `lint-papers.yml` (matrix ↔ ref lint + `db:check`/`db:verify` + sync guards; its job is the required check `Catalog lint`) | **every pull_request** + every push to main | none: it starts on every change |
+| `test.yml` (a changes job, then Worker config + vitest + Playwright/axe, then the required check `Test gate`) | **every pull_request** (opened, synchronize, reopened, ready_for_review) + push to main | On a pull request the suites run only when the change touches one of these, and on a push to main they are its `paths:` filter: `site/**`, `workers/**`, root `*.md`, `LICENSE`, `ResearchAreas/**`, `Datasets/**`, `Primers/**`, `Methods/**`, `.claude/hooks/**`, `.claude/settings.json`, four `.claude/skills/matrix-classification-audit/` files (`README.md`, `docling_sections.py`, `docling_sections.test.py`, `extract_matrix_corpus.py`), `.claude/skills/caail-db-authoring/SKILL.md`, `.claude/skills/zotero-to-caail-sync/SKILL.md`, `.github/workflows/lint-papers.yml`, `.github/workflows/test.yml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/**`, `plugin-contribute/**`, `plugin/**`, `.claude-plugin/**`, `.gitignore`, `.worktreeinclude`, `.gitattributes`, `.env.example`. On a draft the suites skip and `Test gate` fails until the draft is marked ready |
 | `guards.yml` (publish-provenance hook + CI-paths consistency) | **pull_request** + push to main | `.claude/hooks/**`, `.claude/scripts/lib/**`, `.claude/settings.json`, `.claude/skills/caail-pr-wrapup/**`, `.github/workflows/**` |
 | `docs.yml` (build + Lighthouse + deploy) | **push to `main` only** | `site/**`, root `*.md`, `ResearchAreas/**`, `Methods/**`, `Datasets/**`, `Primers/**`, `.github/ISSUE_TEMPLATE/**` |
 
-Consequences: `test.yml` runs on almost any `site/**` or root-`*.md` PR, so most PRs have at least the
-`test` check. A change confined to `.claude/` **rules or agents** still has no PR checks, and that is
-correct because there is nothing to run. **Skills split both ways**, so do not generalise
-either direction: `skills/**`, `plugin/skills/**`, `.claude/skills/matrix-classification-audit/**`,
-`.claude/skills/zotero-collection-scope/**` and `.claude/skills/papers-dataset-audit/**` are in
-`lint-papers.yml` and `.claude/skills/caail-pr-wrapup/**` is in `guards.yml`, while the other two
-`.claude/skills/*` directories (`caail-db-authoring`, `zotero-to-caail-sync`) are in no filter and
-genuinely run nothing. `plugin-contribute/**` is in **both**
-`lint-papers.yml` and `test.yml`, because `contribute-form.test.ts` reads its `SKILL.md` as input and
-`pnpm parse` aborts when that skill and the issue templates disagree. `plugin/**` and `.claude-plugin/**`
-are in `test.yml` too, because `plugin-counts.test.ts` and `site-config.test.ts` read the plugin
-manifests and `plugin/skills/caail/SKILL.md`.
+Consequences: **every pull request runs at least the two required checks**, `Catalog lint` and `Test
+gate`. What varies is whether `test.yml`'s suites run, whether `guards.yml` runs, and whether `docs.yml`
+deploys after the merge. Most `site/**` and root-`*.md` pull requests run the suites. **Skills split
+several ways**, so do not generalise in any direction. Every skill runs `Catalog lint`, which runs the
+Python tests that read `.claude/skills/matrix-classification-audit/`,
+`.claude/skills/zotero-collection-scope/` and `.claude/skills/papers-dataset-audit/`, and whose sync
+guard regenerates `site/public/setup.md` from `skills/**`. The suites also run for `plugin/**` and `plugin-contribute/**` whole, for the `SKILL.md` of
+`caail-db-authoring` and of `zotero-to-caail-sync`, and for the four `matrix-classification-audit` files
+in `TEST_PATHS`, because vitest tests read them: `contribute-form.test.ts` reads the contribute skill's
+`SKILL.md`, `plugin-counts.test.ts` and `site-config.test.ts` read the plugin manifests and
+`plugin/skills/caail/SKILL.md`, and `add-item.test.ts` reads both of those `SKILL.md` files
+(`hook.test.ts` the first).
+`.claude/skills/caail-pr-wrapup/**` runs `guards.yml`.
 
-**The check-free list, which lives here and nowhere else** (`SKILL.md` step 4 points at it rather
-than restating it, because the enumeration has already been wrong in both directions once each):
-`.claude/` rules and agents, the two unfiltered `.claude/skills/*` directories named above, and
-`.zenodo.json`. `LICENSE` is not check-free: `tufts-statements.test.ts` reads its copyright holder,
-so it is in `test.yml`'s two path filters. None of the three plugin manifests is check-free: `plugin/**`,
-`plugin-contribute/**` and `.claude-plugin/**` are filtered whole in `test.yml`, so everything under
-them runs checks (`site-config.test.ts` reads all three manifests, and `plugin-counts.test.ts` reads
-`plugin/.claude-plugin/plugin.json`).
-**`.gitignore` is NOT check-free**, and was listed here as though it were. It and
-`.worktreeinclude` (which this list never claimed) are both in `test.yml`'s two path filters and
-in `ship-pr.sh`'s `TEST_PATHS`, so a `.gitignore`-only PR runs the full vitest and Playwright
-suites. They earn that: `site/scripts/private-paths.test.ts` and `canonical-files.test.ts` both
-assert against them and would otherwise be unreachable from CI on the one edit most likely to
-break them. One entry is deliberately absent from that list rather than dormant in it: `docs/**` is still genuinely check-free, and is omitted only because the
-directory no longer exists; recreate it and this list needs the entry back. On what `preflight` reads, see the lede above; on how current it
-is, the paragraph after it, on `check-ci-paths.py`. Neither is restated here. When a check you expected is missing, open the workflow. `.claude/hooks/**` and
-`.claude/settings.json` trigger **both** `test.yml` and `guards.yml`, because the two hooks are tested
-in different places (`check-public-publish.test.py` in `guards.yml`, `block-generated-edits.py` via
-`site/scripts/db/hook.test.ts` in the vitest suite). Editing this skill or **any** workflow triggers
-`guards.yml` alone — deliberately, so a prose tweak here does not spend an Astro build, a Playwright
-browser install and the axe suite.
+**The list of paths that run the two required checks and nothing else lives here and nowhere else**
+(`SKILL.md` step 4 points at it rather than restating it, because the enumeration has already been wrong
+in both directions once each): `.claude/` rules and agents; under `.claude/skills/`, everything in
+`matrix-classification-audit`, `papers-dataset-audit`, `zotero-collection-scope` and
+`zotero-to-caail-sync` but the files named above; `skills/**`; and `.zenodo.json`. `LICENSE` is not on
+it: `tufts-statements.test.ts` reads its copyright holder, so it is in `test.yml`'s suite list. None of
+the three plugin manifests is on it: `plugin/**`, `plugin-contribute/**` and `.claude-plugin/**` are in
+that list whole, so everything under them runs the suites (`site-config.test.ts` reads all three
+manifests, and `plugin-counts.test.ts` reads `plugin/.claude-plugin/plugin.json`). **`.gitignore` is not
+on it either**, and was once listed as though it were. It and `.worktreeinclude` are both in `test.yml`'s
+suite list and in `ship-pr.sh`'s `TEST_PATHS`, so a `.gitignore`-only PR runs the full vitest and
+Playwright suites. They earn that: `site/scripts/private-paths.test.ts` and `canonical-files.test.ts` both
+assert against them and would otherwise be unreachable from CI on the one edit most likely to break
+them. One entry is deliberately absent from the list rather than dormant in it: `docs/**` would run only
+the two required checks, and is omitted only because the directory no longer exists; recreate it and this
+list needs the entry back. On what `preflight` reads, see the lede above; on how current it is, the
+paragraph after it, on `check-ci-paths.py`. Neither is restated here. When a check you expected is
+missing, open the workflow. `.claude/hooks/**` and `.claude/settings.json` run **both** `test.yml`'s suites
+and `guards.yml`, because the two hooks are tested in different places (`check-public-publish.test.py`
+in `guards.yml`, `block-generated-edits.py` via `site/scripts/db/hook.test.ts` in the vitest suite).
+Editing this skill, or a workflow other than `test.yml` and `lint-papers.yml`, runs `guards.yml` and the
+two required checks and not the suites, deliberately, so a prose tweak here does not spend an Astro
+build, a Playwright browser install and the axe suite. `test.yml` and `lint-papers.yml` are in the suite
+list because vitest tests read them.
 
 **Two paths gaps were fixed on 2026-08-12 and the class is worth remembering**, since `'*.md'` is
 ROOT-ONLY in GitHub Actions and every nested canonical directory has to be named: `Taxonomy.md` was in

@@ -43,10 +43,10 @@ import { fileURLToPath } from 'node:url';
  *      export come from one deposited record, so they cannot disagree with each
  *      other. It can only disagree with this repo.
  *
- *      READ THE REACH OF THIS ONE NARROWLY. `.zenodo.json` is in no workflow's
- *      `paths:` filter, so a PR editing ONLY that file runs nothing and this check
- *      does not fire on it. What it does catch is the realistic retitle, which
- *      starts at `CITATION.cff` and therefore does trigger `test.yml`. Closing the
+ *      READ THE REACH OF THIS ONE NARROWLY. `.zenodo.json` is in none of the
+ *      paths `test.yml` runs its suites on, so a PR editing ONLY that file runs no
+ *      suite and this check does not fire on it. What it does catch is the realistic
+ *      retitle, which starts at `CITATION.cff` and therefore does run them. Closing the
  *      remaining case means adding the path, which buys a full build and browser
  *      install for one JSON read; that trade is tucca-cellag/caail-planning#266 and the decision is
  *      tucca-cellag/caail-planning#269.

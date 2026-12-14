@@ -45,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { RefusalError } from '../db/lib.js';
 import { buildOpenApiDocument } from './openapi.js';
 
-/** The committed stamp: beside this module, in the parser directory `lint-papers.yml` watches. */
+/** The committed stamp, beside this module. */
 export const SCHEMA_STAMP_PATH = join(dirname(fileURLToPath(import.meta.url)), 'api-schema-stamp.json');
 
 /** The command that re-stamps the shape, named by every refusal. */

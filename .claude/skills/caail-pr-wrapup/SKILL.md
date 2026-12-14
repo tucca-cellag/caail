@@ -88,8 +88,9 @@ Run the helper from the repo (worktree) root: `bash .claude/skills/caail-pr-wrap
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh preflight
 ```
 This confirms the branch/tree/auth, lists the changed paths, and predicts (from `ship-pr.sh`'s mirrored
-lists, not the YAML: see step 4) **which of `lint-papers`, `test` and `guards` will run on the PR** and **whether `docs.yml`
-will deploy on merge**, plus the routes worth verifying live. It tells you what to expect in steps 4
+lists, not the YAML: see step 4) **whether `test.yml`'s suites and `guards` will run on the PR** (the two
+required checks, `Catalog lint` and `Test gate`, run on every PR) and **whether `docs.yml` will deploy on
+merge**, plus the routes worth verifying live. It tells you what to expect in steps 4
 and 6. The changed-path list it prints is also what step 1 reads to pick a risky PR's floor on rounds. Then re-run
 the local gate (above) if you haven't this session.
 
@@ -170,27 +171,28 @@ bash .claude/skills/caail-pr-wrapup/ship-pr.sh open-pr "<title>" /tmp/pr-body.md
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh watch-checks <pr>
 ```
-Per `reference/ci-paths.md`, `lint-papers` runs only when the diff touches content/parser paths, and the
-deploy is **post-merge**, so not every PR has every check. A PR with **no checks at all** is now a
-narrow case: `guards.yml` fires on `.claude/hooks/**`, `.claude/settings.json`, this skill, and **any**
-`.github/workflows/**` edit. **The check-free paths are enumerated once, in `reference/ci-paths.md`, and deliberately not repeated
-here.** That list has already been wrong in both directions once each, so a second copy in this file is
-the exact hand-typed-fact-beside-another defect the enumeration keeps causing. `preflight` computes its answer from the
-`*_PATHS` lists in `ship-pr.sh`, **not from the YAML**, and `check-ci-paths.py` is the only thing that
-pins those lists to the YAML. It runs in `guards.yml`, and both files that can desync the
-lists, `ship-pr.sh` and the workflows, are inside that trigger set on `pull_request` and `push`. **That is
-narrower than it sounds and is not a guarantee.** `check-ci-paths.py` builds its workflow set from the
-files that *have* a `paths:` block, so a PR deleting one drops that workflow out of the comparison, prints
-ALL PASS, leaves its `*_PATHS` list untouched, and merges green while `preflight` goes on predicting "no
-job" for a job that now runs on everything. Nothing asserts the reverse direction, and nothing asserts that
-`guards.yml`'s own filter still covers both sides. So drift can also predate the guard or land through a
-red or bypassed merge, and `preflight` states its consequence just as confidently either way.
-When a check you expected is missing, open the workflow rather than trusting either the list above or
-`preflight`.
+Per `reference/ci-paths.md`, every PR runs the two checks main requires, `Catalog lint` and `Test
+gate`. `test.yml`'s suites and `guards.yml` run only when the diff touches their paths, and the deploy is
+**post-merge**, so not every PR has every check. On a draft `Test gate` is red until the PR is marked
+ready, and `ship-pr.sh open-pr` opens a ready one. **The paths that run the two required checks and
+nothing else are enumerated once, in `reference/ci-paths.md`, and deliberately not repeated here.** That
+list has already been wrong in both directions once each, so a second copy in this file is the exact
+hand-typed-fact-beside-another defect the enumeration keeps causing. `preflight` computes its answer from
+the `*_PATHS` lists in `ship-pr.sh`, **not from the YAML**, and `check-ci-paths.py` is the only thing that
+pins those lists to the YAML. It runs in `guards.yml`, and both files that can desync the lists,
+`ship-pr.sh` and the workflows, are inside that trigger set on `pull_request` and `push`. **That is
+narrower than it sounds and is not a guarantee.** `guards.yml` is not a required check, so a PR can merge
+with it red. A workflow that stops carrying a list now fails the check while its `*_PATHS` list or wrapper
+stays behind, but nothing asserts that `guards.yml`'s own filter still covers both sides. So drift can
+also predate the guard or land through a red or bypassed merge, and `preflight` states its consequence
+just as confidently either way. When a check you expected is missing, open the workflow rather than
+trusting either the list above or `preflight`.
 
-The helper reports "no checks reported" and proceeds when that is genuinely the case. **If you expected
-a guard to run and it did not, and the diff is not in that list, treat it as a paths-filter gap rather
-than expected quiet**: that is the exact failure `reference/ci-paths.md` documents twice over.
+The helper stops with an error when a PR reports **no checks at all**: every PR starts
+`lint-papers.yml`, so its runs have not registered yet (run `watch-checks` again in a minute), or GitHub
+started none, as it does for a PR that conflicts with its base. **If you expected the suites or a guard
+to run and they did not, and the diff is not in that list, treat it as a paths gap rather than expected
+quiet**: that is the exact failure `reference/ci-paths.md` documents twice over.
 
 If a check **fails**, stop — surface it and fix the branch; do not merge red.
 
@@ -433,7 +435,7 @@ One level deep, read when the step that names them says to:
 - [`reference/review-phase.md`](reference/review-phase.md): step 1 in full: which PRs get rounds, the
   floor, verifying a finding, the definitions, the round record and the batch's findings list, the stop
   rule, the re-gate matrix, and the evidence for multiple rounds.
-- [`reference/ci-paths.md`](reference/ci-paths.md): which workflow fires on which paths, for steps 4 and 6.
+- [`reference/ci-paths.md`](reference/ci-paths.md): the checks `main` requires, and which workflow runs on which paths, for steps 4 and 6.
 - [`reference/gotchas.md`](reference/gotchas.md): symptom to meaning, read when something looks wrong.
 - [`reference/ship-pr-reference.md`](reference/ship-pr-reference.md): the subcommand table and what is
   actually enforced in code.

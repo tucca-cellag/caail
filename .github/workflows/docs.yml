@@ -27,9 +27,9 @@ on:
       #
       # `pnpm build` does hard-depend on it: generateData calls verifyContributeForms() first,
       # so drift between the skill and the issue templates fails the build. But adding a trigger
-      # here would buy no verification, only a deploy: lint-papers.yml and test.yml both filter
-      # on that path, on pull_request AND on push to main, so drift is caught at the moment it
-      # lands and attributed to the diff that caused it. Nothing under plugin-contribute/ is
+      # here would buy no verification, only a deploy: lint-papers.yml runs on every pull
+      # request and every push to main, and test.yml runs its suites on that path on both, so
+      # drift is caught at the moment it lands and attributed to the diff that caused it. Nothing under plugin-contribute/ is
       # published to the site, so a trigger would spend a full build, a Lighthouse run and a
       # Pages deploy to ship a byte-identical site.
       #

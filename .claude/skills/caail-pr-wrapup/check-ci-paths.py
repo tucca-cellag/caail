@@ -252,7 +252,7 @@ REQUIRED_ROW = re.compile(
 
 
 def var_name(stem: str) -> str:
-    """lint-papers -> LINT_PAPERS_PATHS."""
+    """docs -> DOCS_PATHS, lint-papers -> LINT_PAPERS_PATHS."""
     return stem.upper().replace("-", "_") + "_PATHS"
 
 

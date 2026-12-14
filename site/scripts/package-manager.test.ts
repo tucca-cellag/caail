@@ -16,10 +16,10 @@
  * it looks for a root `package.json`, finds none, and installs a floating 9.x
  * without a word. `pinProblems` catches that, and what the action cannot see at
  * all: a range in the field, a `devEngines.packageManager` it would read first,
- * two packages on different pnpms. It runs wherever `test.yml` runs, which is
- * not on a workflow-only edit, deliberately (`guards.yml` records why workflow
- * paths do not buy a full build), so a workflow-only PR is first checked by the
- * next PR that runs the suite. That gap is tucca-cellag/caail-planning#666.
+ * two packages on different pnpms. It runs wherever `test.yml`'s suites run,
+ * which is not on an edit to most workflows, deliberately (`guards.yml` records
+ * why workflow paths do not buy a full build), so such a PR is first checked by
+ * the next PR that runs the suite. That gap is tucca-cellag/caail-planning#666.
  *
  * WHAT IT DOES NOT READ. Manifests and `pnpm/action-setup` steps only, never
  * shell. A `run:` step that fetches a pnpm of its own, or a local composite
