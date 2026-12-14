@@ -190,6 +190,27 @@ function hasTable(db: Db, name: string): boolean {
   return db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(name) !== undefined;
 }
 
+/** What one read found: its rows, each said as a string, or why SQLite refused the read. */
+type Found = { items: string[] } | { error: string };
+
+/**
+ * The rows `sql` reads from `table`, each said by `say`; none when `table` is not in the DB. A
+ * read SQLite refuses (a table of another shape, say, with no column the query names) is returned
+ * as an error naming the table, never thrown: one throw here would abort every rule db:check runs.
+ */
+function readRows<T>(db: Db, table: string, sql: string, say: (row: T) => string): Found {
+  try {
+    return { items: hasTable(db, table) ? (db.prepare(sql).all() as T[]).map(say) : [] };
+  } catch (err) {
+    return { error: `cannot read ${table}: ${(err as Error).message}` };
+  }
+}
+
+/** A rule over one read: failed with SQLite's refusal, or passed only when the read found nothing. */
+function noneFound(label: string, found: Found, said: (items: string[]) => string): CheckResult {
+  return 'error' in found ? ok(label, false, found.error) : ok(label, found.items.length === 0, said(found.items));
+}
+
 /**
  * No item carries a subject classification outside the one area axis. One result per rule in
  * `ONE_SUBJECT_AXIS_LABELS`:
@@ -202,6 +223,9 @@ function hasTable(db: Db, name: string): boolean {
  *   - `registry`: no `topic:` id is left in `items`. A theme or tag is an item there, so emptying
  *     `topics` without it would leave subject ids behind that nothing defines.
  *
+ * It never throws. A read SQLite refuses fails the rule it serves, naming the table and SQLite's
+ * message, and the other rules still run.
+ *
  * What a retired subject id becomes (carried on the area axis, or retired or renamed in the
  * retirement map) is `checkRetiredSubjectIds`'s question; this asks only that none is left here.
  */
@@ -213,27 +237,32 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
   if (v2AxisTables.length === 0) tableProblems.push('no v2 axis table was named, so nothing says which tables hold the one axis');
   const namedRetired = v2AxisTables.filter((t) => retired.includes(t));
   if (namedRetired.length) tableProblems.push(`named as v2 axis tables, but retired: ${namedRetired.join(', ')}`);
-  const absent = v2AxisTables.filter((t) => !retired.includes(t) && !hasTable(db, t));
+  const absent: string[] = [];
+  for (const t of v2AxisTables.filter((name) => !retired.includes(name))) {
+    try {
+      if (!hasTable(db, t)) absent.push(t);
+    } catch (err) {
+      tableProblems.push(`cannot look up ${t}: ${(err as Error).message}`);
+    }
+  }
   if (absent.length) tableProblems.push(`not in the DB: ${absent.join(', ')}`);
 
-  const rows = <T>(table: string, sql: string): T[] => (hasTable(db, table) ? (db.prepare(sql).all() as T[]) : []);
-  const slugs = (tier: string): string[] =>
-    rows<{ slug: string }>('topics', `SELECT slug FROM topics WHERE tier='${tier}' ORDER BY slug`).map((r) => r.slug);
-  const themes = slugs('theme');
-  const tags = slugs('tag');
-  const links = rows<{ item_id: string; topic_id: string }>('item_topics', 'SELECT item_id, topic_id FROM item_topics ORDER BY item_id, topic_id')
-    .map((r) => `${r.item_id} -> ${r.topic_id}`);
-  const aliases = rows<{ alias: string; topic_id: string }>('aliases', 'SELECT alias, topic_id FROM aliases ORDER BY alias')
-    .map((r) => `"${r.alias}" -> ${r.topic_id}`);
-  const topicIds = (db.prepare("SELECT id FROM items WHERE type='topic' ORDER BY id").all() as { id: string }[]).map((r) => r.id);
+  const slug = (r: { slug: string }): string => r.slug;
+  const themes = readRows(db, 'topics', "SELECT slug FROM topics WHERE tier='theme' ORDER BY slug", slug);
+  const tags = readRows(db, 'topics', "SELECT slug FROM topics WHERE tier='tag' ORDER BY slug", slug);
+  const links = readRows(db, 'item_topics', 'SELECT item_id, topic_id FROM item_topics ORDER BY item_id, topic_id',
+    (r: { item_id: string; topic_id: string }) => `${r.item_id} -> ${r.topic_id}`);
+  const aliases = readRows(db, 'aliases', 'SELECT alias, topic_id FROM aliases ORDER BY alias',
+    (r: { alias: string; topic_id: string }) => `"${r.alias}" -> ${r.topic_id}`);
+  const topicIds = readRows(db, 'items', "SELECT id FROM items WHERE type='topic' ORDER BY id", (r: { id: string }) => r.id);
 
   return [
     ok(L.tables, tableProblems.length === 0, tableProblems.join('; ')),
-    ok(L.themes, themes.length === 0, `topics still holds ${themes.length} theme(s): ${named(themes)}`),
-    ok(L.tags, tags.length === 0, `topics still holds ${tags.length} fine tag(s): ${named(tags)}`),
-    ok(L.links, links.length === 0, `item_topics still holds ${links.length} link(s): ${named(links)}`),
-    ok(L.aliases, aliases.length === 0, `aliases still holds ${aliases.length} alias(es): ${named(aliases)}`),
-    ok(L.registry, topicIds.length === 0, `items still holds ${topicIds.length} topic id(s): ${named(topicIds)}`),
+    noneFound(L.themes, themes, (xs) => `topics still holds ${xs.length} theme(s): ${named(xs)}`),
+    noneFound(L.tags, tags, (xs) => `topics still holds ${xs.length} fine tag(s): ${named(xs)}`),
+    noneFound(L.links, links, (xs) => `item_topics still holds ${xs.length} link(s): ${named(xs)}`),
+    noneFound(L.aliases, aliases, (xs) => `aliases still holds ${xs.length} alias(es): ${named(xs)}`),
+    noneFound(L.registry, topicIds, (xs) => `items still holds ${xs.length} topic id(s): ${named(xs)}`),
   ];
 }
 

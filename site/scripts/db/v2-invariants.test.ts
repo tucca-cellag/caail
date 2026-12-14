@@ -144,6 +144,20 @@ describe('checkOneSubjectAxis', () => {
     expect(r.detail).toContain('topic:old-theme');
   });
 
+  it.each([
+    ['topics', 'CREATE TABLE topics (slug TEXT)', ['themes', 'tags'], 'no such column: tier'],
+    ['item_topics', 'CREATE TABLE item_topics (item_id TEXT)', ['links'], 'no such column: topic_id'],
+    ['aliases', 'CREATE TABLE aliases (alias TEXT)', ['aliases'], 'no such column: topic_id'],
+    ['items', 'CREATE TABLE items (id TEXT PRIMARY KEY, slug TEXT)', ['registry'], 'no such column: type'],
+  ] as const)('reports %s in another shape as a failed rule naming SQLite\'s refusal, rather than throwing', (table, create, rules, refusal) => {
+    const db = v2DbLoose();
+    db.exec(`DROP TABLE ${table}; ${create}`);
+    let rs: CheckResult[] = [];
+    expect(() => { rs = checkOneSubjectAxis(db, AXIS_TABLES); }, 'a throw here would abort all of db:check').not.toThrow();
+    expect(failedLabels(rs)).toEqual(rules.map((r) => ONE_SUBJECT_AXIS_LABELS[r]));
+    for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toBe(`cannot read ${table}: ${refusal}`);
+  });
+
   it('fails naming a v2 axis table the DB does not hold', () => {
     const r = onlyFailure(checkOneSubjectAxis(v2Db(), [...AXIS_TABLES, 'v2_missing']), ONE_SUBJECT_AXIS_LABELS.tables);
     expect(r.detail).toContain('v2_missing');
