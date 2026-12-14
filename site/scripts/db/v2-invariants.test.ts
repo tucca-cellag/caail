@@ -8,6 +8,7 @@
  * v2-invariants.ts, this file, and the spec files the inventory names:
  *   - "the module's doc comments"
  *   - "what checkV2AreaDefinitions leaves to its caller"
+ *   - "which change wires each invariant"
  *   - "the parser precondition"
  *   - "readTestTitles, the reader the inventory test uses"
  *   - "the spec inventory in the module header"
@@ -1233,6 +1234,18 @@ describe('what checkV2AreaDefinitions leaves to its caller', () => {
     const doc = src.slice(src.lastIndexOf('/**', at), at).split('\n').map((l) => l.replace(/^\s*\/?\*+\/?\s?/, '')).join(' ').replace(/\s+/g, ' ');
     expect(doc, 'the doc does not say where the list comes from').toContain('The caller builds `areas` from the DB\'s v2 area rows');
     expect(doc, 'the doc does not say who asserts the list is the DB\'s').toContain('that agreement is the wiring change\'s to assert');
+  });
+});
+
+describe('which change wires each invariant', () => {
+  it('is named in the header: three by the change building v2\'s tables, one by the change retiring v1\'s data', () => {
+    const src = readFileSync(join(SITE, 'scripts', 'db', 'v2-invariants.ts'), 'utf-8');
+    const opening = src.slice(0, src.indexOf(' * ## What changes at v2')).split('\n').map((l) => l.replace(/^\s*\/?\*+\/?\s?/, '')).join(' ').replace(/\s+/g, ' ');
+    expect(opening, 'the header no longer names what the v2-building change wires')
+      .toContain('adds `checkOneSubjectAxis`, `checkV2AreaDefinitions` and `checkRetiredSubjectIds` to `runChecks`');
+    expect(opening, 'the header no longer says who wires the retirement check')
+      .toContain('`checkV1DefinitionsRetired` is wired by the change that retires v1\'s data');
+    expect(opening, 'a count of functions, which hides which ones').not.toMatch(/\bfirst (three|four|five)\b/);
   });
 });
 

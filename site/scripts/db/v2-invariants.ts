@@ -1,8 +1,11 @@
 /**
  * v2-invariants.ts: the invariants CAAIL v2's one subject axis must hold, written before the v2
  * tables exist. Nothing runs them yet except v2-invariants.test.ts. The change that builds the v2
- * tables and moves the data adds the first four to `runChecks` in check.ts unchanged, and swaps
- * the specs inventoried below for the spec-replacing functions at the end of this file.
+ * tables and moves the data adds `checkOneSubjectAxis`, `checkV2AreaDefinitions` and
+ * `checkRetiredSubjectIds` to `runChecks` in check.ts unchanged, and swaps the specs inventoried
+ * below for the spec-replacing functions at the end of this file. `checkV1DefinitionsRetired` is
+ * wired by the change that retires v1's data, since until then Taxonomy.md and ResearchAreas/ keep
+ * v1's sections and pages beside v2's.
  *
  * ## What changes at v2
  *
