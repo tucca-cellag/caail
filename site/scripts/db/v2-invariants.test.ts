@@ -930,21 +930,36 @@ function inventoryLines(): string[] {
   return src.slice(src.indexOf(start), src.indexOf(end)).split('\n').map((l) => l.replace(/^ \* ?/, ''));
 }
 
-/** The bullets of the inventory, each joined with its continuation lines. */
-function inventoryBullets(): string[] {
+/** The bullets among `lines`, each joined with its continuation lines. */
+function bulletsOf(lines: readonly string[]): string[] {
   const out: string[] = [];
-  for (const line of inventoryLines()) {
+  for (const line of lines) {
     if (/^ {2}- /.test(line)) out.push(line.trim());
     else if (/^ {4}\S/.test(line) && out.length) out[out.length - 1] += ` ${line.trim()}`;
   }
   return out;
 }
 
-/** Each spec file the inventory names with test titles, and the titles: `path, \`title\` and \`title\``. */
+/** The bullets of the inventory, each joined with its continuation lines. */
+function inventoryBullets(): string[] {
+  return bulletsOf(inventoryLines());
+}
+
+/**
+ * Each spec file a bullet among `lines` names, with every backticked span in that bullet as a
+ * title of it, wherever the span sits: in the inventory, backticks mark test titles and nothing
+ * else, so a title after a note is read as surely as one before it.
+ */
+function anchorsIn(lines: readonly string[]): Array<{ file: string; title: string }> {
+  return bulletsOf(lines).flatMap((b) => {
+    const file = /^- (\S+\.(?:test|spec)\.ts),/.exec(b)?.[1];
+    return file === undefined ? [] : [...b.matchAll(/`([^`]+)`/g)].map((m) => ({ file, title: m[1]! }));
+  });
+}
+
+/** Each spec file the inventory names, with each of its titles. */
 function inventoryAnchors(): Array<{ file: string; title: string }> {
-  const text = inventoryLines().join(' ').replace(/\s+/g, ' ');
-  return [...text.matchAll(/(\S+\.(?:test|spec)\.ts), (`[^`]+`(?:(?:, |,? and )`[^`]+`)*)/g)]
-    .flatMap((m) => [...m[2]!.matchAll(/`([^`]+)`/g)].map((t) => ({ file: m[1]!, title: t[1]! })));
+  return anchorsIn(inventoryLines());
 }
 
 /**
@@ -1261,6 +1276,11 @@ describe('the spec inventory in the module header', () => {
     expect(titles.length, `no test title read from ${file}`).toBeGreaterThan(0);
     const named = new Set(inventoryAnchors().filter((a) => a.file === file).map((a) => a.title));
     expect(titles.filter((title) => !named.has(title)), `tests in ${file} the inventory does not account for`).toEqual([]);
+  });
+
+  it('reads every backticked title in a bullet, one after a note included', () => {
+    const lines = ['  - scripts/a.test.ts, `one` (a fixture note) and `two`: what it asserts -> retires.', '    continued, `three`.'];
+    expect(anchorsIn(lines).map((a) => a.title)).toEqual(['one', 'two', 'three']);
   });
 
   it('anchors no entry by a line number, which moves with any edit to the spec', () => {

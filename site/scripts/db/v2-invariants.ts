@@ -55,7 +55,8 @@
  * the title of a test in it (an `it`, `test` or `describe` string as the runner shows it, so `%s`
  * and `${...}` stay), then what it asserts against the real corpus or the built site, then the
  * function that makes its v2 assertion. The specs are left as they are while v1's data is live. A
- * test in v2-invariants.test.ts holds every title here to its file. The candidates were found
+ * test in v2-invariants.test.ts holds every title here to its file. In an entry, backticks mark
+ * test titles and nothing else; any other name is in single quotes. The candidates were found
  * with this, run from the repo root, and sorted by hand; rerun it to re-derive them:
  *
  *   grep -rnE --include='*.test.ts' --include='*.spec.ts' \
@@ -75,7 +76,7 @@
  *   - scripts/parser/areas.test.ts, `entries are in matrix column order with correct keys and
  *     labels`: AREAS equals v1's 8 key and label pairs -> checkAreaRegistry.
  *   - scripts/parser/areas.test.ts, `keys exactly match the --caail-area-* CSS token names`: AREAS
- *     keys equal v1's 8 keys in order -> checkAreaKeys with `ordered`.
+ *     keys equal v1's 8 keys in order -> checkAreaKeys with 'ordered'.
  *   - scripts/parser/areas.test.ts, `resolves each verbatim label to its key`: areaKeyForLabel
  *     resolves six of v1's labels -> checkLabelLookup.
  *   - scripts/parser/areas.test.ts, `returns null for the retired AI Evaluation & Benchmarking
@@ -89,11 +90,11 @@
  *     on unknown input`: unknown labels resolve to null without a throw, probed with no v1 label
  *     -> kept as written.
  *   - scripts/parser/papers.test.ts, `has 8 areas with the exact keys in column order`: the real
- *     Papers.md has v1's 8 keys in column order -> checkAreaKeys with `ordered`.
+ *     Papers.md has v1's 8 keys in column order -> checkAreaKeys with 'ordered'.
  *   - scripts/parser/papers.test.ts, `spot-checks the Deep Learning × cell cell`: pins the area
- *     `cell` -> checkPinnedAreas by area key.
+ *     'cell' -> checkPinnedAreas by area key.
  *   - scripts/parser/topics.test.ts, `builds 8 themes with counts and child tags`: 8 themes; pins
- *     `metabolism-modeling` and its area `metabolic` -> checkAreaKeys over the v2 subject model,
+ *     'metabolism-modeling' and its area 'metabolic' -> checkAreaKeys over the v2 subject model,
  *     and checkPinnedAreas by area key for any area it goes on pinning.
  *   - scripts/parser/generate-data.test.ts, `writes topics.json with 8 themes (reaching here ==
  *     topic-join guard passed)`: topics.json has 8 themes -> checkAreaKeys.
@@ -101,15 +102,15 @@
  *     (disjoint slugs)`: the seed makes v1's 8 theme slugs -> checkAreaKeys over the seeded v2
  *     area table.
  *   - scripts/db/seed.test.ts, `a theme links to its matrix area and tags papers in that area`:
- *     pins `media-growth-factors` -> checkPinnedAreas by area key.
+ *     pins 'media-growth-factors' -> checkPinnedAreas by area key.
  *   - scripts/db/mutate.test.ts, `refuses to remove a topic theme with child fine-tags, leaving
- *     no partial state (C3-4)`: pins `ai-methods-tooling` as a theme with fine tags ->
+ *     no partial state (C3-4)`: pins 'ai-methods-tooling' as a theme with fine tags ->
  *     checkPinnedAreas by area key, for the v2 area with sub-areas it pins instead.
  *   - scripts/parser/counts.test.ts, `computeCounts returns the verified ground-truth counts`:
- *     `researchAreas: 8`, the ResearchAreas/ page count -> checkAreaPageSet.
+ *     'researchAreas: 8', the ResearchAreas/ page count -> checkAreaPageSet.
  *   - scripts/parser/homepage-data.test.ts, `area "%s" has at least one populated matrix cell`
- *     and `scaffolding still has an empty cell to contrast against`: pins `scaffolding`,
- *     `bioprocess` and `media` -> checkPinnedAreas by area key.
+ *     and `scaffolding still has an empty cell to contrast against`: pins 'scaffolding',
+ *     'bioprocess' and 'media' -> checkPinnedAreas by area key.
  *   - scripts/parser/taxonomy.test.ts, `resolves Bioprocess & Scale-Up to the column scope, and
  *     no theme claims that label`: pins that column's definition -> checkPinnedAreas by area label;
  *     the definition itself is checkV2AreaDefinitions.
@@ -123,7 +124,7 @@
  *     topic axis`: one copy anchors on GLOSSARY.md's "One of the eight top-level browse subjects"
  *     -> the anchor moves with GLOSSARY.md; checkStatedAreaTotal if the v2 sentence states a count.
  *   - src/content/caail-pages.test.ts, `returns title + sidebar metadata by id`: the route
- *     `research-areas/bioprocess` is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by route
+ *     'research-areas/bioprocess' is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by route
  *     and by area label.
  *   - src/content/caail-pages.test.ts, `all() returns {id,...meta} objects`: the page total 60
  *     counts v1's 8 area pages -> checkAreaPageSet with form 'route' over the registry's area
@@ -132,23 +133,23 @@
  *     taxonomy fixture built from THEME_SLUGS -> checkV2AreaDefinitions, and
  *     checkV1DefinitionsRetired for the theme section.
  *   - scripts/db/check.test.ts, `checkTopicTiers`: its rule holds exactly v1's 8 themes, and a
- *     test pins `sensory-flavor` -> checkOneSubjectAxis.
- *   - scripts/db/check.test.ts, `checkAxisBijection`: pins the themes `food-safety` and
- *     `bioprocess-scale-up` and the areas `sensory` and `bioprocess` -> checkV2AreaDefinitions
+ *     test pins 'sensory-flavor' -> checkOneSubjectAxis.
+ *   - scripts/db/check.test.ts, `checkAxisBijection`: pins the themes 'food-safety' and
+ *     'bioprocess-scale-up' and the areas 'sensory' and 'bioprocess' -> checkV2AreaDefinitions
  *     (the page half) and checkOneSubjectAxis (no theme left to pair).
  *   - scripts/db/check.test.ts, `passes every guard, the corpus stamp included`: every db:check
- *     rule passes, among them "exactly the 8 expected themes" -> follows `runChecks` once it
+ *     rule passes, among them "exactly the 8 expected themes" -> follows 'runChecks' once it
  *     carries the functions here.
  *
  * End-to-end specs:
  *   - e2e/topics.spec.ts, `topic hub index lists the 8 themes`: 8 theme cards -> checkAreaKeys
  *     over the keys the hub's cards link to.
  *   - e2e/topics.spec.ts, `a theme view shows grouped items and sub-tag nav`: pins
- *     `?t=metabolism-modeling` -> checkPinnedAreas by area key.
+ *     '?t=metabolism-modeling' -> checkPinnedAreas by area key.
  *   - e2e/topics.spec.ts, `a theme view with a named lead has no axe violations` and `the lead
- *     credit reads as separate words, not one run-together string`: pin `?t=ai-methods-tooling`,
+ *     credit reads as separate words, not one run-together string`: pin '?t=ai-methods-tooling',
  *     a theme with a lead -> checkPinnedAreas by area key.
- *   - e2e/explorer.spec.ts, `explorer cell click opens the reference side panel`: pins `cell` and
+ *   - e2e/explorer.spec.ts, `explorer cell click opens the reference side panel`: pins 'cell' and
  *     'Cellular Engineering' -> checkPinnedAreas by area key and by area label.
  *   - e2e/explorer.spec.ts, `explorer ranks method rows by frequency when an area is selected`:
  *     pins 'Media Optimization' -> checkPinnedAreas by area label.
