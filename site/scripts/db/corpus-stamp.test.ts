@@ -422,7 +422,7 @@ describe('stampOrderProblem', () => {
     const problem = stampOrderProblem(at('2026-11-14'), at('2026-11-20'), days('2026-11-14'));
     expect(problem).toMatch(/^the NDJSON and id map are unchanged from the tree this lands on, whose stamp is dated 2026-11-14, but this stamp is dated 2026-11-20/);
     expect(problem).toContain('git checkout origin/main -- site/db/corpus-stamp.json');
-    // The repair of a future-dated base re-dates the same NDJSON, and is let through.
+    // The repair of a future-dated base re-dates the same NDJSON and id map, and is let through.
     expect(stampOrderProblem(at('2027-03-01'), at(TODAY), days('2026-12-20'))).toBeNull();
   });
 
