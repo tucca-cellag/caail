@@ -533,7 +533,7 @@ export const V2_AREA_LABELS = {
   labelsOnce: 'v2 areas: no area label is listed twice',
   subKeysOnce: 'v2 areas: no sub-area key is listed twice, across all the areas',
   subKeyNotArea: 'v2 areas: no sub-area key is also an area key',
-  subLabelsOnce: 'v2 areas: no sub-area label is listed twice under one area',
+  subLabelsOnce: 'v2 areas: no sub-area label is listed twice, across all the areas',
   subLabelNotArea: 'v2 areas: no sub-area label is also an area label',
   areaDefined: 'v2 areas: every area has its definition in Taxonomy.md',
   subAreaDefined: 'v2 areas: every sub-area has its definition in Taxonomy.md, under its own area',
@@ -559,7 +559,9 @@ export type AreaListRule =
  *     also an area key, makes two entries one id, so a spec holding only one of them passes;
  *   - `labelsOnce`, `subLabelsOnce`: definitions are found by label (`V2_DEFINITION_RULE.heading`),
  *     so two areas of one label, or two sub-areas of one label under one area, share one
- *     definition and each reads as defined;
+ *     definition and each reads as defined; and a pin by label looks across every area, so a
+ *     sub-area label used under two areas names two sub-areas. A sub-area label is refused
+ *     wherever it repeats, as `subKeysOnce` refuses a key;
  *   - `subLabelNotArea`: a sub-area labelled as an area is, as `subKeyNotArea` refuses for keys,
  *     makes a pin by label ambiguous and names one subject twice on the axis;
  *   - `pageShared`: two areas whose pages reach one site route (`areaRoute`), which a page check
@@ -575,8 +577,8 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
     labelsOnce: repeatsIn(areas.map((a) => a.label)).map((l) => `area label "${l}" is listed more than once`),
     subKeysOnce: repeatsIn(subKeys).map((k) => `sub-area key ${k} is listed more than once`),
     subKeyNotArea: [...new Set(subKeys.filter((k) => keys.includes(k)))].map((k) => `${k} is both an area key and a sub-area key`),
-    subLabelsOnce: areas.flatMap((a) =>
-      repeatsIn(a.subAreas.map((s) => s.label)).map((l) => `sub-area label "${l}" is listed more than once under ${a.key}`)),
+    subLabelsOnce: repeatsIn(areas.flatMap((a) => a.subAreas.map((s) => s.label)))
+      .map((l) => `sub-area label "${l}" is listed more than once, under ${areas.filter((a) => a.subAreas.some((s) => s.label === l)).map((a) => a.key).join(', ')}`),
     subLabelNotArea: areas.flatMap((a) => a.subAreas
       .filter((s) => areas.some((x) => x.label === s.label))
       .map((s) => `"${s.label}" is both an area label and the label of sub-area ${s.key}`)),

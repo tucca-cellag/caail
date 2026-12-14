@@ -503,6 +503,12 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('area-a is both an area key and a sub-area key');
   });
 
+  it('fails naming a sub-area label repeated across two areas, which a label pin cannot tell apart', () => {
+    const shared = AREAS.map((a) => ({ ...a, subAreas: [{ key: `${a.key}/shared`, label: 'Shared' }] }));
+    expect(areaListProblems(shared).subLabelsOnce).toEqual(['sub-area label "Shared" is listed more than once, under area-a, area-b']);
+    expect(single(checkPinnedAreas(['Shared'], shared, 'label', 'fixture spec')).ok, 'a label pin on a repeated sub-area label passed').toBe(false);
+  });
+
   it('fails naming a sub-area label that is also an area label', () => {
     const areas = AREAS.map((a) => (a.key === 'area-a'
       ? { ...a, subAreas: [...a.subAreas, { key: 'area-a/sub-b', label: 'Area B' }] } : a));
@@ -527,7 +533,7 @@ describe('checkV2AreaDefinitions', () => {
     ];
     const taxonomy = `## ${V2_DEFINITION_RULE.section}\n\n### Same\n\nSame covers a subject.\n\n#### Sub S\n\nSub S covers part of it.\n`;
     const rs = checkV2AreaDefinitions(twins, tree({ taxonomy, pages: ['P1', 'P2'] }));
-    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.keysOnce, V2_AREA_LABELS.labelsOnce, V2_AREA_LABELS.subKeysOnce]);
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.keysOnce, V2_AREA_LABELS.labelsOnce, V2_AREA_LABELS.subKeysOnce, V2_AREA_LABELS.subLabelsOnce]);
     const r = single(checkAreaKeys(['a'], twins, { what: 'fixture keys' }));
     expect(r.ok, 'checkAreaKeys passed against a list holding one key twice').toBe(false);
     expect(r.detail).toContain('area key a is listed more than once');
