@@ -14,7 +14,7 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -443,6 +443,21 @@ describe('checkV2AreaDefinitions', () => {
     const odd = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page } : a));
     const r = onlyFailure(checkV2AreaDefinitions(odd, tree({ pages: ['AreaA', file] })), V2_AREA_LABELS.page);
     expect(r.detail).toBe(`area-b's page ResearchAreas/${file}.md is a file the site does not publish as a page`);
+  });
+
+  it('takes a page that is a symbolic link to a regular file', () => {
+    const root = tree({ pages: ['AreaA'] });
+    writeFileSync(join(root, 'AreaB-source.md'), '# Area B\n');
+    symlinkSync(join(root, 'AreaB-source.md'), join(root, 'ResearchAreas', 'AreaB.md'));
+    expectAllPass(checkV2AreaDefinitions(AREAS, root), AREA_RULES);
+  });
+
+  it('refuses a page that is a symbolic link to a directory', () => {
+    const root = tree({ pages: ['AreaA'] });
+    mkdirSync(join(root, 'a-directory'));
+    symlinkSync(join(root, 'a-directory'), join(root, 'ResearchAreas', 'AreaB.md'));
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.page);
+    expect(r.detail).toBe('area-b needs ResearchAreas/AreaB.md');
   });
 
   it('fails naming an area whose page is a directory rather than a file', () => {
