@@ -28,10 +28,9 @@
  *
  * The served text is written here once and reused: `ID_MAP_ITEMS_NOTE` in the file,
  * `ID_MAP_DESCRIPTION` in openapi.json, `ID_MAP_USE` in index.json. None of it says how much of
- * v1 the map covers, and `ID_MAP_USE`, which sends an agent here, says an id missing from the map
- * is not evidence about what became of it, as the query skill and llms.txt say where they name
- * the map. id-map-api.test.ts holds those, and that every backticked word is a key the file serves
- * or a kind.
+ * v1 the map covers, and each says an id missing from the map is not evidence about what became
+ * of it, as the query skill and llms.txt say where they name the map. id-map-api.test.ts holds
+ * those, and that every backticked word is a key the file serves or a kind.
  */
 
 import type { IdMapEntry } from '../db/id-map.js';
@@ -53,23 +52,25 @@ const FIELDS =
 /** The order the entries are served in, as the served text states it. */
 const ORDER = 'sorted by `v1Id` in character-code order';
 
+/** What a reader may not conclude from an id the map lacks, said by every text that describes it. */
+const MISS = 'an id missing from the map is not evidence about what became of it';
+
 /** The note served in the file, beside the entries it explains. */
 export const ID_MAP_ITEMS_NOTE =
   'Each entry records an item id that version 1 of this API served and that no longer names a current ' +
-  `item. ${FIELDS} Entries are ${ORDER}.`;
+  `item; ${MISS}. ${FIELDS} Entries are ${ORDER}.`;
 
 /** The endpoint's description in openapi.json. */
 export const ID_MAP_DESCRIPTION =
-  'Item ids that version 1 of this API served and that no longer name a current item, one entry each ' +
-  `under \`items\`, ${ORDER}. ${FIELDS}`;
+  `Entries under \`items\`, ${ORDER}, each recording an item id that version 1 of this API served and ` +
+  `that no longer names a current item; ${MISS}. ${FIELDS}`;
 
 /** The endpoint's line in index.json's `endpoints`. */
 export const ID_MAP_USE =
   'Item ids that version 1 of this API served and that no longer name a current item, each with what ' +
   'happened to it (`kind`), the id that holds the item now where it lives on (`successor`), and the ' +
-  "item's own DOI, URL and title. Look an id up here when one you recorded no longer resolves; " +
-  'an id missing from the map is not evidence about what became of it. `itemsNote` says what each ' +
-  'field holds.';
+  `item's own DOI, URL and title. Look an id up here when one you recorded no longer resolves; ${MISS}. ` +
+  '`itemsNote` says what each field holds.';
 
 /** One served entry. */
 export type ApiIdMapItem = z.infer<typeof ApiIdMapItemSchema>;

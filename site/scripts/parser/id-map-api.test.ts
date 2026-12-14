@@ -7,9 +7,9 @@
  *      validates it, and the build reads the checkout's map when none is passed.
  *   C. Refusal: a map with any problem fails the build naming it, before anything is written.
  *   D. Wording: the served text names only keys the file serves, claims nothing about how
- *      much the map covers, and has no em dash. Its line in index.json, the query skill's row
- *      and llms.txt's gloss each say an id missing from the map is not evidence, and the last two
- *      claim no coverage either.
+ *      much the map covers, and has no em dash. It, the query skill's row and llms.txt's gloss
+ *      each say an id missing from the map is not evidence, and the last two claim no coverage
+ *      either.
  *
  * Every id map here is built in a temp directory, with made-up ids and reason text.
  */
@@ -380,10 +380,12 @@ describe('what the id map tells a reader', () => {
   const COVERAGE = /\b(every|all|complete|completely|full|exhaustive|whole)\b/i;
   const EM_DASH = '\u2014';
 
+  // A text can read as the whole list without a word above, so each also says what a miss means.
   it.each(Object.entries({ ...texts, ...lookups }))('%s claims nothing about how much the map covers', (_name, text) => {
     expect(COVERAGE.test('it lists every v1 id'), 'the guard catches a claim').toBe(true);
     expect(text.length).toBeGreaterThan(40);
     expect(text).not.toMatch(COVERAGE);
+    expect(text).toMatch(/an id missing from the map is not evidence about what became of it/);
   });
 
   it.each(Object.entries(texts))('%s has no em dash', (_name, text) => {
