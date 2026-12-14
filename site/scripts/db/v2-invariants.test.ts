@@ -903,6 +903,16 @@ function testTitles(src: string): string[] {
   return titles;
 }
 
+describe('the module\'s doc comments', () => {
+  it('sit directly above the exported function each describes', () => {
+    const src = readFileSync(join(SITE, 'scripts', 'db', 'v2-invariants.ts'), 'utf-8');
+    const exported = [...src.matchAll(/^export function (\w+)/gm)];
+    expect(exported.length).toBeGreaterThan(0);
+    const undocumented = exported.filter((m) => !src.slice(0, m.index).trimEnd().endsWith('*/')).map((m) => m[1]);
+    expect(undocumented, 'exported functions with no doc comment directly above them').toEqual([]);
+  });
+});
+
 describe('the parser precondition', () => {
   /** A doc comment's text, its `*` prefixes dropped and its whitespace collapsed. */
   const prose = (comment: string): string => comment.split('\n').map((l) => l.replace(/^\s*\/?\*+\/?\s?/, '')).join(' ').replace(/\s+/g, ' ');

@@ -557,22 +557,6 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
 }
 
 /**
- * Every v2 area and sub-area has its definition in Taxonomy.md, and every area its page, under
- * `repoRoot`. The v2 form of `checkTaxonomyAxes`'s area rule and of part 3 of
- * `checkAxisBijection` in check.ts. One result per rule in `V2_AREA_LABELS`, in that order:
- *
- *   - the area list's own rules (`areaListProblems`);
- *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
- *     section alone, so v1's sections beside it are never read here. A missing Taxonomy.md fails
- *     all four, naming the file, and the page rules still run;
- *   - `page`: every area's page is a bare file name (`pageNameProblem`), and
- *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
- *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
- *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md;
- *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
- *     to one file.
- */
-/**
  * Why `page` is not a bare file name, or null when it is. It must not be empty, hold a path
  * separator, or be `.` or `..` whole, so it names one file directly in ResearchAreas/; a dot run
  * inside a name (`Media..Old`) is a file name like any other.
@@ -594,6 +578,22 @@ function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | {
   }
 }
 
+/**
+ * Every v2 area and sub-area has its definition in Taxonomy.md, and every area its page, under
+ * `repoRoot`. The v2 form of `checkTaxonomyAxes`'s area rule and of part 3 of
+ * `checkAxisBijection` in check.ts. One result per rule in `V2_AREA_LABELS`, in that order:
+ *
+ *   - the area list's own rules (`areaListProblems`);
+ *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
+ *     section alone, so v1's sections beside it are never read here. A missing Taxonomy.md fails
+ *     all four, naming the file, and the page rules still run;
+ *   - `page`: every area's page is a bare file name (`pageNameProblem`), and
+ *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
+ *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
+ *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md;
+ *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
+ *     to one file.
+ */
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
   const R = V2_DEFINITION_RULE;
   const found: Record<V2AreaRule, string[]> = {
