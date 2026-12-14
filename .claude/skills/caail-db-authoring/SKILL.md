@@ -177,8 +177,9 @@ Descriptor examples (see `ItemAdd` in `site/scripts/db/mutate.ts`):
   "cells": [{ "method": "Deep Learning", "area": "Media Optimization" }], "topics": ["media-optimization"] }
 ```
 
-Then **review the diff and commit the Markdown, the NDJSON and `site/db/corpus-stamp.json`
-together** (both helpers re-stamp the NDJSON they write). The method/area/topic must
+Then **review the diff and commit the Markdown, the NDJSON, `site/db/corpus-stamp.json` and
+`site/db/id-map.json` if it changed, together** (both helpers re-stamp the NDJSON they write).
+The method/area/topic must
 already exist (adding a new matrix row/column is a deliberate act — define it in `Taxonomy.md`
 + `Papers.md` first). For anything beyond a plain add/remove (editing an existing entry,
 re-tagging, corrections), use the full procedure below.

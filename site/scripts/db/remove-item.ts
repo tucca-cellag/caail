@@ -34,7 +34,8 @@ function main(): void {
   console.log(`Removed ${id}. Regenerated ${written.length} canonical files + NDJSON, and stamped it.`);
   console.log(
     'Review the diff, run pnpm --dir site parse, then commit the Markdown, the NDJSON, ' +
-      'site/db/corpus-stamp.json and what parse changed under site/public/ together.',
+      'site/db/corpus-stamp.json, site/db/id-map.json if it changed, and what parse changed ' +
+      'under site/public/ together.',
   );
 }
 

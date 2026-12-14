@@ -21,9 +21,9 @@
  * stamp:
  * restore it (`git checkout origin/main -- site/db/corpus-stamp.json`) rather than re-dating,
  * which the guard refuses as the same corpus under another date. Then run
- * `pnpm --dir site parse`, so the API and llms.txt carry the date, and commit the stamp, the NDJSON
- * and what parse changed under `site/public/` together. A re-date onto the date the stamp already
- * carries changes nothing and says so.
+ * `pnpm --dir site parse`, so the API and llms.txt carry the date, and commit the stamp, the NDJSON,
+ * `site/db/id-map.json` if it changed, and what parse changed under `site/public/` together. A
+ * re-date onto the date the stamp already carries changes nothing and says so.
  */
 
 import { exitOnRefusal, NDJSON_DIR, RefusalError, runsAsMain } from './lib.js';
