@@ -354,11 +354,11 @@ export interface StampResult {
 }
 
 /**
- * Stamp the NDJSON in `ndjsonDir` as it stands. A stamp whose hash already matches is left alone,
- * date and all, so re-running this, re-emitting, or rebasing never moves the date. Otherwise the
- * stamp is rewritten with the hash and `now`'s UTC day. A stamp that cannot be parsed (conflict
- * markers after a merge, say) is rewritten the same way: that is the re-stamp a conflicting merge
- * forces.
+ * Stamp the NDJSON in `ndjsonDir`, and the id map beside it, as they stand. A stamp whose hash
+ * already matches is left alone, date and all, so re-running this, re-emitting, or rebasing never
+ * moves the date. Otherwise the stamp is rewritten with the hash and `now`'s UTC day. A stamp that
+ * cannot be parsed (conflict markers after a merge, say) is rewritten the same way: that is the
+ * re-stamp a conflicting merge forces.
  *
  * `redate` writes `now`'s day over a stamp that already matches. It exists for a revert, which
  * restores an earlier stamp with the earlier NDJSON and so would otherwise date today's change by

@@ -1,13 +1,13 @@
 /**
- * stamp.ts (db:stamp): stamp the NDJSON as it stands, so `site/db/corpus-stamp.json` dates it
- * (tucca-cellag/caail-planning#655; corpus-stamp.ts says what the stamp is and why).
+ * stamp.ts (db:stamp): stamp the NDJSON and id map as they stand, so `site/db/corpus-stamp.json`
+ * dates them (tucca-cellag/caail-planning#655; corpus-stamp.ts says what the stamp is and why).
  *
  *   NODE_OPTIONS='--experimental-sqlite --no-warnings' pnpm --dir site db:stamp [--redate]
  *
- * Every db command that writes the NDJSON stamps it when it finishes, and so does `db:emit`, so this
- * is for an NDJSON change made any other way, and for a hand edit to the id map. A stamp that
- * already matches is left unchanged, date and all. `--redate` dates it today anyway, for three
- * cases:
+ * Every db command that writes the NDJSON stamps it and the id map when it finishes, and so does
+ * `db:emit`, so this is for an NDJSON change made any other way, and for a hand edit to the id map.
+ * A stamp that already matches is left unchanged, date and all. `--redate` dates it today anyway,
+ * for three cases:
  *
  *   - after resolving a stamp conflict in a merge or rebase, where one side's stamp can still match
  *     the merged NDJSON and keep its older date;

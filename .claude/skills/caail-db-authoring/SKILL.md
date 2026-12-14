@@ -178,7 +178,7 @@ Descriptor examples (see `ItemAdd` in `site/scripts/db/mutate.ts`):
 ```
 
 Then **review the diff and commit the Markdown, the NDJSON, `site/db/corpus-stamp.json` and
-`site/db/id-map.json` if it changed, together** (both helpers re-stamp the NDJSON they write).
+`site/db/id-map.json` if it changed, together** (both helpers re-stamp the NDJSON and id map after writing).
 The method/area/topic must
 already exist (adding a new matrix row/column is a deliberate act — define it in `Taxonomy.md`
 + `Papers.md` first). For anything beyond a plain add/remove (editing an existing entry,
@@ -217,7 +217,7 @@ re-tagging, corrections), use the full procedure below.
    ```
    pnpm --dir site db:emit       # NDJSON -> Papers.md / Software.md / Databases.md / FieldReports.md / Datasets/*.md
    ```
-   `db:emit` also re-stamps the NDJSON: `site/db/corpus-stamp.json` holds the corpus date the
+   `db:emit` also re-stamps the NDJSON and id map: `site/db/corpus-stamp.json` holds the corpus date the
    agent API and `llms.txt` carry, with a hash of the NDJSON and the id map, and is rewritten, dated today
    (UTC), whenever that hash no longer matches.
 5. **Gate before commit** (all must pass):
@@ -296,7 +296,7 @@ pnpm --dir site db:bootstrap   # one-time / re-import: canonical Markdown -> DB 
 pnpm --dir site db:build       # NDJSON -> caail.db (materialize for editing/querying)
 pnpm --dir site db:export      # caail.db -> NDJSON (after editing the DB)
 pnpm --dir site db:reseed-axes # fold license/DOI from *-manual.json into NDJSON (safe; topics/ordinals intact)
-pnpm --dir site db:emit        # NDJSON -> canonical Markdown (regenerate), then re-stamp the NDJSON
+pnpm --dir site db:emit        # NDJSON -> canonical Markdown (regenerate), then re-stamp the NDJSON and id map
 pnpm --dir site db:stamp       # re-stamp site/db/corpus-stamp.json alone (after a hand edit or a merge; --redate after a revert)
 pnpm --dir site db:check       # integrity + drift guards (incl. license provenance and the corpus stamp)
 pnpm --dir site db:verify      # round-trip fidelity oracle (re-parse == identical model)
