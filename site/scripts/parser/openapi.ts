@@ -26,7 +26,7 @@ import { z } from 'zod';
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
-import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION } from './id-map-api.js';
+import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION, ID_MAP_RESPONSE, ID_MAP_SUMMARY } from './id-map-api.js';
 
 import {
   ApiCatalogIndexRowSchema,
@@ -105,6 +105,8 @@ export interface ApiEndpointSpec {
   schema: z.ZodType;
   summary: string;
   description: string;
+  /** The 200 response's description, where it says more than `summary`, which it is otherwise. */
+  responseDescription?: string;
 }
 
 /** The key of the field-report list in a topics.json index entry, read from the shared type list. */
@@ -294,8 +296,9 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
     file: ID_MAP_API_FILE,
     id: 'IdMap',
     schema: ApiIdMapSchema,
-    summary: 'Item ids from version 1 that no longer name a current item',
+    summary: ID_MAP_SUMMARY,
     description: ID_MAP_DESCRIPTION,
+    responseDescription: ID_MAP_RESPONSE,
   },
 ];
 
@@ -463,7 +466,7 @@ export function buildOpenApiDocument(corpusDate: string, schemaVersion: number):
         description: e.description,
         responses: {
           '200': {
-            description: e.summary,
+            description: e.responseDescription ?? e.summary,
             content: {
               'application/json': { schema: { $ref: `#/components/schemas/${e.id}` } },
             },

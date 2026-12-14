@@ -380,12 +380,24 @@ describe('what the id map tells a reader', () => {
   const COVERAGE = /\b(every|all|complete|completely|full|exhaustive|whole)\b/i;
   const EM_DASH = '\u2014';
 
-  // A text can read as the whole list without a word above, so each also says what a miss means.
-  it.each(Object.entries({ ...texts, ...lookups }))('%s claims nothing about how much the map covers', (_name, text) => {
+  /** The id map's summary and 200 response description, as openapi.json publishes them. */
+  const op = (buildOpenApiDocument(DATE, 1) as {
+    paths: Record<string, { get: { summary: string; responses: { '200': { description: string } } } }>;
+  }).paths[`${PATH_PREFIX}${ID_MAP_API_FILE}`]!.get;
+  const MISS = /an id missing from the map is not evidence about what became of it/;
+  // A text can read as the whole list without a word above, so each also says what a miss means;
+  // a summary, too short for that, says the ids are the ones recorded.
+  const qualified: Array<[string, string, RegExp]> = [
+    ...Object.entries({ ...texts, ...lookups, response: op.responses['200'].description })
+      .map(([name, text]): [string, string, RegExp] => [name, text, MISS]),
+    ['summary', op.summary, /\brecorded as\b/],
+  ];
+
+  it.each(qualified)('%s claims nothing about how much the map covers', (_name, text, qualifier) => {
     expect(COVERAGE.test('it lists every v1 id'), 'the guard catches a claim').toBe(true);
     expect(text.length).toBeGreaterThan(40);
     expect(text).not.toMatch(COVERAGE);
-    expect(text).toMatch(/an id missing from the map is not evidence about what became of it/);
+    expect(text).toMatch(qualifier);
   });
 
   it.each(Object.entries(texts))('%s has no em dash', (_name, text) => {

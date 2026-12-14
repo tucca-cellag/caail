@@ -27,10 +27,11 @@
  * does not load; db:check runs them, in `lint-papers.yml` on any change under `site/db/`.
  *
  * The served text is written here once and reused: `ID_MAP_ITEMS_NOTE` in the file,
- * `ID_MAP_DESCRIPTION` in openapi.json, `ID_MAP_USE` in index.json. None of it says how much of
- * v1 the map covers, and each says an id missing from the map is not evidence about what became
- * of it, as the query skill and llms.txt say where they name the map. id-map-api.test.ts holds
- * those, and that every backticked word is a key the file serves or a kind.
+ * `ID_MAP_SUMMARY`, `ID_MAP_DESCRIPTION` and `ID_MAP_RESPONSE` in openapi.json, `ID_MAP_USE` in
+ * index.json. None of it says how much of v1 the map covers, and each but the summary says an id
+ * missing from the map is not evidence about what became of it, as the query skill and llms.txt
+ * say where they name the map; the summary says the ids are the recorded ones. id-map-api.test.ts
+ * holds those, and that every backticked word is a key the file serves or a kind.
  */
 
 import type { IdMapEntry } from '../db/id-map.js';
@@ -52,8 +53,14 @@ const FIELDS =
 /** The order the entries are served in, as the served text states it. */
 const ORDER = 'sorted by `v1Id` in character-code order';
 
-/** What a reader may not conclude from an id the map lacks, said by every text that describes it. */
+/** What a reader may not conclude from an id the map lacks, said by every text here but the summary. */
 const MISS = 'an id missing from the map is not evidence about what became of it';
+
+/** The endpoint's summary in openapi.json: too short for `MISS`, so it says the ids are the recorded ones. */
+export const ID_MAP_SUMMARY = 'Version 1 item ids recorded as no longer naming a current item';
+
+/** The description of the endpoint's response in openapi.json. */
+export const ID_MAP_RESPONSE = `${ID_MAP_SUMMARY}; ${MISS}.`;
 
 /** The note served in the file, beside the entries it explains. */
 export const ID_MAP_ITEMS_NOTE =

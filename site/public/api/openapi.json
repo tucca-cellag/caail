@@ -225,11 +225,11 @@
     "/api/id-map.json": {
       "get": {
         "operationId": "getIdMap",
-        "summary": "Item ids from version 1 that no longer name a current item",
+        "summary": "Version 1 item ids recorded as no longer naming a current item",
         "description": "Entries under `items`, sorted by `v1Id` in character-code order, each recording an item id that version 1 of this API served and that no longer names a current item; an id missing from the map is not evidence about what became of it. `kind` says what happened to the id: `retired`, the item left CAAIL and nothing replaces it; `renamed`, the same item is now held under the id in `successor`; `duplicate`, the id was a second one for an item CAAIL holds under `successor`. `successor` is null on a retired entry. `crossType` is present, set to true, only where the successor is an item of another type. `doi`, `url` and `title` are the item's own, so it can be recognised if it turns up again; `reason` says briefly why the id changed, and `date` is the day it changed.",
         "responses": {
           "200": {
-            "description": "Item ids from version 1 that no longer name a current item",
+            "description": "Version 1 item ids recorded as no longer naming a current item; an id missing from the map is not evidence about what became of it.",
             "content": {
               "application/json": {
                 "schema": {
