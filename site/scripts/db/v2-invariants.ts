@@ -416,8 +416,9 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
  *     sub-area's label. The same heading under another area does not define it.
  *   - A heading defines only when it carries prose: one or more paragraphs, read as taxonomy.ts
  *     reads them (paragraphs only, whitespace collapsed, non-empty). Where this differs from v1:
- *     only the paragraphs before the heading's first deeper heading count, so an area whose only
- *     prose sits under its sub-areas is not defined. taxonomy.ts's reader takes every paragraph
+ *     a definition ends at the next `####` or shallower heading, so an area whose only prose sits
+ *     under its sub-areas is not defined, while a paragraph under a `#####` or deeper heading
+ *     still belongs to the definition above it. taxonomy.ts's reader takes every paragraph
  *     in an area's section, sub-headings included, which is why this does not call it.
  *   - A heading written twice at one level (two `###` of one text, or two `####` of one text
  *     under one area) is refused, as taxonomy.ts refuses a label defined twice within one axis.
@@ -458,9 +459,12 @@ export interface V2Definitions {
 
 const hashes = (depth: number): string => '#'.repeat(depth);
 
-/** The prose of the paragraphs in `nodes` before its first heading, as taxonomy.ts flattens it. */
+/**
+ * The prose of the paragraphs in `nodes` before its first heading of depth at most `####`, as
+ * taxonomy.ts flattens it. A deeper heading is prose, so a paragraph under it still counts.
+ */
 function ownProse(nodes: readonly RootContent[]): string {
-  const end = nodes.findIndex((n) => n.type === 'heading');
+  const end = nodes.findIndex((n) => n.type === 'heading' && n.depth <= V2_DEFINITION_RULE.subAreaDepth);
   return (end === -1 ? nodes : nodes.slice(0, end))
     .filter((n) => n.type === 'paragraph')
     .map((n) => mdToString(n).replace(/\s+/g, ' ').trim())

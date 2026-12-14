@@ -291,6 +291,13 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).not.toContain('area-b');
   });
 
+  it('counts prose under a ##### heading as its area\'s and its sub-area\'s own', () => {
+    // Deeper headings are prose, so a definition ends only at the next #### or shallower heading.
+    const deeper = swap(swap(TAXONOMY, AREA_A_PROSE, '##### Scope\n\nArea A covers the first fixture subject.\n\n'),
+      'Sub One covers part of Area A.\n\n', '##### Scope\n\nSub One covers part of Area A.\n\n');
+    expectAllPass(checkV2AreaDefinitions(AREAS, tree({ taxonomy: deeper })), AREA_RULES);
+  });
+
   it('fails naming an area defined only under another section of Taxonomy.md', () => {
     const moved = swap(swap(TAXONOMY, AREA_B, ''), METHODS, `${METHODS}\n${AREA_B}`);
     const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: moved })), V2_AREA_LABELS.areaDefined);
