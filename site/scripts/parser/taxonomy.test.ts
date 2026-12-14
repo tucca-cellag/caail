@@ -1,12 +1,14 @@
 /**
  * taxonomy.test.ts — tests for the Taxonomy.md definition extractor.
  *
- * Three suites:
+ * Four suites:
  *   (A) a synthetic fixture exercising the H3-splitting / paragraph-flattening
  *       / whitespace-collapse behavior, and the axis separation that keeps a
  *       subject theme from answering for a matrix column;
  *   (B) the failure modes — a label defined twice within one axis, and
  *       definitions under an H2 nobody has assigned an axis to;
+ *   (B2) the one section read but not served yet: it parses, it serves
+ *       nothing, and only its exact name is let through;
  *   (C) the real repo-root Taxonomy.md ⨯ Papers.md invariant that every matrix
  *       row and column label has a non-empty definition *under its own axis*
  *       (the same guard the build enforces, pinned here so a drift is caught by
@@ -14,12 +16,16 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { buildTaxonomyModel } from './taxonomy';
 import { buildPapersModel } from './papers';
 
 const FIXTURE = fileURLToPath(new URL('./taxonomy.fixture.md', import.meta.url));
+const UNSERVED_FIXTURE = fileURLToPath(new URL('./taxonomy.unserved.fixture.md', import.meta.url));
 const COLLISION_FIXTURE = fileURLToPath(
   new URL('./taxonomy.collision.fixture.md', import.meta.url),
 );
@@ -94,6 +100,41 @@ describe('buildTaxonomyModel (failure modes)', () => {
   it('throws when definitions sit under an H2 that maps to no axis', () => {
     expect(() => buildTaxonomyModel(UNKNOWN_AXIS_FIXTURE)).toThrow(
       /"## Organism axis \(rows\)" carries 1 "###" definition\(s\) but is not a known axis/,
+    );
+  });
+});
+
+// `## Research areas` holds the definitions of the research areas that are to
+// replace the matrix columns. It sits beside `## Research areas (columns)` until
+// they do, so the parser has to accept it, and must serve none of it: what this
+// model holds is what taxonomy.json serves.
+describe('buildTaxonomyModel (a section read but not served yet)', () => {
+  it('parses a Taxonomy.md that carries the section', () => {
+    expect(() => buildTaxonomyModel(UNSERVED_FIXTURE)).not.toThrow();
+  });
+
+  it('serves none of its definitions, on any axis or in the flat lookup', () => {
+    const model = buildTaxonomyModel(UNSERVED_FIXTURE);
+    // Alpha is defined in both sections; the served one is the column's, once.
+    expect(model.axes.area).toEqual({ Alpha: 'The served research-area definition of Alpha.' });
+    expect(model.axes.method).toEqual({ Gamma: 'A method definition.' });
+    expect(model.axes.theme).toEqual({});
+    expect(Object.keys(model.definitions).sort()).toEqual(['Alpha', 'Gamma']);
+    // Nothing of the section's text reaches the model, sub-areas included.
+    expect(JSON.stringify(model)).not.toMatch(/Zeta|not served yet|Shares its label|introduction/);
+  });
+
+  it('still refuses a section whose name only resembles it', () => {
+    // Only the exact heading is let through. A near miss carrying definitions is
+    // an unmapped vocabulary like any other, and has to fail the same way.
+    const dir = mkdtempSync(join(tmpdir(), 'caail-taxonomy-'));
+    const path = join(dir, 'Taxonomy.md');
+    writeFileSync(
+      path,
+      '# Near miss\n\n## Research areas (draft)\n\n### Zeta\nA definition under a section nobody named.\n',
+    );
+    expect(() => buildTaxonomyModel(path)).toThrow(
+      /"## Research areas \(draft\)" carries 1 "###" definition\(s\) but is not a known axis/,
     );
   });
 });

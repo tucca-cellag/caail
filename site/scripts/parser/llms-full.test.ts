@@ -80,6 +80,7 @@ const LEFT_OUT: Record<string, string> = {
   'site/scripts/parser/taxonomy.fixture.md': 'a parser test fixture',
   'site/scripts/parser/taxonomy.collision.fixture.md': 'a parser test fixture',
   'site/scripts/parser/taxonomy.unknown-axis.fixture.md': 'a parser test fixture',
+  'site/scripts/parser/taxonomy.unserved.fixture.md': 'a parser test fixture',
   'site/src/assets/tucca/README.md': "notes on the website's TUCCA logo files",
   [`${SITE_DOCS}/about.mdx`]:
     "a guide to the website's navigation; README.md, which the full text carries, describes the library itself",
