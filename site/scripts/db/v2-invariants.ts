@@ -301,17 +301,21 @@ type Found = { items: string[] } | { error: string };
 
 /**
  * The rows `query` reads from every table the DB holds under `table` (`tableRefs`), each said by
- * `say`; none when there is no such table. `query` is given the table's SQL name. A read SQLite
- * refuses (a table of another shape, say, with no column the query names) is returned as an error
- * naming the table, never thrown: one throw here would abort every rule db:check runs.
+ * `say`; none when there is no such table, unless it is `required`, when its absence is the error.
+ * `query` is given the table's SQL name. A read SQLite refuses (a table of another shape, say, with
+ * no column the query names) is returned as an error naming the table, never thrown: one throw
+ * here would abort every rule db:check runs.
  */
-function readRows<T>(db: Db, table: string, query: (from: string) => string, say: (row: T) => string): Found {
+function readRows<T>(
+  db: Db, table: string, query: (from: string) => string, say: (row: T) => string, required?: string,
+): Found {
   let refs: TableRef[];
   try {
     refs = tableRefs(db, table);
   } catch (err) {
     return { error: `cannot look up ${table}: ${(err as Error).message}` };
   }
+  if (refs.length === 0 && required !== undefined) return { error: `no ${table} table found: ${required}` };
   const items: string[] = [];
   for (const ref of refs) {
     try {
@@ -341,7 +345,8 @@ function noneFound(label: string, found: Found, said: (items: string[]) => strin
  *     table or an empty one passes;
  *   - `registry`: no topic is left in `items`, by its type or by its `topic:` id, whichever type
  *     it is stored under. A theme or tag is an item there, so emptying `topics` without it would
- *     leave subject ids behind that nothing defines.
+ *     leave subject ids behind that nothing defines. Unlike the retired tables, `items` is never
+ *     dropped, so a DB with no `items` table fails this rule rather than passing it.
  *
  * Tables are found as SQLite finds them (`tableRefs`): ignoring case, in main, temp and every
  * attached database, as tables, views or virtual tables, and the retired names are compared
@@ -381,7 +386,8 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
   const aliases = readRows(db, 'aliases', (t) => `SELECT alias, topic_id FROM ${t} ORDER BY alias`,
     (r: { alias: string; topic_id: string }) => `"${r.alias}" -> ${r.topic_id}`);
   const topicIds = readRows(db, 'items', (t) => `SELECT id, type FROM ${t} WHERE type='topic' OR id LIKE 'topic:%' ORDER BY id`,
-    (r: { id: string; type: unknown }) => `${r.id} (type ${r.type === null ? 'NULL' : JSON.stringify(r.type)})`);
+    (r: { id: string; type: unknown }) => `${r.id} (type ${r.type === null ? 'NULL' : JSON.stringify(r.type)})`,
+    'the item registry is never dropped, so its absence means the registry was not read');
 
   return [
     ok(L.tables, tableProblems.length === 0, tableProblems.join('; ')),

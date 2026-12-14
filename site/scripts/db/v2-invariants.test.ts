@@ -254,6 +254,14 @@ describe('checkOneSubjectAxis', () => {
     expect(r.detail).toBe('named as v2 axis tables, but retired: Topics');
   });
 
+  it('fails naming the registry when there is no items table, rather than passing on nothing', () => {
+    const db = v2DbLoose();
+    db.exec('ALTER TABLE items RENAME TO items_v2');
+    db.prepare("INSERT INTO items_v2(id,type,slug) VALUES('topic:x','topic','x')").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.registry);
+    expect(r.detail).toBe('no items table found: the item registry is never dropped, so its absence means the registry was not read');
+  });
+
   it('fails naming a topic id stored in the registry under another type', () => {
     const db = v2Db();
     db.prepare("INSERT INTO items(id,type,slug) VALUES('topic:sneaky','paper','sneaky')").run();
