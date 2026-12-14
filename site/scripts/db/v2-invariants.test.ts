@@ -338,6 +338,35 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('ResearchAreas/AreaB.md');
   });
 
+  it('fails naming a page that matches a file only when case is ignored', () => {
+    // On a case-insensitive filesystem a lookup by path takes `areab` for AreaB.md.
+    const lower = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: 'areab' } : a));
+    const r = onlyFailure(checkV2AreaDefinitions(lower, tree()), V2_AREA_LABELS.page);
+    expect(r.detail).toBe('area-b needs ResearchAreas/areab.md');
+  });
+
+  it('fails naming a page that reaches outside ResearchAreas/', () => {
+    const root = tree();
+    writeFileSync(join(root, 'Papers.md'), '# Papers\n');
+    const escaping = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: '../Papers' } : a));
+    const r = onlyFailure(checkV2AreaDefinitions(escaping, root), V2_AREA_LABELS.page);
+    expect(r.detail).toContain('area-b\'s page "../Papers" is not a bare file name');
+  });
+
+  it('fails naming an area whose page is a directory rather than a file', () => {
+    const root = tree({ pages: ['AreaA'] });
+    mkdirSync(join(root, 'ResearchAreas', 'AreaB.md'));
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.page);
+    expect(r.detail).toBe('area-b needs ResearchAreas/AreaB.md');
+  });
+
+  it('fails once, naming the directory, when ResearchAreas/ cannot be listed', () => {
+    const root = mkdtempSync(join(tmpdir(), 'caail-v2-nopages-'));
+    writeFileSync(join(root, 'Taxonomy.md'), TAXONOMY);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.page);
+    expect(r.detail).toMatch(/^cannot list ResearchAreas\/ under .*ENOENT/);
+  });
+
   it('fails naming a page two areas share', () => {
     const shared = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: 'AreaA' } : a));
     const r = onlyFailure(checkV2AreaDefinitions(shared, tree()), V2_AREA_LABELS.pageShared);

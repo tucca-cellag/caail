@@ -212,7 +212,7 @@
  * Reads only: the DB it is given, and Taxonomy.md and ResearchAreas/ under the root it is given.
  */
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Heading, Root, RootContent } from 'mdast';
 import { toString as mdToString } from 'mdast-util-to-string';
@@ -545,10 +545,26 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
  *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
  *     section alone, so v1's sections beside it are never read here. A missing Taxonomy.md fails
  *     all four, naming the file, and the page rules still run;
- *   - `page`: `ResearchAreas/<page>.md` exists for every area;
+ *   - `page`: every area's page is a bare file name (no path separator, no `..`), and
+ *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
+ *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
+ *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md;
  *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
  *     to one file.
  */
+/** A page is a bare file name, so it cannot name a file outside ResearchAreas/. */
+const BARE_PAGE = /^(?!.*\.\.)[^/\\]+$/;
+
+/** The names of the regular files directly in `ResearchAreas/` under `repoRoot`, or why it cannot be listed. */
+function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | { error: string } {
+  try {
+    const entries = readdirSync(join(repoRoot, 'ResearchAreas'), { withFileTypes: true });
+    return { names: new Set(entries.filter((e) => e.isFile()).map((e) => e.name)) };
+  } catch (err) {
+    return { error: `cannot list ResearchAreas/ under ${repoRoot}: ${(err as Error).message}` };
+  }
+}
+
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
   const R = V2_DEFINITION_RULE;
   const found: Record<V2AreaRule, string[]> = {
@@ -586,9 +602,16 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
     for (const stray of defs.strays) found.claimed.push(`"${stray}" sits under no area heading`);
   }
 
+  const files = researchAreaFiles(repoRoot);
+  const bare = areas.filter((a) => BARE_PAGE.test(a.page));
   found.page = areas
-    .filter((a) => !existsSync(join(repoRoot, 'ResearchAreas', `${a.page}.md`)))
-    .map((a) => `${a.key} needs ResearchAreas/${a.page}.md`);
+    .filter((a) => !BARE_PAGE.test(a.page))
+    .map((a) => `${a.key}'s page "${a.page}" is not a bare file name: it holds a path separator or ".."`);
+  if ('error' in files) {
+    if (bare.length) found.page.push(files.error);
+  } else {
+    found.page.push(...bare.filter((a) => !files.names.has(`${a.page}.md`)).map((a) => `${a.key} needs ResearchAreas/${a.page}.md`));
+  }
   found.pageShared = repeatsIn(areas.map((a) => a.page))
     .map((p) => `${p} is claimed by ${areas.filter((a) => a.page === p).map((a) => a.key).join(', ')}`);
 
