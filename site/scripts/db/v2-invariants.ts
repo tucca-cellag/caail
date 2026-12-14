@@ -678,8 +678,12 @@ export const retiredSubjectIdsLabel = (family: V1SubjectFamily): string =>
  * per family in `V1_UNCHECKED_FAMILIES` (topic slugs, area keys, aliases, method labels), so a
  * family the later change forgets fails by name. A family fails when:
  *
+ *   - one of the four inputs has no entry for it, read as empty, so a record the later change
+ *     builds short fails by name rather than throwing;
  *   - it was given no v1 id, since it would pass while checking nothing;
  *   - a v1 id is neither carried, retired nor renamed;
+ *   - the map retires or renames an id v1 never served, which is a mistyped id or one that
+ *     belongs to another family;
  *   - an id is carried and also retired or renamed, since a reader told it has left or moved
  *     would find it still served;
  *   - an id is both retired and renamed, which tells a reader two things about it;
@@ -698,13 +702,21 @@ export function checkRetiredSubjectIds(ids: {
   renamed: SubjectRenamesByFamily;
 }): CheckResult[] {
   return V1_UNCHECKED_FAMILIES.map((family) => {
-    const carried = ids.carried[family];
-    const retired = ids.retired[family];
-    const renamed = ids.renamed[family];
-    const mapped = (id: string): boolean => retired.has(id) || renamed.has(id);
     const problems: string[] = [];
-    if (ids.v1[family].size === 0) problems.push(`no v1 ${family} id was given, so this would pass while checking nothing`);
-    const neither = [...ids.v1[family]].filter((id) => !carried.has(id) && !mapped(id)).sort();
+    // Each input is read for this family alone; one with no entry for it is read as empty and named.
+    const entry = <T>(input: keyof typeof ids, empty: T): T => {
+      const record = ids[input] as Readonly<Record<string, T>> | undefined;
+      if (record != null && Object.hasOwn(record, family) && record[family] != null) return record[family]!;
+      problems.push(`the ${input} input has no ${family} entry`);
+      return empty;
+    };
+    const v1 = entry<ReadonlySet<string>>('v1', new Set());
+    const carried = entry<ReadonlySet<string>>('carried', new Set());
+    const retired = entry<ReadonlySet<string>>('retired', new Set());
+    const renamed = entry<ReadonlyMap<string, string>>('renamed', new Map());
+    const mapped = (id: string): boolean => retired.has(id) || renamed.has(id);
+    if (v1.size === 0) problems.push(`no v1 ${family} id was given, so this would pass while checking nothing`);
+    const neither = [...v1].filter((id) => !carried.has(id) && !mapped(id)).sort();
     if (neither.length) problems.push(`neither carried by v2 nor retired nor renamed: ${named(neither)}`);
     const both = [...new Set([...retired, ...renamed.keys()])].filter((id) => carried.has(id)).sort();
     if (both.length) problems.push(`carried by v2 and also retired or renamed by the map: ${named(both)}`);
@@ -712,6 +724,8 @@ export function checkRetiredSubjectIds(ids: {
     if (twice.length) problems.push(`both retired and renamed by the map: ${named(twice)}`);
     const nowhere = [...renamed].filter(([, to]) => !carried.has(to)).map(([from, to]) => `${from} -> ${to}`).sort();
     if (nowhere.length) problems.push(`renamed to a ${family} v2 does not carry: ${named(nowhere)}`);
+    const unserved = [...new Set([...retired, ...renamed.keys()])].filter((id) => !v1.has(id)).sort();
+    if (unserved.length) problems.push(`retired or renamed by the map, but never served by v1: ${named(unserved)}`);
     return ok(retiredSubjectIdsLabel(family), problems.length === 0, problems.join('; '));
   });
 }

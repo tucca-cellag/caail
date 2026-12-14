@@ -563,13 +563,13 @@ describe('checkRetiredSubjectIds', () => {
     });
 
     it('fails naming an id that is both carried and retired', () => {
-      const ids = subjectIds(family, (f) => { f.carried.push('dual-id'); f.retired.push('dual-id'); });
+      const ids = subjectIds(family, (f) => { f.v1.push('dual-id'); f.carried.push('dual-id'); f.retired.push('dual-id'); });
       const r = onlyFailure(checkRetiredSubjectIds(ids), label);
       expect(r.detail).toBe('carried by v2 and also retired or renamed by the map: dual-id');
     });
 
     it('fails naming an id that is both carried and renamed', () => {
-      const ids = subjectIds(family, (f) => { f.carried.push('kept-id', 'dual-id'); f.renamed.push(['dual-id', 'kept-id']); });
+      const ids = subjectIds(family, (f) => { f.v1.push('dual-id'); f.carried.push('kept-id', 'dual-id'); f.renamed.push(['dual-id', 'kept-id']); });
       const r = onlyFailure(checkRetiredSubjectIds(ids), label);
       expect(r.detail).toBe('carried by v2 and also retired or renamed by the map: dual-id');
     });
@@ -581,9 +581,29 @@ describe('checkRetiredSubjectIds', () => {
     });
 
     it('fails naming an id that is both retired and renamed', () => {
-      const ids = subjectIds(family, (f) => { f.carried.push('kept-id'); f.retired.push('dual-id'); f.renamed.push(['dual-id', 'kept-id']); });
+      const ids = subjectIds(family, (f) => { f.v1.push('dual-id'); f.carried.push('kept-id'); f.retired.push('dual-id'); f.renamed.push(['dual-id', 'kept-id']); });
       const r = onlyFailure(checkRetiredSubjectIds(ids), label);
       expect(r.detail).toBe('both retired and renamed by the map: dual-id');
+    });
+
+    it('fails naming an id the map retires that v1 never served', () => {
+      const r = onlyFailure(checkRetiredSubjectIds(subjectIds(family, (f) => { f.retired.push('never-served'); })), label);
+      expect(r.detail).toBe('retired or renamed by the map, but never served by v1: never-served');
+    });
+
+    it('fails naming an id the map renames that v1 never served', () => {
+      const ids = subjectIds(family, (f) => { f.carried.push('kept-id'); f.renamed.push(['never-served', 'kept-id']); });
+      const r = onlyFailure(checkRetiredSubjectIds(ids), label);
+      expect(r.detail).toBe('retired or renamed by the map, but never served by v1: never-served');
+    });
+
+    it.each(['v1', 'carried', 'retired', 'renamed'] as const)('fails this family by name, without throwing, when the %s input lacks it', (input) => {
+      const ids = subjectIds(family, () => {});
+      const short = { ...ids, [input]: Object.fromEntries(Object.entries(ids[input]).filter(([k]) => k !== family)) } as typeof ids;
+      let rs: CheckResult[] = [];
+      expect(() => { rs = checkRetiredSubjectIds(short); }, 'a throw here would abort all of db:check').not.toThrow();
+      const r = onlyFailure(rs, label);
+      expect(r.detail).toContain(`the ${input} input has no ${family} entry`);
     });
 
     it('fails when no v1 id is given, rather than passing on nothing', () => {
