@@ -31,10 +31,11 @@
  *     How a v2 heading is written is `V2_DEFINITION_RULE`, the one place that says it.
  *   - `checkV1DefinitionsRetired(repoRoot)`: the root holding Taxonomy.md. It refuses each of
  *     `V1_DEFINITION_SECTIONS` still there, so it is wired only with the change that retires v1.
- *   - `checkRetiredSubjectIds({ v1, carried, mapped })`: for each family in
- *     `V1_UNCHECKED_FAMILIES` (frozen-v1-ids.ts), the ids v1 served, the ids v2 carries, and the
- *     ids the retirement map retires or renames. The id map (id-map.ts) has no row shape for a
- *     subject id yet, so these are plain sets; whatever records them supplies them.
+ *   - `checkRetiredSubjectIds({ v1, carried, retired, renamed })`: for each family in
+ *     `V1_UNCHECKED_FAMILIES` (frozen-v1-ids.ts), the ids v1 served, the ids v2 carries, the ids
+ *     the retirement map retires, and the ids it renames, each to its successor. The id map
+ *     (id-map.ts) has no row shape for a subject id yet, so these are plain sets and maps;
+ *     whatever records them supplies them.
  *   - the spec replacements (`checkAreaKeys` and after): the v2 area list, and what the spec read.
  *
  * ## The specs that hold v1's subject counts and names
@@ -650,30 +651,52 @@ export type V1SubjectFamily = (typeof V1_UNCHECKED_FAMILIES)[number];
 /** A set of ids for each subject family. */
 export type SubjectIdsByFamily = Readonly<Record<V1SubjectFamily, ReadonlySet<string>>>;
 
+/** For each subject family, each id the retirement map renames, to its successor in that family. */
+export type SubjectRenamesByFamily = Readonly<Record<V1SubjectFamily, ReadonlyMap<string, string>>>;
+
 export const retiredSubjectIdsLabel = (family: V1SubjectFamily): string =>
-  `retired subject ids: every v1 ${family} is carried by v2 or in the retirement map, and none is both`;
+  `retired subject ids: every v1 ${family} is carried by v2, retired, or renamed to a ${family} v2 carries, and none is carried and mapped at once`;
 
 /**
- * The subject half of `checkFrozenV1Ids`: every subject id v1 served is either carried by v2 or
- * retired or renamed by the retirement map, and no id is both, since a reader told an id has left
- * would find it still served. One result per family in `V1_UNCHECKED_FAMILIES` (topic slugs, area
- * keys, aliases, method labels), so a family the later change forgets fails by name.
+ * The subject half of `checkFrozenV1Ids`: every subject id v1 served is carried by v2, retired by
+ * the retirement map, or renamed by it to a successor v2 carries in the same family. One result
+ * per family in `V1_UNCHECKED_FAMILIES` (topic slugs, area keys, aliases, method labels), so a
+ * family the later change forgets fails by name. A family fails when:
  *
- * `v1` is what v1 served in each family; `carried`, the ids v2 still serves; `mapped`, the ids the
- * map retires or renames. A family given no v1 id fails, since it would pass while checking
- * nothing. Ids are compared exactly, within their family only: an area key and a topic slug that
- * happen to be spelled alike are different ids.
+ *   - it was given no v1 id, since it would pass while checking nothing;
+ *   - a v1 id is neither carried, retired nor renamed;
+ *   - an id is carried and also retired or renamed, since a reader told it has left or moved
+ *     would find it still served;
+ *   - an id is both retired and renamed, which tells a reader two things about it;
+ *   - a rename's successor is not carried in the family, so it sends a reader to an id v2 does
+ *     not serve. A successor that is itself renamed is carried and mapped at once, and fails
+ *     above, so a rename never chains.
+ *
+ * `v1` is what v1 served in each family; `carried`, the ids v2 serves; `retired`, the ids the map
+ * retires; `renamed`, each id the map renames, to its successor. Ids are compared exactly, within
+ * their family only: an area key and a topic slug spelled alike are different ids.
  */
-export function checkRetiredSubjectIds(ids: { v1: SubjectIdsByFamily; carried: SubjectIdsByFamily; mapped: SubjectIdsByFamily }): CheckResult[] {
+export function checkRetiredSubjectIds(ids: {
+  v1: SubjectIdsByFamily;
+  carried: SubjectIdsByFamily;
+  retired: SubjectIdsByFamily;
+  renamed: SubjectRenamesByFamily;
+}): CheckResult[] {
   return V1_UNCHECKED_FAMILIES.map((family) => {
     const carried = ids.carried[family];
-    const mapped = ids.mapped[family];
+    const retired = ids.retired[family];
+    const renamed = ids.renamed[family];
+    const mapped = (id: string): boolean => retired.has(id) || renamed.has(id);
     const problems: string[] = [];
     if (ids.v1[family].size === 0) problems.push(`no v1 ${family} id was given, so this would pass while checking nothing`);
-    const neither = [...ids.v1[family]].filter((id) => !carried.has(id) && !mapped.has(id)).sort();
-    if (neither.length) problems.push(`neither carried by v2 nor in the retirement map: ${named(neither)}`);
-    const both = [...mapped].filter((id) => carried.has(id)).sort();
+    const neither = [...ids.v1[family]].filter((id) => !carried.has(id) && !mapped(id)).sort();
+    if (neither.length) problems.push(`neither carried by v2 nor retired nor renamed: ${named(neither)}`);
+    const both = [...new Set([...retired, ...renamed.keys()])].filter((id) => carried.has(id)).sort();
     if (both.length) problems.push(`carried by v2 and also retired or renamed by the map: ${named(both)}`);
+    const twice = [...renamed.keys()].filter((id) => retired.has(id)).sort();
+    if (twice.length) problems.push(`both retired and renamed by the map: ${named(twice)}`);
+    const nowhere = [...renamed].filter(([, to]) => !carried.has(to)).map(([from, to]) => `${from} -> ${to}`).sort();
+    if (nowhere.length) problems.push(`renamed to a ${family} v2 does not carry: ${named(nowhere)}`);
     return ok(retiredSubjectIdsLabel(family), problems.length === 0, problems.join('; '));
   });
 }

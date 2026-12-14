@@ -34,6 +34,7 @@ import {
   V2_AREA_LABELS,
   V2_DEFINITION_RULE,
   type SubjectIdsByFamily,
+  type SubjectRenamesByFamily,
   type V1SubjectFamily,
   type V2Area,
 } from './v2-invariants.js';
@@ -499,45 +500,74 @@ describe('checkV1DefinitionsRetired', () => {
 
 const sets = (o: Record<V1SubjectFamily, string[]>): SubjectIdsByFamily =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Set(v)])) as SubjectIdsByFamily;
+const maps = (o: Record<V1SubjectFamily, Array<[string, string]>>): SubjectRenamesByFamily =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Map(v)])) as SubjectRenamesByFamily;
 
-/** v1 ids per family, each either carried by v2 or mapped, never both. */
+type SubjectLists = { v1: string[]; carried: string[]; retired: string[]; renamed: Array<[string, string]> };
+
+/** v1 ids per family, each carried by v2, retired, or renamed to an id v2 carries; never two of these. */
 const SUBJECT_IDS = {
-  v1: { 'topic slug': ['t-1', 't-2'], 'area key': ['a-1', 'a-2'], alias: ['Al One', 'Al Two'], 'method label': ['M One', 'M Two'] },
-  carried: { 'topic slug': [], 'area key': ['a-1'], alias: [], 'method label': ['M One'] },
-  mapped: { 'topic slug': ['t-1', 't-2'], 'area key': ['a-2'], alias: ['Al One', 'Al Two'], 'method label': ['M Two'] },
-} satisfies Record<'v1' | 'carried' | 'mapped', Record<V1SubjectFamily, string[]>>;
+  v1: { 'topic slug': ['t-1', 't-2'], 'area key': ['a-1', 'a-2', 'a-3'], alias: ['Al One', 'Al Two'], 'method label': ['M One', 'M Two'] },
+  carried: { 'topic slug': [], 'area key': ['a-1', 'a-new'], alias: [], 'method label': ['M One', 'M New'] },
+  retired: { 'topic slug': ['t-1', 't-2'], 'area key': ['a-2'], alias: ['Al One', 'Al Two'], 'method label': [] },
+  renamed: { 'topic slug': [], 'area key': [['a-3', 'a-new']], alias: [], 'method label': [['M Two', 'M New']] },
+} satisfies {
+  v1: Record<V1SubjectFamily, string[]>; carried: Record<V1SubjectFamily, string[]>;
+  retired: Record<V1SubjectFamily, string[]>; renamed: Record<V1SubjectFamily, Array<[string, string]>>;
+};
 
 /** The fixture with `edit` applied to one family's lists, the others untouched. */
-function subjectIds(family: V1SubjectFamily, edit: (f: { v1: string[]; carried: string[]; mapped: string[] }) => void) {
-  const copy = structuredClone(SUBJECT_IDS);
-  const lists = { v1: copy.v1[family], carried: copy.carried[family], mapped: copy.mapped[family] };
+function subjectIds(family: V1SubjectFamily, edit: (f: SubjectLists) => void) {
+  const copy = structuredClone(SUBJECT_IDS) as {
+    v1: Record<V1SubjectFamily, string[]>; carried: Record<V1SubjectFamily, string[]>;
+    retired: Record<V1SubjectFamily, string[]>; renamed: Record<V1SubjectFamily, Array<[string, string]>>;
+  };
+  const lists: SubjectLists = { v1: copy.v1[family], carried: copy.carried[family], retired: copy.retired[family], renamed: copy.renamed[family] };
   edit(lists);
   copy.v1[family] = lists.v1;
   copy.carried[family] = lists.carried;
-  copy.mapped[family] = lists.mapped;
-  return { v1: sets(copy.v1), carried: sets(copy.carried), mapped: sets(copy.mapped) };
+  copy.retired[family] = lists.retired;
+  copy.renamed[family] = lists.renamed;
+  return { v1: sets(copy.v1), carried: sets(copy.carried), retired: sets(copy.retired), renamed: maps(copy.renamed) };
 }
 
 describe('checkRetiredSubjectIds', () => {
   const labels = V1_UNCHECKED_FAMILIES.map(retiredSubjectIdsLabel);
 
-  it('passes when every v1 subject id is carried by v2 or mapped, and none is both', () => {
-    const ids = { v1: sets(SUBJECT_IDS.v1), carried: sets(SUBJECT_IDS.carried), mapped: sets(SUBJECT_IDS.mapped) };
-    expectAllPass(checkRetiredSubjectIds(ids), labels);
+  it('passes when every v1 subject id is carried, retired, or renamed to an id v2 carries', () => {
+    expectAllPass(checkRetiredSubjectIds(subjectIds('topic slug', () => {})), labels);
   });
 
   describe.each(V1_UNCHECKED_FAMILIES)('the %s family', (family) => {
     const label = retiredSubjectIdsLabel(family);
 
-    it('fails naming a v1 id that is neither carried nor mapped', () => {
+    it('fails naming a v1 id that is neither carried, retired nor renamed', () => {
       const r = onlyFailure(checkRetiredSubjectIds(subjectIds(family, (f) => { f.v1.push('dropped-id'); })), label);
-      expect(r.detail).toContain('dropped-id');
+      expect(r.detail).toBe('neither carried by v2 nor retired nor renamed: dropped-id');
     });
 
-    it('fails naming an id that is both carried and mapped', () => {
-      const ids = subjectIds(family, (f) => { f.carried.push(f.mapped[0]!); });
+    it('fails naming an id that is both carried and retired', () => {
+      const ids = subjectIds(family, (f) => { f.carried.push('dual-id'); f.retired.push('dual-id'); });
       const r = onlyFailure(checkRetiredSubjectIds(ids), label);
-      expect(r.detail).toContain(SUBJECT_IDS.mapped[family][0]!);
+      expect(r.detail).toBe('carried by v2 and also retired or renamed by the map: dual-id');
+    });
+
+    it('fails naming an id that is both carried and renamed', () => {
+      const ids = subjectIds(family, (f) => { f.carried.push('kept-id', 'dual-id'); f.renamed.push(['dual-id', 'kept-id']); });
+      const r = onlyFailure(checkRetiredSubjectIds(ids), label);
+      expect(r.detail).toBe('carried by v2 and also retired or renamed by the map: dual-id');
+    });
+
+    it('fails naming a rename to an id v2 does not carry in the family', () => {
+      const ids = subjectIds(family, (f) => { f.v1.push('old-id'); f.renamed.push(['old-id', 'gone-id']); });
+      const r = onlyFailure(checkRetiredSubjectIds(ids), label);
+      expect(r.detail).toBe(`renamed to a ${family} v2 does not carry: old-id -> gone-id`);
+    });
+
+    it('fails naming an id that is both retired and renamed', () => {
+      const ids = subjectIds(family, (f) => { f.carried.push('kept-id'); f.retired.push('dual-id'); f.renamed.push(['dual-id', 'kept-id']); });
+      const r = onlyFailure(checkRetiredSubjectIds(ids), label);
+      expect(r.detail).toBe('both retired and renamed by the map: dual-id');
     });
 
     it('fails when no v1 id is given, rather than passing on nothing', () => {
