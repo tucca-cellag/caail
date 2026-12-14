@@ -319,10 +319,12 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('"#### Sub Two" sits under no area heading');
   });
 
-  it('passes on a tree holding v1\'s sections beside v2\'s, reading v2\'s alone', () => {
+  it('passes, by this module\'s reading alone, a tree holding v1\'s sections beside v2\'s', () => {
     // v2's section coexists with v1's until v1's data retires. A label in both (Scaffolding, as
     // an area kept from v1 would be) is not written twice for this rule, and v1's headings that
-    // no v2 entry claims, its themes among them, are not read at all.
+    // no v2 entry claims, its themes among them, are not read at all. This checks
+    // checkV2AreaDefinitions' own reading of the file, not the site parser's: taxonomy.ts throws
+    // on such a file until it knows v2's section, the precondition the module header states.
     const [v1Areas, v1Themes] = V1_DEFINITION_SECTIONS;
     const areas = [...AREAS, { key: 'area-s', label: 'Scaffolding', page: 'AreaS', subAreas: [] }];
     const v2 = swap(TAXONOMY, AREA_B, `${AREA_B}### Scaffolding\n\nScaffolding, as v2 defines it.\n\n`);
@@ -844,6 +846,23 @@ function testTitles(src: string): string[] {
   }
   return titles;
 }
+
+describe('the parser precondition', () => {
+  /** A doc comment's text, its `*` prefixes dropped and its whitespace collapsed. */
+  const prose = (comment: string): string => comment.split('\n').map((l) => l.replace(/^\s*\/?\*+\/?\s?/, '')).join(' ').replace(/\s+/g, ' ');
+  const src = readFileSync(join(SITE, 'scripts', 'db', 'v2-invariants.ts'), 'utf-8');
+  const sentence = `taxonomy.ts must know the \`${V2_DEFINITION_RULE.section}\` section before Taxonomy.md carries it`;
+
+  it('is stated in the module header', () => {
+    expect(prose(src.slice(0, src.indexOf('*/'))), 'the header no longer states the precondition').toContain(sentence);
+  });
+
+  it('is stated in V2_DEFINITION_RULE\'s comment', () => {
+    const at = src.indexOf('export const V2_DEFINITION_RULE');
+    const comment = src.slice(src.lastIndexOf('/**', at), at);
+    expect(prose(comment), 'the rule\'s comment no longer states the precondition').toContain(sentence);
+  });
+});
 
 describe('testTitles, the reader the inventory test uses', () => {
   it('reads every form of test call, and no method that happens to be named test', () => {

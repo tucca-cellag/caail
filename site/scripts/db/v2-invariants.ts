@@ -19,6 +19,14 @@
  * reads v2's section alone, so it passes on a tree holding both; `checkV1DefinitionsRetired` is
  * the rule that v1's sections are gone, and runs only once v1's data has retired.
  *
+ * Precondition: taxonomy.ts must know the `Research areas` section before Taxonomy.md carries it.
+ * Its buildTaxonomyModel, which `pnpm parse` and db:check run, throws on a `##` section of
+ * definitions it does not map ("is not a known axis"), and mapping this one onto v1's area axis
+ * throws on any label both sections define ("defined twice"), as an area v2 keeps from v1 is.
+ * Teaching taxonomy.ts the section is the job of the change that adds v2's definitions, not of
+ * this module, and nothing here checks it: `checkV2AreaDefinitions` reads Taxonomy.md with its
+ * own reader, so passing it says nothing about whether the site's parser accepts the file.
+ *
  * ## What each function needs from the later change
  *
  * Every function returns `CheckResult[]`, check.ts's shape, and takes what it compares as input,
@@ -397,6 +405,9 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
  *     `## Subject themes (topic tags)` until then. Nothing here reads either v1 section, so a
  *     label defined in both (an area kept from v1) is defined once for this rule. That the v1
  *     sections are gone is `checkV1DefinitionsRetired`'s rule, run once v1's data retires.
+ *   - Precondition: taxonomy.ts must know the `Research areas` section before Taxonomy.md carries
+ *     it, or its buildTaxonomyModel throws on the file (the module header says how, and whose
+ *     change teaches it). This rule is this module's reading only, not the site parser's.
  *   - A sub-area is a `####` heading inside its own area's `###` section, its text the
  *     sub-area's label. The same heading under another area does not define it.
  *   - A heading defines only when it carries prose: one or more paragraphs, read as taxonomy.ts
