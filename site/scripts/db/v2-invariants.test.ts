@@ -638,10 +638,14 @@ describe('checkV1DefinitionsRetired', () => {
 
 const sets = (o: Record<V1SubjectFamily, string[]>): SubjectIdsByFamily =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Set(v)])) as SubjectIdsByFamily;
-const maps = (o: Record<V1SubjectFamily, Array<[string, string]>>): SubjectRenamesByFamily =>
-  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, new Map(v)])) as SubjectRenamesByFamily;
+/** A rename as the fixture writes it: old id, successor id, and the successor's family when not the old id's. */
+type Rename = [string, string] | [string, string, V1SubjectFamily];
 
-type SubjectLists = { v1: string[]; carried: string[]; retired: string[]; renamed: Array<[string, string]> };
+const maps = (o: Record<V1SubjectFamily, Rename[]>): SubjectRenamesByFamily =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) =>
+    [k, new Map(v.map(([from, id, family]) => [from, { family: family ?? (k as V1SubjectFamily), id }]))])) as SubjectRenamesByFamily;
+
+type SubjectLists = { v1: string[]; carried: string[]; retired: string[]; renamed: Rename[] };
 
 /** v1 ids per family, each carried by v2, retired, or renamed to an id v2 carries; never two of these. */
 const SUBJECT_IDS = {
@@ -651,14 +655,14 @@ const SUBJECT_IDS = {
   renamed: { 'topic slug': [], 'area key': [['a-3', 'a-new']], alias: [], 'method label': [['M Two', 'M New']] },
 } satisfies {
   v1: Record<V1SubjectFamily, string[]>; carried: Record<V1SubjectFamily, string[]>;
-  retired: Record<V1SubjectFamily, string[]>; renamed: Record<V1SubjectFamily, Array<[string, string]>>;
+  retired: Record<V1SubjectFamily, string[]>; renamed: Record<V1SubjectFamily, Rename[]>;
 };
 
 /** The fixture with `edit` applied to one family's lists, the others untouched. */
 function subjectIds(family: V1SubjectFamily, edit: (f: SubjectLists) => void) {
   const copy = structuredClone(SUBJECT_IDS) as {
     v1: Record<V1SubjectFamily, string[]>; carried: Record<V1SubjectFamily, string[]>;
-    retired: Record<V1SubjectFamily, string[]>; renamed: Record<V1SubjectFamily, Array<[string, string]>>;
+    retired: Record<V1SubjectFamily, string[]>; renamed: Record<V1SubjectFamily, Rename[]>;
   };
   const lists: SubjectLists = { v1: copy.v1[family], carried: copy.carried[family], retired: copy.retired[family], renamed: copy.renamed[family] };
   edit(lists);
@@ -685,6 +689,17 @@ describe('checkRetiredSubjectIds', () => {
     expect(`${r.label}\n${r.detail}`).not.toMatch(/\ba [aeiou]/i);
   });
 
+  it('passes a v1 theme slug renamed to the area key v2 carries, a rename across families', () => {
+    const ids = subjectIds('topic slug', (f) => { f.v1.push('t-3'); f.renamed.push(['t-3', 'a-new', 'area key']); });
+    expectAllPass(checkRetiredSubjectIds(ids), labels);
+  });
+
+  it('fails naming a rename across families whose successor v2 carries only in the old id\'s family', () => {
+    const ids = subjectIds('topic slug', (f) => { f.v1.push('t-3'); f.carried.push('t-kept'); f.renamed.push(['t-3', 't-kept', 'area key']); });
+    const r = onlyFailure(checkRetiredSubjectIds(ids), retiredSubjectIdsLabel('topic slug'));
+    expect(r.detail).toBe('renamed to a successor v2 does not carry: t-3 -> area key t-kept');
+  });
+
   describe.each(V1_UNCHECKED_FAMILIES)('the %s family', (family) => {
     const label = retiredSubjectIdsLabel(family);
 
@@ -708,7 +723,7 @@ describe('checkRetiredSubjectIds', () => {
     it('fails naming a rename to an id v2 does not carry in the family', () => {
       const ids = subjectIds(family, (f) => { f.v1.push('old-id'); f.renamed.push(['old-id', 'gone-id']); });
       const r = onlyFailure(checkRetiredSubjectIds(ids), label);
-      expect(r.detail).toBe(`renamed to a successor v2 does not carry in the ${family} family: old-id -> gone-id`);
+      expect(r.detail).toBe(`renamed to a successor v2 does not carry: old-id -> ${family} gone-id`);
     });
 
     it('fails naming an id that is both retired and renamed', () => {

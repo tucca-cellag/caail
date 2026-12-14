@@ -758,17 +758,24 @@ export type V1SubjectFamily = (typeof V1_UNCHECKED_FAMILIES)[number];
 /** A set of ids for each subject family. */
 export type SubjectIdsByFamily = Readonly<Record<V1SubjectFamily, ReadonlySet<string>>>;
 
-/** For each subject family, each id the retirement map renames, to its successor in that family. */
-export type SubjectRenamesByFamily = Readonly<Record<V1SubjectFamily, ReadonlyMap<string, string>>>;
+/** A rename's successor: the family it is an id of, which need not be the old id's, and the id. */
+export interface SubjectSuccessor { family: V1SubjectFamily; id: string }
+
+/** For each subject family, each id the retirement map renames, to its successor. */
+export type SubjectRenamesByFamily = Readonly<Record<V1SubjectFamily, ReadonlyMap<string, SubjectSuccessor>>>;
 
 export const retiredSubjectIdsLabel = (family: V1SubjectFamily): string =>
-  `retired subject ids: every v1 ${family} is carried by v2, retired, or renamed to a successor v2 carries in the same family, and none is carried and mapped at once`;
+  `retired subject ids: every v1 ${family} is carried by v2, retired, or renamed to a successor v2 carries in the family the rename names, and none is carried and mapped at once`;
 
 /**
  * The subject half of `checkFrozenV1Ids`: every subject id v1 served is carried by v2, retired by
- * the retirement map, or renamed by it to a successor v2 carries in the same family. One result
- * per family in `V1_UNCHECKED_FAMILIES` (topic slugs, area keys, aliases, method labels), so a
- * family the later change forgets fails by name. A family fails when:
+ * the retirement map, or renamed by it to a successor v2 carries. A rename names its successor's
+ * family, which may differ from the old id's: a v1 theme slug may be renamed to the area key of
+ * the area it named. This module takes no position on which moves the map records, retirements or
+ * renames, within a family or across families; it asks only that each id is accounted for once,
+ * and that a rename sends a reader to an id v2 serves. One result per family in
+ * `V1_UNCHECKED_FAMILIES` (topic slugs, area keys, aliases, method labels), so a family the later
+ * change forgets fails by name. A family fails when:
  *
  *   - one of the four inputs has no entry for it, read as empty, so a record the later change
  *     builds short fails by name rather than throwing;
@@ -779,13 +786,13 @@ export const retiredSubjectIdsLabel = (family: V1SubjectFamily): string =>
  *   - an id is carried and also retired or renamed, since a reader told it has left or moved
  *     would find it still served;
  *   - an id is both retired and renamed, which tells a reader two things about it;
- *   - a rename's successor is not carried in the family, so it sends a reader to an id v2 does
- *     not serve. A successor that is itself renamed is carried and mapped at once, and fails
- *     above, so a rename never chains.
+ *   - a rename's successor is not carried in the family the rename names (or names no family),
+ *     so it sends a reader to an id v2 does not serve. A successor that is itself renamed is
+ *     carried and mapped at once in its own family, and fails there, so a rename never chains.
  *
  * `v1` is what v1 served in each family; `carried`, the ids v2 serves; `retired`, the ids the map
- * retires; `renamed`, each id the map renames, to its successor. Ids are compared exactly, within
- * their family only: an area key and a topic slug spelled alike are different ids.
+ * retires; `renamed`, each id the map renames, to its successor's family and id. Ids are compared
+ * exactly, within their family only: an area key and a topic slug spelled alike are different ids.
  */
 export function checkRetiredSubjectIds(ids: {
   v1: SubjectIdsByFamily;
@@ -814,8 +821,15 @@ export function checkRetiredSubjectIds(ids: {
     if (both.length) problems.push(`carried by v2 and also retired or renamed by the map: ${named(both)}`);
     const twice = [...renamed.keys()].filter((id) => retired.has(id)).sort();
     if (twice.length) problems.push(`both retired and renamed by the map: ${named(twice)}`);
-    const nowhere = [...renamed].filter(([, to]) => !carried.has(to)).map(([from, to]) => `${from} -> ${to}`).sort();
-    if (nowhere.length) problems.push(`renamed to a successor v2 does not carry in the ${family} family: ${named(nowhere)}`);
+    // A successor is looked up in the family it names, which this family's entry does not cover.
+    const carriedIn = (f: unknown): ReadonlySet<string> | undefined => {
+      const record = ids.carried as Readonly<Record<string, ReadonlySet<string>>> | undefined;
+      return typeof f === 'string' && (V1_UNCHECKED_FAMILIES as readonly string[]).includes(f) && record != null && Object.hasOwn(record, f)
+        ? record[f] ?? undefined : undefined;
+    };
+    const nowhere = [...renamed].filter(([, to]) => !(to != null && carriedIn(to.family)?.has(to.id)))
+      .map(([from, to]) => `${from} -> ${to?.family ?? 'no family'} ${to?.id ?? 'no id'}`).sort();
+    if (nowhere.length) problems.push(`renamed to a successor v2 does not carry: ${named(nowhere)}`);
     const unserved = [...new Set([...retired, ...renamed.keys()])].filter((id) => !v1.has(id)).sort();
     if (unserved.length) problems.push(`retired or renamed by the map, but never served by v1: ${named(unserved)}`);
     return ok(retiredSubjectIdsLabel(family), problems.length === 0, problems.join('; '));
