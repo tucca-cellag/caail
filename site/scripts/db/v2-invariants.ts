@@ -254,6 +254,7 @@ export const ONE_SUBJECT_AXIS_LABELS = {
   tables: 'one subject axis: every v2 area axis table named is in the DB, and none of them is a retired subject table',
   themes: 'one subject axis: no subject theme is left (topics, tier theme)',
   tags: 'one subject axis: no fine tag is left (topics, tier tag)',
+  otherTopics: 'one subject axis: no other row is left in topics (a tier neither theme nor tag, or none)',
   links: 'one subject axis: no item carries a topic (item_topics)',
   aliases: 'one subject axis: no alias maps a category to a topic (aliases)',
   registry: 'one subject axis: no topic id is left in the item registry (items, type topic)',
@@ -318,9 +319,11 @@ function noneFound(label: string, found: Found, said: (items: string[]) => strin
  *
  *   - `tables`: `v2AxisTables` names at least one table, each is in the DB, and none is a
  *     retired one, so the axis the rest of the rules leave standing is the v2 one and not v1's;
- *   - `themes`, `tags`, `links`, `aliases`: the retired tables hold no row, each naming what it
- *     found. A retired table that is gone altogether holds nothing, so either a dropped table or
- *     an empty one passes;
+ *   - `themes`, `tags`, `otherTopics`, `links`, `aliases`: the retired tables hold no row, each
+ *     naming what it found. `otherTopics` takes every `topics` row that is neither a theme nor a
+ *     tag, naming its tier, NULL included, since a topics table of another shape need not hold
+ *     v1's tier check. A retired table that is gone altogether holds nothing, so either a dropped
+ *     table or an empty one passes;
  *   - `registry`: no `topic:` id is left in `items`. A theme or tag is an item there, so emptying
  *     `topics` without it would leave subject ids behind that nothing defines.
  *
@@ -354,6 +357,9 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
   const slug = (r: { slug: string }): string => r.slug;
   const themes = readRows(db, 'topics', (t) => `SELECT slug FROM ${t} WHERE tier='theme' ORDER BY slug`, slug);
   const tags = readRows(db, 'topics', (t) => `SELECT slug FROM ${t} WHERE tier='tag' ORDER BY slug`, slug);
+  const otherTopics = readRows(db, 'topics',
+    (t) => `SELECT slug, tier FROM ${t} WHERE tier IS NULL OR tier NOT IN ('theme','tag') ORDER BY slug`,
+    (r: { slug: string; tier: unknown }) => `${r.slug} (tier ${r.tier === null ? 'NULL' : JSON.stringify(r.tier)})`);
   const links = readRows(db, 'item_topics', (t) => `SELECT item_id, topic_id FROM ${t} ORDER BY item_id, topic_id`,
     (r: { item_id: string; topic_id: string }) => `${r.item_id} -> ${r.topic_id}`);
   const aliases = readRows(db, 'aliases', (t) => `SELECT alias, topic_id FROM ${t} ORDER BY alias`,
@@ -364,6 +370,7 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
     ok(L.tables, tableProblems.length === 0, tableProblems.join('; ')),
     noneFound(L.themes, themes, (xs) => `topics still holds ${xs.length} theme(s): ${named(xs)}`),
     noneFound(L.tags, tags, (xs) => `topics still holds ${xs.length} fine tag(s): ${named(xs)}`),
+    noneFound(L.otherTopics, otherTopics, (xs) => `topics still holds ${xs.length} other row(s): ${named(xs)}`),
     noneFound(L.links, links, (xs) => `item_topics still holds ${xs.length} link(s): ${named(xs)}`),
     noneFound(L.aliases, aliases, (xs) => `aliases still holds ${xs.length} alias(es): ${named(xs)}`),
     noneFound(L.registry, topicIds, (xs) => `items still holds ${xs.length} topic id(s): ${named(xs)}`),

@@ -123,6 +123,14 @@ describe('checkOneSubjectAxis', () => {
     expect(r.detail).toContain('old-tag');
   });
 
+  it('fails naming each topics row of another tier, or none, with its tier', () => {
+    // v1's schema allows only theme and tag, but a topics table of another shape need not.
+    const db = v2DbLoose();
+    db.exec("DROP TABLE topics; CREATE TABLE topics (slug TEXT, tier TEXT); INSERT INTO topics VALUES ('legacy-row', 'legacy'), ('untiered', NULL)");
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.otherTopics);
+    expect(r.detail).toBe('topics still holds 2 other row(s): legacy-row (tier "legacy"), untiered (tier NULL)');
+  });
+
   it('fails naming an item-topic link left in item_topics', () => {
     const db = v2DbLoose();
     db.prepare("INSERT INTO item_topics(item_id,topic_id) VALUES('paper:1','topic:old-theme')").run();
@@ -146,7 +154,7 @@ describe('checkOneSubjectAxis', () => {
   });
 
   it.each([
-    ['topics', 'CREATE TABLE topics (slug TEXT)', ['themes', 'tags'], 'no such column: tier'],
+    ['topics', 'CREATE TABLE topics (slug TEXT)', ['themes', 'tags', 'otherTopics'], 'no such column: tier'],
     ['item_topics', 'CREATE TABLE item_topics (item_id TEXT)', ['links'], 'no such column: topic_id'],
     ['aliases', 'CREATE TABLE aliases (alias TEXT)', ['aliases'], 'no such column: topic_id'],
     ['items', 'CREATE TABLE items (id TEXT PRIMARY KEY, slug TEXT)', ['registry'], 'no such column: type'],
