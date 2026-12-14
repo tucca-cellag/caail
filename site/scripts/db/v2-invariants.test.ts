@@ -1121,6 +1121,15 @@ describe('the spec inventory in the module header', () => {
     expect(untitled, 'entries with no test title').toEqual([]);
   });
 
+  it('names the v2 form of each guard checkAxisBijection holds, the registry and slug ones included', () => {
+    const entry = inventoryBullets().find((b) => b.startsWith('- scripts/db/check.test.ts, `checkAxisBijection`'));
+    expect(entry, 'no inventory entry for checkAxisBijection').toBeDefined();
+    for (const name of ['checkV2AreaDefinitions', 'checkOneSubjectAxis', 'checkAreaRegistry', 'checkAreaKeys']) {
+      expect(entry, `the entry does not name ${name}`).toContain(name);
+    }
+    expect(entry).toContain('the wiring change runs the last two against the DB\'s v2 area rows');
+  });
+
   it('is labelled a dated snapshot that nothing checks, and carries the command that re-derives it', () => {
     const text = inventoryLines().join('\n');
     expect(text).toContain('Snapshot taken 2026-12-14');

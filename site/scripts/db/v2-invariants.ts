@@ -141,8 +141,12 @@
  *   - scripts/db/check.test.ts, `checkTopicTiers`: its rule holds exactly v1's 8 themes, and a
  *     test pins 'sensory-flavor' -> checkOneSubjectAxis.
  *   - scripts/db/check.test.ts, `checkAxisBijection`: pins the themes 'food-safety' and
- *     'bioprocess-scale-up' and the areas 'sensory' and 'bioprocess' -> checkV2AreaDefinitions
- *     (the page half) and checkOneSubjectAxis (no theme left to pair).
+ *     'bioprocess-scale-up' and the areas 'sensory' and 'bioprocess', and guards that the
+ *     parser's AREAS registry equals the DB's areas in key, label and order and that axis-links'
+ *     RESEARCH_AREA_SLUG covers exactly the DB's area keys -> checkV2AreaDefinitions (the page
+ *     half), checkOneSubjectAxis (no theme left to pair), checkAreaRegistry for the AREAS
+ *     registry, and checkAreaKeys for RESEARCH_AREA_SLUG's key set; the wiring change runs the
+ *     last two against the DB's v2 area rows.
  *   - scripts/db/check.test.ts, `passes every guard, the corpus stamp included`: every db:check
  *     rule passes, among them "exactly the 8 expected themes" -> follows 'runChecks' once it
  *     carries the functions here.
