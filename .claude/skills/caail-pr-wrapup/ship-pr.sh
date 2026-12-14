@@ -208,8 +208,10 @@ cmd_preflight() {
   done <<< "$paths"
 
   printf '\nCI prediction:\n'
-  note "lint-papers will run on the PR:   yes (it starts on every PR)"
-  note "test.yml's gate on the PR:        yes (every PR, but it skips while the PR is a draft)"
+  # The two required checks (reference/ci-paths.md lists them by name, and
+  # check-ci-paths.py fails if this function stops naming them).
+  note "Catalog lint (required) on PR:    yes (lint-papers.yml starts on every PR)"
+  note "Test gate (required) on PR:       yes (test.yml starts on every PR; red while a draft)"
   note "test.yml's suites on the PR:      $tests   (Worker dry runs, vitest, Playwright + axe)"
   note "guards (hook + CI paths) on PR:   $guards"
   note "docs.yml will deploy on merge:    $deploy   (if no, there is no deploy to watch)"

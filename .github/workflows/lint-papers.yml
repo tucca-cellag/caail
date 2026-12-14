@@ -30,9 +30,11 @@ permissions:
 
 jobs:
   lint:
-    # This name is a required status check on main. Renaming the job leaves the
-    # required check waiting on a name nothing reports, which blocks every pull
-    # request until branch protection is changed to match.
+    # This name is a required status check on main, listed in the caail-pr-wrapup
+    # skill's reference/ci-paths.md. Renaming the job leaves the required check
+    # waiting on a name nothing reports, which blocks every pull request until
+    # branch protection is changed to match. check-ci-paths.py fails when this
+    # job and that list disagree; it cannot see branch protection.
     name: Catalog lint
     runs-on: ubuntu-latest
     steps:

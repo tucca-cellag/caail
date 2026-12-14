@@ -12,10 +12,10 @@ name: Test site
 # push to main.
 on:
   pull_request:
-    # GitHub's three defaults, and ready_for_review: every job skips while a pull
-    # request is a draft, so marking it ready has to start a run. check-ci-paths.py
-    # fails if this list drops one, and the ship skill's gotchas row on marking a
-    # PR ready rests on it.
+    # GitHub's three defaults, and ready_for_review: while a pull request is a
+    # draft the suites skip and the gate fails, so marking it ready has to start a
+    # run. check-ci-paths.py fails if this list drops one, and the ship skill's
+    # gotchas row on marking a PR ready rests on it.
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
@@ -164,14 +164,18 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-${{ github.ref }}
+  # One group per pull request (or branch, for a manual run), so a new push
+  # cancels the stale run. A push to main gets a group of its own commit: the
+  # gate reports on every run, and a run cancelled by a newer push would leave it
+  # failed on the commit it superseded.
+  group: test-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
   # Decides whether this change needs the suites. A pull request always starts
   # this workflow, so the gate below has a result for every one, and this job
   # matches the files the pull request changes against SUITE_PATHS. Skipped on a
-  # draft, which skips every job that needs it.
+  # draft, which skips the suites; the gate fails there instead.
   changes:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -412,23 +416,25 @@ jobs:
   # The one check from this workflow that main requires. It passes when every
   # suite this change needs passed, or when the change needed none, and fails
   # when a job it needs failed, was cancelled, or was skipped although the change
-  # needed it. A required check that is skipped counts as passing, so this runs
-  # whatever the jobs before it did (always()), save on a draft, where every job
-  # skips until the pull request is marked ready and a draft cannot merge. Only
-  # on a pull request: nothing requires it on a push, and on main a newer push
-  # cancels an older run, which would fail this on the commit it superseded.
+  # needed it. GitHub counts a skipped job as passing a required check, so this
+  # job is never skipped: its if: is always(), on every event, and a run whose
+  # result would be wrong fails instead. On a draft the suites skip, so it fails
+  # with a line saying they run once the pull request is ready for review.
   gate:
-    # This name is a required status check on main. Renaming the job leaves the
-    # required check waiting on a name nothing reports, which blocks every pull
-    # request until branch protection is changed to match.
+    # This name is a required status check on main, listed in the caail-pr-wrapup
+    # skill's reference/ci-paths.md. Renaming the job leaves the required check
+    # waiting on a name nothing reports, which blocks every pull request until
+    # branch protection is changed to match. check-ci-paths.py fails when this
+    # job and that list disagree; it cannot see branch protection.
     name: Test gate
     needs: [changes, worker, test]
-    if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every suite this change needs passed
         shell: bash
         env:
+          DRAFT: ${{ github.event.pull_request.draft }}
           CHANGES: ${{ needs.changes.result }}
           SUITES: ${{ needs.changes.outputs.suites }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
@@ -436,6 +442,10 @@ jobs:
         run: |
           set -u
           echo "$NEEDS"
+          if [ "$DRAFT" = true ]; then
+            echo "::error::This pull request is a draft, so its suites did not run. They run once it is marked ready for review."
+            exit 1
+          fi
           if [ "$CHANGES" != success ]; then
             echo "::error::The changes job ended $CHANGES, so nothing decided which suites this change needs."
             exit 1

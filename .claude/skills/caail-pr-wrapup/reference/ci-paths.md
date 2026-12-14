@@ -1,5 +1,50 @@
 # CI: what runs when
 
+## Required checks on `main`
+
+From cutover, a pull request merges into `main` only when these checks have passed. The maintainer sets
+them in branch protection on GitHub, by the exact names below; nothing in this repository can read that
+setting.
+
+| Check name | Workflow | Job id |
+| --- | --- | --- |
+| `Catalog lint` | `lint-papers.yml` | `lint` |
+| `Test gate` | `test.yml` | `gate` |
+
+- `Catalog lint` runs the matrix and reference lint, `db:check`, `db:verify`, the DB and agent-API sync
+  guards, the frozen-API check, and the new-item and stamp-order guards.
+- `Test gate` passes when every suite the change needs passed (the Worker dry runs, vitest, and the
+  Playwright and axe runs), or when the change needed none, and fails otherwise.
+
+**Each of the two workflows must start on every pull request.** A required check whose workflow never
+starts on a pull request stays pending, and the pull request cannot merge, which a path filter on
+`pull_request` does to every pull request outside it. So `lint-papers.yml` carries no path filter at all,
+and `test.yml` carries none on `pull_request`: its changes job decides whether the suites run, and the gate
+reports one result either way.
+
+**A required check must never be skippable.** GitHub counts a skipped job as passing a required check, so
+a required job that its own `if:` could skip would pass a pull request nothing had checked. A required
+job's `if:` is `always()` or nothing; whatever it should not pass on, it runs and fails on. The gate is
+`always()`, so it reports however the jobs before it ended. On a draft, where the suites skip, it runs and
+fails, saying the suites run once the pull request is ready for review: one short job, and a red mark that
+blocks nothing a draft could do. Marking the draft ready starts `test.yml` again, and that run's gate
+replaces the mark.
+
+**The names are stable on purpose**, and each job carries a comment saying so: renaming one leaves the
+required check waiting on a name nothing reports, which blocks every pull request until branch protection
+changes to match. Neither job has a matrix, which would add its values to the name.
+
+`check-ci-paths.py` (assertion 10) reads this table and fails when a listed job is missing or named
+otherwise, has a matrix or an expression in its name, has an `if:` other than `always()`, has needs but
+not every other job in its workflow among them, or sits in a workflow that does not start on every pull
+request (no `pull_request` trigger, a `paths` or `paths-ignore` filter on it, or `types:` without opened,
+synchronize and reopened). It also fails when another job anywhere reports the same name, when
+`preflight` does not name the check, and when this table and the jobs whose comment calls their name a
+required check do not name the same jobs. It cannot see branch protection: after a rename, the maintainer
+changes the required check by hand.
+
+## What runs when
+
 **The workflows are the source of truth; the table below is a snapshot** (taken 2026-11-14) kept only
 so step 4/6 expectations are legible without opening four YAML files. `preflight` computes its answer from the
 `LINT_PAPERS_PATHS` / `TEST_PATHS` / `DOCS_PATHS` / `GUARDS_PATHS` lists in `ship-pr.sh`, which mirror the

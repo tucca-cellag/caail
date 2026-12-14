@@ -18,7 +18,7 @@ built that way, its push filter listing the same patterns.
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Nine assertions, each guarding a failure this repo has actually had, or one the
+Ten assertions, each guarding a failure this repo has actually had, or one the
 change that added it could cause. The first five are about the path lists:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
@@ -87,10 +87,10 @@ already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
    directions on every run.
 
 8. **Only test.yml lists `types:` under a pull request trigger, and it lists
-   GitHub's defaults and `ready_for_review`.** test.yml skips every job on a
-   draft, so marking a PR ready has to start it; every other workflow runs on
-   GitHub's defaults (opened, synchronize, reopened), so marking ready starts
-   nothing there. The ship skill's gotchas row "Marking a PR ready runs only
+   GitHub's defaults and `ready_for_review`.** On a draft test.yml skips its
+   suites and its gate fails, so marking a PR ready has to start it; every
+   other workflow runs on GitHub's defaults (opened, synchronize, reopened),
+   so marking ready starts nothing there. The ship skill's gotchas row "Marking a PR ready runs only
    `test.yml`" states that as a fact, so a workflow that changes it fails here
    and names the row to update, rather than leaving a hand-typed fact beside
    the workflows unchecked. Dropping a default type fails too: GitHub would
@@ -98,7 +98,7 @@ already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
    would wait for a run that never comes. Fixtures check it in both
    directions on every run.
 
-The last is about how test.yml acts on its list, which the first five only read:
+The last two are about how the workflows act, which the rest only read:
 
 9. **test.yml's change-detection and gate steps decide as their fixtures say.**
    Both are shell in the workflow, and no run on GitHub can be had from here,
@@ -110,7 +110,25 @@ The last is about how test.yml acts on its list, which the first five only read:
    an unsupported form. The gate must pass only when every suite the change
    needs passed, or when it needed none. A gate that passed a failed suite, or
    a matcher that dropped a pattern, would look the same as a working one
-   until a pull request merged on it.
+   until a pull request merged on it. On a draft the gate must fail and say
+   the suites run once the pull request is ready for review.
+
+10. **Every check main requires reports on every pull request, by a stable
+    name.** The required checks are listed once, in the table under "Required
+    checks on `main`" in reference/ci-paths.md, since branch protection is out
+    of this check's sight. Each must be a job of that name, with no matrix and
+    no expression in its name, in a workflow whose `pull_request` trigger has
+    no `paths` or `paths-ignore` and, if it lists `types:`, all three of
+    GitHub's defaults. Its `if:` is `always()` or nothing, since GitHub counts
+    a skipped job as passing a required check; if it has needs, it needs every
+    other job in its workflow, so no failure goes around it. No other job may
+    report the same name, and `preflight` must name it. Each required job
+    carries a comment saying its name is required, and the table and those
+    comments must name the same jobs, so a row dropped from the table fails
+    rather than quietly ending the check of that job. A required check whose
+    workflow never starts waits forever and blocks the merge; one that skips
+    passes a pull request nothing checked. Fixtures check it in both
+    directions on every run.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -189,7 +207,9 @@ MERGE_ROW = 'reference/gotchas.md, row "ship-pr.sh merge passes no --delete-bran
 # workflows that list `ready_for_review` (each skips its jobs on a draft), and
 # the types GitHub starts a workflow on when it lists none.
 PR_TRIGGERS = ("pull_request", "pull_request_target")
-READY_ROW = 'gotchas row "Marking a PR ready runs only `test.yml`" (reference/gotchas.md)'
+READY_ROW = (
+    'gotchas row "Marking a PR ready runs only `test.yml`" (reference/gotchas.md)'
+)
 READY_WORKFLOWS = {"test.yml"}
 DEFAULT_TYPES = ("opened", "synchronize", "reopened")
 
@@ -213,12 +233,22 @@ JOB_LIST_ENV = "SUITE_PATHS"
 # test.yml's gate job, whose one step sums up the suites (the script fixtures
 # below run it), and the env names that step reads.
 GATE = ("test.yml", "gate")
-GATE_ENV = ("CHANGES", "SUITES", "RESULTS")
+GATE_ENV = ("DRAFT", "CHANGES", "SUITES", "RESULTS")
 # The diff the change-detection step must ask git for: the merge commit GitHub
 # tests against its first parent, the base it merges into. --no-renames lists
 # both sides of a rename: with rename detection on, a file moved out of a suite
 # path is listed only by its new path, and the suites would skip.
 CHANGES_DIFF = "diff -z --name-only --no-renames HEAD^1 HEAD"
+
+# The checks main requires (assertion 10) are listed once, in a table under this
+# heading in reference/ci-paths.md: check name, workflow, job id, each in
+# backticks. Branch protection lives on GitHub, out of this check's sight, so
+# that table is the record the maintainer sets it from.
+CI_PATHS_MD = SKILL_DIR / "reference" / "ci-paths.md"
+REQUIRED_HEADING = re.compile(r"^## Required checks on `main`[ \t]*$", re.MULTILINE)
+REQUIRED_ROW = re.compile(
+    r"^\| `([^`]+)` \| `([^`]+\.ya?ml)` \| `([^`]+)` \|", re.MULTILINE
+)
 
 
 def var_name(stem: str) -> str:
@@ -994,20 +1024,26 @@ BAD_LISTS = [
     ("a subtree of nothing", "site/**\n/**\n"),
     ("no pattern at all", "\n"),
 ]
-# The gate's env and whether it must pass.
+# The gate's env (draft, changes result, suites, every need's result), whether
+# it must pass, and a phrase its output must hold. A draft fails whatever the
+# rest says: the gate is a required check, and a skipped one counts as passing,
+# so on a draft it runs and says why it is red instead of skipping.
 GATE_CASES = [
-    (("success", "true", "success success success"), True),
-    (("success", "false", "success skipped skipped"), True),
-    (("success", "true", "success failure success"), False),
-    (("success", "true", "success success cancelled"), False),
-    (("success", "true", "success skipped success"), False),
-    (("success", "false", "success failure skipped"), False),
-    (("success", "false", "success cancelled skipped"), False),
-    (("success", "", "success skipped skipped"), False),
-    (("success", "maybe", "success skipped skipped"), False),
-    (("failure", "", "failure skipped skipped"), False),
-    (("cancelled", "", "cancelled skipped skipped"), False),
-    (("skipped", "", "skipped skipped skipped"), False),
+    (("false", "success", "true", "success success success"), True, None),
+    (("false", "success", "false", "success skipped skipped"), True, None),
+    (("", "success", "true", "success success success"), True, None),
+    (("false", "success", "true", "success failure success"), False, None),
+    (("false", "success", "true", "success success cancelled"), False, None),
+    (("false", "success", "true", "success skipped success"), False, None),
+    (("false", "success", "false", "success failure skipped"), False, None),
+    (("false", "success", "false", "success cancelled skipped"), False, None),
+    (("false", "success", "", "success skipped skipped"), False, None),
+    (("false", "success", "maybe", "success skipped skipped"), False, None),
+    (("false", "failure", "", "failure skipped skipped"), False, None),
+    (("false", "cancelled", "", "cancelled skipped skipped"), False, None),
+    (("false", "skipped", "", "skipped skipped skipped"), False, None),
+    (("true", "skipped", "", "skipped skipped skipped"), False, "ready for review"),
+    (("true", "success", "true", "success success success"), False, "ready for review"),
 ]
 
 
@@ -1069,19 +1105,27 @@ def step_script_problems(doc, ship_src: str, suite_list: list[str]) -> list[str]
                     f"(suites={out.get('suites')!r}) where it must stop"
                 )
     if gate is not None:
-        for (changes_result, suites, results), passes in GATE_CASES:
+        for (draft, changes_result, suites, results), passes, phrase in GATE_CASES:
             env = {
+                "DRAFT": draft,
                 "CHANGES": changes_result,
                 "SUITES": suites,
                 "RESULTS": results,
                 "NEEDS": "{}",
             }
             code, log, _ = run_bash(gate["run"], env)
+            case = (
+                f"draft={draft!r}, changes {changes_result}, suites={suites!r} and "
+                f"results [{results}]"
+            )
             if (code == 0) != passes:
                 problems.append(
-                    f"the gate {'fails' if passes else 'passes'} with changes "
-                    f"{changes_result}, suites={suites!r} and results [{results}], "
-                    f"where it must {'pass' if passes else 'fail'}: {log}"
+                    f"the gate {'fails' if passes else 'passes'} with {case}, where it "
+                    f"must {'pass' if passes else 'fail'}: {log}"
+                )
+            elif phrase is not None and phrase not in log:
+                problems.append(
+                    f"the gate says nothing with {phrase!r} in it with {case}: {log}"
                 )
     matcher = path_matches_source(ship_src)
     if matcher is None:
@@ -1112,6 +1156,309 @@ def shell_quote(text: str) -> str:
     return "'" + text.replace("'", "'\\''") + "'"
 
 
+# The comment each required job carries, above its `name:`.
+REQUIRED_MARK = "# This name is a required status check on main"
+MARKED_JOB = re.compile(r"^  ([\w-]+):\n((?:    #.*\n)+)    name: (.+)$", re.MULTILINE)
+
+
+def marked_jobs(texts: dict) -> set[tuple[str, str, str]]:
+    """(check name, workflow, job id) for each job whose comment says required."""
+    return {
+        (m.group(3).strip(), wf, m.group(1))
+        for wf, text in texts.items()
+        for m in MARKED_JOB.finditer(text)
+        if REQUIRED_MARK in m.group(2)
+    }
+
+
+def required_rows(text: str) -> list[tuple[str, str, str]]:
+    """(check name, workflow, job id) for each row of the required-checks table."""
+    heading = REQUIRED_HEADING.search(text)
+    if heading is None:
+        return []
+    rest = text[heading.end() :]
+    end = re.search(r"^## ", rest, re.MULTILINE)
+    return REQUIRED_ROW.findall(rest[: end.start()] if end else rest)
+
+
+def check_name(job_id: str, job) -> str:
+    """The name a job's check reports: its `name:`, else its id."""
+    name = job.get("name") if isinstance(job, dict) else None
+    return name if isinstance(name, str) else job_id
+
+
+def required_problems(rows, docs: dict, texts: dict) -> list[str]:
+    """What breaks assertion 10; empty when nothing does.
+
+    `docs` maps each workflow's file name to its parsed YAML, and `texts` to its
+    text, where the comment marking a required job is. A required check must be
+    reported on every pull request, under a name that does not move: one that
+    never reports waits forever and blocks the merge, and one that is skipped
+    counts as passing. The table and the comments must name the same jobs, so
+    a row dropped from one is not a check that quietly stops being checked.
+    """
+    marked = marked_jobs(texts)
+    problems = [
+        f"{check!r} ({wf} jobs.{job_id}): its comment says the name is a required "
+        "check, and the table does not list it"
+        for check, wf, job_id in sorted(marked - set(rows))
+    ]
+    problems += [
+        f"{check!r} ({wf} jobs.{job_id}): the table lists it, and the job carries no "
+        f"comment saying {REQUIRED_MARK[2:]!r} right above its name"
+        for check, wf, job_id in sorted(set(rows) - marked)
+    ]
+    if not rows:
+        return [
+            *problems,
+            (
+                "no required check is listed under '## Required checks on `main`' "
+                "in reference/ci-paths.md, so this assertion read nothing"
+            ),
+        ]
+    for check, wf, job_id in rows:
+        where = f"{check!r} ({wf} jobs.{job_id})"
+        doc = docs.get(wf)
+        jobs = doc.get("jobs") if isinstance(doc, dict) else None
+        if not isinstance(jobs, dict):
+            problems.append(f"{where}: there is no workflow {wf} with jobs")
+            continue
+        job = jobs.get(job_id)
+        if not isinstance(job, dict):
+            problems.append(f"{where}: {wf} has no job {job_id}")
+            continue
+        name = job.get("name")
+        if name != check:
+            problems.append(
+                f"{where}: the job is named {name!r}, so the check it reports goes by "
+                "that name and the required one waits forever"
+            )
+        if isinstance(name, str) and "${{" in name:
+            problems.append(
+                f"{where}: the job's name holds an expression, so its check name can "
+                "change from run to run"
+            )
+        strategy = job.get("strategy")
+        if isinstance(strategy, dict) and "matrix" in strategy:
+            problems.append(
+                f"{where}: the job has a matrix, which adds its values to the name of "
+                "every check it reports"
+            )
+        # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
+        trig = doc.get("on", doc.get(True))
+        if not isinstance(trig, dict) or "pull_request" not in trig:
+            problems.append(f"{where}: {wf} never starts on a pull request")
+        else:
+            block = trig["pull_request"]
+            block = block if isinstance(block, dict) else {}
+            for key in ("paths", "paths-ignore"):
+                if key in block:
+                    problems.append(
+                        f"{where}: {wf}'s pull_request trigger filters on {key}, so a "
+                        "pull request outside it starts no run and the required check "
+                        "waits forever"
+                    )
+            types = block.get("types")
+            listed = [str(t) for t in (types if isinstance(types, list) else [types])]
+            missing = [t for t in DEFAULT_TYPES if t not in listed]
+            if types is not None and missing:
+                problems.append(
+                    f"{where}: {wf} lists types: without {', '.join(missing)}, so "
+                    "GitHub starts no run there and the required check waits forever"
+                )
+        cond = job.get("if")
+        cond = None if cond is None else re.sub(r"^\$\{\{\s*|\s*\}\}$", "", str(cond))
+        needs = job.get("needs") or []
+        needs = [needs] if isinstance(needs, str) else list(needs)
+        if needs and cond is None:
+            problems.append(
+                f"{where}: it needs {', '.join(needs)} and has no if: always(), so a "
+                "failed need skips it, and a skipped required check counts as passing"
+            )
+        elif cond is not None and cond != "always()":
+            problems.append(
+                f"{where}: its if: ({cond}) can skip it, and a skipped required check "
+                "counts as passing. A required check's if: is always() or nothing; "
+                "whatever else it should not pass on, it runs and fails on"
+            )
+        if needs and (others := sorted(set(jobs) - {job_id} - set(needs))):
+            problems.append(
+                f"{where}: it does not need {', '.join(others)}, so a failure "
+                "there never reaches the required check"
+            )
+        for other_wf, other_doc in docs.items():
+            other_jobs = other_doc.get("jobs") if isinstance(other_doc, dict) else None
+            for other_id, other in (other_jobs or {}).items():
+                if (other_wf, other_id) != (wf, job_id) and check_name(
+                    other_id, other
+                ) == check:
+                    problems.append(
+                        f"{where}: {other_wf} jobs.{other_id} reports a check by the "
+                        "same name, so which one main requires is unclear"
+                    )
+    return problems
+
+
+# Assertion 10 the same way, on two workflows written here: a lint workflow
+# with no filter, and a gated one. Each rejected case changes one line, or the
+# table's rows.
+FIX_LINT = """\
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  lint:
+    # This name is a required status check on main.
+    name: Catalog lint
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'
+"""
+FIX_GATED = """\
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'
+  suite:
+    needs: changes
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'
+  gate:
+    # This name is a required status check on main.
+    name: Test gate
+    needs: [changes, suite]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'
+"""
+FIX_DOCS = {"lint.yml": FIX_LINT, "gated.yml": FIX_GATED}
+FIX_ROWS = [("Catalog lint", "lint.yml", "lint"), ("Test gate", "gated.yml", "gate")]
+# (label, file or "rows", old, new, phrase the problem must hold)
+REJECTED_REQUIRED = [
+    (
+        "a path filter",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    paths: [Papers.md]\n  push:",
+        "filters on paths",
+    ),
+    (
+        "a paths-ignore filter",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    paths-ignore: [docs/**]\n  push:",
+        "filters on paths-ignore",
+    ),
+    ("no pull_request", "lint.yml", "  pull_request:\n", "", "never starts on a pull"),
+    ("the job renamed", "lint.yml", "name: Catalog lint", "name: Lint", "named 'Lint'"),
+    (
+        "a name that is an expression",
+        "lint.yml",
+        "name: Catalog lint",
+        "name: Catalog lint ${{ github.ref }}",
+        "expression",
+    ),
+    (
+        "a matrix",
+        "lint.yml",
+        "    name: Catalog lint\n",
+        "    name: Catalog lint\n    strategy:\n      matrix:\n        os: [a, b]\n",
+        "matrix",
+    ),
+    (
+        "an if: that can skip it",
+        "lint.yml",
+        "    name: Catalog lint\n",
+        "    name: Catalog lint\n    if: github.event_name == 'push'\n",
+        "can skip it",
+    ),
+    (
+        "a gate without an if:",
+        "gated.yml",
+        "    if: always()\n",
+        "",
+        "no if: always()",
+    ),
+    (
+        "a gate that skips on a draft",
+        "gated.yml",
+        "    if: always()\n",
+        "    if: always() && !github.event.pull_request.draft\n",
+        "can skip it",
+    ),
+    (
+        "a gate that skips outside a pull request",
+        "gated.yml",
+        "    if: always()\n",
+        "    if: ${{ always() && github.event_name == 'pull_request' }}\n",
+        "can skip it",
+    ),
+    (
+        "a gate that misses a job",
+        "gated.yml",
+        "    needs: [changes, suite]\n",
+        "    needs: [changes]\n",
+        "does not need suite",
+    ),
+    (
+        "types without synchronize",
+        "gated.yml",
+        "opened, synchronize, reopened",
+        "opened, reopened",
+        "without synchronize",
+    ),
+    (
+        "a second job reporting the name",
+        "gated.yml",
+        "  suite:\n",
+        "  suite:\n    name: Catalog lint\n",
+        "same name",
+    ),
+    ("a row naming no workflow", "rows", "", "nope.yml", "no workflow nope.yml"),
+    ("a row dropped from the table", "rows", "", "drop", "the table does not list"),
+    (
+        "a required job without its comment",
+        "lint.yml",
+        "    # This name is a required status check on main.\n",
+        "",
+        "carries no comment",
+    ),
+    ("no rows at all", "rows", "", "", "read nothing"),
+]
+
+
+def required_fixture_failures() -> list[str]:
+    """Every way assertion 10 fails to accept or reject its fixtures."""
+
+    def check(texts: dict[str, str], rows) -> list[str]:
+        docs = {k: yaml.safe_load(v) for k, v in texts.items()}
+        return required_problems(rows, docs, texts)
+
+    failures = []
+    if got := check(FIX_DOCS, FIX_ROWS):
+        failures.append(f"rejects the accepted workflows: {got}")
+    for label, where, old, new, phrase in REJECTED_REQUIRED:
+        texts, rows = dict(FIX_DOCS), list(FIX_ROWS)
+        if where == "rows" and new == "drop":
+            rows = rows[:1]
+        elif where == "rows":
+            rows = [(rows[0][0], new, rows[0][2])] if new else []
+        else:
+            assert texts[where].count(old) == 1, label
+            texts[where] = texts[where].replace(old, new)
+        got = check(texts, rows)
+        if not any(phrase in problem for problem in got):
+            failures.append(f"{label}: expected a problem saying {phrase!r}, got {got}")
+    return failures
+
+
 def trigger_type_problems(name: str, doc) -> list[str]:
     """What breaks assertion 8 in one parsed workflow; empty when nothing does.
 
@@ -1133,7 +1480,7 @@ def trigger_type_problems(name: str, doc) -> list[str]:
             if ready and ev == "pull_request":
                 problems.append(
                     f"{name} lists no types: under pull_request, so marking a PR ready "
-                    f"starts nothing, while its jobs skip on a draft; {fix}"
+                    f"starts nothing, while its suites skip on a draft; {fix}"
                 )
             continue
         listed = [str(t) for t in (types if isinstance(types, list) else [types])]
@@ -1155,7 +1502,7 @@ def trigger_type_problems(name: str, doc) -> list[str]:
         if "ready_for_review" not in listed:
             problems.append(
                 f"{name} lists types: under {ev} without ready_for_review, so marking "
-                f"a PR ready starts nothing, while its jobs skip on a draft; {fix}"
+                f"a PR ready starts nothing, while its suites skip on a draft; {fix}"
             )
     return problems
 
@@ -1493,6 +1840,42 @@ def main() -> int:
             f"  [PASS] {', '.join(sorted(READY_WORKFLOWS))} lists the default types "
             f"and ready_for_review, and no other of the {len(workflow_files())} "
             "workflows lists types: under a pull request trigger"
+        )
+
+    print("\n=== the required-checks check accepts and rejects its own fixtures ===")
+    failures = required_fixture_failures()
+    if failures:
+        ok = False
+        print("  [FAIL] the check below cannot be trusted:")
+        for failure in failures:
+            print(f"           {failure}")
+    else:
+        print(f"  [PASS] {len(REJECTED_REQUIRED)} rejected, 1 accepted, as expected")
+
+    print("\n=== every required check reports on every pull request, stably named ===")
+    rows = required_rows(CI_PATHS_MD.read_text())
+    docs = {wf.name: yaml.safe_load(wf.read_text()) for wf in workflow_files()}
+    texts = {wf.name: wf.read_text() for wf in workflow_files()}
+    problems = required_problems(rows, docs, texts)
+    preflight = re.search(
+        r"^cmd_preflight\(\) \{\n.*?^\}$",
+        SHIP_PR.read_text(),
+        re.MULTILINE | re.DOTALL,
+    )
+    for check, _, _ in rows:
+        if preflight is None or check not in preflight.group(0):
+            problems.append(
+                f"cmd_preflight in ship-pr.sh does not name the required check {check!r}"
+            )
+    if problems:
+        ok = False
+        print("  [FAIL] the required checks")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print(
+            f"  [PASS] {', '.join(repr(r[0]) for r in rows)}: each a job in a workflow "
+            "that starts on every pull request, and named in preflight"
         )
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")
