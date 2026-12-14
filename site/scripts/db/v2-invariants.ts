@@ -918,13 +918,14 @@ export function areaRoute(area: Pick<V2Area, 'page'>): string {
 
 /**
  * A route as a spec writes it, read as a route id. A `#fragment` and a `?query` are dropped, then
- * a leading `./` or `/`, a trailing `index.html`, and a trailing `/`, so
+ * any run of leading `./` or `/`, every trailing `/`, a trailing `index.html`, and the `/`s
+ * before it, so
  * `./research-areas/bioprocess/`, `/research-areas/bioprocess#scope` and
  * `research-areas/bioprocess/index.html` are all `research-areas/bioprocess`. A site base is
  * not dropped; give the route below it.
  */
 export function routeId(route: string): string {
-  return route.replace(/[?#].*$/s, '').replace(/^\.?\//, '').replace(/(^|\/)index\.html$/, '$1').replace(/\/$/, '');
+  return route.replace(/[?#].*$/s, '').replace(/^(?:\.?\/)+/, '').replace(/\/+$/, '').replace(/(^|\/)index\.html$/, '$1').replace(/\/+$/, '');
 }
 
 /**
