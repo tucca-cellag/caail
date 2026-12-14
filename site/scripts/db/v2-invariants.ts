@@ -361,7 +361,7 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
  *
  *   - the area list's own rules (`areaListProblems`);
  *   - `areaDefined`, `subAreaDefined`, `once`: by `V2_DEFINITION_RULE`. A missing Taxonomy.md
- *     fails the first two, naming the file, and the page rules still run;
+ *     fails all three, naming the file, and the page rules still run;
  *   - `page`: `ResearchAreas/<page>.md` exists for every area;
  *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
  *     to one file.
@@ -375,8 +375,9 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
   const taxonomyPath = join(repoRoot, 'Taxonomy.md');
   if (!existsSync(taxonomyPath)) {
     const absent = `Taxonomy.md not found at ${repoRoot}`;
-    found.areaDefined.push(absent);
-    found.subAreaDefined.push(absent);
+    // Every rule that reads Taxonomy.md fails on its absence: one that passed would report a
+    // file it never read as sound.
+    for (const rule of ['areaDefined', 'subAreaDefined', 'once'] as const) found[rule].push(absent);
   } else {
     const defs = readV2Definitions(readFileSync(taxonomyPath, 'utf-8'));
     const areaHeading = (a: V2Area): string => `"${hashes(R.areaDepth)} ${R.heading(a)}"`;

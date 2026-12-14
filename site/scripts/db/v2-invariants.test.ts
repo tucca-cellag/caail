@@ -294,9 +294,9 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toMatch(/no area/);
   });
 
-  it('fails the two definition rules, naming the file, when Taxonomy.md is absent, and still checks the pages', () => {
+  it('fails every rule that reads Taxonomy.md, naming the file, when it is absent, and still checks the pages', () => {
     const rs = checkV2AreaDefinitions(AREAS, tree({ taxonomy: null }));
-    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.areaDefined, V2_AREA_LABELS.subAreaDefined]);
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.areaDefined, V2_AREA_LABELS.subAreaDefined, V2_AREA_LABELS.once]);
     for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toContain('Taxonomy.md not found');
   });
 });
