@@ -505,6 +505,14 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('area-a is both an area key and a sub-area key');
   });
 
+  it('fails naming a sub-area label that is also an area label', () => {
+    const areas = AREAS.map((a) => (a.key === 'area-a'
+      ? { ...a, subAreas: [...a.subAreas, { key: 'area-a/sub-b', label: 'Area B' }] } : a));
+    const root = tree({ taxonomy: swap(TAXONOMY, SUB_ONE, `${SUB_ONE}#### Area B\n\nA sub-area labelled as an area is.\n\n`) });
+    const r = onlyFailure(checkV2AreaDefinitions(areas, root), V2_AREA_LABELS.subLabelNotArea);
+    expect(r.detail).toBe('"Area B" is both an area label and the label of sub-area area-a/sub-b');
+  });
+
   it('fails naming a sub-area label listed twice under one area', () => {
     const areas = AREAS.map((a) => (a.key === 'area-a'
       ? { ...a, subAreas: [...a.subAreas, { key: 'area-a/sub-2', label: 'Sub One' }] } : a));

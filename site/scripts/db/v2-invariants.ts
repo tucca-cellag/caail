@@ -530,6 +530,7 @@ export const V2_AREA_LABELS = {
   subKeysOnce: 'v2 areas: no sub-area key is listed twice, across all the areas',
   subKeyNotArea: 'v2 areas: no sub-area key is also an area key',
   subLabelsOnce: 'v2 areas: no sub-area label is listed twice under one area',
+  subLabelNotArea: 'v2 areas: no sub-area label is also an area label',
   areaDefined: 'v2 areas: every area has its definition in Taxonomy.md',
   subAreaDefined: 'v2 areas: every sub-area has its definition in Taxonomy.md, under its own area',
   once: 'v2 areas: no area or sub-area heading is written twice in Taxonomy.md',
@@ -541,7 +542,8 @@ export const V2_AREA_LABELS = {
 type V2AreaRule = keyof typeof V2_AREA_LABELS;
 
 /** The rules that read the area list alone. */
-export type AreaListRule = 'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'pageShared';
+export type AreaListRule =
+  'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
 
 /**
  * What is wrong with a v2 area list itself, before anything is compared with it: one list of
@@ -554,6 +556,8 @@ export type AreaListRule = 'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' 
  *   - `labelsOnce`, `subLabelsOnce`: definitions are found by label (`V2_DEFINITION_RULE.heading`),
  *     so two areas of one label, or two sub-areas of one label under one area, share one
  *     definition and each reads as defined;
+ *   - `subLabelNotArea`: a sub-area labelled as an area is, as `subKeyNotArea` refuses for keys,
+ *     makes a pin by label ambiguous and names one subject twice on the axis;
  *   - `pageShared`: two areas whose pages reach one site route (`areaRoute`), which a page check
  *     passes while both deep-link to one page. Pages are compared by route, not by name, since
  *     the route lowercases the name: `AreaA` and `areaa` are one page.
@@ -569,6 +573,9 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
     subKeyNotArea: [...new Set(subKeys.filter((k) => keys.includes(k)))].map((k) => `${k} is both an area key and a sub-area key`),
     subLabelsOnce: areas.flatMap((a) =>
       repeatsIn(a.subAreas.map((s) => s.label)).map((l) => `sub-area label "${l}" is listed more than once under ${a.key}`)),
+    subLabelNotArea: areas.flatMap((a) => a.subAreas
+      .filter((s) => areas.some((x) => x.label === s.label))
+      .map((s) => `"${s.label}" is both an area label and the label of sub-area ${s.key}`)),
     pageShared: repeatsIn(areas.map(areaRoute)).map((route) =>
       `${areas.filter((a) => areaRoute(a) === route).map((a) => `${a.key} (page ${a.page})`).join(', ')} share the route ${route}`),
   };
