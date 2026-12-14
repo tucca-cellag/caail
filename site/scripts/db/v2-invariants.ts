@@ -468,7 +468,7 @@ export const V1_DEFINITION_SECTIONS = ['Research areas (columns)', 'Subject them
 export interface V2Definitions {
   /** Each area heading's text, to its own prose and to each of its sub-area headings' prose. */
   areas: Map<string, { prose: string; subAreas: Map<string, string> }>;
-  /** Each heading written more than once at its level, as it is written in Taxonomy.md. */
+  /** Each heading written more than once at its level, once each, as it is written in Taxonomy.md. */
   repeated: string[];
   /** Each sub-area heading in v2's section that sits before any area heading, as written. */
   strays: string[];
@@ -495,6 +495,8 @@ export function readV2Definitions(src: string): V2Definitions {
   const asRoot = (children: RootContent[]): Root => ({ type: 'root', children });
   const areas: V2Definitions['areas'] = new Map();
   const repeated: string[] = [];
+  // A heading written three times is one repeat, reported once.
+  const noteRepeat = (heading: string): void => { if (!repeated.includes(heading)) repeated.push(heading); };
   const strays: string[] = [];
   const isHeading = (n: RootContent, depth: number): n is Heading => n.type === 'heading' && n.depth === depth;
   for (const group of sectionsAfter(parseMarkdown(src), 2)) {
@@ -512,13 +514,13 @@ export function readV2Definitions(src: string): V2Definitions {
       // read: replacing would fail a sub-area the first copy defines, and hide an unclaimed
       // sub-heading under the second. Where both copies define one thing, the first wins.
       const entry = areas.get(area.heading) ?? { prose: '', subAreas: new Map<string, string>() };
-      if (areas.has(area.heading)) repeated.push(areaHeading);
+      if (areas.has(area.heading)) noteRepeat(areaHeading);
       if (!entry.prose) entry.prose = ownProse(area.nodes);
       const seen = new Set<string>();
       for (const sub of sectionsAfter(asRoot(area.nodes), R.subAreaDepth)) {
         const again = seen.has(sub.heading) || entry.subAreas.has(sub.heading);
         seen.add(sub.heading);
-        if (again) repeated.push(`${hashes(R.subAreaDepth)} ${sub.heading} (under ${areaHeading})`);
+        if (again) noteRepeat(`${hashes(R.subAreaDepth)} ${sub.heading} (under ${areaHeading})`);
         if (!entry.subAreas.get(sub.heading)) entry.subAreas.set(sub.heading, ownProse(sub.nodes));
       }
       areas.set(area.heading, entry);

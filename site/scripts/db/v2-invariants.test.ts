@@ -539,6 +539,12 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('area key a is listed more than once');
   });
 
+  it('reports a heading written three times once, and a sub-heading likewise', () => {
+    const thrice = swap(swap(TAXONOMY, AREA_B, `${AREA_B}${AREA_B}${AREA_B}`), SUB_ONE, `${SUB_ONE}${SUB_ONE}${SUB_ONE}`);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: thrice })), V2_AREA_LABELS.once);
+    expect(r.detail).toBe('#### Sub One (under ### Area A) is written more than once, ### Area B is written more than once');
+  });
+
   it('reports an area heading written twice once, still reading the sub-areas of its first copy', () => {
     const twice = swap(TAXONOMY, AREA_B, `${AREA_B}### Area A\n\nA second copy of Area A.\n\n`);
     const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: twice })), V2_AREA_LABELS.once);
