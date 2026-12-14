@@ -855,6 +855,12 @@ describe('checkPinnedAreas', () => {
       .toEqual(['research-areas/areaa', 'research-areas/areaa', 'research-areas/areaa']);
   });
 
+  it('reads a pinned route without its fragment, query or index.html', () => {
+    const pins = ['/research-areas/areab/#scope', './research-areas/areab?x=1', 'research-areas/areab/index.html', '/research-areas/areaa/index.html#top'];
+    expect(pins.map(routeId)).toEqual(['research-areas/areab', 'research-areas/areab', 'research-areas/areab', 'research-areas/areaa']);
+    expect(single(checkPinnedAreas(pins, AREAS, 'route', 'fixture spec')).ok, 'a route with a fragment, query or index.html was reported stale').toBe(true);
+  });
+
   it('passes routes pinned as the specs write them, and fails naming a stale one', () => {
     const pins = ['research-areas/areaa', './research-areas/areab/', '/research-areas/areaa'];
     expect(single(checkPinnedAreas(pins, AREAS, 'route', 'fixture spec')).ok).toBe(true);
