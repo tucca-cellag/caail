@@ -2,24 +2,32 @@
 """Assert the CI path filters stay consistent with each other and with ship-pr.sh.
 
 `ship-pr.sh` predicts which jobs a PR will trigger, so it mirrors each workflow's
-`paths:`. That duplication drifted three times while carrying a comment warning
+paths list. That duplication drifted three times while carrying a comment warning
 that it drifts, and twice it made preflight predict "no job" where a job runs.
 This is the check that comment could not be.
 
+**A workflow's paths list** is a trigger's `paths:` filter, or the `SUITE_PATHS`
+of a change-detection job: a workflow that must start on every pull request (one
+holding a required check) carries no `pull_request` filter, and that job matches
+the change against `SUITE_PATHS` to decide whether its suites run. test.yml is
+built that way, its push filter listing the same patterns.
+
 **The workflow list is discovered, not enumerated.** Every `.yml` in
-`.github/workflows/` that carries a `paths:` filter must have a matching
-`<STEM>_PATHS` variable in `ship-pr.sh` (`lint-papers.yml` -> `LINT_PAPERS_PATHS`).
+`.github/workflows/` that carries a paths list must have a matching
+`<STEM>_PATHS` variable in `ship-pr.sh` (`docs.yml` -> `DOCS_PATHS`).
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Eight assertions, each guarding a failure this repo has actually had. The first
-five are about the path filters:
+Nine assertions, each guarding a failure this repo has actually had, or one the
+change that added it could cause. The first five are about the path lists:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
    alone would accept `**.md` or `Datasets/*.md` while `path_matches` falls
    through to a literal comparison and matches nothing — predicting "no job" for
    every file it should cover. Comparing strings without checking they are
-   *interpretable* leaves the dangerous direction open.
+   *interpretable* leaves the dangerous direction open. No whitespace or `#`
+   either: ship-pr.sh splits its lists on whitespace, and a `#` note in
+   `SUITE_PATHS` would be read as a pattern.
 
 2. **Every paths-bearing workflow has a predictor, and every predictor a
    workflow list**, so a new workflow cannot be invisible to preflight, and a
@@ -27,9 +35,11 @@ five are about the path filters:
    cannot leave its old list predicting from patterns nothing pins. Fixtures
    check the second half in both directions on every run.
 
-3. **Each workflow's `pull_request` and `push` filters agree** where it has both.
-   A filter that fires on PRs but not on pushes to main is the same silent gap
-   one level down.
+3. **Every list a workflow carries agrees**: its `pull_request` and `push`
+   filters, and its `SUITE_PATHS`, where it has more than one. A list that
+   covers a path on pull requests but not on pushes to main is the same silent
+   gap one level down. Beside it, a workflow may carry one `SUITE_PATHS`, and
+   not beside a `pull_request` filter, so which list decides is never unclear.
 
 4. **Everything that deploys is also tested** (`docs.yml` paths are a subset of
    `test.yml`'s). Fully derivable from the two workflows, no curated list.
@@ -42,7 +52,7 @@ five are about the path filters:
    adding a canonical directory means adding it there, or the guard will confirm
    an incomplete set is complete.
 
-The last three are not about paths. They ride along because this script
+The next three are not about paths. They ride along because this script
 already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
 
 6. **Every `gh` watch the skill runs waits at least `WATCH_FLOOR_SECONDS`.**
@@ -76,26 +86,48 @@ already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
    `gh` spelled through a variable, gets past it. Fixtures check it in both
    directions on every run.
 
-8. **No workflow's `pull_request` or `pull_request_target` trigger lists
-   `types:`.** The ship skill's gotchas row "Marking a PR ready runs no CI"
-   states it as a fact: with no `types:`, each workflow runs on GitHub's
-   defaults (opened, synchronize, reopened), so marking a PR ready starts
-   nothing. A workflow that adds `types:`, `ready_for_review` above all,
-   makes the row wrong, so this fails and names the row to update rather
-   than leaving a hand-typed fact beside the workflows unchecked. Fixtures
-   check it in both directions on every run.
+8. **Only test.yml lists `types:` under a pull request trigger, and it lists
+   GitHub's defaults and `ready_for_review`.** test.yml skips every job on a
+   draft, so marking a PR ready has to start it; every other workflow runs on
+   GitHub's defaults (opened, synchronize, reopened), so marking ready starts
+   nothing there. The ship skill's gotchas row "Marking a PR ready runs only
+   `test.yml`" states that as a fact, so a workflow that changes it fails here
+   and names the row to update, rather than leaving a hand-typed fact beside
+   the workflows unchecked. Dropping a default type fails too: GitHub would
+   not start the workflow on that event, and a required check it carries
+   would wait for a run that never comes. Fixtures check it in both
+   directions on every run.
+
+The last is about how test.yml acts on its list, which the first five only read:
+
+9. **test.yml's change-detection and gate steps decide as their fixtures say.**
+   Both are shell in the workflow, and no run on GitHub can be had from here,
+   so each runs under bash with the flags GitHub gives a `shell: bash` step.
+   The change-detection step must run the suites for a path each of its
+   patterns matches, give the expected answer on a fixed set of changes (which
+   ship-pr.sh's `matches_any` must give too, so preflight predicts what the
+   workflow does), run them on a push or a manual run, and stop on a list in
+   an unsupported form. The gate must pass only when every suite the change
+   needs passed, or when it needed none. A gate that passed a failed suite, or
+   a matcher that dropped a pattern, would look the same as a working one
+   until a pull request merged on it.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
 ("do these name the same things") without reimplementing GitHub's matching
 semantics, where a subtle error would turn an obviously stale predictor into a
 confidently wrong one. `path_matches` owns the semantics; assertion 1 keeps the
-patterns inside what it understands.
+patterns inside what it understands, and assertion 9 holds the workflow's own
+matcher to the same answers on a fixed set of changes.
 
 Run from anywhere:  python3 .claude/skills/caail-pr-wrapup/check-ci-paths.py
 """
+import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 try:
@@ -153,18 +185,38 @@ SHORT_D_WORD = re.compile(r"(?<![-\w])-[A-Za-z]*d[A-Za-z]*")
 MERGE_ROW = 'reference/gotchas.md, row "ship-pr.sh merge passes no --delete-branch"'
 
 # The pull request triggers whose `types:` decide whether marking a PR ready
-# starts a run (assertion 8), and the row that says it does not.
+# starts a run (assertion 8), the row that says which workflows it starts, the
+# workflows that list `ready_for_review` (each skips its jobs on a draft), and
+# the types GitHub starts a workflow on when it lists none.
 PR_TRIGGERS = ("pull_request", "pull_request_target")
-READY_ROW = 'gotchas row "Marking a PR ready runs no CI" (reference/gotchas.md)'
+READY_ROW = 'gotchas row "Marking a PR ready runs only `test.yml`" (reference/gotchas.md)'
+READY_WORKFLOWS = {"test.yml"}
+DEFAULT_TYPES = ("opened", "synchronize", "reopened")
 
 # The three pattern forms ship-pr.sh's `path_matches` implements, and no others.
+# No whitespace or `#` in a pattern either: ship-pr.sh splits its lists on
+# whitespace, and a `#` line in a change-detection job's list is a note that
+# the job would refuse.
 SUPPORTED = (
     re.compile(r"^\*\.md$"),            # bare *.md — GitHub scopes it to the ROOT
-    re.compile(r"^[^*?!\[\]]+/\*\*$"),  # prefix/** subtree
-    re.compile(r"^[^*?!\[\]]+$"),       # a literal path
+    re.compile(r"^[^*?!\[\]\s#]+/\*\*$"),  # prefix/** subtree
+    re.compile(r"^[^*?!\[\]\s#]+$"),       # a literal path
 )
 
 TRIGGERS = ("pull_request", "push")
+
+# The step env var a change-detection job matches a pull request's change
+# against: one pattern per line, in the same forms. A workflow whose
+# `pull_request` trigger carries no `paths:` and that holds such a job starts on
+# every pull request and lets that job decide whether its suites run.
+JOB_LIST_ENV = "SUITE_PATHS"
+# test.yml's gate job, whose one step sums up the suites (the script fixtures
+# below run it), and the env names that step reads.
+GATE = ("test.yml", "gate")
+GATE_ENV = ("CHANGES", "SUITES", "RESULTS")
+# The diff the change-detection step must ask git for: the merge commit GitHub
+# tests against its first parent, the base it merges into.
+CHANGES_DIFF = "diff -z --name-only HEAD^1 HEAD"
 
 
 def var_name(stem: str) -> str:
@@ -180,34 +232,101 @@ def workflow_files() -> list[Path]:
     return sorted(list(WORKFLOWS.glob("*.yml")) + list(WORKFLOWS.glob("*.yaml")))
 
 
-def load_filters() -> tuple[dict[str, dict[str, list[str]]], list[str]]:
-    """({workflow: {trigger: paths}}, [workflows using paths-ignore]).
+def job_list_key(job: str) -> str:
+    """The name a change-detection job's list goes by beside a trigger's."""
+    return f"jobs.{job} {JOB_LIST_ENV}"
 
-    `paths-ignore` is reported rather than skipped: ship-pr.sh's matcher model
-    has no way to express negation, so a workflow filtered that way cannot be
-    predicted at all. Silently treating it as filterless is how it would become
-    invisible.
+
+def parse_job_list(text: str) -> list[str]:
+    """A change-detection list's patterns: each non-empty line, as written.
+
+    No trimming and no comment syntax, exactly as the job reads it, so a
+    stray space or a `#` note reaches assertion 1 as an unsupported pattern.
     """
+    return [line for line in text.split("\n") if line != ""]
+
+
+def workflow_lists(name: str, doc) -> tuple[dict[str, list[str]], list[str], list[str]]:
+    """({source: patterns}, [paths-ignore uses], [problems]) for one workflow.
+
+    Sources are the `pull_request` and `push` triggers' `paths:` and any
+    change-detection job's `SUITE_PATHS`. `paths-ignore` is reported rather
+    than skipped: ship-pr.sh's matcher model has no way to express negation, so
+    a workflow filtered that way cannot be predicted at all. Silently treating
+    it as filterless is how it would become invisible.
+    """
+    found: dict[str, list[str]] = {}
+    negated: list[str] = []
+    problems: list[str] = []
+    # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
+    trig = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
+    if not isinstance(trig, dict):
+        return found, negated, problems
+    for ev in TRIGGERS:
+        block = trig.get(ev)
+        if not isinstance(block, dict):
+            continue
+        if isinstance(block.get("paths-ignore"), list):
+            negated.append(f"{name} [{ev}]")
+        if isinstance(block.get("paths"), list):
+            found[ev] = block["paths"]
+    jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+    for job_id, job in jobs.items():
+        steps = job.get("steps") if isinstance(job, dict) else None
+        for step in steps if isinstance(steps, list) else []:
+            env = step.get("env") if isinstance(step, dict) else None
+            if not isinstance(env, dict) or JOB_LIST_ENV not in env:
+                continue
+            text = env[JOB_LIST_ENV]
+            if not isinstance(text, str):
+                problems.append(
+                    f"{name}: jobs.{job_id} sets {JOB_LIST_ENV} to something other "
+                    "than a block of lines"
+                )
+                continue
+            if job_list_key(job_id) in found:
+                problems.append(f"{name}: jobs.{job_id} sets {JOB_LIST_ENV} twice")
+                continue
+            found[job_list_key(job_id)] = parse_job_list(text)
+    job_keys = [k for k in found if k.startswith("jobs.")]
+    if len(job_keys) > 1:
+        problems.append(
+            f"{name}: {len(job_keys)} jobs set {JOB_LIST_ENV}, so which one decides "
+            "what a pull request runs is unclear"
+        )
+    if job_keys and "pull_request" in found:
+        problems.append(
+            f"{name}: its pull_request trigger filters on paths and a job matches "
+            f"{JOB_LIST_ENV} too. Keep one: a filtered workflow does not start on "
+            "every pull request, which is what the job exists for"
+        )
+    return found, negated, problems
+
+
+def load_filters() -> tuple[dict[str, dict[str, list[str]]], list[str], list[str]]:
+    """({workflow: {source: paths}}, [paths-ignore uses], [problems])."""
     out: dict[str, dict[str, list[str]]] = {}
     negated: list[str] = []
+    problems: list[str] = []
     for wf in workflow_files():
-        doc = yaml.safe_load(wf.read_text())
-        # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
-        trig = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
-        if not isinstance(trig, dict):
-            continue
-        found = {}
-        for ev in TRIGGERS:
-            block = trig.get(ev)
-            if not isinstance(block, dict):
-                continue
-            if isinstance(block.get("paths-ignore"), list):
-                negated.append(f"{wf.name} [{ev}]")
-            if isinstance(block.get("paths"), list):
-                found[ev] = block["paths"]
+        found, neg, probs = workflow_lists(wf.name, yaml.safe_load(wf.read_text()))
+        negated += neg
+        problems += probs
         if found:
             out[wf.name] = found
-    return out, negated
+    return out, negated, problems
+
+
+def deciding(evs: dict[str, list[str]]) -> str:
+    """The source that decides what a pull request runs, else the first.
+
+    Assertion 3 holds every list a workflow carries equal, so this picks which
+    one to name in a message rather than which one is right.
+    """
+    for key in evs:
+        if key == "pull_request" or key.startswith("jobs."):
+            return key
+    return next(iter(evs))
 
 
 def declared(var: str) -> list[str] | None:
@@ -746,37 +865,304 @@ ORPHAN_FIXTURES = (
 )
 
 
+# The change-detection and gate steps are shell in a workflow, so they are run
+# here, under bash with the flags GitHub gives a `shell: bash` step, against
+# fixtures: a run on GitHub cannot be had from a check, and a gate that passed
+# a failed suite, or a matcher that dropped a pattern, would look the same as a
+# working one until a pull request merged on it.
+BASH_FLAGS = ("--noprofile", "--norc", "-eo", "pipefail")
+# Stands in for git in the change-detection step: answers only the diff the
+# step must ask for, with the fixture's changed paths, NUL-separated.
+GIT_STUB = rf"""git() {{
+  if [ "$*" != "{CHANGES_DIFF}" ]; then
+    echo "fixture git: unexpected arguments: $*" >&2
+    return 2
+  fi
+  if [ -n "$CHANGED" ]; then printf '%s\n' "$CHANGED" | tr '\n' '\0'; fi
+}}
+"""
+
+
+def run_bash(script: str, env: dict[str, str]) -> tuple[int, str, dict[str, str]]:
+    """(exit code, output, the step's outputs) for one run of `script`."""
+    bash = shutil.which("bash")
+    if bash is None:
+        return 127, "no bash on PATH", {}
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "github_output"
+        out.write_text("")
+        full = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "GITHUB_OUTPUT": str(out),
+            "RUNNER_TEMP": tmp,
+            **env,
+        }
+        proc = subprocess.run(
+            [bash, *BASH_FLAGS, "-c", script],
+            env=full,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        outputs = dict(
+            line.split("=", 1) for line in out.read_text().splitlines() if "=" in line
+        )
+    return proc.returncode, (proc.stdout + proc.stderr).strip(), outputs
+
+
+def find_steps(doc) -> tuple[dict | None, dict | None, list[str]]:
+    """(the change-detection step, the gate step, problems) in test.yml."""
+    problems = []
+    jobs = doc.get("jobs") if isinstance(doc, dict) else None
+    jobs = jobs if isinstance(jobs, dict) else {}
+    changes = [
+        step
+        for job in jobs.values()
+        if isinstance(job, dict)
+        for step in job.get("steps") or []
+        if isinstance(step, dict) and JOB_LIST_ENV in (step.get("env") or {})
+    ]
+    if len(changes) != 1 or not isinstance(changes[0].get("run"), str):
+        problems.append(
+            f"{GATE[0]} needs exactly one step that sets {JOB_LIST_ENV} and runs a "
+            f"script, and has {len(changes)}"
+        )
+    gate_job = jobs.get(GATE[1])
+    gate = [
+        step
+        for step in (gate_job or {}).get("steps") or []
+        if isinstance(step, dict) and isinstance(step.get("run"), str)
+    ]
+    if len(gate) != 1:
+        problems.append(
+            f"{GATE[0]} jobs.{GATE[1]} needs exactly one step that runs a script, "
+            f"and has {len(gate)}"
+        )
+    elif missing := [k for k in GATE_ENV if k not in (gate[0].get("env") or {})]:
+        problems.append(
+            f"{GATE[0]} jobs.{GATE[1]}'s step reads {', '.join(missing)} from env "
+            "that its env: does not set"
+        )
+    elif "needs.*.result" not in str(gate[0]["env"]["RESULTS"]):
+        problems.append(
+            f"{GATE[0]} jobs.{GATE[1]}'s RESULTS is not every needed job's result "
+            "(needs.*.result), so a suite could fail outside the gate's view"
+        )
+    return (
+        changes[0] if len(changes) == 1 else None,
+        gate[0] if len(gate) == 1 else None,
+        problems,
+    )
+
+
+def synthesized(pattern: str) -> str:
+    """A changed path that the pattern matches, and that no other form would."""
+    if pattern == "*.md":
+        return "FIXTURE-ROOT.md"
+    if pattern.endswith("/**"):
+        return pattern[: -len("**")] + "fixture/file"
+    return pattern
+
+
+# A list of each form, and changed paths with whether the suites must run.
+FIXTURE_LIST = "*.md\nsite/**\nLICENSE\n"
+MATCH_CASES = [
+    ([], False),
+    (["README.md"], True),
+    (["a b.md"], True),
+    (["Datasets/Fish.md"], False),
+    (["site/src/x.ts"], True),
+    (["site"], False),
+    (["siteX/a.ts"], False),
+    (["LICENSE"], True),
+    (["LICENSE.txt"], False),
+    (["docs/LICENSE"], False),
+    (["docs/a.txt", "site/b.ts"], True),
+    (["Datasets/a b.md", "x y/z"], False),
+]
+# Lists the step must refuse rather than match nothing from, each with a
+# changed path that a valid line in it would match, so a step that matched
+# before reading every line would pass this wrongly.
+BAD_LISTS = [
+    ("a glob in a directory", "site/**\nDatasets/*.md\n"),
+    ("a ** that is not a subtree", "site/**\n**.md\n"),
+    ("a note", "site/**\n# the site\n"),
+    ("a trailing space", "site/**\nLICENSE \n"),
+    ("a subtree of nothing", "site/**\n/**\n"),
+    ("no pattern at all", "\n"),
+]
+# The gate's env and whether it must pass.
+GATE_CASES = [
+    (("success", "true", "success success success"), True),
+    (("success", "false", "success skipped skipped"), True),
+    (("success", "true", "success failure success"), False),
+    (("success", "true", "success success cancelled"), False),
+    (("success", "true", "success skipped success"), False),
+    (("success", "false", "success failure skipped"), False),
+    (("success", "false", "success cancelled skipped"), False),
+    (("success", "", "success skipped skipped"), False),
+    (("success", "maybe", "success skipped skipped"), False),
+    (("failure", "", "failure skipped skipped"), False),
+    (("cancelled", "", "cancelled skipped skipped"), False),
+    (("skipped", "", "skipped skipped skipped"), False),
+]
+
+
+def path_matches_source(src: str) -> str | None:
+    """ship-pr.sh's `path_matches` and `matches_any`, cut out of its text.
+
+    The script cannot be sourced, since it asks gh for the repo at load.
+    """
+    found = [
+        re.search(rf"^{fn}\(\) \{{\n.*?^\}}\n", src, re.MULTILINE | re.DOTALL)
+        for fn in ("path_matches", "matches_any")
+    ]
+    return "".join(m.group(0) for m in found) if all(found) else None
+
+
+def step_script_problems(doc, ship_src: str, suite_list: list[str]) -> list[str]:
+    """Every way test.yml's two steps, or ship-pr.sh's matcher, miss a fixture."""
+    changes, gate, problems = find_steps(doc)
+    if changes is not None:
+        script = GIT_STUB + changes["run"]
+
+        def decide(event: str, paths: list[str], patterns: str):
+            return run_bash(
+                script,
+                {"EVENT": event, "CHANGED": "\n".join(paths), JOB_LIST_ENV: patterns},
+            )
+
+        for pattern in suite_list:
+            path = synthesized(pattern)
+            code, log, out = decide(
+                "pull_request", [path], "\n".join(suite_list) + "\n"
+            )
+            if code != 0 or out.get("suites") != "true":
+                problems.append(
+                    f"the change-detection step does not run the suites for {path!r}, "
+                    f"which {pattern!r} in {JOB_LIST_ENV} matches (exit {code}, "
+                    f"suites={out.get('suites')!r}): {log}"
+                )
+        for paths, expected in MATCH_CASES:
+            code, log, out = decide("pull_request", paths, FIXTURE_LIST)
+            if code != 0 or out.get("suites") != str(expected).lower():
+                problems.append(
+                    f"the change-detection step gives suites={out.get('suites')!r} "
+                    f"(exit {code}) for {paths} against {FIXTURE_LIST.split()}, "
+                    f"where {str(expected).lower()} is right: {log}"
+                )
+        for event in ("push", "workflow_dispatch"):
+            code, log, out = decide(event, [], "")
+            if code != 0 or out.get("suites") != "true":
+                problems.append(
+                    f"the change-detection step does not run the suites on a {event} "
+                    f"(exit {code}, suites={out.get('suites')!r}): {log}"
+                )
+        for label, patterns in BAD_LISTS:
+            code, log, out = decide("pull_request", ["site/x.ts", "LICENSE"], patterns)
+            if code == 0:
+                problems.append(
+                    f"the change-detection step accepts {label} in {JOB_LIST_ENV} "
+                    f"(suites={out.get('suites')!r}) where it must stop"
+                )
+    if gate is not None:
+        for (changes_result, suites, results), passes in GATE_CASES:
+            env = {
+                "CHANGES": changes_result,
+                "SUITES": suites,
+                "RESULTS": results,
+                "NEEDS": "{}",
+            }
+            code, log, _ = run_bash(gate["run"], env)
+            if (code == 0) != passes:
+                problems.append(
+                    f"the gate {'fails' if passes else 'passes'} with changes "
+                    f"{changes_result}, suites={suites!r} and results [{results}], "
+                    f"where it must {'pass' if passes else 'fail'}: {log}"
+                )
+    matcher = path_matches_source(ship_src)
+    if matcher is None:
+        problems.append(
+            "path_matches() or matches_any() is missing from ship-pr.sh, or no "
+            "longer ends at a line holding only }, so its matcher went untested"
+        )
+    else:
+        for paths, expected in MATCH_CASES:
+            checks = "".join(
+                f'matches_any {shell_quote(path)} "$LIST" && hit=true\n'
+                for path in paths
+            )
+            code, log, _ = run_bash(
+                matcher + f"hit=false\n{checks}" + '[ "$hit" = true ]\n',
+                {"LIST": " ".join(FIXTURE_LIST.split())},
+            )
+            if (code == 0) != expected:
+                problems.append(
+                    f"ship-pr.sh's matches_any predicts {'no ' if expected else ''}"
+                    f"suite run for {paths} against {FIXTURE_LIST.split()}, where the "
+                    f"workflow {'runs' if expected else 'skips'} them: {log}"
+                )
+    return problems
+
+
+def shell_quote(text: str) -> str:
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
 def trigger_type_problems(name: str, doc) -> list[str]:
     """What breaks assertion 8 in one parsed workflow; empty when nothing does.
 
     `on:` written as a string or a list takes GitHub's default types, and so
     does a trigger with no mapping under it; only a mapping can list `types:`.
+    A workflow in READY_WORKFLOWS must list them, with `ready_for_review`;
+    every other workflow must not.
     """
     # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
     trig = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
-    if not isinstance(trig, dict):
-        return []
+    trig = trig if isinstance(trig, dict) else {}
+    ready = name in READY_WORKFLOWS
+    fix = f"update the {READY_ROW}, and step 5 of SKILL.md, which points at it"
     problems = []
     for ev in PR_TRIGGERS:
         block = trig.get(ev)
-        if not isinstance(block, dict) or "types" not in block:
+        types = block.get("types") if isinstance(block, dict) else None
+        if types is None:
+            if ready and ev == "pull_request":
+                problems.append(
+                    f"{name} lists no types: under pull_request, so marking a PR ready "
+                    f"starts nothing, while its jobs skip on a draft; {fix}"
+                )
             continue
-        types = block["types"]
-        listed = types if isinstance(types, list) else [types]
-        problem = (
-            f"{name} lists types: under {ev} ({', '.join(map(str, listed))}). "
-            f"The {READY_ROW} says no workflow does; update that row, and step 5 of "
-            "SKILL.md, which points at it"
-        )
-        if "ready_for_review" in listed:
-            problem += ": marking a PR ready now starts this workflow"
-        problems.append(problem)
+        listed = [str(t) for t in (types if isinstance(types, list) else [types])]
+        if not ready:
+            problem = (
+                f"{name} lists types: under {ev} ({', '.join(listed)}). The "
+                f"{READY_ROW} says only {', '.join(sorted(READY_WORKFLOWS))} does; {fix}"
+            )
+            if "ready_for_review" in listed:
+                problem += ": marking a PR ready now starts this workflow"
+            problems.append(problem)
+            continue
+        if missing := [t for t in DEFAULT_TYPES if t not in listed]:
+            problems.append(
+                f"{name} lists types: under {ev} without {', '.join(missing)}, so "
+                "GitHub would not start it there, and a required check it carries "
+                "would wait for a run that never comes"
+            )
+        if "ready_for_review" not in listed:
+            problems.append(
+                f"{name} lists types: under {ev} without ready_for_review, so marking "
+                f"a PR ready starts nothing, while its jobs skip on a draft; {fix}"
+            )
     return problems
 
 
-# Assertion 8 the same way, on workflows written here. The accepted ones take
-# GitHub's default types in each way a workflow can: a `pull_request` mapping
-# with only `paths:`, and `on:` as a list. Each rejected one lists `types:`.
+# Assertion 8 the same way, on workflows written here. For a workflow outside
+# READY_WORKFLOWS the accepted ones take GitHub's default types in each way a
+# workflow can: a `pull_request` mapping with only `paths:`, and `on:` as a
+# list, and each rejected one lists `types:`. For test.yml the accepted one
+# lists the defaults and ready_for_review, and each rejected one drops one.
 GOOD_WORKFLOW = """\
 on:
   pull_request:
@@ -812,15 +1198,50 @@ REJECTED_WORKFLOWS = [
         "lists types: under pull_request_target",
     ),
 ]
+READY_TYPES = "    types: [opened, synchronize, reopened, ready_for_review]\n"
+GOOD_READY_WORKFLOW = f"""\
+on:
+  pull_request:
+{READY_TYPES}  push:
+    branches: [main]
+"""
+REJECTED_READY_WORKFLOWS = [
+    (
+        "no types",
+        GOOD_READY_WORKFLOW.replace(READY_TYPES, ""),
+        "lists no types: under pull_request",
+    ),
+    (
+        "no ready_for_review",
+        GOOD_READY_WORKFLOW.replace(", ready_for_review", ""),
+        "without ready_for_review",
+    ),
+    (
+        "no synchronize",
+        GOOD_READY_WORKFLOW.replace(" synchronize,", ""),
+        "without synchronize",
+    ),
+    ("on: as a list", "on: [push, pull_request]\n", "lists no types:"),
+]
 
 
 def trigger_fixture_check(src: str) -> list[str]:
     return trigger_type_problems("fixture.yml", yaml.safe_load(src))
 
 
+def ready_fixture_check(src: str) -> list[str]:
+    return trigger_type_problems(min(READY_WORKFLOWS), yaml.safe_load(src))
+
+
 TRIGGER_FIXTURES = (
     ("workflow", trigger_fixture_check, GOOD_WORKFLOW, REJECTED_WORKFLOWS),
     ("workflow with on: as a list", trigger_fixture_check, GOOD_LIST_WORKFLOW, []),
+    (
+        "ready workflow",
+        ready_fixture_check,
+        GOOD_READY_WORKFLOW,
+        REJECTED_READY_WORKFLOWS,
+    ),
 )
 
 
@@ -840,7 +1261,7 @@ def fixture_self_test(fixtures) -> list[str]:
 
 
 def main() -> int:
-    filters, negated = load_filters()
+    filters, negated, list_problems = load_filters()
     if not filters:
         sys.exit(f"check-ci-paths: no paths-bearing workflows found under {WORKFLOWS}")
     ok = True
@@ -859,6 +1280,15 @@ def main() -> int:
             print(f"           {n} uses paths-ignore")
     else:
         print("  [PASS] none")
+
+    print(f"\n=== each {JOB_LIST_ENV} list is the one list that decides ===")
+    if list_problems:
+        ok = False
+        print("  [FAIL] which list decides what a pull request runs is unclear")
+        for problem in list_problems:
+            print(f"           {problem}")
+    else:
+        print("  [PASS] none is doubled, or beside a pull_request filter")
 
     print("\n=== every pattern is a form ship-pr.sh's path_matches understands ===")
     for wf, evs in filters.items():
@@ -886,8 +1316,8 @@ def main() -> int:
                   "workflow. Add it (named for the file), a matches_* wrapper, and a "
                   "call in cmd_preflight.")
             continue
-        ev = "pull_request" if "pull_request" in evs else next(iter(evs))
-        ok &= report(f"{var} == {wf} [{ev}].paths", evs[ev], got, wf, "ship-pr.sh")
+        ev = deciding(evs)
+        ok &= report(f"{var} == {wf} [{ev}]", evs[ev], got, wf, "ship-pr.sh")
 
     print("\n=== every predictor is wired into cmd_preflight ===")
     for wf in filters:
@@ -928,17 +1358,21 @@ def main() -> int:
     else:
         print("  [PASS] each *_PATHS list and matches_* wrapper has a workflow list")
 
-    print("\n=== each workflow's pull_request and push filters agree ===")
+    print("\n=== every list a workflow carries agrees ===")
     for wf, evs in filters.items():
         if len(evs) < 2:
             print(f"  [SKIP] {wf}: only [{', '.join(evs)}]")
             continue
-        ok &= report(f"{wf}: pull_request == push",
-                     evs["pull_request"], evs["push"], "pull_request", "push")
+        first, *rest = evs
+        for other in rest:
+            ok &= report(
+                f"{wf}: {first} == {other}", evs[first], evs[other], first, other
+            )
 
     print("\n=== everything that deploys is also tested ===")
     deploy = filters.get("docs.yml", {}).get("push", [])
-    test = filters.get("test.yml", {}).get("pull_request", [])
+    test_lists = filters.get("test.yml", {})
+    test = test_lists[deciding(test_lists)] if test_lists else []
     ok &= contains("docs.yml paths are a subset of test.yml's", test, deploy,
                    "deploys but is not covered by test.yml")
 
@@ -947,6 +1381,25 @@ def main() -> int:
                    "canonical content not covered by test.yml")
     ok &= contains("docs.yml covers all canonical content", deploy, CONTENT_PATHS,
                    "canonical content not covered by docs.yml")
+
+    print(
+        f"\n=== {GATE[0]}'s change-detection and gate steps, and ship-pr.sh's "
+        "matcher, meet their fixtures ==="
+    )
+    gate_doc = yaml.safe_load((WORKFLOWS / GATE[0]).read_text())
+    problems = step_script_problems(gate_doc, SHIP_PR.read_text(), test)
+    if problems:
+        ok = False
+        print("  [FAIL] a step or the matcher decides wrongly")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print(
+            f"  [PASS] the suites run for a path each of {len(test)} patterns matches, "
+            f"{len(MATCH_CASES)} match cases agree with ship-pr.sh, "
+            f"{len(BAD_LISTS)} bad lists stop the step, and the gate decides "
+            f"{len(GATE_CASES)} cases as expected"
+        )
 
     print("\n=== the watch check accepts and rejects its own fixtures ===")
     failures = fixture_self_test(WATCH_FIXTURES)
@@ -1018,8 +1471,14 @@ def main() -> int:
             f"{len(TRIGGER_FIXTURES)} accepted, as expected"
         )
 
-    print("\n=== no pull_request trigger lists types: (marking ready runs no CI) ===")
-    problems = []
+    print(
+        "\n=== only test.yml lists types: under a pull request trigger, "
+        "with ready_for_review ==="
+    )
+    problems = [
+        f"{name} is in READY_WORKFLOWS and is not a workflow here; {READY_ROW} names it"
+        for name in sorted(READY_WORKFLOWS - {wf.name for wf in workflow_files()})
+    ]
     for wf in workflow_files():
         problems += trigger_type_problems(wf.name, yaml.safe_load(wf.read_text()))
     if problems:
@@ -1029,8 +1488,9 @@ def main() -> int:
             print(f"           {problem}")
     else:
         print(
-            f"  [PASS] none of the {len(workflow_files())} workflows lists types: "
-            "under a pull request trigger"
+            f"  [PASS] {', '.join(sorted(READY_WORKFLOWS))} lists the default types "
+            f"and ready_for_review, and no other of the {len(workflow_files())} "
+            "workflows lists types: under a pull request trigger"
         )
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")

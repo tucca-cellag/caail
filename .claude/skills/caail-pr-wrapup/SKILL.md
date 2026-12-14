@@ -225,9 +225,9 @@ CI must be green (step 4). **An answer on the findings list is not a merge confi
 findings, not merging unasked, so it never substitutes for the confirmation above, though a waiver the
 user granted separately still stands. For a risky PR, a green CI is **not** a substitute for the first
 input: it does not read the diff the way step 1's rounds do. **Test the tree that will land before merging**: CI has
-not run on it if the base moved since the PR's last run or was switched, and marking ready starts no
-run here, so test it locally or get a run on it (`reference/gotchas.md`, row *Marking a PR ready runs
-no CI*, says how, and how to tell when GitHub's merge ref is stale). Then:
+not run on it if the base moved since the PR's last run or was switched, and marking ready starts only
+`test.yml` here, so test it locally or get a run on it (`reference/gotchas.md`, row *Marking a PR ready
+runs only `test.yml`*, says how, and how to tell when GitHub's merge ref is stale). Then:
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh merge <pr>
 ```

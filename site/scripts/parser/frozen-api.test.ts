@@ -38,6 +38,7 @@ import {
 } from './frozen-api.js';
 import { serializeApiFile, writeAgentApi } from './agent-api.js';
 import { checkFrozenApiTag, runCli, tagRefProblem } from './frozen-api-tag.js';
+import { testWorkflowSuitePaths } from '../ci-suite-paths.js';
 import { parse as parseYaml } from 'yaml';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
@@ -721,12 +722,10 @@ describe('the frozen copy is checked out byte for byte', () => {
     expect(checkedOut(readFileSync(join(REPO_ROOT, '.gitattributes'), 'utf-8'))).toBe(body);
   });
 
-  it("is in test.yml's path filters, so an edit to .gitattributes alone runs these tests", () => {
-    const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'test.yml'), 'utf-8')) as {
-      on: Record<'pull_request' | 'push', { paths: string[] }>;
-    };
-    expect(workflow.on.pull_request.paths).toContain('.gitattributes');
-    expect(workflow.on.push.paths).toContain('.gitattributes');
+  it("is in test.yml's suite paths, so an edit to .gitattributes alone runs these tests", () => {
+    const lists = testWorkflowSuitePaths(REPO_ROOT);
+    expect(lists.pullRequest, "the changes job's SUITE_PATHS").toContain('.gitattributes');
+    expect(lists.push, 'on.push.paths').toContain('.gitattributes');
   });
 
   it("keeps LF under core.autocrlf=true with this repository's .gitattributes", () => {

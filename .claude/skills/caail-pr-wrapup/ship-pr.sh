@@ -52,10 +52,14 @@ changed_paths() {
 
 # --- CI path filters -------------------------------------------------------
 #
-# Each list below mirrors one workflow's `paths:` filter, written in GitHub
-# Actions' own notation so the two can be compared MECHANICALLY instead of by
-# eye. `check-ci-paths.py` asserts they match, and runs in `guards.yml`, so
-# editing a workflow without editing this file fails CI.
+# Each list below mirrors one workflow's paths list, written in GitHub Actions'
+# own notation so the two can be compared MECHANICALLY instead of by eye. For
+# docs.yml and guards.yml that is the `paths:` filter. test.yml starts on every
+# pull request, and its changes job decides whether the suites run by matching
+# the change against `SUITE_PATHS`, the same patterns as its push filter, so
+# TEST_PATHS predicts the suites, not whether the workflow starts.
+# `check-ci-paths.py` asserts they match, and runs in `guards.yml`, so editing a
+# workflow without editing this file fails CI.
 #
 # **Each variable is named for its workflow file** (`<stem uppercased, - to _>`
 # plus `_PATHS`, so `docs.yml` -> `DOCS_PATHS`). That naming is load-bearing
@@ -203,7 +207,8 @@ cmd_preflight() {
 
   printf '\nCI prediction:\n'
   note "lint-papers will run on the PR:   yes (it starts on every PR)"
-  note "test (vitest + e2e) on the PR:    $tests"
+  note "test.yml's gate on the PR:        yes (every PR, but it skips while the PR is a draft)"
+  note "test.yml's suites on the PR:      $tests   (Worker dry runs, vitest, Playwright + axe)"
   note "guards (hook + CI paths) on PR:   $guards"
   note "docs.yml will deploy on merge:    $deploy   (if no, there is no deploy to watch)"
   # de-dup route hints (array → unique, blanks dropped)

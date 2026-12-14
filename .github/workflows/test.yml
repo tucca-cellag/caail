@@ -2,15 +2,32 @@ name: Test site
 
 # The parser suite (vitest) and the browser suite (Playwright + axe) were
 # local-only, so a green pipeline said the site built and scored well on
-# Lighthouse — not that it worked. Run both on every PR that touches the site or
-# the canonical content the parser reads.
+# Lighthouse, not that it worked. This runs both, and a wrangler dry run of each
+# Worker, on a change to the site or the canonical content the parser reads.
+#
+# Every pull request starts this workflow, because its gate job is a required
+# check on main: a required check whose workflow never starts on a pull request
+# stays pending, and the pull request cannot merge. The changes job then decides
+# whether the suites run, from the same patterns on.push.paths gives GitHub for a
+# push to main.
 on:
   pull_request:
+    # GitHub's three defaults, and ready_for_review: every job skips while a pull
+    # request is a draft, so marking it ready has to start a run. check-ci-paths.py
+    # fails if this list drops one, and the ship skill's gotchas row on marking a
+    # PR ready rests on it.
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+    # What GitHub matches on a push to main. The changes job below holds the same
+    # patterns in SUITE_PATHS and decides with them on a pull request, so the
+    # reason for each entry is here, beside it. check-ci-paths.py fails when the
+    # two lists differ.
     paths:
       - site/**
       # The Workers have no vitest project of their own; their suites run
       # inside site's vitest (see site/vitest.config.ts), so a change confined
-      # to workers/ has to trigger this workflow or it goes untested.
+      # to workers/ has to run the suites or it goes untested.
       - workers/**
       - '*.md'
       # site/src/lib/tufts-statements.test.ts holds LICENSE's copyright holder to the
@@ -55,7 +72,7 @@ on:
       - .claude/skills/matrix-classification-audit/extract_matrix_corpus.py
       # The two skills that state the pause on new items, which
       # site/scripts/db/add-item.test.ts holds to NEW_ITEMS_PAUSED. Without them a
-      # PR editing only one of these files runs no workflow, so its note could
+      # PR editing only one of these files runs no suite, so its note could
       # drift from what db:add does with nothing failing. caail-db-authoring's
       # Procedure is also read by site/scripts/db/hook.test.ts, which holds the
       # edit guard's deny message to the step numbers it names.
@@ -71,7 +88,7 @@ on:
       # agree with the code about what a private companion is (the publishing rule in CLAUDE.md).
       # Without these entries the guard never runs on the edit most likely to
       # break it: a PR that deletes the `*.local.mdx` line from .gitignore
-      # touches no other path, triggers zero workflows, merges green, and makes
+      # touches no other path, runs no suite, merges green, and makes
       # the commonest companion committable into this public repo. Same defect
       # the `.claude/hooks/**` note above describes — a test that exists and is
       # unreachable from CI.
@@ -83,7 +100,7 @@ on:
       - .gitattributes
       # .env.example, for a DIFFERENT reason than the two above: the
       # publishable set asserts every one of its entries exists on disk,
-      # and this is one of them. Without a filter here, renaming or
+      # and this is one of them. Without this entry, renaming or
       # deleting it in a PR touching nothing else merges green and hands
       # the red suite to the next unrelated site/** change.
       - .env.example
@@ -126,141 +143,7 @@ on:
       - .github/ISSUE_TEMPLATE/**
       # The caail-contribute skill. This IS the exception to the "skill prose has no test to
       # run" note above, and the reason is worth stating because it was got wrong once here:
-      # `lint-papers.yml` also filters on this path and its sync-guard step runs `pnpm parse`,
-      # which aborts on drift -- so it looks like listing the path here only buys a second run
-      # of the same check. It does not. `contribute-form.test.ts` asserts strictly more than
-      # parse does: it pins exact SKILL.md prose, because every `stage({skill: ...})` scenario
-      # throws when its string edit matches nothing. Rewrapping one line of the resource.yml
-      # intro -- a legitimate prose reflow -- leaves `pnpm parse` green and fails two vitest
-      # cases. Without this path such a PR merges green and the next unrelated `site/**` PR
-      # inherits a red suite blaming a diff that did not cause it.
-      - plugin-contribute/**
-      # plugin-counts.test.ts checks plugin/.claude-plugin/plugin.json's hand-typed counts, so
-      # a PR that edits only that file must still run vitest.
-      - plugin/**
-      # site-config.test.ts reads .claude-plugin/marketplace.json, so a PR that edits only it
-      # must still run vitest.
-      - .claude-plugin/**
-  push:
-    branches: [main]
-    paths:
-      - site/**
-      - workers/**
-      - '*.md'
-      # site/src/lib/tufts-statements.test.ts holds LICENSE's copyright holder to the
-      # footer's and README's, so a PR editing only LICENSE has to run it too.
-      - LICENSE
-      - ResearchAreas/**
-      - Datasets/**
-      - Primers/**
-      - Methods/**
-      # The agent guards that ship in this repo, and the settings file that wires
-      # them. Until now NOTHING under `.claude/` appeared in any workflow's paths
-      # filter or any run step, so a PR touching only a hook triggered nothing at
-      # all — including `block-generated-edits.py`, which DOES have a test
-      # (site/scripts/db/hook.test.ts) that simply never ran against the change
-      # that could break it.
-      #
-      # Scoped to the parts of `.claude/` that HAVE a test, rather than all of it:
-      # `block-generated-edits.py` is covered by the vitest suite below, via
-      # site/scripts/db/hook.test.ts. (The other hook's test runs in guards.yml,
-      # which filters on these same paths.) Most skill, rule and agent prose has
-      # no test to run, so matching all of `.claude/` would spend a full site
-      # build and e2e pass on a doc edit.
-      #
-      # The extraction skill is the exception, and is listed for the same reason
-      # the hooks are. `site/scripts/parser/curation-page.test.ts` reads FOUR files
-      # from it and fails when they disagree with what /curation/ publishes: the
-      # README (coverage figures) and three scripts (ref 51's page count, which
-      # exists in five places and was wrong in all five for weeks).
-      #
-      # THE LIST IS THE GUARD'S SOURCES, ENUMERATED, and it has already been wrong
-      # once in each direction. First the whole subtree, which spent a full site
-      # build and Playwright run on every Python edit for coverage of one file.
-      # Then README.md alone, which left 3 of the 4 unreachable — and commit
-      # 84ef88d in this very branch touched exactly those three Python files and
-      # nothing else, so a PR shaped like that would have merged green with the
-      # five copies disagreeing. Keep this list equal to the test's SOURCES.
-      - .claude/hooks/**
-      - .claude/settings.json
-      - .claude/skills/matrix-classification-audit/README.md
-      - .claude/skills/matrix-classification-audit/docling_sections.py
-      - .claude/skills/matrix-classification-audit/docling_sections.test.py
-      - .claude/skills/matrix-classification-audit/extract_matrix_corpus.py
-      # The two skills that state the pause on new items, which
-      # site/scripts/db/add-item.test.ts holds to NEW_ITEMS_PAUSED. Without them a
-      # PR editing only one of these files runs no workflow, so its note could
-      # drift from what db:add does with nothing failing. caail-db-authoring's
-      # Procedure is also read by site/scripts/db/hook.test.ts, which holds the
-      # edit guard's deny message to the step numbers it names.
-      - .claude/skills/caail-db-authoring/SKILL.md
-      - .claude/skills/zotero-to-caail-sync/SKILL.md
-      # lint-papers.yml, whose new-item guard step comment
-      # site/scripts/db/check-new-items.test.ts holds to the trailer names. Without
-      # it a PR editing only that comment runs no test, and the next site PR goes
-      # red for it.
-      - .github/workflows/lint-papers.yml
-      - .github/workflows/test.yml
-      # The two ignore files, because canonical-files.test.ts now asserts they
-      # agree with the code about what a private companion is (the publishing rule in CLAUDE.md).
-      # Without these entries the guard never runs on the edit most likely to
-      # break it: a PR that deletes the `*.local.mdx` line from .gitignore
-      # touches no other path, triggers zero workflows, merges green, and makes
-      # the commonest companion committable into this public repo. Same defect
-      # the `.claude/hooks/**` note above describes — a test that exists and is
-      # unreachable from CI.
-      - .gitignore
-      - .worktreeinclude
-      # .gitattributes, which turns off line-ending conversion for the frozen v1 API's files,
-      # whose hashes depend on their bytes. frozen-api.test.ts checks the attribute is set
-      # there and that a checkout keeps LF, and a PR editing only this file must run it.
-      - .gitattributes
-      # .env.example, for a DIFFERENT reason than the two above: the
-      # publishable set asserts every one of its entries exists on disk,
-      # and this is one of them. Without a filter here, renaming or
-      # deleting it in a PR touching nothing else merges green and hands
-      # the red suite to the next unrelated site/** change.
-      - .env.example
-      # The citation record. Two suites read it and fail when a copy of it drifts:
-      # project-name.test.ts, which pins the title, and topic-curators.test.ts, which
-      # checks a curator's name and ORCID belong to one author in it. Both were
-      # unreachable from CI until this entry existed: a PR editing only CITATION.cff
-      # triggered no workflow at all, so neither guard ran on the one edit it exists
-      # to catch.
-      #
-      # What this does NOT buy, stated because the obvious reading is too generous:
-      # project-name.test.ts pins SOME of the hand-typed copies of the title, not all
-      # of them, so a retitle still lands with the rest stale. Which ones are covered
-      # is deliberately not restated here — read that file's docstring, which is also
-      # where the rule lives (add a copy, add it there). An earlier version of this
-      # comment named the covered set and a later commit changed it, so the count was
-      # wrong here, twice over, while both copies of this block still read correctly.
-      #
-      # Nor does this cover a plain version or DOI bump, which is the more common
-      # release edit: nothing asserts that citation.ts, cite.mdx, README.md and
-      # .zenodo.json still agree on `version:` or `doi:`.
-      #
-      # WHY THIS FILE AND NOT .zenodo.json, which carries the same strings and is
-      # deliberately left out. The cost is identical and real — a full build and a
-      # browser install for a handful of file reads, which is tucca-cellag/caail-planning#266 — so the
-      # asymmetry needs a reason rather than a preference. It is blast radius.
-      # CITATION.cff is the SOURCE every pin compares against, so an edit to it alone
-      # changes the expected value of all of them at once and can leave the repo
-      # inconsistent in half a dozen places. .zenodo.json is a leaf: an edit to it can
-      # only make itself wrong, and the realistic retitle starts at CITATION.cff and
-      # so trips this filter anyway. One is the thing that moves everything; the other
-      # is one of the things that move. tucca-cellag/caail-planning#269 holds the decision to revisit it.
-      - CITATION.cff
-      # The correction issue form. /report/ composes a report against this file: the error
-      # classes its reason field lists ARE the composer's vocabulary, and its field ids are
-      # what GitHub prefills by. correction-form.test.ts checks the two agree, and
-      # buildCorrectionForm fails the build when they stop agreeing. Without this path
-      # a template-only edit triggered NO workflow at all, so the one change most likely
-      # to break the composer was the one change nothing ran against.
-      - .github/ISSUE_TEMPLATE/**
-      # The caail-contribute skill. This IS the exception to the "skill prose has no test to
-      # run" note above, and the reason is worth stating because it was got wrong once here:
-      # `lint-papers.yml` also filters on this path and its sync-guard step runs `pnpm parse`,
+      # `lint-papers.yml` runs on every change and its sync-guard step runs `pnpm parse`,
       # which aborts on drift -- so it looks like listing the path here only buys a second run
       # of the same check. It does not. `contribute-form.test.ts` asserts strictly more than
       # parse does: it pins exact SKILL.md prose, because every `stage({skill: ...})` scenario
@@ -285,6 +168,122 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides whether this change needs the suites. A pull request always starts
+  # this workflow, so the gate below has a result for every one, and this job
+  # matches the files the pull request changes against SUITE_PATHS. Skipped on a
+  # draft, which skips every job that needs it.
+  changes:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    outputs:
+      suites: ${{ steps.match.outputs.suites }}
+    steps:
+      # Depth 2 fetches the merge commit GitHub tests and both of its parents,
+      # which is all the diff below reads.
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Match the change against the suites' paths
+        id: match
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          # The patterns on.push.paths lists, one per line and nothing else: the
+          # reason for each is beside it there. check-ci-paths.py, in guards.yml,
+          # fails when the two lists differ, and runs this script on fixtures.
+          SUITE_PATHS: |
+            site/**
+            workers/**
+            *.md
+            LICENSE
+            ResearchAreas/**
+            Datasets/**
+            Primers/**
+            Methods/**
+            .claude/hooks/**
+            .claude/settings.json
+            .claude/skills/matrix-classification-audit/README.md
+            .claude/skills/matrix-classification-audit/docling_sections.py
+            .claude/skills/matrix-classification-audit/docling_sections.test.py
+            .claude/skills/matrix-classification-audit/extract_matrix_corpus.py
+            .claude/skills/caail-db-authoring/SKILL.md
+            .claude/skills/zotero-to-caail-sync/SKILL.md
+            .github/workflows/lint-papers.yml
+            .github/workflows/test.yml
+            .gitignore
+            .worktreeinclude
+            .gitattributes
+            .env.example
+            CITATION.cff
+            .github/ISSUE_TEMPLATE/**
+            plugin-contribute/**
+            plugin/**
+            .claude-plugin/**
+        run: |
+          set -u
+          # A push reaches this job only through on.push.paths, which matched the
+          # change already, and a manual run asks for every suite.
+          if [ "$EVENT" != pull_request ]; then
+            echo "suites=true" >> "$GITHUB_OUTPUT"
+            echo "The suites run: this is a $EVENT run."
+            exit 0
+          fi
+          # Three forms only, as in ship-pr.sh's path_matches: a root *.md, a
+          # prefix/** subtree, or a literal path. A line in any other form stops
+          # the job, since a pattern that matched nothing would skip the suites
+          # without a word.
+          patterns=()
+          while IFS= read -r pattern; do
+            [ -n "$pattern" ] || continue
+            case "$pattern" in
+              '*.md')
+                patterns+=("$pattern")
+                continue
+                ;;
+              *'/**') base=${pattern%???} ;;
+              *) base=$pattern ;;
+            esac
+            case "$base" in
+              '' | *'*'* | *'?'* | *'['* | *']'* | *'!'* | *'#'* | *' '* | *$'\t'*)
+                echo "::error::SUITE_PATHS line '$pattern' is not a root *.md, a prefix/** subtree or a literal path."
+                exit 1
+                ;;
+            esac
+            patterns+=("$pattern")
+          done <<< "$SUITE_PATHS"
+          if [ "${#patterns[@]}" -eq 0 ]; then
+            echo "::error::SUITE_PATHS lists no pattern."
+            exit 1
+          fi
+          # The merge commit's first parent is the base it merges into, so this
+          # is the change as it would land. NUL-separated, so git quotes no name.
+          git diff -z --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths"
+          suites=false
+          while IFS= read -r -d '' path; do
+            for pattern in "${patterns[@]}"; do
+              case "$pattern" in
+                '*.md')
+                  case "$path" in */*) continue ;; *.md) ;; *) continue ;; esac
+                  ;;
+                *'/**')
+                  case "$path" in "${pattern%???}"/*) ;; *) continue ;; esac
+                  ;;
+                *)
+                  [ "$path" = "$pattern" ] || continue
+                  ;;
+              esac
+              suites=true
+              echo "The suites run: $path matches $pattern."
+              break 2
+            done
+          done < "$RUNNER_TEMP/changed-paths"
+          if [ "$suites" = false ]; then
+            echo "The suites skip: no changed path matches a pattern in SUITE_PATHS."
+          fi
+          echo "suites=$suites" >> "$GITHUB_OUTPUT"
+
   # Each Worker's behaviour is covered by the vitest suite in the `test` job, and
   # its config tests look for named lines in wrangler.toml, but no test reads the
   # config the way wrangler does. That matters more than usual here: a Worker's
@@ -296,6 +295,8 @@ jobs:
   # bundler strips types, and no job type-checks either Worker. Its own job so it
   # does not queue behind the browser suite.
   worker:
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -329,6 +330,8 @@ jobs:
           WRANGLER_SEND_METRICS: 'false'
 
   test:
+    needs: changes
+    if: needs.changes.outputs.suites == 'true'
     runs-on: ubuntu-latest
     env:
       # The chat widget reads PUBLIC_CAAIL_CHAT_API at BUILD time (Astro inlines
@@ -403,3 +406,55 @@ jobs:
           name: playwright-report
           path: site/playwright-report/
           retention-days: 7
+
+  # The one check from this workflow that main requires. It passes when every
+  # suite this change needs passed, or when the change needed none, and fails
+  # when a job it needs failed, was cancelled, or was skipped although the change
+  # needed it. A required check that is skipped counts as passing, so this runs
+  # whatever the jobs before it did (always()), save on a draft, where every job
+  # skips until the pull request is marked ready and a draft cannot merge. Only
+  # on a pull request: nothing requires it on a push, and on main a newer push
+  # cancels an older run, which would fail this on the commit it superseded.
+  gate:
+    # This name is a required status check on main. Renaming the job leaves the
+    # required check waiting on a name nothing reports, which blocks every pull
+    # request until branch protection is changed to match.
+    name: Test gate
+    needs: [changes, worker, test]
+    if: always() && github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every suite this change needs passed
+        shell: bash
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          SUITES: ${{ needs.changes.outputs.suites }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -u
+          echo "$NEEDS"
+          if [ "$CHANGES" != success ]; then
+            echo "::error::The changes job ended $CHANGES, so nothing decided which suites this change needs."
+            exit 1
+          fi
+          case "$SUITES" in
+            true | false) ;;
+            *)
+              echo "::error::The changes job gave suites='$SUITES', where true or false was expected."
+              exit 1
+              ;;
+          esac
+          failed=false
+          for result in $RESULTS; do
+            case "$result" in
+              success) ;;
+              skipped) [ "$SUITES" = false ] || failed=true ;;
+              *) failed=true ;;
+            esac
+          done
+          if [ "$failed" = true ]; then
+            echo "::error::A job this change needs did not pass. The results printed above say which."
+            exit 1
+          fi
+          echo "Every suite this change needs passed (suites=$SUITES)."

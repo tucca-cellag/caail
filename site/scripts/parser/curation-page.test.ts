@@ -41,6 +41,7 @@ import { curatorCoverage, LEAD_ASK, LEAD_CV_ASK, LEAD_GUARANTEE } from '../../sr
 import { SITE_URL } from '../../src/content/site-config.ts';
 import { MATRIX_SECTION, PLACEMENT_NOTE, SCOPE_NOTE } from './agent-api.js';
 import { buildLlmsFullText, splitFrontmatter } from './llms-full.js';
+import { testWorkflowSuitePaths } from '../ci-suite-paths.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const PAGE_REL = 'site/src/content/docs/curation.mdx';
@@ -329,32 +330,31 @@ describe('ref 51: the page-count figure that exists in five places', () => {
   ];
 
   it('every source it reads is reachable from CI', () => {
-    // The list above is duplicated into test.yml's two `paths:` blocks, and until this the
-    // only thing keeping them equal was a comment saying to keep them equal — in a repo whose
+    // The list above is duplicated into test.yml's two lists of suite paths, and until this
+    // the only thing keeping them equal was a comment saying to keep them equal, in a repo whose
     // stated remedy for a fact typed twice is to derive it or check it. It has already been
     // wrong in both directions in this branch alone: first the whole subtree (a full site
     // build per Python edit), then README.md only, which left three of these unreachable while
     // commit 84ef88d touched exactly those three. Add a sixth SOURCES entry without touching
     // test.yml and this fails instead of the guard going quietly unreachable.
-    // PER BLOCK, not over the whole file. test.yml carries two `paths:` filters —
-    // on.pull_request and on.push — and the first version of this check grepped every
-    // single-token list item in the file and compared against the union. A source added to
-    // pull_request only would have passed while a push to main touching it ran no test:
-    // precisely the one-directional gap the comment above recounts having made twice already,
-    // reproduced inside the guard written to stop it.
-    const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/test.yml'), 'utf-8');
-    const blocks = [...workflow.matchAll(/^(\s*)paths:\s*$\n((?:\1\s+[-#].*\n|\s*\n)*)/gm)].map(
-      (m) => [...m[2].matchAll(/^\s*-\s+(\S+)\s*$/gm)].map((e) => e[1]),
-    );
-    expect(blocks, 'test.yml no longer has the two paths blocks this reads').toHaveLength(2);
-
-    for (const [i, filters] of blocks.entries()) {
+    // PER LIST, not over the union. test.yml carries two: on.push.paths, which GitHub matches
+    // on a push to main, and the changes job's SUITE_PATHS, which decides whether a pull
+    // request runs the suites. The first version of this check grepped every single-token list
+    // item in the file and compared against the union. A source added to one list only would
+    // have passed while a change touching it on the other side ran no test: precisely the
+    // one-directional gap the comment above recounts having made twice already, reproduced
+    // inside the guard written to stop it.
+    const lists = testWorkflowSuitePaths(REPO_ROOT);
+    for (const [name, filters] of [
+      ['on.push.paths', lists.push],
+      ["the changes job's SUITE_PATHS", lists.pullRequest],
+    ] as const) {
       for (const src of SOURCES) {
         if (src === PAGE_REL) continue; // covered by the blanket `site/**`
         expect(
           filters,
-          `${src} is read by this test but matches no path filter in test.yml paths block ` +
-            `${i + 1} of 2, so the guard cannot run on the edit most likely to break it`,
+          `${src} is read by this test but is not in test.yml's ${name}, so the guard cannot ` +
+            'run on the edit most likely to break it',
         ).toContain(src);
       }
     }
