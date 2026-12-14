@@ -1,6 +1,7 @@
 /**
- * item-ids.ts: the item types and the prefix each type's ids carry, and the shape of an id v1
- * served (`V1_ID`), which is built from them.
+ * item-ids.ts: the item types and the prefix each type's ids carry, and what is built from them:
+ * the shape of an id v1 served (`V1_ID`) and the prefixes an id map successor carries
+ * (`SUCCESSOR_PREFIXES`).
  *
  * An item's id is its type's prefix, a colon, and its slug (`sw:alphafold`, `paper:249`). This is
  * the one map db:check's id-format rule (`checkIntegrity`) and the id map (id-map.ts) read; they,
@@ -64,6 +65,16 @@ export function isItemId(id: string): boolean {
   const type = itemTypeOf(id);
   return type !== undefined && itemIdOf(type, id.slice(id.indexOf(':') + 1)) === id;
 }
+
+/**
+ * The prefixes an id map successor may carry: every item type's but a topic's, since a topic is a
+ * subject tag and holds no item. The id map (id-map.ts) names them in its message for a successor
+ * that is not an item id, and the served id map's schema (`ApiIdMapItemSchema` in
+ * parser/types.ts) builds its successor pattern from them, so the two name one list.
+ */
+export const SUCCESSOR_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
+  .filter(([type]) => type !== 'topic')
+  .map(([, prefix]) => prefix);
 
 /** The prefixes of items with a slug a consumer may bookmark: every one but papers (numbered) and topics. */
 export const SLUGGED_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)

@@ -46,7 +46,7 @@ import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
 import { ID_MAP_FILE, ID_MAP_KINDS, MOVED_KINDS, ONE_LINE } from './id-map-kinds.js';
-import { ITEM_PREFIX, isItemId, itemTypeOf, SLUGGED_PREFIXES, V1_ID } from './item-ids.js';
+import { ITEM_PREFIX, isItemId, itemTypeOf, SLUGGED_PREFIXES, SUCCESSOR_PREFIXES, V1_ID } from './item-ids.js';
 import { RefusalError } from './lib.js';
 
 export { ID_MAP_FILE, ID_MAP_KINDS, V1_ID };
@@ -89,11 +89,9 @@ const RetiredEntry = z.strictObject({
     .optional(),
 });
 
-/** The prefixes a successor may carry: every item type's but a topic's, since a topic holds no item. */
-const SUCCESSOR_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
-  .filter(([type]) => type !== 'topic')
-  .map(([, prefix]) => `${prefix}:`);
-const SUCCESSOR_FORMS = `one of ${SUCCESSOR_PREFIXES.join(', ')} and a slug`;
+// The prefixes a successor may carry are SUCCESSOR_PREFIXES in item-ids.ts, the list the served id
+// map's schema (parser/types.ts) builds its successor pattern from.
+const SUCCESSOR_FORMS = `one of ${SUCCESSOR_PREFIXES.map((p) => `${p}:`).join(', ')} and a slug`;
 
 const MovedEntry = z.strictObject({
   kind: z.enum(MOVED_KINDS),

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { CORPUS_DATE_FORMAT } from './corpus-date-format.js';
 import { DOI_SHAPE } from './doi-shape.js';
 import { MOVED_KINDS, ONE_LINE } from '../db/id-map-kinds.js';
-import { ITEM_PREFIX, V1_ID } from '../db/item-ids.js';
+import { SUCCESSOR_PREFIXES, V1_ID } from '../db/item-ids.js';
 import {
   TOPIC_CONTENT_TYPES,
   TOPIC_TYPE_KEYS,
@@ -1289,12 +1289,11 @@ export const ApiTaxonomySchema = TaxonomyDataSchema.extend({
 
 /**
  * A successor as the id map holds it (`MovedEntry` in id-map.ts): an item id of any type but a
- * topic's, which `isItemId` reads as its prefix and a colon. Built from `ITEM_PREFIX`, whose
- * prefixes are lowercase letters, so none needs escaping.
+ * topic's, which `isItemId` reads as its prefix and a colon. Built from `SUCCESSOR_PREFIXES`
+ * (item-ids.ts), the list the id map's own message names, whose prefixes are lowercase letters,
+ * so none needs escaping.
  */
-const SUCCESSOR_ID = new RegExp(
-  `^(?:${Object.entries(ITEM_PREFIX).filter(([type]) => type !== 'topic').map(([, prefix]) => prefix).join('|')}):`,
-);
+const SUCCESSOR_ID = new RegExp(`^(?:${SUCCESSOR_PREFIXES.join('|')}):`);
 
 /** The id map's url rule, zod's `httpUrl`, applied whole by the zod schema below. */
 const HTTP_URL = z.httpUrl();
@@ -1322,8 +1321,8 @@ const idMapItemFields = {
  * is present on every kind.
  *
  * This zod schema holds each field to the id map's own rule: the moved kinds and the one-line form
- * of `title` and `reason` from id-map-kinds.ts, the `v1Id` form from item-ids.ts, the successor
- * form `SUCCESSOR_ID`, a bare DOI (`DOI_SHAPE`, doi-shape.ts) in lowercase, an http(s) URL
+ * of `title` and `reason` from id-map-kinds.ts, the `v1Id` form and the successor prefixes from
+ * item-ids.ts (as `SUCCESSOR_ID`), a bare DOI (`DOI_SHAPE`, doi-shape.ts) in lowercase, an http(s) URL
  * (`HTTP_URL`) and a calendar date. Each of those modules imports nothing, so this module, loaded
  * by site pages as well as by the parser, loads no DB layer and no node: built-in through them;
  * id-map.ts loads both, so this module cannot import it.
