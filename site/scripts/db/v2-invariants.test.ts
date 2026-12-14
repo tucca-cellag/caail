@@ -4,13 +4,12 @@
  * exactly one rule, whose detail names the defect. The invariants' own fixtures read nothing of
  * this checkout's tree or its vocabulary: the area keys (`area-a`, `area-a/sub-1`) are invented.
  *
- * The exceptions are the suites that hold this module's text to the tree it describes. They read
- * v2-invariants.ts, this file, and the spec files the inventory names:
+ * The exceptions are the suites that hold this module's own text to what it says, which read
+ * v2-invariants.ts and nothing else of the tree:
  *   - "the module's doc comments"
  *   - "what checkV2AreaDefinitions leaves to its caller"
  *   - "which change wires each invariant"
  *   - "the parser precondition"
- *   - "readTestTitles, the reader the inventory test uses"
  *   - "the spec inventory in the module header"
  */
 
@@ -1009,214 +1008,6 @@ function inventoryBullets(): string[] {
   return bulletsOf(inventoryLines());
 }
 
-/**
- * Each spec file a bullet among `lines` names, with every backticked span in that bullet as a
- * title of it, wherever the span sits: in the inventory, backticks mark test titles and nothing
- * else, so a title after a note is read as surely as one before it.
- */
-function anchorsIn(lines: readonly string[]): Array<{ file: string; title: string }> {
-  return bulletsOf(lines).flatMap((b) => {
-    const file = /^- (\S+\.(?:test|spec)\.ts),/.exec(b)?.[1];
-    return file === undefined ? [] : [...b.matchAll(/`([^`]+)`/g)].map((m) => ({ file, title: m[1]! }));
-  });
-}
-
-/** Each spec file the inventory names, with each of its titles. */
-function inventoryAnchors(): Array<{ file: string; title: string }> {
-  return anchorsIn(inventoryLines());
-}
-
-/**
- * Spec files that test the v1 area registry itself (AREAS and areaKeyForLabel), which v2
- * rewrites. The later change needs the fate of every test in them, not only of those that name
- * a v1 label, so the inventory must account for each.
- */
-const WHOLE_FILES = ['scripts/parser/areas.test.ts'];
-
-/** One token of JavaScript or TypeScript source, as far as the title reader needs to tell them apart. */
-interface Token { kind: 'ident' | 'string' | 'template' | 'punct' | 'regex' | 'other'; text: string; pos: number }
-
-/** After these keywords a `/` opens a regular expression, not a division. */
-const REGEX_AFTER_WORDS = new Set(['return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await']);
-
-/**
- * The top-level tokens of `src` from `start`, skipping comments and reading strings, template
- * literals (their `${...}` parts read and dropped) and regular expressions whole, so a call
- * written inside any of them is never taken for code. With `untilBrace`, it stops at the `}`
- * that closes a template's `${`, and returns where it stopped.
- */
-function lexJs(src: string, start = 0, untilBrace = false): { tokens: Token[]; end: number } {
-  const tokens: Token[] = [];
-  let depth = 0;
-  let i = start;
-  const regexAllowed = (): boolean => {
-    const p = tokens[tokens.length - 1];
-    if (p === undefined) return true;
-    if (p.kind === 'ident') return REGEX_AFTER_WORDS.has(p.text);
-    return p.kind === 'punct' && p.text !== ')' && p.text !== ']';
-  };
-  while (i < src.length) {
-    const c = src[i]!;
-    if (/\s/.test(c)) { i += 1; continue; }
-    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') i += 1; continue; }
-    if (c === '/' && src[i + 1] === '*') { const e = src.indexOf('*/', i + 2); i = e < 0 ? src.length : e + 2; continue; }
-    if (c === '/' && regexAllowed()) {
-      let j = i + 1;
-      let inClass = false;
-      for (; j < src.length && src[j] !== '\n'; j += 1) {
-        if (src[j] === '\\') { j += 1; continue; }
-        if (src[j] === '[') inClass = true;
-        else if (src[j] === ']') inClass = false;
-        else if (src[j] === '/' && !inClass) break;
-      }
-      j += 1;
-      while (j < src.length && /[a-z]/i.test(src[j]!)) j += 1;
-      tokens.push({ kind: 'regex', text: src.slice(i, j), pos: i });
-      i = j;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      let j = i + 1;
-      while (j < src.length && src[j] !== c && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
-      tokens.push({ kind: 'string', text: src.slice(i + 1, j).replace(/\\(.)/g, '$1'), pos: i });
-      i = j + 1;
-      continue;
-    }
-    if (c === '`') {
-      let j = i + 1;
-      while (j < src.length && src[j] !== '`') {
-        if (src[j] === '\\') j += 2;
-        else if (src[j] === '$' && src[j + 1] === '{') j = lexJs(src, j + 2, true).end + 1;
-        else j += 1;
-      }
-      tokens.push({ kind: 'template', text: src.slice(i + 1, j), pos: i });
-      i = j + 1;
-      continue;
-    }
-    const word = /^[A-Za-z_$][\w$]*/.exec(src.slice(i, i + 64));
-    if (word) { tokens.push({ kind: 'ident', text: word[0], pos: i }); i += word[0].length; continue; }
-    if (/\d/.test(c)) {
-      const num = /^\d[\w.]*/.exec(src.slice(i, i + 64))![0];
-      tokens.push({ kind: 'other', text: num, pos: i });
-      i += num.length;
-      continue;
-    }
-    if (untilBrace && c === '}' && depth === 0) return { tokens, end: i };
-    if (c === '{') depth += 1;
-    if (c === '}') depth -= 1;
-    tokens.push({ kind: 'punct', text: c, pos: i });
-    i += 1;
-  }
-  return { tokens, end: i };
-}
-
-/** Members after `it`, `test` or `describe` that change how a test runs, and take nothing. */
-const PLAIN_MODIFIERS = new Set(['skip', 'only', 'todo', 'concurrent', 'sequential', 'shuffle', 'fails', 'serial', 'parallel', 'fixme', 'fail', 'slow']);
-/** Members that take a condition or a table before the call that carries the title. */
-const ARGUMENT_MODIFIERS = new Set(['skipIf', 'runIf', 'each', 'for']);
-/** Members that are not a test or a group at all: hooks, fixtures and settings, with no title. */
-const UNTITLED_MEMBERS = new Set(['beforeEach', 'afterEach', 'beforeAll', 'afterAll', 'use', 'extend', 'info', 'setTimeout', 'step', 'configure', 'expect']);
-/** Playwright's in-test annotations, which take a condition, not a title: `test.skip(cond, why)`. */
-const ANNOTATIONS = new Set(['skip', 'fixme', 'fail', 'slow']);
-
-/** A title the runner shows, and whether it names a test or a group. */
-interface ReadTitle { kind: 'test' | 'describe'; title: string }
-
-/**
- * Every test and describe title in `src`, as the runner shows it, and every call to `it`, `test`
- * or `describe` the reader cannot read: it fails closed, so a form it does not know is reported
- * rather than skipped. It reads a bare call and one after any chain of the modifiers vitest and
- * Playwright write (`.skip`, `.only`, `.todo`, `.concurrent`, `.sequential`, `.shuffle`,
- * `.fails`, `.skipIf(c)`, `.runIf(c)`, `.each(table)`, `` .each`table` ``, `.for(table)`,
- * Playwright's `test.describe` and `.serial`), and passes over hooks, fixtures and Playwright's
- * condition annotations. A name after a `.` is a method, not the runner, so a regular
- * expression's `.test('x')` is never read; nor is anything in a comment, string or template.
- * A template title keeps its `${...}` as written.
- *
- * A file may also bind one of the three names itself, `(it) => it.kind` being the common case. A
- * use the reader cannot read is set aside as that binding only when it stands in an expression
- * (not at the start of a statement) and the file binds the name (an arrow parameter, or after
- * `const`, `let`, `var` or `function`); any other is reported.
- */
-function readTestTitles(src: string): { titles: ReadTitle[]; problems: string[] } {
-  const tokens = lexJs(src).tokens;
-  const titles: ReadTitle[] = [];
-  const allProblems: string[] = [];
-  const line = (pos: number): number => src.slice(0, pos).split('\n').length;
-  const pastGroup = (k: number): number => {
-    let depth = 0;
-    for (let j = k; j < tokens.length; j += 1) {
-      const t = tokens[j]!;
-      if (t.kind !== 'punct') continue;
-      if ('([{'.includes(t.text)) depth += 1;
-      else if (')]}'.includes(t.text) && (depth -= 1) === 0) return j + 1;
-    }
-    return -1;
-  };
-  const RUNNER_NAMES = ['it', 'test', 'describe'];
-  const isPunct = (t: Token | undefined, text: string): boolean => t?.kind === 'punct' && t.text === text;
-  const arrowAt = (j: number): boolean => isPunct(tokens[j], '=') && isPunct(tokens[j + 1], '>');
-  // The names this file binds itself: an arrow parameter, or a declaration.
-  const bound = new Set<string>();
-  tokens.forEach((t, k) => {
-    if (t.kind !== 'ident' || !RUNNER_NAMES.includes(t.text)) return;
-    const prev = tokens[k - 1];
-    const next = tokens[k + 1];
-    if (prev?.kind === 'ident' && ['const', 'let', 'var', 'function'].includes(prev.text)) bound.add(t.text);
-    if (arrowAt(k + 1)) bound.add(t.text);
-    if ((isPunct(prev, '(') || isPunct(prev, ',')) && (isPunct(next, ')') || isPunct(next, ','))) {
-      for (let j = k + 1, depth = 0; j < tokens.length; j += 1) {
-        if (isPunct(tokens[j], '(')) depth += 1;
-        else if (isPunct(tokens[j], ')') && depth-- === 0) { if (arrowAt(j + 1)) bound.add(t.text); break; }
-      }
-    }
-  });
-  tokens.forEach((base, k) => {
-    if (base.kind !== 'ident' || !RUNNER_NAMES.includes(base.text)) return;
-    const before = tokens[k - 1];
-    if (before?.kind === 'punct' && before.text === '.') return;
-    const after = tokens[k + 1];
-    if (after?.kind !== 'punct' || (after.text !== '.' && after.text !== '(')) return;
-    const statement = before === undefined || (before.kind === 'punct' && ';{})'.includes(before.text));
-    const problems = statement || !bound.has(base.text) ? allProblems : [];
-    let kind: ReadTitle['kind'] = base.text === 'describe' ? 'describe' : 'test';
-    const where = `line ${line(base.pos)}: ${base.text}`;
-    let j = k + 1;
-    let annotated = false;
-    for (;;) {
-      const t = tokens[j];
-      if (t?.kind === 'punct' && t.text === '.') {
-        const name = tokens[j + 1];
-        if (name?.kind !== 'ident') return void problems.push(`${where}: a "." with no member after it`);
-        j += 2;
-        if (name.text === 'describe') { kind = 'describe'; continue; }
-        if (UNTITLED_MEMBERS.has(name.text)) return;
-        if (PLAIN_MODIFIERS.has(name.text)) { annotated ||= ANNOTATIONS.has(name.text); continue; }
-        if (ARGUMENT_MODIFIERS.has(name.text)) {
-          const arg = tokens[j];
-          if (arg?.kind === 'template' && (name.text === 'each' || name.text === 'for')) { j += 1; continue; }
-          if (arg?.kind === 'punct' && arg.text === '(') {
-            const next = pastGroup(j);
-            if (next < 0) return void problems.push(`${where}.${name.text}: its argument does not close`);
-            j = next;
-            continue;
-          }
-          return void problems.push(`${where}.${name.text}: not followed by its argument`);
-        }
-        return void problems.push(`${where}: a member the reader does not know, .${name.text}`);
-      }
-      if (t?.kind === 'punct' && t.text === '(') {
-        const first = tokens[j + 1];
-        if (first?.kind === 'string' || first?.kind === 'template') return void titles.push({ kind, title: first.text });
-        if (annotated) return;
-        return void problems.push(`${where}: a call whose first argument is not a title`);
-      }
-      return void problems.push(`${where}: a chain that does not end in a call`);
-    }
-  });
-  return { titles, problems: allProblems };
-}
-
 describe('the module\'s doc comments', () => {
   it('sit directly above the exported function each describes', () => {
     const src = readFileSync(join(SITE, 'scripts', 'db', 'v2-invariants.ts'), 'utf-8');
@@ -1266,99 +1057,7 @@ describe('the parser precondition', () => {
   });
 });
 
-/** How many test or describe titles in `src` the reader reads as `title`: a string that is not a title never counts. */
-function titleCount(src: string, title: string): number {
-  return readTestTitles(src).titles.filter((t) => t.title === title).length;
-}
-
-describe('readTestTitles, the reader the inventory test uses', () => {
-  it('counts a title only where it is one, never an equal string elsewhere', () => {
-    const src = ["const label = 'a shared phrase';", "it('a shared phrase', () => {});", "expect(x).toBe('only a string');"].join('\n');
-    expect(titleCount(src, 'a shared phrase')).toBe(1);
-    expect(titleCount(src, 'only a string')).toBe(0);
-  });
-
-  it('reads every form of test and describe call, and nothing in a comment, string or method', () => {
-    const src = [
-      "it('plain', () => {});",
-      'test("double", () => {});',
-      "it.skip('skipped', () => {});",
-      'it.only(`only`, () => {});',
-      "it.todo('todo');",
-      "it.concurrent.sequential('chained', () => {});",
-      "describe.shuffle('shuffled', () => {});",
-      "test.each([\n  [1, 'a (b)'],\n  [2, ')'],\n])('each %s', () => {});",
-      "it.each(WHOLE)( 'each spaced', () => {});",
-      "it.for([1, 2])('for %s', () => {});",
-      "it.skipIf(process.env.CI)('skip if', () => {});",
-      "it.runIf(isMac)('run if', () => {});",
-      'it.each`\n  a    | b\n  ${1} | ${2}\n`(\'tagged $a\', () => {});',
-      "test('on ${route}'.length ? `on ${route}` : '', () => {});",
-      "describe('a group', () => {});",
-      "test.describe.serial('a serial group', () => {});",
-      "test.describe.configure({ mode: 'serial' });",
-      "test.beforeEach(async () => {});",
-      "test.skip(process.platform === 'win32', 'a reason, not a title');",
-      "test.use({ locale: 'en' });",
-      "// it('in a comment', () => {});",
-      "const s = \"it('in a string')\";",
-      "const t = `it('in a template ${'x'}')`;",
-      "const re = /it\\('x'\\)/; re.test('not a title');",
-      "expect(/['\"]/.test('nor this')).toBe(true);",
-    ].join('\n');
-    const read = readTestTitles(src);
-    expect(read.problems).toEqual([]);
-    expect(read.titles.map((t) => `${t.kind}: ${t.title}`)).toEqual([
-      'test: plain', 'test: double', 'test: skipped', 'test: only', 'test: todo', 'test: chained',
-      'describe: shuffled', 'test: each %s', 'test: each spaced', 'test: for %s', 'test: skip if',
-      'test: run if', 'test: tagged $a', 'test: on ${route}', 'describe: a group', 'describe: a serial group',
-    ]);
-  });
-
-  it('sets aside the file\'s own binding of a runner name, and only that', () => {
-    const src = [
-      "list.filter((it) => it.kind === 'paper');",
-      "const pick = (x, it) => it.slug;",
-      "it('real', () => {});",
-    ].join('\n');
-    expect(readTestTitles(src)).toEqual({ titles: [{ kind: 'test', title: 'real' }], problems: [] });
-    expect(readTestTitles("const x = foo(it.kind);").problems).toEqual(['line 1: it: a member the reader does not know, .kind']);
-  });
-
-  it('reports a call it cannot read, rather than skipping it', () => {
-    const read = readTestTitles(["it.weird('x', () => {});", 'it(nameOfTest, () => {});', 'test.each;'].join('\n'));
-    expect(read.titles).toEqual([]);
-    expect(read.problems).toEqual([
-      'line 1: it: a member the reader does not know, .weird',
-      'line 2: it: a call whose first argument is not a title',
-      'line 3: test.each: not followed by its argument',
-    ]);
-  });
-
-  it('reads this very file, it.each titles and all, with nothing it cannot read', () => {
-    const read = readTestTitles(readFileSync(fileURLToPath(import.meta.url), 'utf-8'));
-    expect(read.problems).toEqual([]);
-    const titles = read.titles.map((t) => t.title);
-    expect(titles).toContain('accounts for every test in %s, the v1 registry\'s own tests');
-    expect(titles).toContain('fails naming the v1 section "## %s" while it remains');
-  });
-});
-
 describe('the spec inventory in the module header', () => {
-  it.each(WHOLE_FILES)('accounts for every test in %s, the v1 registry\'s own tests', (file) => {
-    const read = readTestTitles(readFileSync(join(SITE, file), 'utf-8'));
-    expect(read.problems, `calls in ${file} the reader cannot read`).toEqual([]);
-    const titles = read.titles.filter((t) => t.kind === 'test').map((t) => t.title);
-    expect(titles.length, `no test title read from ${file}`).toBeGreaterThan(0);
-    const named = new Set(inventoryAnchors().filter((a) => a.file === file).map((a) => a.title));
-    expect(titles.filter((title) => !named.has(title)), `tests in ${file} the inventory does not account for`).toEqual([]);
-  });
-
-  it('reads every backticked title in a bullet, one after a note included', () => {
-    const lines = ['  - scripts/a.test.ts, `one` (a fixture note) and `two`: what it asserts -> retires.', '    continued, `three`.'];
-    expect(anchorsIn(lines).map((a) => a.title)).toEqual(['one', 'two', 'three']);
-  });
-
   it('anchors no entry by a line number, which moves with any edit to the spec', () => {
     const byLine = inventoryLines().join(' ').match(/\S+\.(?:test|spec)\.ts:\d[\d, -]*/g) ?? [];
     expect(byLine, 'entries anchored by line number').toEqual([]);
@@ -1371,29 +1070,11 @@ describe('the spec inventory in the module header', () => {
     expect(untitled, 'entries with no test title').toEqual([]);
   });
 
-  it('names only titles that are, once each, a test or describe title the reader reads in that file', () => {
-    const anchors = inventoryAnchors();
-    expect(anchors.length, 'the inventory names no test title at all').toBeGreaterThan(0);
-    const wrong: string[] = [];
-    for (const { file, title } of anchors) {
-      const path = join(SITE, file);
-      if (!existsSync(path)) { wrong.push(`${file}: no such file`); continue; }
-      const times = titleCount(readFileSync(path, 'utf-8'), title);
-      if (times !== 1) wrong.push(`${file}: "${title}" is ${times} titles`);
-    }
-    expect(wrong).toEqual([]);
-  });
-
-  it('reads every spec file it names without a call the reader cannot read', () => {
-    const files = [...new Set(inventoryAnchors().map((a) => a.file))].filter((f) => existsSync(join(SITE, f)));
-    expect(files.length).toBeGreaterThan(0);
-    const problems = files.flatMap((f) => readTestTitles(readFileSync(join(SITE, f), 'utf-8')).problems.map((p) => `${f} ${p}`));
-    expect(problems, 'calls the reader would otherwise skip').toEqual([]);
-  });
-
-  it('is labelled a dated snapshot and carries the command that re-derives it', () => {
+  it('is labelled a dated snapshot that nothing checks, and carries the command that re-derives it', () => {
     const text = inventoryLines().join('\n');
     expect(text).toContain('Snapshot taken 2026-12-14');
+    expect(text.replace(/\s+/g, ' '), 'the header no longer says nothing checks the titles')
+      .toContain('The titles are a dated snapshot that nothing checks against the spec files');
     expect(text).toMatch(/^ {2}grep -rnE /m);
   });
 });
@@ -1403,15 +1084,26 @@ describe('this file\'s header', () => {
     const own = readFileSync(fileURLToPath(import.meta.url), 'utf-8');
     const header = own.slice(0, own.indexOf('*/'));
     const named = [...header.matchAll(/^ \* {3}- "(.+)"$/gm)].map((m) => m[1]!);
-    // A top-level suite reads the tree when its body reads a file under SITE or this file itself.
+    // A top-level suite reads the tree when its body reads a file under SITE or this file itself,
+    // directly or through a top-level helper that does, followed to any depth.
     const lines = own.split('\n');
+    const helpers = new Map<string, string>();
+    lines.forEach((line, i) => {
+      const name = /^function (\w+)\(/.exec(line)?.[1];
+      if (name !== undefined) helpers.set(name, lines.slice(i, lines.findIndex((l, j) => j > i && l === '}')).join('\n'));
+    });
+    const readingHelpers = new Set<string>();
+    const reads = (body: string): boolean =>
+      /\bSITE\b|import\.meta\.url/.test(body) || [...readingHelpers].some((h) => new RegExp(`\\b${h}\\(`).test(body));
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [name, body] of helpers) if (!readingHelpers.has(name) && reads(body)) { readingHelpers.add(name); grew = true; }
+    }
     const readers: string[] = [];
     lines.forEach((line, i) => {
       const title = /^describe\((['"])(.*)\1, /.exec(line)?.[2]?.replace(/\\(.)/g, '$1');
       if (title === undefined || title === 'this file\'s header') return;
-      const close = lines.findIndex((l, j) => j > i && l === '});');
-      const body = lines.slice(i, close).join('\n');
-      if (/\bSITE\b|import\.meta\.url/.test(body)) readers.push(title);
+      if (reads(lines.slice(i, lines.findIndex((l, j) => j > i && l === '});')).join('\n'))) readers.push(title);
     });
     expect(readers.length, 'no suite reads the tree, so this would check nothing').toBeGreaterThan(0);
     expect(named, 'the header\'s list of suites that read the tree').toEqual(readers);

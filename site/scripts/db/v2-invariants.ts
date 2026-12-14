@@ -59,10 +59,11 @@
  * themes, a page total of 60) is as of that date. Each entry names a spec file under site/ and
  * the title of a test in it (an `it`, `test` or `describe` string as the runner shows it, so `%s`
  * and `${...}` stay), then what it asserts against the real corpus or the built site, then the
- * function that makes its v2 assertion. The specs are left as they are while v1's data is live. A
- * test in v2-invariants.test.ts holds every title here to its file. In an entry, backticks mark
- * test titles and nothing else; any other name is in single quotes. The candidates were found
- * with this, run from the repo root, and sorted by hand; rerun it to re-derive them:
+ * function that makes its v2 assertion. The specs are left as they are while v1's data is live.
+ * The titles are a dated snapshot that nothing checks against the spec files: a spec renamed or
+ * removed since leaves its entry here unchanged. In an entry, backticks mark test titles and
+ * nothing else; any other name is in single quotes. The candidates were found with this, run from
+ * the repo root, and sorted by hand; rerun it to re-derive them:
  *
  *   grep -rnE --include='*.test.ts' --include='*.spec.ts' \
  *     -e "THEME_SLUGS|FINE_TAGS|\bAREAS\b|areaKeyForLabel|researchAreas|research areas|'themes'" \
