@@ -464,13 +464,19 @@ describe('the tag rule lives in one place', () => {
   });
 
   it('runs lint-papers.yml on a change to site/package.json, which defines api:check-frozen', () => {
+    // lint-papers.yml filters on no path, so a change to site/package.json alone starts it on a
+    // pull request and on a push to main. A filter that comes back on either has to list it.
     const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
-      on: Record<'pull_request' | 'push', { paths: string[] }>;
+      on: Record<string, { paths?: string[]; 'paths-ignore'?: string[] } | null>;
     };
     const scripts = (JSON.parse(readFileSync(join(REPO_ROOT, 'site', 'package.json'), 'utf-8')) as { scripts: Record<string, string> }).scripts;
     expect(scripts['api:check-frozen']).toContain('frozen-api-tag.ts');
-    expect(workflow.on.pull_request.paths).toContain('site/package.json');
-    expect(workflow.on.push.paths).toContain('site/package.json');
+    for (const event of ['pull_request', 'push']) {
+      expect(Object.keys(workflow.on), `lint-papers.yml has no ${event} trigger`).toContain(event);
+      const trigger = workflow.on[event];
+      expect(trigger?.['paths-ignore'], `lint-papers.yml's ${event} trigger ignores paths`).toBeUndefined();
+      if (trigger?.paths !== undefined) expect(trigger.paths, `lint-papers.yml's ${event} paths`).toContain('site/package.json');
+    }
   });
 
   it("is not restated in lint-papers.yml, which takes the tag from api:check-frozen --print-tag", () => {

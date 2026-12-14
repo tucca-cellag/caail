@@ -14,7 +14,7 @@
 #   ship-pr.sh preflight                 # read-only: branch/tree/auth + CI prediction + route hints
 #   ship-pr.sh push                      # push the current branch to origin
 #   ship-pr.sh open-pr <title> <body-file>
-#   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if none/clean, non-zero if a check fails
+#   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if clean, non-zero if a check fails or none is reported
 #   ship-pr.sh merge <pr>               # merge + delete remote branch; local branch kept; prints SHA
 #   ship-pr.sh watch-deploy <merge-sha> # finds + watches the docs.yml run for that SHA; 0 if no deploy fires
 #   ship-pr.sh watch-run <run-id>       # watches one Actions run by id; non-zero if the run fails
@@ -58,10 +58,13 @@ changed_paths() {
 # editing a workflow without editing this file fails CI.
 #
 # **Each variable is named for its workflow file** (`<stem uppercased, - to _>`
-# plus `_PATHS`, so `lint-papers.yml` -> `LINT_PAPERS_PATHS`). That naming is
-# load-bearing rather than cosmetic: the check DERIVES which variable to expect
-# by globbing `.github/workflows/`, so a new paths-bearing workflow with no
-# matching variable here fails CI instead of leaving preflight blind to it.
+# plus `_PATHS`, so `docs.yml` -> `DOCS_PATHS`). That naming is load-bearing
+# rather than cosmetic: the check DERIVES which variable to expect by globbing
+# `.github/workflows/`, so a new paths-bearing workflow with no matching
+# variable here fails CI instead of leaving preflight blind to it. A workflow
+# with no list starts on every change and has no variable here: lint-papers.yml
+# is one, and preflight says so. The check fails on a variable or wrapper whose
+# workflow carries no list, so one cannot outlive its workflow's filter.
 #
 # That check exists because this duplication drifted three times while carrying
 # a comment warning that it drifts. Two of those drifts made preflight predict
@@ -82,7 +85,6 @@ changed_paths() {
 # `Taxonomy.md` and `Primers/**` were silently missing. The check also refuses
 # any pattern outside those three forms, since `path_matches` would silently
 # match nothing rather than erroring.
-LINT_PAPERS_PATHS='Papers.md Software.md Databases.md FieldReports.md OtherResources.md Taxonomy.md Datasets/** CONTRIBUTING.md CLAUDE.md site/scripts/parser/** site/scripts/db/** site/db/** site/src/content/site-config.ts site/src/lib/licenses.ts site/src/lib/citation-bands.ts site/scripts/dedicated-links.ts site/scripts/remark/rewrite-caail-links.ts site/src/content/caail-pages.ts site/src/content/dedicated-routes.ts site/src/lib/heading-slug.ts site/public/api/** site/public/setup.md site/public/llms.txt plugin/skills/** skills/** .claude/skills/matrix-classification-audit/** .claude/skills/zotero-collection-scope/** .claude/skills/papers-dataset-audit/** plugin-contribute/** .github/ISSUE_TEMPLATE/** .github/workflows/lint-papers.yml site/package.json'
 TEST_PATHS='site/** workers/** *.md LICENSE ResearchAreas/** Datasets/** Primers/** Methods/** .claude/hooks/** .claude/settings.json .claude/skills/matrix-classification-audit/README.md .claude/skills/matrix-classification-audit/docling_sections.py .claude/skills/matrix-classification-audit/docling_sections.test.py .claude/skills/matrix-classification-audit/extract_matrix_corpus.py .claude/skills/caail-db-authoring/SKILL.md .claude/skills/zotero-to-caail-sync/SKILL.md .github/workflows/lint-papers.yml .github/workflows/test.yml CITATION.cff .github/ISSUE_TEMPLATE/** plugin-contribute/** plugin/** .claude-plugin/** .gitignore .worktreeinclude .gitattributes .env.example'
 DOCS_PATHS='site/** *.md ResearchAreas/** Datasets/** Primers/** Methods/** .github/ISSUE_TEMPLATE/**'
 GUARDS_PATHS='.claude/hooks/** .claude/scripts/lib/** .claude/settings.json .claude/skills/caail-pr-wrapup/** .github/workflows/**'
@@ -119,10 +121,9 @@ matches_any() {
 # can assert that each discovered workflow has BOTH a pattern list and a wrapper
 # that preflight actually calls. A variable with no wrapper, or a wrapper with no
 # call site, leaves preflight blind while every set comparison still passes.
-matches_lint_papers() { matches_any "$1" "$LINT_PAPERS_PATHS"; }
-matches_test()        { matches_any "$1" "$TEST_PATHS"; }
-matches_docs()        { matches_any "$1" "$DOCS_PATHS"; }
-matches_guards()      { matches_any "$1" "$GUARDS_PATHS"; }
+matches_test()   { matches_any "$1" "$TEST_PATHS"; }
+matches_docs()   { matches_any "$1" "$DOCS_PATHS"; }
+matches_guards() { matches_any "$1" "$GUARDS_PATHS"; }
 
 # Best-effort: map a changed canonical file to the site route to spot-check.
 route_for() {
@@ -188,13 +189,12 @@ cmd_preflight() {
   note "working tree clean ✓"
   note "gh authenticated ✓"
 
-  local paths lint=no tests=no deploy=no guards=no; local routes=()
+  local paths tests=no deploy=no guards=no; local routes=()
   paths="$(changed_paths)"
   [ -n "$paths" ] || die "no changes vs origin/$DEFAULT_BRANCH — nothing to ship."
   printf '\nChanged paths (%s):\n' "$(echo "$paths" | wc -l | tr -d ' ')"
   while IFS= read -r p; do
     note "$p"
-    matches_lint_papers "$p" && lint=yes
     matches_test "$p" && tests=yes
     matches_docs "$p" && deploy=yes
     matches_guards "$p" && guards=yes
@@ -202,7 +202,7 @@ cmd_preflight() {
   done <<< "$paths"
 
   printf '\nCI prediction:\n'
-  note "lint-papers will run on the PR:   $lint"
+  note "lint-papers will run on the PR:   yes (it starts on every PR)"
   note "test (vitest + e2e) on the PR:    $tests"
   note "guards (hook + CI paths) on PR:   $guards"
   note "docs.yml will deploy on merge:    $deploy   (if no, there is no deploy to watch)"
@@ -243,19 +243,17 @@ cmd_open_pr() {
 
 cmd_watch_checks() {
   local pr="$1" out
-  # `gh pr checks` exits non-zero when there are no checks at all — happens only
-  # for PRs that match none of the four workflows' paths. That is now a narrow
-  # set: `.claude/hooks/**`, `.claude/settings.json`, the wrap-up skill and ANY
-  # `.github/workflows/**` edit all trigger guards.yml. A truly check-free PR
-  # touches only `.claude/` rules, agents, or a skill other than this one.
+  # `gh pr checks` exits non-zero when there are no checks at all. Every PR
+  # starts lint-papers.yml, so that means its runs have not registered yet, or
+  # GitHub started none, as it does for a PR that conflicts with its base.
+  # Neither is a PR to merge, so this stops rather than proceeding.
   # Capture its output to a variable first (NOT `gh ... | grep`): under
   # `set -o pipefail` gh's non-zero exit would mask a grep match and wrongly
   # fall through to the blocking --watch below.
   out="$(gh pr checks "$pr" 2>&1 || true)"
   if printf '%s\n' "$out" | grep -qi 'no checks reported'; then
-    note "no checks reported on this PR — proceeding."
     gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
-    return 0
+    die "no checks reported on PR #$pr. Every PR starts lint-papers.yml, so either its runs have not registered yet (run watch-checks again in a minute) or GitHub started none (it starts none for a PR that conflicts with its base)."
   fi
   # Checks exist → block on them; non-zero propagates a failure to the caller.
   gh_watch pr checks "$pr" --watch
