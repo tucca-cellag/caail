@@ -266,28 +266,30 @@ export const ONE_SUBJECT_AXIS_LABELS = {
   otherTopics: 'one subject axis: no other row is left in topics (a tier neither theme nor tag, or none)',
   links: 'one subject axis: no item carries a topic (item_topics)',
   aliases: 'one subject axis: no alias maps a category to a topic (aliases)',
-  registry: 'one subject axis: no topic id is left in the item registry (items, type topic)',
+  registry: 'one subject axis: no topic id is left in the item registry (items, type topic or an id starting topic:)',
 } as const;
 
 /** A table the DB holds: its schema, and its name as written there. */
 interface TableRef { schema: string; name: string }
 
 /**
- * Every table the DB holds under `name`, as SQLite resolves a name: ignoring case, in the main
- * schema and the temp one (a TEMP table is not in sqlite_master, so a lookup there misses it).
- * A view counts, and a virtual table: the v2 axis may be built as either, and a retired table
- * recreated as one still serves its rows to anything that reads it.
+ * Every table the DB holds under `name`, in every schema SQLite resolves an unqualified name into:
+ * main, temp, and each ATTACHed database. Names are matched ignoring case, as SQLite matches
+ * them. A TEMP or attached table is not in main's sqlite_master, so a lookup there misses it. A
+ * view counts, and a virtual table (only shadow tables, a virtual table's own storage, do not):
+ * the v2 axis may be built as either, and a retired table recreated as one still serves its rows
+ * to anything that reads it.
  */
 function tableRefs(db: Db, name: string): TableRef[] {
   return db.prepare(
-    "SELECT schema, name FROM pragma_table_list WHERE schema IN ('main','temp') AND type <> 'shadow' AND lower(name) = lower(?) ORDER BY schema",
+    "SELECT schema, name FROM pragma_table_list WHERE type <> 'shadow' AND lower(name) = lower(?) ORDER BY schema",
   ).all(name) as unknown as TableRef[];
 }
 
 /** `ref` as SQL can name it, its schema explicit, so a temp table never shadows a main one. */
 const sqlName = (ref: TableRef): string => [ref.schema, ref.name].map((p) => `"${p.replace(/"/g, '""')}"`).join('.');
 
-/** `ref` as a problem names it: bare in main, qualified in temp. */
+/** `ref` as a problem names it: bare in main, qualified with its schema elsewhere. */
 const shownName = (ref: TableRef): string => (ref.schema === 'main' ? ref.name : `${ref.schema}.${ref.name}`);
 
 /** What one read found: its rows, each said as a string, or why SQLite refused the read. */
@@ -333,12 +335,13 @@ function noneFound(label: string, found: Found, said: (items: string[]) => strin
  *     tag, naming its tier, NULL included, since a topics table of another shape need not hold
  *     v1's tier check. A retired table that is gone altogether holds nothing, so either a dropped
  *     table or an empty one passes;
- *   - `registry`: no `topic:` id is left in `items`. A theme or tag is an item there, so emptying
- *     `topics` without it would leave subject ids behind that nothing defines.
+ *   - `registry`: no topic is left in `items`, by its type or by its `topic:` id, whichever type
+ *     it is stored under. A theme or tag is an item there, so emptying `topics` without it would
+ *     leave subject ids behind that nothing defines.
  *
- * Tables are found as SQLite finds them (`tableRefs`): ignoring case, in the main and temp
- * schemas, as tables, views or virtual tables, and the retired names are compared ignoring case
- * too. It never throws. A read SQLite refuses fails the rule it serves, naming the table and
+ * Tables are found as SQLite finds them (`tableRefs`): ignoring case, in main, temp and every
+ * attached database, as tables, views or virtual tables, and the retired names are compared
+ * ignoring case too. It never throws. A read SQLite refuses fails the rule it serves, naming the table and
  * SQLite's message, and the other rules still run.
  *
  * What a retired subject id becomes (carried on the area axis, or retired or renamed in the
@@ -373,7 +376,8 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
     (r: { item_id: string; topic_id: string }) => `${r.item_id} -> ${r.topic_id}`);
   const aliases = readRows(db, 'aliases', (t) => `SELECT alias, topic_id FROM ${t} ORDER BY alias`,
     (r: { alias: string; topic_id: string }) => `"${r.alias}" -> ${r.topic_id}`);
-  const topicIds = readRows(db, 'items', (t) => `SELECT id FROM ${t} WHERE type='topic' ORDER BY id`, (r: { id: string }) => r.id);
+  const topicIds = readRows(db, 'items', (t) => `SELECT id, type FROM ${t} WHERE type='topic' OR id LIKE 'topic:%' ORDER BY id`,
+    (r: { id: string; type: unknown }) => `${r.id} (type ${r.type === null ? 'NULL' : JSON.stringify(r.type)})`);
 
   return [
     ok(L.tables, tableProblems.length === 0, tableProblems.join('; ')),

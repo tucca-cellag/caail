@@ -214,6 +214,20 @@ describe('checkOneSubjectAxis', () => {
     expect(r.detail).toBe('named as v2 axis tables, but retired: Topics');
   });
 
+  it('fails naming a topic id stored in the registry under another type', () => {
+    const db = v2Db();
+    db.prepare("INSERT INTO items(id,type,slug) VALUES('topic:sneaky','paper','sneaky')").run();
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.registry);
+    expect(r.detail).toBe('items still holds 1 topic id(s): topic:sneaky (type "paper")');
+  });
+
+  it('fails naming an alias left in an ATTACHed database, which an unqualified name resolves into', () => {
+    const db = v2Db();
+    db.exec("ATTACH DATABASE ':memory:' AS extra; CREATE TABLE extra.aliases (alias TEXT, topic_id TEXT); INSERT INTO extra.aliases VALUES ('Old Category', 'topic:old-theme')");
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
+    expect(r.detail).toBe('aliases still holds 1 alias(es): "Old Category" -> topic:old-theme');
+  });
+
   it('fails naming a v2 axis table the DB does not hold', () => {
     const r = onlyFailure(checkOneSubjectAxis(v2Db(), [...AXIS_TABLES, 'v2_missing']), ONE_SUBJECT_AXIS_LABELS.tables);
     expect(r.detail).toContain('v2_missing');
