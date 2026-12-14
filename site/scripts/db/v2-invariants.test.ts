@@ -42,6 +42,7 @@ import {
   routeId,
   V1_DEFINITION_SECTIONS,
   V1_DEFINITIONS_RETIRED_LABEL,
+  V1_PAGES_RETIRED_LABEL,
   V2_AREA_LABELS,
   V2_DEFINITION_RULE,
   type SubjectIdsByFamily,
@@ -440,6 +441,12 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toBe(`area-b's page ${JSON.stringify(page)} ${problem}`);
   });
 
+  it.each([['CLAUDE', 'CLAUDE'], ['AreaB.local', 'AreaB.local']])('fails naming the page %s, a file the site does not publish', (page, file) => {
+    const odd = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page } : a));
+    const r = onlyFailure(checkV2AreaDefinitions(odd, tree({ pages: ['AreaA', file] })), V2_AREA_LABELS.page);
+    expect(r.detail).toBe(`area-b's page ResearchAreas/${file}.md is a file the site does not publish as a page`);
+  });
+
   it('fails naming an area whose page is a directory rather than a file', () => {
     const root = tree({ pages: ['AreaA'] });
     mkdirSync(join(root, 'ResearchAreas', 'AreaB.md'));
@@ -561,18 +568,18 @@ describe('checkV2AreaDefinitions', () => {
 
 describe('checkV1DefinitionsRetired', () => {
   it('passes on a Taxonomy.md holding v2\'s section and neither of v1\'s', () => {
-    expectAllPass(checkV1DefinitionsRetired(tree()), [V1_DEFINITIONS_RETIRED_LABEL]);
+    expectAllPass(checkV1DefinitionsRetired(AREAS, tree()), [V1_DEFINITIONS_RETIRED_LABEL, V1_PAGES_RETIRED_LABEL]);
   });
 
   it.each(V1_DEFINITION_SECTIONS)('fails naming the v1 section "## %s" while it remains', (section) => {
     const root = tree({ taxonomy: `${TAXONOMY}\n## ${section}\n\n### V1 Heading\n\nA v1 definition.\n` });
-    const r = onlyFailure(checkV1DefinitionsRetired(root), V1_DEFINITIONS_RETIRED_LABEL);
+    const r = onlyFailure(checkV1DefinitionsRetired(AREAS, root), V1_DEFINITIONS_RETIRED_LABEL);
     expect(r.detail).toBe(`Taxonomy.md still has "## ${section}"`);
   });
 
   it('fails naming both v1 sections when both remain', () => {
     const v1 = V1_DEFINITION_SECTIONS.map((h) => `## ${h}\n\n### V1 Heading\n\nA v1 definition.\n`).join('\n');
-    const r = onlyFailure(checkV1DefinitionsRetired(tree({ taxonomy: `${TAXONOMY}\n${v1}` })), V1_DEFINITIONS_RETIRED_LABEL);
+    const r = onlyFailure(checkV1DefinitionsRetired(AREAS, tree({ taxonomy: `${TAXONOMY}\n${v1}` })), V1_DEFINITIONS_RETIRED_LABEL);
     for (const h of V1_DEFINITION_SECTIONS) expect(r.detail).toContain(`"## ${h}"`);
   });
 
@@ -580,13 +587,30 @@ describe('checkV1DefinitionsRetired', () => {
     const root = tree({ taxonomy: null });
     mkdirSync(join(root, 'Taxonomy.md'));
     let rs: CheckResult[] = [];
-    expect(() => { rs = checkV1DefinitionsRetired(root); }, 'a throw here would abort all of db:check').not.toThrow();
+    expect(() => { rs = checkV1DefinitionsRetired(AREAS, root); }, 'a throw here would abort all of db:check').not.toThrow();
     expect(onlyFailure(rs, V1_DEFINITIONS_RETIRED_LABEL).detail).toMatch(/^cannot read Taxonomy\.md under .*EISDIR/);
   });
 
   it('fails naming the file when Taxonomy.md is absent', () => {
-    const r = onlyFailure(checkV1DefinitionsRetired(tree({ taxonomy: null })), V1_DEFINITIONS_RETIRED_LABEL);
+    const r = onlyFailure(checkV1DefinitionsRetired(AREAS, tree({ taxonomy: null })), V1_DEFINITIONS_RETIRED_LABEL);
     expect(r.detail).toContain('Taxonomy.md not found');
+  });
+
+  it('passes when every published page is a v2 area\'s, files the site does not publish aside', () => {
+    const root = tree({ pages: ['AreaA', 'AreaB', 'CLAUDE', 'AreaB.local'] });
+    expectAllPass(checkV1DefinitionsRetired(AREAS, root), [V1_DEFINITIONS_RETIRED_LABEL, V1_PAGES_RETIRED_LABEL]);
+  });
+
+  it('fails naming a published page no v2 area claims, as a v1 column\'s page left behind', () => {
+    const r = onlyFailure(checkV1DefinitionsRetired(AREAS, tree({ pages: ['AreaA', 'AreaB', 'OldColumn'] })), V1_PAGES_RETIRED_LABEL);
+    expect(r.detail).toBe('ResearchAreas/OldColumn.md is no v2 area\'s page');
+  });
+
+  it('fails the page rule, naming why, when ResearchAreas/ cannot be listed', () => {
+    const root = tempDir('caail-v2-nopages-');
+    writeFileSync(join(root, 'Taxonomy.md'), TAXONOMY);
+    const r = onlyFailure(checkV1DefinitionsRetired(AREAS, root), V1_PAGES_RETIRED_LABEL);
+    expect(r.detail).toMatch(/^cannot list ResearchAreas\/ under .*ENOENT/);
   });
 
   it('names v1\'s sections as taxonomy.ts files them today, its area and theme axes', () => {

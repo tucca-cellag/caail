@@ -39,8 +39,10 @@
  *     holding Taxonomy.md and ResearchAreas/. That the list is the DB's is the wiring change's to
  *     assert; nothing here compares the two.
  *     How a v2 heading is written is `V2_DEFINITION_RULE`, the one place that says it.
- *   - `checkV1DefinitionsRetired(repoRoot)`: the root holding Taxonomy.md. It refuses each of
- *     `V1_DEFINITION_SECTIONS` still there, so it is wired only with the change that retires v1.
+ *   - `checkV1DefinitionsRetired(areas, repoRoot)`: the v2 area list, as above, and the root
+ *     holding Taxonomy.md and ResearchAreas/. It refuses each of `V1_DEFINITION_SECTIONS` still in
+ *     Taxonomy.md, and each published ResearchAreas/ page no v2 area claims, so it is wired only
+ *     with the change that retires v1.
  *   - `checkRetiredSubjectIds({ v1, carried, retired, renamed })`: for each family in
  *     `V1_UNCHECKED_FAMILIES` (frozen-v1-ids.ts), the ids v1 served, the ids v2 carries, the ids
  *     the retirement map retires, and the ids it renames, each to its successor. The id map
@@ -234,6 +236,7 @@ import type { Db } from './lib.js';
 import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
 import { parseMarkdown, sectionsAfter } from '../parser/markdown.js';
 import { CAAIL_PAGES } from '../../src/content/caail-pages.js';
+import { isPublishedMarkdown } from '../../src/lib/canonical-files.js';
 
 const ok = (label: string, cond: boolean, detail = ''): CheckResult => ({ label, ok: cond, detail });
 
@@ -598,11 +601,16 @@ function readTaxonomy(repoRoot: string): { text: string } | { problem: string } 
   }
 }
 
-/** The names of the regular files directly in `ResearchAreas/` under `repoRoot`, or why it cannot be listed. */
-function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | { error: string } {
+/**
+ * The regular files directly in `ResearchAreas/` under `repoRoot`, split by whether the site
+ * publishes each as a page, by the site's own corpus rule (`isPublishedMarkdown`,
+ * src/lib/canonical-files.ts) rather than a copy of it: CLAUDE.md and a `.local.md` companion
+ * are files, not pages. Or why the directory cannot be listed.
+ */
+function researchAreaFiles(repoRoot: string): { published: ReadonlySet<string>; unpublished: ReadonlySet<string> } | { error: string } {
   try {
-    const entries = readdirSync(join(repoRoot, 'ResearchAreas'), { withFileTypes: true });
-    return { names: new Set(entries.filter((e) => e.isFile()).map((e) => e.name)) };
+    const files = readdirSync(join(repoRoot, 'ResearchAreas'), { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+    return { published: new Set(files.filter((f) => isPublishedMarkdown(f))), unpublished: new Set(files.filter((f) => !isPublishedMarkdown(f))) };
   } catch (err) {
     return { error: `cannot list ResearchAreas/ under ${repoRoot}: ${(err as Error).message}` };
   }
@@ -624,10 +632,13 @@ function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | {
  *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
  *     section alone, so v1's sections beside it are never read here. A Taxonomy.md that is
  *     missing or cannot be read fails all four, naming why, and the page rules still run;
- *   - `page`: every area's page is a bare file name (`pageNameProblem`), and
- *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
- *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
- *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md;
+ *   - `page`: every area's page is a bare file name (`pageNameProblem`), and `<page>.md` is,
+ *     byte for byte, the name of a regular file `ResearchAreas/` lists that the site publishes
+ *     (`researchAreaFiles`), so CLAUDE.md or a `.local.md` companion is no page. It is not asked
+ *     of the filesystem by path, which on a case-insensitive one would take `areab` for
+ *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md. Pages are
+ *     checked this way only: v1's pages stay beside v2's until v1's data retires, so that every
+ *     published page is a v2 area's is `checkV1DefinitionsRetired`'s rule;
  *   - `pageShared`: no two areas reach one page, compared by route (one of `areaListProblems`).
  */
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
@@ -674,7 +685,11 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
   if ('error' in files) {
     if (bare.length) found.page.push(files.error);
   } else {
-    found.page.push(...bare.filter((a) => !files.names.has(`${a.page}.md`)).map((a) => `${a.key} needs ResearchAreas/${a.page}.md`));
+    for (const a of bare.filter((x) => !files.published.has(`${x.page}.md`))) {
+      found.page.push(files.unpublished.has(`${a.page}.md`)
+        ? `${a.key}'s page ResearchAreas/${a.page}.md is a file the site does not publish as a page`
+        : `${a.key} needs ResearchAreas/${a.page}.md`);
+    }
   }
 
   return (Object.keys(V2_AREA_LABELS) as V2AreaRule[]).map((rule) =>
@@ -684,22 +699,42 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
 export const V1_DEFINITIONS_RETIRED_LABEL =
   `v1 definitions retired: Taxonomy.md holds neither ${V1_DEFINITION_SECTIONS.map((h) => `"## ${h}"`).join(' nor ')}`;
 
+export const V1_PAGES_RETIRED_LABEL = 'v1 definitions retired: every page ResearchAreas/ publishes is a v2 area\'s page';
+
 /**
- * v1's definition sections (`V1_DEFINITION_SECTIONS`) are gone from Taxonomy.md under
- * `repoRoot`: the themes' definitions belong to the second subject axis, and v1's area section
- * to the column axis v2's section replaces. One result, naming each section still there; a
- * Taxonomy.md that is missing or cannot be read fails too, naming why, since a rule passing on a
- * file it never read would report it as sound.
+ * What of v1's definitions remains under `repoRoot`, once v1's data has retired. Two results:
  *
- * Nothing runs it yet, and nothing may until v1's data retires: main's db:check reads both
- * sections until then. The change that retires v1's data adds it to `runChecks` with the rest.
+ *   - `V1_DEFINITIONS_RETIRED_LABEL`: v1's definition sections (`V1_DEFINITION_SECTIONS`) are
+ *     gone from Taxonomy.md. The themes' definitions belong to the second subject axis, and v1's
+ *     area section to the column axis v2's section replaces. It names each section still there;
+ *   - `V1_PAGES_RETIRED_LABEL`: every page the site publishes from ResearchAreas/
+ *     (`researchAreaFiles`) is the page of an area in `areas`, the v2 list `checkV2AreaDefinitions`
+ *     takes. It names each page no v2 area claims: a v1 column's page left behind.
+ *
+ * A Taxonomy.md or ResearchAreas/ that is missing or cannot be read fails the rule that reads it,
+ * naming why, since a rule passing on a file it never read would report it as sound.
+ *
+ * Nothing runs it yet, and nothing may until v1's data retires: main's db:check reads v1's
+ * sections, and v1's pages stay beside v2's, until then. The change that retires v1's data adds
+ * it to `runChecks`.
  */
-export function checkV1DefinitionsRetired(repoRoot: string): CheckResult[] {
+export function checkV1DefinitionsRetired(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
   const taxonomy = readTaxonomy(repoRoot);
-  if ('problem' in taxonomy) return [ok(V1_DEFINITIONS_RETIRED_LABEL, false, taxonomy.problem)];
-  const headings = sectionsAfter(parseMarkdown(taxonomy.text), 2).map((g) => g.heading);
-  const left = V1_DEFINITION_SECTIONS.filter((h) => headings.includes(h)).map((h) => `Taxonomy.md still has "## ${h}"`);
-  return [ok(V1_DEFINITIONS_RETIRED_LABEL, left.length === 0, left.join('; '))];
+  let sections: CheckResult;
+  if ('problem' in taxonomy) {
+    sections = ok(V1_DEFINITIONS_RETIRED_LABEL, false, taxonomy.problem);
+  } else {
+    const headings = sectionsAfter(parseMarkdown(taxonomy.text), 2).map((g) => g.heading);
+    const left = V1_DEFINITION_SECTIONS.filter((h) => headings.includes(h)).map((h) => `Taxonomy.md still has "## ${h}"`);
+    sections = ok(V1_DEFINITIONS_RETIRED_LABEL, left.length === 0, left.join('; '));
+  }
+  const files = researchAreaFiles(repoRoot);
+  const claimed = new Set(areas.map((a) => `${a.page}.md`));
+  const unclaimed = 'error' in files ? [] : [...files.published].filter((f) => !claimed.has(f)).sort();
+  const pages = 'error' in files
+    ? ok(V1_PAGES_RETIRED_LABEL, false, files.error)
+    : ok(V1_PAGES_RETIRED_LABEL, unclaimed.length === 0, named(unclaimed.map((f) => `ResearchAreas/${f} is no v2 area's page`)));
+  return [sections, pages];
 }
 
 // ---------------------------------------------------------------------------
