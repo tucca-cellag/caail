@@ -33,12 +33,13 @@ import {
 import { checkFrozenV1Ids, runChecks, type CheckResult } from './check.js';
 import { importNdjson, NDJSON_DIR, openDb, RefusalError, REPO_ROOT, type Db } from './lib.js';
 import { ITEM_PREFIX, itemTypeOf, type ItemType } from './item-ids.js';
-import { idMapPathOf } from './id-map.js';
+import { idMapPathOf, type IdMapEntry } from './id-map.js';
 import { stampPathFor } from './corpus-stamp.js';
 import { dbRemove } from './remove-item.js';
 import { removeItem } from './mutate.js';
 import { FROZEN_API_DIR, FROZEN_MANIFEST } from '../parser/frozen-api.js';
-import { ID_MAP_API_FILE } from '../parser/id-map-api.js';
+import { buildIdMapApi, ID_MAP_API_FILE, type ApiIdMapItem } from '../parser/id-map-api.js';
+import { ApiIdMapItemSchema } from '../parser/types.js';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-frozen-v1-ids-'));
 afterAll(() => rmSync(TMP, { recursive: true, force: true }));
@@ -107,13 +108,19 @@ const retired = (v1Id: string) => ({
   kind: 'retired', v1Id, doi: null, url: null, title: 'Fixture item', reason: 'Made-up reason: a test fixture.', date: '2026-01-15',
 });
 
+/**
+ * `entry`, as site/db/id-map.json holds it, as id-map.json serves it. Built by today's builder
+ * rather than typed here, since v1's shape is today's shape until the tag is cut: a key added to
+ * the served entry before then fails the reader's tests now, not db:remove at launch. After the
+ * freeze, v1's shape is the frozen copy's, and these are to be pinned to it rather than built.
+ */
+const served = (entry: object): ApiIdMapItem => buildIdMapApi([entry as IdMapEntry], '2026-01-15').items[0]!;
+
 /** A retired entry as id-map.json serves it, made up: `successor` is there, and null. */
-const servedRetired = (v1Id: string) => ({ ...retired(v1Id), successor: null });
+const servedRetired = (v1Id: string) => served(retired(v1Id));
 
 /** A renamed entry as id-map.json serves it, made up. */
-const servedRenamed = (v1Id: string, successor: unknown) => ({
-  kind: 'renamed', v1Id, doi: null, url: null, title: 'Fixture item', reason: 'Made-up reason: a test fixture.', date: '2026-01-15', successor,
-});
+const servedRenamed = (v1Id: string, successor: unknown) => served({ ...retired(v1Id), kind: 'renamed', successor });
 
 /** Today's files with the served id map listing `items` (today's may list none, as a map can when a tag is cut). */
 const withServedMap = (items: unknown[]) => todayWith(ID_MAP_API_FILE, (j) => { j.items = items; });
@@ -184,6 +191,20 @@ describe("today's committed API, frozen", () => {
     for (const f of V1_ID_FIELDS) expect(seen, fieldName(f)).toContain(fieldName(f));
     const known = new Set([...V1_ID_FIELDS.map((f) => f.file), ...V1_FILES_WITHOUT_ITEM_IDS]);
     expect(Object.keys(TODAY).filter((n) => !known.has(n))).toEqual([]);
+  });
+
+  it("reads an id map entry of each kind as today's builder serves it, crossType included, with no problem", () => {
+    const items = [
+      servedRetired('sw:fixture-gone'),
+      servedRenamed('ds:fixture-old', 'ds:fixture-new'),
+      served({ ...retired('db:fixture-second'), kind: 'duplicate', successor: 'db:fixture-held' }),
+      served({ ...retired('ds:fixture-moved'), kind: 'renamed', successor: 'sw:fixture-moved', crossType: true }),
+    ];
+    // Each is an entry the served schema accepts, and one carries crossType, which only a move
+    // between types does.
+    for (const e of items) expect(ApiIdMapItemSchema.safeParse(e).success, JSON.stringify(e)).toBe(true);
+    expect(items.filter((e) => 'crossType' in e)).toHaveLength(1);
+    expect(readFrozenV1ItemIds(frozenV1DirOf(rootWith(withServedMap(items)))).problems).toEqual([]);
   });
 
   it('holds every file today serves, the id map included', () => {
