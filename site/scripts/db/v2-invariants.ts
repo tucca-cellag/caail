@@ -120,12 +120,12 @@
  *   - src/lib/topic-types.test.ts, `${copy.file}: ${copy.what} names every content type on the
  *     topic axis`: one copy anchors on GLOSSARY.md's "One of the eight top-level browse subjects"
  *     -> the anchor moves with GLOSSARY.md; checkStatedAreaTotal if the v2 sentence states a count.
- *   - src/content/caail-pages.test.ts, `returns title + sidebar metadata by id`: the page
- *     `research-areas/bioprocess` is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by page
+ *   - src/content/caail-pages.test.ts, `returns title + sidebar metadata by id`: the route
+ *     `research-areas/bioprocess` is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by route
  *     and by label.
  *   - src/content/caail-pages.test.ts, `all() returns {id,...meta} objects`: the page total 60
- *     counts v1's 8 area pages -> checkAreaPageSet for the area pages; the total stays a
- *     hand-updated literal.
+ *     counts v1's 8 area pages -> checkAreaPageSet with form 'route' over the registry's area
+ *     ids; the total stays a hand-updated literal.
  *   - scripts/db/check.test.ts, `flags a theme count that does not match the DB backbone`: a
  *     taxonomy fixture built from THEME_SLUGS -> checkV2AreaDefinitions, and
  *     checkV1DefinitionsRetired for the theme section.
@@ -150,15 +150,15 @@
  *     'Cellular Engineering' -> checkPinnedAreas by key and by label.
  *   - e2e/explorer.spec.ts, `explorer ranks method rows by frequency when an area is selected`:
  *     pins 'Media Optimization' -> checkPinnedAreas by label.
- *   - e2e/explorer.spec.ts, `research area prose page renders with its mapped title`: the page
- *     research-areas/bioprocess is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by page
+ *   - e2e/explorer.spec.ts, `research area prose page renders with its mapped title`: the route
+ *     ./research-areas/bioprocess/ is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by route
  *     and by label.
  *   - e2e/explorer.spec.ts, `pagefind indexes prose content`: searching "bioprocess" finds
- *     /research-areas/bioprocess -> checkPinnedAreas by page.
+ *     /research-areas/bioprocess -> checkPinnedAreas by route.
  *   - e2e/privacy.spec.ts, `a search records its term and result count, once per term`: the same
- *     search probe -> checkPinnedAreas by page.
+ *     search probe -> checkPinnedAreas by route.
  *   - e2e/chat-widget-stacking.spec.ts, `the chat button is reachable, not just visible, on
- *     ${route}`: one route is ./research-areas/bioprocess/ -> checkPinnedAreas by page.
+ *     ${route}`: one route is ./research-areas/bioprocess/ -> checkPinnedAreas by route.
  *   - e2e/report.spec.ts, `an Explorer reference links with its paper: id, from the cell panel`:
  *     pins the cell 'Deep Learning × Cellular Engineering' -> checkPinnedAreas by label.
  *
@@ -230,6 +230,7 @@ import type { CheckResult } from './check.js';
 import type { Db } from './lib.js';
 import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
 import { parseMarkdown, sectionsAfter } from '../parser/markdown.js';
+import { CAAIL_PAGES } from '../../src/content/caail-pages.js';
 
 const ok = (label: string, cond: boolean, detail = ''): CheckResult => ({ label, ok: cond, detail });
 
@@ -800,33 +801,62 @@ export function checkLabelLookup(lookup: (label: string) => string | null, areas
 }
 
 /**
- * Every value a spec pins names a v2 area: by key or by label, an area or a sub-area; by page, an
- * area. Replaces a spec's hardcoded v1 key, slug, label, page or route, so a stale pin fails here
- * by name rather than as a timeout on a page with no such element. Nothing pinned fails.
+ * The site route an area's page is served at, through the site's own mapping from a source path
+ * to a route id (`CAAIL_PAGES.idForSourcePath`, src/content/caail-pages.ts) rather than a rule
+ * restated here: page `Bioprocess`, the file ResearchAreas/Bioprocess.md, is `research-areas/bioprocess`.
  */
-export function checkPinnedAreas(pinned: readonly string[], areas: readonly V2Area[], by: 'key' | 'label' | 'page', what: string): CheckResult[] {
-  const held = new Set(by === 'page'
-    ? areas.map((a) => a.page)
-    : areas.flatMap((a) => [a, ...a.subAreas]).map((x) => (by === 'key' ? x.key : x.label)));
-  const stale = pinned.filter((p) => !held.has(p));
-  return specResult(`${what}: every ${by} it pins names a v2 area${by === 'page' ? '' : ' or sub-area'}`, areas,
+export function areaRoute(area: Pick<V2Area, 'page'>): string {
+  return CAAIL_PAGES.idForSourcePath(`ResearchAreas/${area.page}`);
+}
+
+/**
+ * A route as a spec writes it, read as a route id: a leading `./` or `/` and a trailing `/` are
+ * dropped, so `./research-areas/bioprocess/` and `/research-areas/bioprocess` are both
+ * `research-areas/bioprocess`. A site base is not dropped; give the route below it.
+ */
+export function routeId(route: string): string {
+  return route.replace(/^\.?\//, '').replace(/\/$/, '');
+}
+
+/**
+ * Every value a spec pins names a v2 area: by key or by label, an area or a sub-area; by page (the
+ * file name in ResearchAreas/) or by route (the site route it is served at, `areaRoute`, read as
+ * `routeId` reads it), an area. Replaces a spec's hardcoded v1 key, slug, label, page or route, so
+ * a stale pin fails here by name rather than as a timeout on a page with no such element. Nothing
+ * pinned fails.
+ */
+export function checkPinnedAreas(
+  pinned: readonly string[], areas: readonly V2Area[], by: 'key' | 'label' | 'page' | 'route', what: string,
+): CheckResult[] {
+  const held = new Set(by === 'page' ? areas.map((a) => a.page)
+    : by === 'route' ? areas.map(areaRoute)
+      : areas.flatMap((a) => [a, ...a.subAreas]).map((x) => (by === 'key' ? x.key : x.label)));
+  const stale = pinned.filter((p) => !held.has(by === 'route' ? routeId(p) : p));
+  const areaOnly = by === 'page' || by === 'route';
+  return specResult(`${what}: every ${by} it pins names a v2 area${areaOnly ? '' : ' or sub-area'}`, areas,
     pinned.length === 0 ? ['nothing is pinned, so this would pass while checking nothing']
       : stale.length ? [`pinned, and not in the v2 list: ${named(stale)}`] : []);
 }
 
 /**
- * `pages` (the published ResearchAreas/ pages, each without `.md`) are exactly the v2 areas'
- * pages: none without an area, and no area without its page. Replaces the ResearchAreas/ count.
+ * `pages` are exactly the v2 areas' pages: none without an area, and no area without its page.
+ * With `form` 'page' (the default) each is a file name in ResearchAreas/ without `.md`, as a count
+ * of that directory reads them; with 'route', each is a site route, read as `routeId` reads it and
+ * compared with `areaRoute`, as the site's page registry holds them. Replaces the ResearchAreas/
+ * count and the area share of the site's page total.
  */
-export function checkAreaPageSet(pages: readonly string[], areas: readonly V2Area[], what: string): CheckResult[] {
-  const want = new Set(areas.map((a) => a.page));
-  const got = new Set(pages);
+export function checkAreaPageSet(
+  pages: readonly string[], areas: readonly V2Area[], what: string, form: 'page' | 'route' = 'page',
+): CheckResult[] {
+  const pageOf = (a: V2Area): string => (form === 'route' ? areaRoute(a) : a.page);
+  const want = new Set(areas.map(pageOf));
+  const got = new Set(form === 'route' ? pages.map(routeId) : pages);
   const problems: string[] = [];
   const orphan = [...got].filter((p) => !want.has(p)).sort();
-  if (orphan.length) problems.push(`pages no v2 area has: ${named(orphan)}`);
-  const absent = areas.filter((a) => !got.has(a.page)).map((a) => `${a.page} (${a.key})`);
+  if (orphan.length) problems.push(`${form}s no v2 area has: ${named(orphan)}`);
+  const absent = areas.filter((a) => !got.has(pageOf(a))).map((a) => `${pageOf(a)} (${a.key})`);
   if (absent.length) problems.push(`v2 areas whose page is not among them: ${named(absent)}`);
-  return specResult(`${what}: the ResearchAreas pages are exactly the v2 areas' pages`, areas, problems);
+  return specResult(`${what}: the ResearchAreas ${form}s are exactly the v2 areas' ${form}s`, areas, problems);
 }
 
 /**

@@ -16,6 +16,7 @@ import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
 import { openDb, type Db } from './lib.js';
 import { buildTaxonomyModel } from '../parser/taxonomy.js';
 import {
+  areaRoute,
   checkAreaKeys,
   checkAreaPageSet,
   checkAreaRegistry,
@@ -29,6 +30,7 @@ import {
   ONE_SUBJECT_AXIS_LABELS,
   retiredSubjectIdsLabel,
   RETIRED_SUBJECT_TABLES,
+  routeId,
   V1_DEFINITION_SECTIONS,
   V1_DEFINITIONS_RETIRED_LABEL,
   V2_AREA_LABELS,
@@ -740,6 +742,20 @@ describe('checkPinnedAreas', () => {
     expect(r.detail).not.toContain(held);
   });
 
+  it('reads a page\'s route through the site\'s own mapping, and a pinned route as the site writes it', () => {
+    expect(areaRoute({ page: 'Bioprocess' })).toBe('research-areas/bioprocess');
+    expect(['./research-areas/areaa/', '/research-areas/areaa', 'research-areas/areaa'].map(routeId))
+      .toEqual(['research-areas/areaa', 'research-areas/areaa', 'research-areas/areaa']);
+  });
+
+  it('passes routes pinned as the specs write them, and fails naming a stale one', () => {
+    const pins = ['research-areas/areaa', './research-areas/areab/', '/research-areas/areaa'];
+    expect(single(checkPinnedAreas(pins, AREAS, 'route', 'fixture spec')).ok).toBe(true);
+    const r = single(checkPinnedAreas([...pins, './research-areas/oldarea/'], AREAS, 'route', 'fixture spec'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toBe('pinned, and not in the v2 list: ./research-areas/oldarea/');
+  });
+
   it('does not take a sub-area for a page', () => {
     const r = single(checkPinnedAreas(['Sub One'], AREAS, 'page', 'fixture spec'));
     expect(r.ok).toBe(false);
@@ -757,6 +773,13 @@ describe('checkAreaPageSet', () => {
   it('passes when the pages are exactly the v2 areas\' pages', () => {
     const r = single(checkAreaPageSet(['AreaB', 'AreaA'], AREAS, 'fixture pages'));
     expect(r.ok, r.detail).toBe(true);
+  });
+
+  it('compares routes, read as the specs write them, when given the route form', () => {
+    expect(single(checkAreaPageSet(['research-areas/areaa', './research-areas/areab/'], AREAS, 'fixture routes', 'route')).ok).toBe(true);
+    const r = single(checkAreaPageSet(['research-areas/areaa', 'research-areas/areab', 'research-areas/oldarea'], AREAS, 'fixture routes', 'route'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toBe('routes no v2 area has: research-areas/oldarea');
   });
 
   it('fails naming a page no v2 area has', () => {
