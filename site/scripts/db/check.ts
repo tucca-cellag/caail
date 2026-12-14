@@ -38,7 +38,7 @@
  *  - the frozen v1 API: every item id site/public/api/v1/ serves is a live item or a v1Id in
  *    the id map, read by v1's shape; no copy passes (checkFrozenV1Ids, reader in frozen-v1-ids.ts).
  *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON and
- *    id map on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
+ *    any id map on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -1633,7 +1633,7 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
     ...checkIdMap(db, idMapPathOf(repoRoot)), ...checkFrozenV1Ids(db, repoRoot)];
 }
 
-export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON and id map it dates`;
+export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON and any id map beside it, which it dates`;
 
 /**
  * The corpus stamp (corpus-stamp.ts, tucca-cellag/caail-planning#655): it parses and its hash

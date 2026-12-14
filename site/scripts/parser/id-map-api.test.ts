@@ -174,7 +174,7 @@ describe('the served entry shape', () => {
 
   const V1_IDS = ['sw:fixture-a', 'db:fixture-a-b', 'ds:fixture-a', 'report:fixture-a', 'paper:9', 'paper:09', 'paper:0',
     'topic:fixture-a', 'SW:fixture-a', 'sw:Fixture', 'sw:fixture--a', 'sw:', 'fixture-a'];
-  const SUCCESSORS = ['sw:fixture-b', 'ds:fixture-b', 'paper:3', 'report:fixture-b', 'ds:', 'topic:fixture-b', 'fixture-b', 'SW:fixture-b'];
+  const SUCCESSORS = ['sw:fixture-b', 'db:fixture-b', 'ds:fixture-b', 'paper:3', 'report:fixture-b', 'ds:', 'topic:fixture-b', 'fixture-b', 'SW:fixture-b'];
   const DOIS = [null, '10.1000/fixture', '10.1000.1/fixture', 'https://doi.org/10.1000/fixture', '10.1000/Fixture', 'fixture'];
 
   it('serves, and the published schema accepts, every entry the id map accepts', () => {
