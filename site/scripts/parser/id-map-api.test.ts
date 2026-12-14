@@ -37,6 +37,7 @@ import { buildTaxonomyModel } from './taxonomy.js';
 import { buildApiTaxonomy } from './search-terms.js';
 import { buildReportsModel } from './reports.js';
 import { buildGraphModel } from './graph.js';
+import { guideEndpoints } from '../../src/lib/agent-api-guide.ts';
 
 const TMP = mkdtempSync(join(tmpdir(), 'caail-id-map-api-'));
 afterAll(() => rmSync(TMP, { recursive: true, force: true }));
@@ -398,6 +399,14 @@ describe('what the id map tells a reader', () => {
     expect(text.length).toBeGreaterThan(40);
     expect(text).not.toMatch(COVERAGE);
     expect(text).toMatch(qualifier);
+  });
+
+  // The /agent-api/ page shows only the use line's first sentence until a reader unfolds the
+  // rest, so that sentence alone must not read as the whole list.
+  it('the use line\'s first sentence, which the /agent-api/ page shows, says the ids are the recorded ones', () => {
+    const [shown] = guideEndpoints([{ path: ID_MAP_API_FILE, use: ID_MAP_USE }]);
+    expect(shown!.summary.length).toBeLessThan(ID_MAP_USE.length);
+    expect(shown!.summary).toMatch(/\brecorded as\b/);
   });
 
   it.each(Object.entries(texts))('%s has no em dash', (_name, text) => {

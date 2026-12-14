@@ -75,7 +75,7 @@ export const ID_MAP_DESCRIPTION =
 
 /** The endpoint's line in index.json's `endpoints`. */
 export const ID_MAP_USE =
-  'Item ids that version 1 of this API served and that no longer name a current item, each with what ' +
+  'Item ids that version 1 of this API served, recorded as no longer naming a current item, each with what ' +
   'happened to it (`kind`), the id that holds the item now where it lives on (`successor`), and the ' +
   `item's own DOI, URL and title. Look an id up here when one you recorded no longer resolves; ${MISS}. ` +
   '`itemsNote` says what each field holds.';
