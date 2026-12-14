@@ -57,10 +57,13 @@ describe('CAAIL_PAGES', () => {
     // Gaussian Processes, belongs to tucca-cellag/caail-planning#203 and was split onto its own branch.
     // 60 → 57: tucca-cellag/caail-planning#907 put the ten species pages on six class pages and added
     // MurineReference.
+    // 57 → 63: one ResearchAreas/ page for each research area Taxonomy.md defines under
+    // `## Research areas`. +6, not +8: Bioprocess design and Scaffolding read the
+    // existing Bioprocess.md and Scaffolding.md.
     // This is a ground-truth contract, not a derived value — it is meant to fail when
     // the page set changes, so update it deliberately with the reason rather than
     // relaxing it to `toBeGreaterThan`.
-    expect(all.length).toBe(57);
+    expect(all.length).toBe(63);
     const mammals = all.find((p) => p.id === 'datasets/mammals');
     expect(mammals).toMatchObject({ id: 'datasets/mammals', group: 'datasets' });
     expect(typeof mammals?.sidebarLabel).toBe('string');

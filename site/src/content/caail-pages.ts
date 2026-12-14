@@ -126,6 +126,56 @@ const PAGES: Record<string, PageMeta> = {
     description:
       'Predicting the allergenicity, immunogenicity, and toxicity of the novel proteins cultivated meat and precision fermentation introduce: sequence-based classifiers, IgE-epitope mapping, and regulatory screening.',
   },
+  // The research areas Taxonomy.md defines under `## Research areas`. Two of them,
+  // Bioprocess design and Scaffolding, are read off the pages registered above.
+  'research-areas/celllines': {
+    title: 'Cell lines',
+    sidebarLabel: 'Cell lines',
+    group: 'research-areas',
+    order: 9,
+    description:
+      'Establishing, characterizing and engineering the animal cells cellular agriculture grows: immortalization, genetic engineering, differentiation and cell state, and cultivated fat.',
+  },
+  'research-areas/media': {
+    title: 'Cell culture media',
+    sidebarLabel: 'Cell culture media',
+    group: 'research-areas',
+    order: 10,
+    description:
+      'Designing the media cells are grown and held in: serum-free and defined media, growth factors and recombinant medium proteins, cryopreservation solutions, sidestream media, and microbial cultivation media.',
+  },
+  'research-areas/endproducts': {
+    title: 'End products',
+    sidebarLabel: 'End products',
+    group: 'research-areas',
+    order: 11,
+    description:
+      'The finished food and what it is as food: sensory and flavor, texture and mouthfeel, nutrition, product characterization and authentication, and hybrid products.',
+  },
+  'research-areas/hoststrains': {
+    title: 'Host strains & target molecules',
+    sidebarLabel: 'Host strains & target molecules',
+    group: 'research-areas',
+    order: 12,
+    description:
+      'The fermentation side of cellular agriculture: choosing and engineering microbial and fungal production hosts, and selecting and designing the target molecules they make.',
+  },
+  'research-areas/safety': {
+    title: 'Safety & regulatory science',
+    sidebarLabel: 'Safety & regulatory science',
+    group: 'research-areas',
+    order: 13,
+    description:
+      'Whether a cell-ag product and its inputs are safe, and the science regulators ask for: allergenicity and toxicity, contamination and sterility, cell-line authentication, and novel-food approval.',
+  },
+  'research-areas/datatooling': {
+    title: 'Data & tooling infrastructure',
+    sidebarLabel: 'Data & tooling infrastructure',
+    group: 'research-areas',
+    order: 14,
+    description:
+      'The data and tooling computational cell-ag work runs on: species reference resources, ontologies and standards, field directories and registries, general data resources, and production-trait genetics.',
+  },
 
   // ── Methods ────────────────────────────────────────────────────────────────
   // Deep dives on the matrix's *row* axis, one page per row. `order` follows the

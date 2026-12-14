@@ -114,7 +114,13 @@ describe('computeCounts — real corpus (ground-truth contract)', () => {
       // this number 9 against 8 columns. This literal and `caail-pages.test.ts` are what
       // catch that. A method page left in this directory would still inflate a number
       // labelled as something else.
-      researchAreas: 8,
+      //
+      // 8 -> 14: one page for each research area Taxonomy.md defines under `## Research
+      // areas`, six of them new (Bioprocess design and Scaffolding read the existing
+      // Bioprocess.md and Scaffolding.md). Until the column pages beside them retire, this
+      // is the page count and no longer equals the column count, which is the case the
+      // paragraph above describes.
+      researchAreas: 14,
       talks: 14,
     });
   });
