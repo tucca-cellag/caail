@@ -678,6 +678,15 @@ describe('checkRetiredSubjectIds', () => {
     expectAllPass(checkRetiredSubjectIds(subjectIds('topic slug', () => {})), labels);
   });
 
+  it.each(V1_UNCHECKED_FAMILIES)('words the %s family\'s label and details with no "a" before a vowel', (family) => {
+    // The family names start with consonants and vowels both, so an article written before one
+    // reads "a area key" or "a alias" for some family.
+    const ids = subjectIds(family, (f) => { f.v1.push('old-id'); f.renamed.push(['old-id', 'gone-id']); f.retired.push('never-served'); });
+    const r = checkRetiredSubjectIds(ids).find((x) => x.label === retiredSubjectIdsLabel(family))!;
+    expect(r.ok).toBe(false);
+    expect(`${r.label}\n${r.detail}`).not.toMatch(/\ba [aeiou]/i);
+  });
+
   describe.each(V1_UNCHECKED_FAMILIES)('the %s family', (family) => {
     const label = retiredSubjectIdsLabel(family);
 
@@ -701,7 +710,7 @@ describe('checkRetiredSubjectIds', () => {
     it('fails naming a rename to an id v2 does not carry in the family', () => {
       const ids = subjectIds(family, (f) => { f.v1.push('old-id'); f.renamed.push(['old-id', 'gone-id']); });
       const r = onlyFailure(checkRetiredSubjectIds(ids), label);
-      expect(r.detail).toBe(`renamed to a ${family} v2 does not carry: old-id -> gone-id`);
+      expect(r.detail).toBe(`renamed to a successor v2 does not carry in the ${family} family: old-id -> gone-id`);
     });
 
     it('fails naming an id that is both retired and renamed', () => {

@@ -758,7 +758,7 @@ export type SubjectIdsByFamily = Readonly<Record<V1SubjectFamily, ReadonlySet<st
 export type SubjectRenamesByFamily = Readonly<Record<V1SubjectFamily, ReadonlyMap<string, string>>>;
 
 export const retiredSubjectIdsLabel = (family: V1SubjectFamily): string =>
-  `retired subject ids: every v1 ${family} is carried by v2, retired, or renamed to a ${family} v2 carries, and none is carried and mapped at once`;
+  `retired subject ids: every v1 ${family} is carried by v2, retired, or renamed to a successor v2 carries in the same family, and none is carried and mapped at once`;
 
 /**
  * The subject half of `checkFrozenV1Ids`: every subject id v1 served is carried by v2, retired by
@@ -811,7 +811,7 @@ export function checkRetiredSubjectIds(ids: {
     const twice = [...renamed.keys()].filter((id) => retired.has(id)).sort();
     if (twice.length) problems.push(`both retired and renamed by the map: ${named(twice)}`);
     const nowhere = [...renamed].filter(([, to]) => !carried.has(to)).map(([from, to]) => `${from} -> ${to}`).sort();
-    if (nowhere.length) problems.push(`renamed to a ${family} v2 does not carry: ${named(nowhere)}`);
+    if (nowhere.length) problems.push(`renamed to a successor v2 does not carry in the ${family} family: ${named(nowhere)}`);
     const unserved = [...new Set([...retired, ...renamed.keys()])].filter((id) => !v1.has(id)).sort();
     if (unserved.length) problems.push(`retired or renamed by the map, but never served by v1: ${named(unserved)}`);
     return ok(retiredSubjectIdsLabel(family), problems.length === 0, problems.join('; '));
