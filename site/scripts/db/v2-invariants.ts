@@ -1,7 +1,8 @@
 /**
  * v2-invariants.ts: the invariants CAAIL v2's one subject axis must hold, written before the v2
  * tables exist. Nothing runs them yet except v2-invariants.test.ts. The change that builds the v2
- * tables and moves the data adds them to `runChecks` in check.ts unchanged.
+ * tables and moves the data adds the first three to `runChecks` in check.ts unchanged, and swaps
+ * the specs inventoried below for the spec-replacing functions at the end of this file.
  *
  * ## What changes at v2
  *
@@ -26,6 +27,106 @@
  *     `V1_UNCHECKED_FAMILIES` (frozen-v1-ids.ts), the ids v1 served, the ids v2 carries, and the
  *     ids the retirement map retires or renames. The id map (id-map.ts) has no row shape for a
  *     subject id yet, so these are plain sets; whatever records them supplies them.
+ *   - the spec replacements (`checkAreaKeys` and after): the v2 area list, and what the spec read.
+ *
+ * ## The specs that hold v1's subject counts and names
+ *
+ * Each spec below either asserts a count of v1's areas or themes (a literal 8, or v1's own list)
+ * or names a v1 area or theme (key, slug, label, page or route), against the real corpus or the
+ * built site. They are left as they are while v1's data is live. Paths are under site/; line
+ * numbers are as of this file's commit. Each entry gives what it asserts, then the function that
+ * makes its v2 assertion.
+ *
+ * Unit specs:
+ *   - scripts/parser/areas.test.ts:11-13, AREAS has exactly 8 entries -> checkAreaKeys.
+ *   - scripts/parser/areas.test.ts:15-26, AREAS equals v1's 8 key and label pairs in column
+ *     order -> checkAreaRegistry.
+ *   - scripts/parser/areas.test.ts:28-31, AREAS keys equal v1's 8 keys in order (the CSS token
+ *     names) -> checkAreaKeys with `ordered`.
+ *   - scripts/parser/areas.test.ts:35-42, areaKeyForLabel resolves six of v1's labels to their
+ *     keys -> checkLabelLookup.
+ *   - scripts/parser/areas.test.ts:52-59, the trim and case rules, probed with v1 labels
+ *     ('Media Optimization', 'Bioprocess & Scale-Up') -> checkPinnedAreas by label.
+ *   - scripts/parser/papers.test.ts:379-391, the real Papers.md has 8 areas with v1's keys in
+ *     column order -> checkAreaKeys with `ordered`.
+ *   - scripts/parser/papers.test.ts:401-411, spot-checks the Deep Learning x `cell` cell ->
+ *     checkPinnedAreas by key.
+ *   - scripts/parser/topics.test.ts:154-163, the topic model builds 8 themes, pins the theme
+ *     `metabolism-modeling` and its area `metabolic` -> checkAreaKeys over the v2 subject model,
+ *     and checkPinnedAreas by key for any area it goes on pinning.
+ *   - scripts/parser/generate-data.test.ts:133-141, topics.json has 8 themes -> checkAreaKeys.
+ *   - scripts/db/seed.test.ts:37-45, the seed makes exactly v1's 8 theme slugs -> checkAreaKeys
+ *     over the seeded v2 area table.
+ *   - scripts/db/seed.test.ts:54-61, pins the theme `media-growth-factors` and its area ->
+ *     checkPinnedAreas by key.
+ *   - scripts/db/mutate.test.ts:216-223, pins the theme `ai-methods-tooling` as one with fine
+ *     tags under it -> checkPinnedAreas by key, for the v2 area with sub-areas it pins instead.
+ *   - scripts/parser/counts.test.ts:98-118, `researchAreas: 8`, the ResearchAreas/ page count ->
+ *     checkAreaPageSet.
+ *   - scripts/parser/homepage-data.test.ts:29, 38-41, 47-50, pins the areas `scaffolding`,
+ *     `bioprocess` and `media` as populated (and `scaffolding` as holding an empty cell) ->
+ *     checkPinnedAreas by key.
+ *   - scripts/parser/taxonomy.test.ts:133-140, pins the 'Bioprocess & Scale-Up' column definition
+ *     -> checkPinnedAreas by label; the definition itself is checkV2AreaDefinitions.
+ *   - scripts/parser/taxonomy.test.ts:146-149, no label is shared between the area and theme
+ *     axes -> none: v2 has one axis, which checkOneSubjectAxis holds. The spec retires.
+ *   - scripts/parser/curation-page.test.ts:113-131, the curation page states the theme total
+ *     ("all N subject themes", three times) and lead coverage -> checkStatedAreaTotal over the
+ *     numbers the page states, if leads move to areas.
+ *   - src/lib/topic-types.test.ts:119-125, anchors on GLOSSARY.md's "One of the eight top-level
+ *     browse subjects" -> the anchor moves with GLOSSARY.md; checkStatedAreaTotal if the v2
+ *     sentence states a count.
+ *   - src/content/caail-pages.test.ts:34, the page `research-areas/bioprocess` is titled
+ *     'Bioprocess & Scale-Up' -> checkPinnedAreas by page and by label.
+ *   - src/content/caail-pages.test.ts:46-66, the page total 60 counts v1's 8 area pages ->
+ *     checkAreaPageSet for the area pages; the total stays a hand-updated literal.
+ *   - scripts/db/check.test.ts:18, 126-140, 202-205, a taxonomy fixture built from THEME_SLUGS,
+ *     and "flags a theme count that does not match the DB backbone" -> checkV2AreaDefinitions.
+ *   - scripts/db/check.test.ts:565-584, checkTopicTiers on the real DB, whose rule holds exactly
+ *     v1's 8 themes; pins 'sensory-flavor' -> checkOneSubjectAxis.
+ *   - scripts/db/check.test.ts:618-688, checkAxisBijection on the real DB, pinning the themes
+ *     `food-safety` and `bioprocess-scale-up` and the areas `sensory` and `bioprocess` ->
+ *     checkV2AreaDefinitions (the page half) and checkOneSubjectAxis (no theme left to pair).
+ *   - scripts/db/check.test.ts:1584-1591, every db:check rule passes on the real corpus, among them
+ *     "exactly the 8 expected themes" -> follows `runChecks` once it carries the functions here.
+ *
+ * End-to-end specs:
+ *   - e2e/topics.spec.ts:4-7, the topic hub shows 8 theme cards -> checkAreaKeys over the keys
+ *     the hub's cards link to.
+ *   - e2e/topics.spec.ts:9-15, pins `?t=metabolism-modeling` -> checkPinnedAreas by key.
+ *   - e2e/topics.spec.ts:35-52 and 54-66, pin `?t=ai-methods-tooling`, a theme with a lead ->
+ *     checkPinnedAreas by key.
+ *   - e2e/explorer.spec.ts:15-26, pins the area `cell` and the label 'Cellular Engineering' ->
+ *     checkPinnedAreas by key and by label.
+ *   - e2e/explorer.spec.ts:106-124, pins the label 'Media Optimization' -> checkPinnedAreas by
+ *     label.
+ *   - e2e/explorer.spec.ts:149-152, ./research-areas/bioprocess/ is titled 'Bioprocess &
+ *     Scale-Up' -> checkPinnedAreas by page and by label.
+ *   - e2e/explorer.spec.ts:174-189, searching "bioprocess" finds /research-areas/bioprocess ->
+ *     checkPinnedAreas by page.
+ *   - e2e/privacy.spec.ts:131-139, the same search probe -> checkPinnedAreas by page.
+ *   - e2e/chat-widget-stacking.spec.ts:30, the route ./research-areas/bioprocess/ ->
+ *     checkPinnedAreas by page.
+ *   - e2e/report.spec.ts:953-961, pins the cell 'Deep Learning x Cellular Engineering' ->
+ *     checkPinnedAreas by label.
+ *
+ * Specs that read the theme axis without counting or naming a theme. They retire or change with
+ * the axis, and have no v2 count or name to swap in: scripts/parser/metrics.test.ts:136-147 and
+ * 187-211; scripts/parser/topics.test.ts:165-176 and 180-186; scripts/parser/catalog.test.ts:144-148;
+ * scripts/parser/openapi.test.ts:86-99; scripts/parser/agent-api.test.ts:258-294 (a fixture theme)
+ * and 360-372; scripts/parser/taxonomy.test.ts:111-115 (v2 counterpart: checkV2AreaDefinitions);
+ * src/lib/hub-lists.test.ts:41-58, 118-213 and 242-247; src/lib/theme-colors.test.ts:15-68;
+ * src/lib/topic-curators.test.ts:39-42 and 69-81; e2e/topics-band.spec.ts:37-182;
+ * e2e/network-metrics.spec.ts:45-55 and 128-158; e2e/filter-counts.spec.ts:107 onward.
+ * Those naming v1 fine tags rather than themes: scripts/parser/homepage-data.test.ts:19-36;
+ * scripts/db/seed.test.ts:47-52; scripts/db/check.test.ts:587-616 and 721-740.
+ *
+ * Not inventoried: specs that name a v1 area only inside a fixture they build themselves
+ * (lint.test.ts, lint-papers.test.ts, papers.test.ts's fixture half, types.test.ts,
+ * report-compose.test.ts, bootstrap.test.ts, catalog.test.ts's fixture half, primers.test.ts,
+ * structured-data.test.ts, rewrite-caail-links.test.ts), and specs whose area count is read from
+ * the live area list rather than held (agent-api.test.ts:92, filter-counts.spec.ts:85 and 92,
+ * report.spec.ts:180-199, plugin-counts.test.ts:40).
  *
  * Reads only: the DB it is given, and Taxonomy.md and ResearchAreas/ under the root it is given.
  */
@@ -304,4 +405,94 @@ export function checkRetiredSubjectIds(ids: { v1: SubjectIdsByFamily; carried: S
     if (both.length) problems.push(`carried by v2 and also retired or renamed by the map: ${named(both)}`);
     return ok(retiredSubjectIdsLabel(family), problems.length === 0, problems.join('; '));
   });
+}
+
+// ---------------------------------------------------------------------------
+// 4. The v2 assertions that replace the specs holding v1's subject counts and names
+// ---------------------------------------------------------------------------
+//
+// Each returns one result, labelled with `what` (the spec's own name for what it read), so a
+// spec swapped onto it reads `expect(r.ok, r.detail).toBe(true)`. The inventory in this file's
+// header says which spec each replaces.
+
+/**
+ * `found` holds exactly the v2 area keys, each once (sub-area keys are not area keys); with
+ * `ordered`, also in the v2 list's order. Replaces a count of 8, or v1's list of keys.
+ */
+export function checkAreaKeys(found: readonly string[], areas: readonly V2Area[], opts: { what: string; ordered?: boolean }): CheckResult[] {
+  const want = areas.map((a) => a.key);
+  const problems: string[] = [];
+  const missing = want.filter((k) => !found.includes(k));
+  if (missing.length) problems.push(`v2 areas missing: ${named(missing)}`);
+  const extra = [...new Set(found.filter((k) => !want.includes(k)))];
+  if (extra.length) problems.push(`not v2 area keys: ${named(extra)}`);
+  const twice = repeatsIn(found);
+  if (twice.length) problems.push(`listed more than once: ${named(twice)}`);
+  if (opts.ordered && problems.length === 0 && found.join('\n') !== want.join('\n')) {
+    problems.push(`in the order ${found.join(', ')}, where the v2 list is ${want.join(', ')}`);
+  }
+  return [ok(`${opts.what}: holds exactly the v2 area keys${opts.ordered ? ', in the v2 order' : ''}`,
+    problems.length === 0, problems.join('; '))];
+}
+
+/** `found` is the v2 area list in key, label and order. Replaces v1's 8 key and label pairs. */
+export function checkAreaRegistry(found: ReadonlyArray<{ key: string; label: string }>, areas: readonly V2Area[], what: string): CheckResult[] {
+  const sig = (xs: ReadonlyArray<{ key: string; label: string }>): string[] => xs.map((x) => `${x.key}=${x.label}`);
+  const got = sig(found);
+  const want = sig(areas);
+  const at = Array.from({ length: Math.max(got.length, want.length) }, (_, i) => i).find((i) => got[i] !== want[i]);
+  return [ok(`${what}: holds the v2 areas in key, label and order`, at === undefined,
+    at === undefined ? '' : `entry ${at + 1} is ${got[at] ?? 'missing'}, where the v2 list has ${want[at] ?? 'nothing'}; ` +
+      `${what}: [${got.join(' | ')}]; v2: [${want.join(' | ')}]`)];
+}
+
+/** `lookup` resolves every v2 area's label to that area's key. Replaces v1's label-to-key probes. */
+export function checkLabelLookup(lookup: (label: string) => string | null, areas: readonly V2Area[], what: string): CheckResult[] {
+  const wrong = areas
+    .map((a) => ({ a, got: lookup(a.label) }))
+    .filter(({ a, got }) => got !== a.key)
+    .map(({ a, got }) => `"${a.label}" resolves to ${got ?? 'nothing'}, not ${a.key}`);
+  return [ok(`${what}: resolves every v2 area label to its own key`, wrong.length === 0, named(wrong))];
+}
+
+/**
+ * Every value a spec pins names a v2 area: by key or by label, an area or a sub-area; by page, an
+ * area. Replaces a spec's hardcoded v1 key, slug, label, page or route, so a stale pin fails here
+ * by name rather than as a timeout on a page with no such element. Nothing pinned fails.
+ */
+export function checkPinnedAreas(pinned: readonly string[], areas: readonly V2Area[], by: 'key' | 'label' | 'page', what: string): CheckResult[] {
+  const held = new Set(by === 'page'
+    ? areas.map((a) => a.page)
+    : areas.flatMap((a) => [a, ...a.subAreas]).map((x) => (by === 'key' ? x.key : x.label)));
+  const stale = pinned.filter((p) => !held.has(p));
+  return [ok(`${what}: every ${by} it pins names a v2 area${by === 'page' ? '' : ' or sub-area'}`,
+    pinned.length > 0 && stale.length === 0,
+    pinned.length === 0 ? 'nothing is pinned, so this would pass while checking nothing' : `pinned, and not in the v2 list: ${named(stale)}`)];
+}
+
+/**
+ * `pages` (the published ResearchAreas/ pages, each without `.md`) are exactly the v2 areas'
+ * pages: none without an area, and no area without its page. Replaces the ResearchAreas/ count.
+ */
+export function checkAreaPageSet(pages: readonly string[], areas: readonly V2Area[], what: string): CheckResult[] {
+  const want = new Set(areas.map((a) => a.page));
+  const got = new Set(pages);
+  const problems: string[] = [];
+  const orphan = [...got].filter((p) => !want.has(p)).sort();
+  if (orphan.length) problems.push(`pages no v2 area has: ${named(orphan)}`);
+  const absent = areas.filter((a) => !got.has(a.page)).map((a) => `${a.page} (${a.key})`);
+  if (absent.length) problems.push(`v2 areas whose page is not among them: ${named(absent)}`);
+  return [ok(`${what}: the ResearchAreas pages are exactly the v2 areas' pages`, problems.length === 0, problems.join('; '))];
+}
+
+/**
+ * Every total a page states for the subject areas is the v2 area count. Replaces prose held to
+ * v1's theme total. A page that states none fails, since the reading may have stopped matching.
+ */
+export function checkStatedAreaTotal(stated: readonly number[], areas: readonly V2Area[], what: string): CheckResult[] {
+  const off = stated.filter((n) => n !== areas.length).map(String);
+  return [ok(`${what}: every total it states is the v2 area count`, stated.length > 0 && off.length === 0,
+    stated.length === 0
+      ? `${what} states no total, so this would pass while checking nothing`
+      : `states ${named(off)}, where v2 has ${areas.length} area(s)`)];
 }

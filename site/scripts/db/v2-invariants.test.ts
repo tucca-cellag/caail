@@ -14,8 +14,14 @@ import type { CheckResult } from './check.js';
 import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
 import { openDb, type Db } from './lib.js';
 import {
+  checkAreaKeys,
+  checkAreaPageSet,
+  checkAreaRegistry,
+  checkLabelLookup,
   checkOneSubjectAxis,
+  checkPinnedAreas,
   checkRetiredSubjectIds,
+  checkStatedAreaTotal,
   checkV2AreaDefinitions,
   ONE_SUBJECT_AXIS_LABELS,
   retiredSubjectIdsLabel,
@@ -295,5 +301,161 @@ describe('checkRetiredSubjectIds', () => {
       const r = onlyFailure(checkRetiredSubjectIds(subjectIds(family, (f) => { f.v1 = []; })), label);
       expect(r.detail).toMatch(/no v1 .* id was given/);
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. The v2 assertions that replace the specs holding v1's subject counts and names
+// ---------------------------------------------------------------------------
+
+/** The one result a spec-replacing function returns. */
+function single(rs: CheckResult[]): CheckResult {
+  expect(rs).toHaveLength(1);
+  return rs[0]!;
+}
+
+describe('checkAreaKeys', () => {
+  it('passes on exactly the v2 area keys, in any order', () => {
+    const r = single(checkAreaKeys(['area-b', 'area-a'], AREAS, { what: 'fixture keys' }));
+    expect(r.ok, r.detail).toBe(true);
+    expect(r.label).toContain('fixture keys');
+  });
+
+  it('fails naming a v2 area key that is missing', () => {
+    const r = single(checkAreaKeys(['area-a'], AREAS, { what: 'fixture keys' }));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('area-b');
+  });
+
+  it('fails naming a key that is not a v2 area, a sub-area key included', () => {
+    const r = single(checkAreaKeys(['area-a', 'area-b', 'area-a/sub-1'], AREAS, { what: 'fixture keys' }));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('area-a/sub-1');
+  });
+
+  it('fails naming a key listed twice', () => {
+    const r = single(checkAreaKeys(['area-a', 'area-b', 'area-b'], AREAS, { what: 'fixture keys' }));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('area-b');
+  });
+
+  it('when ordered, passes on the v2 order and fails on another, naming both orders', () => {
+    expect(single(checkAreaKeys(['area-a', 'area-b'], AREAS, { what: 'fixture keys', ordered: true })).ok).toBe(true);
+    const r = single(checkAreaKeys(['area-b', 'area-a'], AREAS, { what: 'fixture keys', ordered: true }));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('area-b, area-a');
+    expect(r.detail).toContain('area-a, area-b');
+  });
+});
+
+describe('checkAreaRegistry', () => {
+  it('passes on the v2 areas in key, label and order', () => {
+    const r = single(checkAreaRegistry([{ key: 'area-a', label: 'Area A' }, { key: 'area-b', label: 'Area B' }], AREAS, 'fixture registry'));
+    expect(r.ok, r.detail).toBe(true);
+  });
+
+  it('fails naming an entry whose label is not its area\'s', () => {
+    const r = single(checkAreaRegistry([{ key: 'area-a', label: 'Area A' }, { key: 'area-b', label: 'Old B' }], AREAS, 'fixture registry'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('Old B');
+  });
+
+  it('fails on the right entries in another order', () => {
+    const r = single(checkAreaRegistry([{ key: 'area-b', label: 'Area B' }, { key: 'area-a', label: 'Area A' }], AREAS, 'fixture registry'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('area-b=Area B');
+  });
+});
+
+describe('checkLabelLookup', () => {
+  const lookupOf = (pairs: Record<string, string>) => (label: string): string | null => pairs[label] ?? null;
+
+  it('passes when every v2 area label resolves to its own key', () => {
+    const r = single(checkLabelLookup(lookupOf({ 'Area A': 'area-a', 'Area B': 'area-b' }), AREAS, 'fixture lookup'));
+    expect(r.ok, r.detail).toBe(true);
+  });
+
+  it('fails naming a label that resolves to nothing', () => {
+    const r = single(checkLabelLookup(lookupOf({ 'Area A': 'area-a' }), AREAS, 'fixture lookup'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('Area B');
+  });
+
+  it('fails naming a label that resolves to another key', () => {
+    const r = single(checkLabelLookup(lookupOf({ 'Area A': 'area-a', 'Area B': 'area-a' }), AREAS, 'fixture lookup'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('Area B');
+  });
+});
+
+describe('checkPinnedAreas', () => {
+  it.each([
+    ['key', ['area-a', 'area-a/sub-1']],
+    ['label', ['Area B', 'Sub One']],
+    ['page', ['AreaA']],
+  ] as const)('passes when every pinned %s names a v2 area or sub-area', (by, pins) => {
+    const r = single(checkPinnedAreas(pins, AREAS, by, 'fixture spec'));
+    expect(r.ok, r.detail).toBe(true);
+  });
+
+  it.each([
+    ['key', 'area-a', 'old-area'],
+    ['label', 'Area A', 'Old Area'],
+    ['page', 'AreaA', 'OldArea'],
+  ] as const)('fails naming a pinned %s that is not in the v2 list, and only that one', (by, held, stale) => {
+    const r = single(checkPinnedAreas([held, stale], AREAS, by, 'fixture spec'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain(stale);
+    expect(r.detail).not.toContain(held);
+  });
+
+  it('does not take a sub-area for a page', () => {
+    const r = single(checkPinnedAreas(['Sub One'], AREAS, 'page', 'fixture spec'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('Sub One');
+  });
+
+  it('fails when nothing is pinned, rather than passing on nothing', () => {
+    const r = single(checkPinnedAreas([], AREAS, 'key', 'fixture spec'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/nothing is pinned/);
+  });
+});
+
+describe('checkAreaPageSet', () => {
+  it('passes when the pages are exactly the v2 areas\' pages', () => {
+    const r = single(checkAreaPageSet(['AreaB', 'AreaA'], AREAS, 'fixture pages'));
+    expect(r.ok, r.detail).toBe(true);
+  });
+
+  it('fails naming a page no v2 area has', () => {
+    const r = single(checkAreaPageSet(['AreaA', 'AreaB', 'OldColumn'], AREAS, 'fixture pages'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('OldColumn');
+  });
+
+  it('fails naming an area whose page is not among them', () => {
+    const r = single(checkAreaPageSet(['AreaA'], AREAS, 'fixture pages'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('AreaB');
+  });
+});
+
+describe('checkStatedAreaTotal', () => {
+  it('passes when every stated total is the v2 area count', () => {
+    const r = single(checkStatedAreaTotal([2, 2, 2], AREAS, 'fixture page'));
+    expect(r.ok, r.detail).toBe(true);
+  });
+
+  it('fails naming a stated total that is not the v2 area count', () => {
+    const r = single(checkStatedAreaTotal([2, 8, 2], AREAS, 'fixture page'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toContain('8');
+  });
+
+  it('fails when no total is stated, rather than passing on nothing', () => {
+    const r = single(checkStatedAreaTotal([], AREAS, 'fixture page'));
+    expect(r.ok).toBe(false);
+    expect(r.detail).toMatch(/states no total/);
   });
 });
