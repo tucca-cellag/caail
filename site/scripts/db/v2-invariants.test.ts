@@ -399,6 +399,19 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('area key a is listed more than once');
   });
 
+  it('reports an area heading written twice once, still reading the sub-areas of its first copy', () => {
+    const twice = swap(TAXONOMY, AREA_B, `${AREA_B}### Area A\n\nA second copy of Area A.\n\n`);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: twice })), V2_AREA_LABELS.once);
+    expect(r.detail).toBe('### Area A is written more than once');
+  });
+
+  it('still reads an unclaimed sub-heading under the second copy of a repeated area heading', () => {
+    const twice = swap(TAXONOMY, AREA_B, `${AREA_B}### Area A\n\nA second copy of Area A.\n\n${SUB_TWO}`);
+    const rs = checkV2AreaDefinitions(AREAS, tree({ taxonomy: twice }));
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.once, V2_AREA_LABELS.claimed]);
+    expect(rs.find((r) => r.label === V2_AREA_LABELS.claimed)!.detail).toContain('"#### Sub Two" under "### Area A"');
+  });
+
   it('fails when the area list is empty, rather than passing on nothing', () => {
     // An area section with no headings, so the only defect is the empty list: against the full
     // fixture every heading would also be unclaimed.

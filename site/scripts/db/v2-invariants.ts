@@ -470,13 +470,21 @@ export function readV2Definitions(src: string): V2Definitions {
     }
     for (const area of sectionsAfter(asRoot(group.nodes), R.areaDepth)) {
       const areaHeading = `${hashes(R.areaDepth)} ${area.heading}`;
+      // A heading written again merges into the first rather than replacing it, so the repeat is
+      // reported once, as `once`, and every definition and sub-heading under either copy is still
+      // read: replacing would fail a sub-area the first copy defines, and hide an unclaimed
+      // sub-heading under the second. Where both copies define one thing, the first wins.
+      const entry = areas.get(area.heading) ?? { prose: '', subAreas: new Map<string, string>() };
       if (areas.has(area.heading)) repeated.push(areaHeading);
-      const subAreas = new Map<string, string>();
+      if (!entry.prose) entry.prose = ownProse(area.nodes);
+      const seen = new Set<string>();
       for (const sub of sectionsAfter(asRoot(area.nodes), R.subAreaDepth)) {
-        if (subAreas.has(sub.heading)) repeated.push(`${hashes(R.subAreaDepth)} ${sub.heading} (under ${areaHeading})`);
-        subAreas.set(sub.heading, ownProse(sub.nodes));
+        const again = seen.has(sub.heading) || entry.subAreas.has(sub.heading);
+        seen.add(sub.heading);
+        if (again) repeated.push(`${hashes(R.subAreaDepth)} ${sub.heading} (under ${areaHeading})`);
+        if (!entry.subAreas.get(sub.heading)) entry.subAreas.set(sub.heading, ownProse(sub.nodes));
       }
-      areas.set(area.heading, { prose: ownProse(area.nodes), subAreas });
+      areas.set(area.heading, entry);
     }
   }
   return { areas, repeated, strays };
