@@ -311,6 +311,11 @@ export function readV2Definitions(src: string): V2Definitions {
 
 export const V2_AREA_LABELS = {
   listed: 'v2 areas: the area list given is not empty',
+  keysOnce: 'v2 areas: no area key is listed twice',
+  labelsOnce: 'v2 areas: no area label is listed twice',
+  subKeysOnce: 'v2 areas: no sub-area key is listed twice, across all the areas',
+  subKeyNotArea: 'v2 areas: no sub-area key is also an area key',
+  subLabelsOnce: 'v2 areas: no sub-area label is listed twice under one area',
   areaDefined: 'v2 areas: every area has its definition in Taxonomy.md',
   subAreaDefined: 'v2 areas: every sub-area has its definition in Taxonomy.md, under its own area',
   once: 'v2 areas: no area or sub-area heading is written twice in Taxonomy.md',
@@ -318,12 +323,43 @@ export const V2_AREA_LABELS = {
   pageShared: 'v2 areas: no two areas share a ResearchAreas page',
 } as const;
 
+type V2AreaRule = keyof typeof V2_AREA_LABELS;
+
+/** The rules that read the area list alone. */
+export type AreaListRule = 'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce';
+
+/**
+ * What is wrong with a v2 area list itself, before anything is compared with it: one list of
+ * problems per rule, each naming what it found. Every check here that takes an area list fails on
+ * these, since each would otherwise pass or mislead on one:
+ *
+ *   - `listed`: an empty list, on which every comparison passes while checking nothing;
+ *   - `keysOnce`, `subKeysOnce`, `subKeyNotArea`: a key listed twice, or a sub-area key that is
+ *     also an area key, makes two entries one id, so a spec holding only one of them passes;
+ *   - `labelsOnce`, `subLabelsOnce`: definitions are found by label (`V2_DEFINITION_RULE.heading`),
+ *     so two areas of one label, or two sub-areas of one label under one area, share one
+ *     definition and each reads as defined.
+ */
+export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule, string[]> {
+  const keys = areas.map((a) => a.key);
+  const subKeys = areas.flatMap((a) => a.subAreas.map((s) => s.key));
+  return {
+    listed: areas.length === 0 ? ['no area was given, so every rule would pass while checking nothing'] : [],
+    keysOnce: repeatsIn(keys).map((k) => `area key ${k} is listed more than once`),
+    labelsOnce: repeatsIn(areas.map((a) => a.label)).map((l) => `area label "${l}" is listed more than once`),
+    subKeysOnce: repeatsIn(subKeys).map((k) => `sub-area key ${k} is listed more than once`),
+    subKeyNotArea: [...new Set(subKeys.filter((k) => keys.includes(k)))].map((k) => `${k} is both an area key and a sub-area key`),
+    subLabelsOnce: areas.flatMap((a) =>
+      repeatsIn(a.subAreas.map((s) => s.label)).map((l) => `sub-area label "${l}" is listed more than once under ${a.key}`)),
+  };
+}
+
 /**
  * Every v2 area and sub-area has its definition in Taxonomy.md, and every area its page, under
  * `repoRoot`. The v2 form of `checkTaxonomyAxes`'s area rule and of part 3 of
- * `checkAxisBijection` in check.ts. One result per rule in `V2_AREA_LABELS`:
+ * `checkAxisBijection` in check.ts. One result per rule in `V2_AREA_LABELS`, in that order:
  *
- *   - `listed`: `areas` is not empty, since every other rule passes on an empty list;
+ *   - the area list's own rules (`areaListProblems`);
  *   - `areaDefined`, `subAreaDefined`, `once`: by `V2_DEFINITION_RULE`. A missing Taxonomy.md
  *     fails the first two, naming the file, and the page rules still run;
  *   - `page`: `ResearchAreas/<page>.md` exists for every area;
@@ -331,42 +367,36 @@ export const V2_AREA_LABELS = {
  *     to one file.
  */
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
-  const L = V2_AREA_LABELS;
   const R = V2_DEFINITION_RULE;
-  const out: CheckResult[] = [
-    ok(L.listed, areas.length > 0, 'no area was given, so every rule below would pass while checking nothing'),
-  ];
+  const found: Record<V2AreaRule, string[]> = {
+    ...areaListProblems(areas), areaDefined: [], subAreaDefined: [], once: [], page: [], pageShared: [],
+  };
 
   const taxonomyPath = join(repoRoot, 'Taxonomy.md');
   if (!existsSync(taxonomyPath)) {
     const absent = `Taxonomy.md not found at ${repoRoot}`;
-    out.push(ok(L.areaDefined, false, absent), ok(L.subAreaDefined, false, absent), ok(L.once, true));
+    found.areaDefined.push(absent);
+    found.subAreaDefined.push(absent);
   } else {
     const defs = readV2Definitions(readFileSync(taxonomyPath, 'utf-8'));
     const areaHeading = (a: V2Area): string => `"${hashes(R.areaDepth)} ${R.heading(a)}"`;
-    const noArea = areas
+    found.areaDefined = areas
       .filter((a) => !defs.areas.get(R.heading(a))?.prose)
-      .map((a) => `${a.key} (${areaHeading(a)} with prose of its own)`);
-    out.push(ok(L.areaDefined, noArea.length === 0,
-      `areas with no definition under "## ${R.section}": ${named(noArea)}`));
-
-    const noSub = areas.flatMap((a) => a.subAreas
+      .map((a) => `${a.key} has no ${areaHeading(a)} with prose of its own under "## ${R.section}"`);
+    found.subAreaDefined = areas.flatMap((a) => a.subAreas
       .filter((s) => !defs.areas.get(R.heading(a))?.subAreas.get(R.heading(s)))
-      .map((s) => `${s.key} ("${hashes(R.subAreaDepth)} ${R.heading(s)}" with prose, under ${areaHeading(a)})`));
-    out.push(ok(L.subAreaDefined, noSub.length === 0, `sub-areas with no definition: ${named(noSub)}`));
-
-    out.push(ok(L.once, defs.repeated.length === 0, `headings written more than once: ${named(defs.repeated)}`));
+      .map((s) => `${s.key} has no "${hashes(R.subAreaDepth)} ${R.heading(s)}" with prose under ${areaHeading(a)}`));
+    found.once = defs.repeated.map((h) => `${h} is written more than once`);
   }
 
-  const noPage = areas
+  found.page = areas
     .filter((a) => !existsSync(join(repoRoot, 'ResearchAreas', `${a.page}.md`)))
     .map((a) => `${a.key} needs ResearchAreas/${a.page}.md`);
-  out.push(ok(L.page, noPage.length === 0, `areas whose page is not on disk: ${named(noPage)}`));
+  found.pageShared = repeatsIn(areas.map((a) => a.page))
+    .map((p) => `${p} is claimed by ${areas.filter((a) => a.page === p).map((a) => a.key).join(', ')}`);
 
-  const shared = repeatsIn(areas.map((a) => a.page))
-    .map((p) => `${p} (${areas.filter((a) => a.page === p).map((a) => a.key).join(', ')})`);
-  out.push(ok(L.pageShared, shared.length === 0, `pages claimed by more than one area: ${named(shared)}`));
-  return out;
+  return (Object.keys(V2_AREA_LABELS) as V2AreaRule[]).map((rule) =>
+    ok(V2_AREA_LABELS[rule], found[rule].length === 0, named(found[rule])));
 }
 
 // ---------------------------------------------------------------------------
@@ -412,8 +442,16 @@ export function checkRetiredSubjectIds(ids: { v1: SubjectIdsByFamily; carried: S
 // ---------------------------------------------------------------------------
 //
 // Each returns one result, labelled with `what` (the spec's own name for what it read), so a
-// spec swapped onto it reads `expect(r.ok, r.detail).toBe(true)`. The inventory in this file's
-// header says which spec each replaces.
+// spec swapped onto it reads `expect(r.ok, r.detail).toBe(true)`. Each fails first on the area
+// list's own problems (`areaListProblems`), so none passes on an empty or repeating list. The
+// inventory in this file's header says which spec each replaces.
+
+/** One spec-replacing result: it passes only when the area list and the spec's own reading are sound. */
+function specResult(label: string, areas: readonly V2Area[], problems: readonly string[]): CheckResult[] {
+  const list = Object.values(areaListProblems(areas)).flat().map((p) => `the v2 area list: ${p}`);
+  const all = [...list, ...problems];
+  return [ok(label, all.length === 0, all.join('; '))];
+}
 
 /**
  * `found` holds exactly the v2 area keys, each once (sub-area keys are not area keys); with
@@ -431,8 +469,7 @@ export function checkAreaKeys(found: readonly string[], areas: readonly V2Area[]
   if (opts.ordered && problems.length === 0 && found.join('\n') !== want.join('\n')) {
     problems.push(`in the order ${found.join(', ')}, where the v2 list is ${want.join(', ')}`);
   }
-  return [ok(`${opts.what}: holds exactly the v2 area keys${opts.ordered ? ', in the v2 order' : ''}`,
-    problems.length === 0, problems.join('; '))];
+  return specResult(`${opts.what}: holds exactly the v2 area keys${opts.ordered ? ', in the v2 order' : ''}`, areas, problems);
 }
 
 /** `found` is the v2 area list in key, label and order. Replaces v1's 8 key and label pairs. */
@@ -441,9 +478,10 @@ export function checkAreaRegistry(found: ReadonlyArray<{ key: string; label: str
   const got = sig(found);
   const want = sig(areas);
   const at = Array.from({ length: Math.max(got.length, want.length) }, (_, i) => i).find((i) => got[i] !== want[i]);
-  return [ok(`${what}: holds the v2 areas in key, label and order`, at === undefined,
-    at === undefined ? '' : `entry ${at + 1} is ${got[at] ?? 'missing'}, where the v2 list has ${want[at] ?? 'nothing'}; ` +
-      `${what}: [${got.join(' | ')}]; v2: [${want.join(' | ')}]`)];
+  return specResult(`${what}: holds the v2 areas in key, label and order`, areas, at === undefined ? [] : [
+    `entry ${at + 1} is ${got[at] ?? 'missing'}, where the v2 list has ${want[at] ?? 'nothing'}; ` +
+      `${what}: [${got.join(' | ')}]; v2: [${want.join(' | ')}]`,
+  ]);
 }
 
 /** `lookup` resolves every v2 area's label to that area's key. Replaces v1's label-to-key probes. */
@@ -452,7 +490,7 @@ export function checkLabelLookup(lookup: (label: string) => string | null, areas
     .map((a) => ({ a, got: lookup(a.label) }))
     .filter(({ a, got }) => got !== a.key)
     .map(({ a, got }) => `"${a.label}" resolves to ${got ?? 'nothing'}, not ${a.key}`);
-  return [ok(`${what}: resolves every v2 area label to its own key`, wrong.length === 0, named(wrong))];
+  return specResult(`${what}: resolves every v2 area label to its own key`, areas, wrong.length ? [named(wrong)] : []);
 }
 
 /**
@@ -465,9 +503,9 @@ export function checkPinnedAreas(pinned: readonly string[], areas: readonly V2Ar
     ? areas.map((a) => a.page)
     : areas.flatMap((a) => [a, ...a.subAreas]).map((x) => (by === 'key' ? x.key : x.label)));
   const stale = pinned.filter((p) => !held.has(p));
-  return [ok(`${what}: every ${by} it pins names a v2 area${by === 'page' ? '' : ' or sub-area'}`,
-    pinned.length > 0 && stale.length === 0,
-    pinned.length === 0 ? 'nothing is pinned, so this would pass while checking nothing' : `pinned, and not in the v2 list: ${named(stale)}`)];
+  return specResult(`${what}: every ${by} it pins names a v2 area${by === 'page' ? '' : ' or sub-area'}`, areas,
+    pinned.length === 0 ? ['nothing is pinned, so this would pass while checking nothing']
+      : stale.length ? [`pinned, and not in the v2 list: ${named(stale)}`] : []);
 }
 
 /**
@@ -482,7 +520,7 @@ export function checkAreaPageSet(pages: readonly string[], areas: readonly V2Are
   if (orphan.length) problems.push(`pages no v2 area has: ${named(orphan)}`);
   const absent = areas.filter((a) => !got.has(a.page)).map((a) => `${a.page} (${a.key})`);
   if (absent.length) problems.push(`v2 areas whose page is not among them: ${named(absent)}`);
-  return [ok(`${what}: the ResearchAreas pages are exactly the v2 areas' pages`, problems.length === 0, problems.join('; '))];
+  return specResult(`${what}: the ResearchAreas pages are exactly the v2 areas' pages`, areas, problems);
 }
 
 /**
@@ -491,8 +529,7 @@ export function checkAreaPageSet(pages: readonly string[], areas: readonly V2Are
  */
 export function checkStatedAreaTotal(stated: readonly number[], areas: readonly V2Area[], what: string): CheckResult[] {
   const off = stated.filter((n) => n !== areas.length).map(String);
-  return [ok(`${what}: every total it states is the v2 area count`, stated.length > 0 && off.length === 0,
-    stated.length === 0
-      ? `${what} states no total, so this would pass while checking nothing`
-      : `states ${named(off)}, where v2 has ${areas.length} area(s)`)];
+  return specResult(`${what}: every total it states is the v2 area count`, areas,
+    stated.length === 0 ? [`${what} states no total, so this would pass while checking nothing`]
+      : off.length ? [`states ${named(off)}, where v2 has ${areas.length} area(s)`] : []);
 }

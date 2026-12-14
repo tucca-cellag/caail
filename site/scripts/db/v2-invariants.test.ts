@@ -165,6 +165,8 @@ const AREA_A_PROSE = 'Area A covers the first fixture subject.\n\n';
 const SUB_ONE = '#### Sub One\n\nSub One covers part of Area A.\n\n';
 const AREA_B = '### Area B\n\nArea B covers the second fixture subject.\n\n';
 const METHODS = '## AI/ML methods (rows)\n\n### Method M\n\nMethod M is a fixture method.\n';
+const AREA_C = '### Area C\n\nArea C covers a third fixture subject.\n\n';
+const SUB_TWO = '#### Sub Two\n\nSub Two covers part of the area above it.\n\n';
 
 const TAXONOMY =
   '# Taxonomy fixture\n\n' +
@@ -236,6 +238,55 @@ describe('checkV2AreaDefinitions', () => {
     const twice = swap(TAXONOMY, AREA_B, `${AREA_B}${AREA_B}`);
     const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: twice })), V2_AREA_LABELS.once);
     expect(r.detail).toContain('### Area B');
+  });
+
+  it('fails naming an area key listed twice', () => {
+    const areas = [...AREAS, { key: 'area-a', label: 'Area C', page: 'AreaC', subAreas: [] }];
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, `${AREA_B}${AREA_C}`), pages: ['AreaA', 'AreaB', 'AreaC'] });
+    const r = onlyFailure(checkV2AreaDefinitions(areas, root), V2_AREA_LABELS.keysOnce);
+    expect(r.detail).toContain('area key area-a');
+  });
+
+  it('fails naming an area label listed twice', () => {
+    const areas = [...AREAS, { key: 'area-c', label: 'Area B', page: 'AreaC', subAreas: [] }];
+    const r = onlyFailure(checkV2AreaDefinitions(areas, tree({ pages: ['AreaA', 'AreaB', 'AreaC'] })), V2_AREA_LABELS.labelsOnce);
+    expect(r.detail).toContain('"Area B"');
+  });
+
+  it('fails naming a sub-area key listed twice, across two areas', () => {
+    const areas = AREAS.map((a) => (a.key === 'area-b' ? { ...a, subAreas: [{ key: 'area-a/sub-1', label: 'Sub Two' }] } : a));
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, `${AREA_B}${SUB_TWO}`) });
+    const r = onlyFailure(checkV2AreaDefinitions(areas, root), V2_AREA_LABELS.subKeysOnce);
+    expect(r.detail).toContain('sub-area key area-a/sub-1');
+  });
+
+  it('fails naming a sub-area key that is also an area key', () => {
+    const areas = AREAS.map((a) => (a.key === 'area-b' ? { ...a, subAreas: [{ key: 'area-a', label: 'Sub Two' }] } : a));
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, `${AREA_B}${SUB_TWO}`) });
+    const r = onlyFailure(checkV2AreaDefinitions(areas, root), V2_AREA_LABELS.subKeyNotArea);
+    expect(r.detail).toContain('area-a is both an area key and a sub-area key');
+  });
+
+  it('fails naming a sub-area label listed twice under one area', () => {
+    const areas = AREAS.map((a) => (a.key === 'area-a'
+      ? { ...a, subAreas: [...a.subAreas, { key: 'area-a/sub-2', label: 'Sub One' }] } : a));
+    const r = onlyFailure(checkV2AreaDefinitions(areas, tree()), V2_AREA_LABELS.subLabelsOnce);
+    expect(r.detail).toContain('"Sub One"');
+  });
+
+  it('fails two areas of one key and one label, each with the same sub-area, on every repeat', () => {
+    // Two entries that are one id: before these rules each found the one definition and its own
+    // page, so every rule passed.
+    const twins: V2Area[] = [
+      { key: 'a', label: 'Same', page: 'P1', subAreas: [{ key: 'a/s', label: 'Sub S' }] },
+      { key: 'a', label: 'Same', page: 'P2', subAreas: [{ key: 'a/s', label: 'Sub S' }] },
+    ];
+    const taxonomy = '## Research areas (columns)\n\n### Same\n\nSame covers a subject.\n\n#### Sub S\n\nSub S covers part of it.\n';
+    const rs = checkV2AreaDefinitions(twins, tree({ taxonomy, pages: ['P1', 'P2'] }));
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.keysOnce, V2_AREA_LABELS.labelsOnce, V2_AREA_LABELS.subKeysOnce]);
+    const r = single(checkAreaKeys(['a'], twins, { what: 'fixture keys' }));
+    expect(r.ok, 'checkAreaKeys passed against a list holding one key twice').toBe(false);
+    expect(r.detail).toContain('area key a is listed more than once');
   });
 
   it('fails when the area list is empty, rather than passing on nothing', () => {
@@ -457,5 +508,20 @@ describe('checkStatedAreaTotal', () => {
     const r = single(checkStatedAreaTotal([], AREAS, 'fixture page'));
     expect(r.ok).toBe(false);
     expect(r.detail).toMatch(/states no total/);
+  });
+});
+
+describe('every spec-replacing check, given an empty v2 area list', () => {
+  it.each([
+    ['checkAreaKeys', () => checkAreaKeys([], [], { what: 'fixture keys' })],
+    ['checkAreaRegistry', () => checkAreaRegistry([], [], 'fixture registry')],
+    ['checkLabelLookup', () => checkLabelLookup(() => null, [], 'fixture lookup')],
+    ['checkPinnedAreas', () => checkPinnedAreas(['area-a'], [], 'key', 'fixture spec')],
+    ['checkAreaPageSet', () => checkAreaPageSet([], [], 'fixture pages')],
+    ['checkStatedAreaTotal', () => checkStatedAreaTotal([0], [], 'fixture page')],
+  ] as const)('%s fails, naming the empty list', (name, run) => {
+    const r = single(run());
+    expect(r.ok, `${name} passed on an empty v2 area list`).toBe(false);
+    expect(r.detail).toMatch(/the v2 area list: no area was given/);
   });
 });
