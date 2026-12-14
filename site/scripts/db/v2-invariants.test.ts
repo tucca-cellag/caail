@@ -61,10 +61,13 @@ function tempDir(prefix: string): string {
   return dir;
 }
 
-// Remove only what tempDir made, so a run leaves nothing behind and touches nothing else.
-afterEach(() => {
+/** Remove every directory tempDir has made and not yet removed, and nothing else. */
+function removeMadeDirs(): void {
   for (const dir of madeDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
+}
+
+// After each test, so a run leaves nothing behind and touches nothing it did not make.
+afterEach(removeMadeDirs);
 
 /** The labels of the rules that failed, in order. */
 const failedLabels = (rs: CheckResult[]): string[] => rs.filter((r) => !r.ok).map((r) => r.label);
@@ -98,16 +101,11 @@ const AREAS: readonly V2Area[] = [
 ];
 
 describe('the temporary directories the tests make', () => {
-  let made: string[] = [];
-
-  it('are made under the system temp dir, as a fixture tree is', () => {
-    made = [tree(), tempDir('caail-v2-cleanup-')];
-    expect(made.filter((d) => existsSync(d))).toEqual(made);
-  });
-
-  it('are gone once the test that made them ends', () => {
-    expect(made).toHaveLength(2);
-    expect(made.filter((d) => existsSync(d)), 'directories a test left behind').toEqual([]);
+  it('are made under the system temp dir, and removed by the cleanup each test ends with', () => {
+    const made = [tree(), tempDir('caail-v2-cleanup-')];
+    expect(made.filter((d) => existsSync(d)), 'directories tempDir did not make').toEqual(made);
+    removeMadeDirs();
+    expect(made.filter((d) => existsSync(d)), 'directories the cleanup left behind').toEqual([]);
   });
 });
 
