@@ -82,34 +82,34 @@
  *   - scripts/parser/areas.test.ts, `trims surrounding whitespace before matching` and `returns
  *     null for wrong case (no case-folding)`: the trim rule and the no-case-folding rule, each
  *     probed with a v1 label -> kept: each keeps its trim or case assertion, and only its probe
- *     label moves from a v1 label to a v2 one, which checkPinnedAreas by label holds to the list.
+ *     label moves from a v1 label to a v2 one, which checkPinnedAreas by area label holds to the list.
  *   - scripts/parser/areas.test.ts, `returns null for completely unknown labels` and `never throws
  *     on unknown input`: unknown labels resolve to null without a throw, probed with no v1 label
  *     -> kept as written.
  *   - scripts/parser/papers.test.ts, `has 8 areas with the exact keys in column order`: the real
  *     Papers.md has v1's 8 keys in column order -> checkAreaKeys with `ordered`.
  *   - scripts/parser/papers.test.ts, `spot-checks the Deep Learning × cell cell`: pins the area
- *     `cell` -> checkPinnedAreas by key.
+ *     `cell` -> checkPinnedAreas by area key.
  *   - scripts/parser/topics.test.ts, `builds 8 themes with counts and child tags`: 8 themes; pins
  *     `metabolism-modeling` and its area `metabolic` -> checkAreaKeys over the v2 subject model,
- *     and checkPinnedAreas by key for any area it goes on pinning.
+ *     and checkPinnedAreas by area key for any area it goes on pinning.
  *   - scripts/parser/generate-data.test.ts, `writes topics.json with 8 themes (reaching here ==
  *     topic-join guard passed)`: topics.json has 8 themes -> checkAreaKeys.
  *   - scripts/db/seed.test.ts, `seeds exactly 8 themes and every fine tag has a valid theme
  *     (disjoint slugs)`: the seed makes v1's 8 theme slugs -> checkAreaKeys over the seeded v2
  *     area table.
  *   - scripts/db/seed.test.ts, `a theme links to its matrix area and tags papers in that area`:
- *     pins `media-growth-factors` -> checkPinnedAreas by key.
+ *     pins `media-growth-factors` -> checkPinnedAreas by area key.
  *   - scripts/db/mutate.test.ts, `refuses to remove a topic theme with child fine-tags, leaving
  *     no partial state (C3-4)`: pins `ai-methods-tooling` as a theme with fine tags ->
- *     checkPinnedAreas by key, for the v2 area with sub-areas it pins instead.
+ *     checkPinnedAreas by area key, for the v2 area with sub-areas it pins instead.
  *   - scripts/parser/counts.test.ts, `computeCounts returns the verified ground-truth counts`:
  *     `researchAreas: 8`, the ResearchAreas/ page count -> checkAreaPageSet.
  *   - scripts/parser/homepage-data.test.ts, `area "%s" has at least one populated matrix cell`
  *     and `scaffolding still has an empty cell to contrast against`: pins `scaffolding`,
- *     `bioprocess` and `media` -> checkPinnedAreas by key.
+ *     `bioprocess` and `media` -> checkPinnedAreas by area key.
  *   - scripts/parser/taxonomy.test.ts, `resolves Bioprocess & Scale-Up to the column scope, and
- *     no theme claims that label`: pins that column's definition -> checkPinnedAreas by label;
+ *     no theme claims that label`: pins that column's definition -> checkPinnedAreas by area label;
  *     the definition itself is checkV2AreaDefinitions.
  *   - scripts/parser/taxonomy.test.ts, `shares no label between the research-area and
  *     subject-theme axes`: no label on both axes -> none: v2 has one axis (checkOneSubjectAxis)
@@ -122,7 +122,7 @@
  *     -> the anchor moves with GLOSSARY.md; checkStatedAreaTotal if the v2 sentence states a count.
  *   - src/content/caail-pages.test.ts, `returns title + sidebar metadata by id`: the route
  *     `research-areas/bioprocess` is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by route
- *     and by label.
+ *     and by area label.
  *   - src/content/caail-pages.test.ts, `all() returns {id,...meta} objects`: the page total 60
  *     counts v1's 8 area pages -> checkAreaPageSet with form 'route' over the registry's area
  *     ids; the total stays a hand-updated literal.
@@ -142,17 +142,17 @@
  *   - e2e/topics.spec.ts, `topic hub index lists the 8 themes`: 8 theme cards -> checkAreaKeys
  *     over the keys the hub's cards link to.
  *   - e2e/topics.spec.ts, `a theme view shows grouped items and sub-tag nav`: pins
- *     `?t=metabolism-modeling` -> checkPinnedAreas by key.
+ *     `?t=metabolism-modeling` -> checkPinnedAreas by area key.
  *   - e2e/topics.spec.ts, `a theme view with a named lead has no axe violations` and `the lead
  *     credit reads as separate words, not one run-together string`: pin `?t=ai-methods-tooling`,
- *     a theme with a lead -> checkPinnedAreas by key.
+ *     a theme with a lead -> checkPinnedAreas by area key.
  *   - e2e/explorer.spec.ts, `explorer cell click opens the reference side panel`: pins `cell` and
- *     'Cellular Engineering' -> checkPinnedAreas by key and by label.
+ *     'Cellular Engineering' -> checkPinnedAreas by area key and by area label.
  *   - e2e/explorer.spec.ts, `explorer ranks method rows by frequency when an area is selected`:
- *     pins 'Media Optimization' -> checkPinnedAreas by label.
+ *     pins 'Media Optimization' -> checkPinnedAreas by area label.
  *   - e2e/explorer.spec.ts, `research area prose page renders with its mapped title`: the route
  *     ./research-areas/bioprocess/ is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by route
- *     and by label.
+ *     and by area label.
  *   - e2e/explorer.spec.ts, `pagefind indexes prose content`: searching "bioprocess" finds
  *     /research-areas/bioprocess -> checkPinnedAreas by route.
  *   - e2e/privacy.spec.ts, `a search records its term and result count, once per term`: the same
@@ -160,7 +160,7 @@
  *   - e2e/chat-widget-stacking.spec.ts, `the chat button is reachable, not just visible, on
  *     ${route}`: one route is ./research-areas/bioprocess/ -> checkPinnedAreas by route.
  *   - e2e/report.spec.ts, `an Explorer reference links with its paper: id, from the cell panel`:
- *     pins the cell 'Deep Learning × Cellular Engineering' -> checkPinnedAreas by label.
+ *     pins the cell 'Deep Learning × Cellular Engineering' -> checkPinnedAreas by area label.
  *
  * Specs that read the theme axis without counting or naming a theme. They retire or change with
  * the axis, and have no v2 count or name to swap in:
@@ -819,21 +819,25 @@ export function routeId(route: string): string {
 }
 
 /**
- * Every value a spec pins names a v2 area: by key or by label, an area or a sub-area; by page (the
- * file name in ResearchAreas/) or by route (the site route it is served at, `areaRoute`, read as
- * `routeId` reads it), an area. Replaces a spec's hardcoded v1 key, slug, label, page or route, so
- * a stale pin fails here by name rather than as a timeout on a page with no such element. Nothing
- * pinned fails.
+ * Every value a spec pins names a v2 area. By 'key' or 'label', an area or a sub-area will do; by
+ * 'area key' or 'area label', only an area, which is what a spec pinning a matrix column, an area
+ * page or an area's hub view needs, since a v1 key or label that v2 keeps as a sub-area is no
+ * longer either; by 'page' (the file name in ResearchAreas/) or 'route' (the site route it is
+ * served at, `areaRoute`, read as `routeId` reads it), an area. Replaces a spec's hardcoded v1
+ * key, slug, label, page or route, so a stale pin fails here by name rather than as a timeout on
+ * a page with no such element. Nothing pinned fails.
  */
 export function checkPinnedAreas(
-  pinned: readonly string[], areas: readonly V2Area[], by: 'key' | 'label' | 'page' | 'route', what: string,
+  pinned: readonly string[], areas: readonly V2Area[],
+  by: 'key' | 'label' | 'area key' | 'area label' | 'page' | 'route', what: string,
 ): CheckResult[] {
+  const entries = by === 'key' || by === 'label' ? areas.flatMap((a) => [a, ...a.subAreas]) : areas;
   const held = new Set(by === 'page' ? areas.map((a) => a.page)
     : by === 'route' ? areas.map(areaRoute)
-      : areas.flatMap((a) => [a, ...a.subAreas]).map((x) => (by === 'key' ? x.key : x.label)));
+      : entries.map((x) => (by === 'key' || by === 'area key' ? x.key : x.label)));
   const stale = pinned.filter((p) => !held.has(by === 'route' ? routeId(p) : p));
-  const areaOnly = by === 'page' || by === 'route';
-  return specResult(`${what}: every ${by} it pins names a v2 area${areaOnly ? '' : ' or sub-area'}`, areas,
+  const orSub = by === 'key' || by === 'label';
+  return specResult(`${what}: every ${by} it pins names a v2 area${orSub ? ' or sub-area' : ''}`, areas,
     pinned.length === 0 ? ['nothing is pinned, so this would pass while checking nothing']
       : stale.length ? [`pinned, and not in the v2 list: ${named(stale)}`] : []);
 }

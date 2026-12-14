@@ -785,6 +785,18 @@ describe('checkPinnedAreas', () => {
     expect(r.detail).toBe('pinned, and not in the v2 list: ./research-areas/oldarea/');
   });
 
+  it.each([
+    ['area key', 'area-a', 'area-a/sub-1'],
+    ['area label', 'Area A', 'Sub One'],
+  ] as const)('by %s, takes an area and fails naming a sub-area', (by, area, sub) => {
+    // A spec pinning a matrix column or an area page needs an area; a v1 name v2 keeps as a
+    // sub-area is neither, so it must fail here rather than pass as it does by key or label.
+    expect(single(checkPinnedAreas([area], AREAS, by, 'fixture spec')).ok).toBe(true);
+    const r = single(checkPinnedAreas([area, sub], AREAS, by, 'fixture spec'));
+    expect(r.ok, `a sub-area passed as an ${by}`).toBe(false);
+    expect(r.detail).toBe(`pinned, and not in the v2 list: ${sub}`);
+  });
+
   it('does not take a sub-area for a page', () => {
     const r = single(checkPinnedAreas(['Sub One'], AREAS, 'page', 'fixture spec'));
     expect(r.ok).toBe(false);
