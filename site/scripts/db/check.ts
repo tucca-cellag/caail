@@ -1568,7 +1568,8 @@ export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
  * id is not live the rule says so once, naming the map's problem, rather than naming every such id
  * as unrecorded: each may be in the map already. With every id live the map is not needed and the
  * rule passes; `checkIdMap` reports the map in its own right. Otherwise it names the first 10
- * unresolved ids, as `checkIdMap` names its problems, and counts the rest.
+ * unresolved ids, as `checkIdMap` names its problems, and counts the rest; it names and counts
+ * the copy's shape problems the same way.
  */
 export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
   const read = readFrozenV1ItemIds(frozenV1DirOf(repoRoot));
@@ -1579,7 +1580,11 @@ export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckRes
   const unresolved = unresolvedV1Ids(read, liveIds, listed);
   const parts: string[] = [];
   if (read.problems.length) {
-    parts.push(`${read.problems.length} problem(s) reading it by v1's shape, so its ids cannot all be read: ${read.problems.join('; ')}`);
+    const rest = read.problems.length - 10;
+    parts.push(
+      `${read.problems.length} problem(s) reading it by v1's shape, so its ids cannot all be read: ` +
+        `${read.problems.slice(0, 10).join('; ')}${rest > 0 ? `, and ${rest} more` : ''}`,
+    );
   }
   if (unresolved.length && map.fileProblem !== null) {
     parts.push(

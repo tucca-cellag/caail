@@ -430,6 +430,17 @@ describe('a frozen copy of a shape the reader does not know fails the rule, nami
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('matrix.json: a directory, where the v1 reader reads a file');
   });
+
+  it('names the first 10 problems and counts the rest, as it does unresolved ids', () => {
+    const extra = Array.from({ length: 25 }, (_, i) => `extra-${String(i).padStart(2, '0')}.json`);
+    const root = rootWith({ ...TODAY, ...Object.fromEntries(extra.map((n) => [n, '{}'])) });
+    expect(readFrozenV1ItemIds(frozenV1DirOf(root)).problems).toHaveLength(25);
+    const r = result(dbWith(LIVE), root);
+    expect(r.ok).toBe(false);
+    expect(extra.filter((n) => r.detail.includes(`/${n}:`)), 'the problems named').toEqual(extra.slice(0, 10));
+    expect(r.detail).toMatch(/^25 problem\(s\) reading it/);
+    expect(r.detail).toMatch(/, and 15 more$/);
+  });
 });
 
 describe('a frozen copy that is there but cannot be read fails the rule, naming where, and throws nothing', () => {
