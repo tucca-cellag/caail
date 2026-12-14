@@ -529,7 +529,7 @@ export const V2_AREA_LABELS = {
 type V2AreaRule = keyof typeof V2_AREA_LABELS;
 
 /** The rules that read the area list alone. */
-export type AreaListRule = 'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce';
+export type AreaListRule = 'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'pageShared';
 
 /**
  * What is wrong with a v2 area list itself, before anything is compared with it: one list of
@@ -541,7 +541,10 @@ export type AreaListRule = 'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' 
  *     also an area key, makes two entries one id, so a spec holding only one of them passes;
  *   - `labelsOnce`, `subLabelsOnce`: definitions are found by label (`V2_DEFINITION_RULE.heading`),
  *     so two areas of one label, or two sub-areas of one label under one area, share one
- *     definition and each reads as defined.
+ *     definition and each reads as defined;
+ *   - `pageShared`: two areas whose pages reach one site route (`areaRoute`), which a page check
+ *     passes while both deep-link to one page. Pages are compared by route, not by name, since
+ *     the route lowercases the name: `AreaA` and `areaa` are one page.
  */
 export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule, string[]> {
   const keys = areas.map((a) => a.key);
@@ -554,6 +557,8 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
     subKeyNotArea: [...new Set(subKeys.filter((k) => keys.includes(k)))].map((k) => `${k} is both an area key and a sub-area key`),
     subLabelsOnce: areas.flatMap((a) =>
       repeatsIn(a.subAreas.map((s) => s.label)).map((l) => `sub-area label "${l}" is listed more than once under ${a.key}`)),
+    pageShared: repeatsIn(areas.map(areaRoute)).map((route) =>
+      `${areas.filter((a) => areaRoute(a) === route).map((a) => `${a.key} (page ${a.page})`).join(', ')} share the route ${route}`),
   };
 }
 
@@ -592,13 +597,12 @@ function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | {
  *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
  *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
  *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md;
- *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
- *     to one file.
+ *   - `pageShared`: no two areas reach one page, compared by route (one of `areaListProblems`).
  */
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
   const R = V2_DEFINITION_RULE;
   const found: Record<V2AreaRule, string[]> = {
-    ...areaListProblems(areas), areaDefined: [], subAreaDefined: [], once: [], claimed: [], page: [], pageShared: [],
+    ...areaListProblems(areas), areaDefined: [], subAreaDefined: [], once: [], claimed: [], page: [],
   };
 
   const taxonomyPath = join(repoRoot, 'Taxonomy.md');
@@ -642,8 +646,6 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
   } else {
     found.page.push(...bare.filter((a) => !files.names.has(`${a.page}.md`)).map((a) => `${a.key} needs ResearchAreas/${a.page}.md`));
   }
-  found.pageShared = repeatsIn(areas.map((a) => a.page))
-    .map((p) => `${p} is claimed by ${areas.filter((a) => a.page === p).map((a) => a.key).join(', ')}`);
 
   return (Object.keys(V2_AREA_LABELS) as V2AreaRule[]).map((rule) =>
     ok(V2_AREA_LABELS[rule], found[rule].length === 0, named(found[rule])));
@@ -843,7 +845,8 @@ export function checkPinnedAreas(
 }
 
 /**
- * `pages` are exactly the v2 areas' pages: none without an area, and no area without its page.
+ * `pages` are exactly the v2 areas' pages, each once: none without an area, no area without its
+ * page, and none listed twice, which a comparison of sets would miss.
  * With `form` 'page' (the default) each is a file name in ResearchAreas/ without `.md`, as a count
  * of that directory reads them; with 'route', each is a site route, read as `routeId` reads it and
  * compared with `areaRoute`, as the site's page registry holds them. Replaces the ResearchAreas/
@@ -854,8 +857,11 @@ export function checkAreaPageSet(
 ): CheckResult[] {
   const pageOf = (a: V2Area): string => (form === 'route' ? areaRoute(a) : a.page);
   const want = new Set(areas.map(pageOf));
-  const got = new Set(form === 'route' ? pages.map(routeId) : pages);
+  const read = form === 'route' ? pages.map(routeId) : [...pages];
+  const got = new Set(read);
   const problems: string[] = [];
+  const twice = repeatsIn(read);
+  if (twice.length) problems.push(`${form}s listed more than once: ${named(twice)}`);
   const orphan = [...got].filter((p) => !want.has(p)).sort();
   if (orphan.length) problems.push(`${form}s no v2 area has: ${named(orphan)}`);
   const absent = areas.filter((a) => !got.has(pageOf(a))).map((a) => `${pageOf(a)} (${a.key})`);

@@ -30,6 +30,7 @@ import {
   ONE_SUBJECT_AXIS_LABELS,
   retiredSubjectIdsLabel,
   RETIRED_SUBJECT_TABLES,
+  areaListProblems,
   routeId,
   V1_DEFINITION_SECTIONS,
   V1_DEFINITIONS_RETIRED_LABEL,
@@ -437,6 +438,11 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toMatch(/^cannot list ResearchAreas\/ under .*ENOENT/);
   });
 
+  it('takes two pages differing only in case for one page, as their route is one', () => {
+    const cased = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: 'areaa' } : a));
+    expect(areaListProblems(cased).pageShared).toEqual(['area-a (page AreaA), area-b (page areaa) share the route research-areas/areaa']);
+  });
+
   it('fails naming a page two areas share', () => {
     const shared = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: 'AreaA' } : a));
     const r = onlyFailure(checkV2AreaDefinitions(shared, tree()), V2_AREA_LABELS.pageShared);
@@ -821,6 +827,19 @@ describe('checkAreaPageSet', () => {
     const r = single(checkAreaPageSet(['research-areas/areaa', 'research-areas/areab', 'research-areas/oldarea'], AREAS, 'fixture routes', 'route'));
     expect(r.ok).toBe(false);
     expect(r.detail).toBe('routes no v2 area has: research-areas/oldarea');
+  });
+
+  it('fails naming a page listed more than once, which a comparison of sets would miss', () => {
+    const r = single(checkAreaPageSet(['AreaA', 'AreaA', 'AreaB'], AREAS, 'fixture pages'));
+    expect(r.ok, 'a repeated page passed').toBe(false);
+    expect(r.detail).toBe('pages listed more than once: AreaA');
+  });
+
+  it('fails two areas sharing one page, though the page is listed once', () => {
+    const sharing = AREAS.map((a) => ({ ...a, page: 'P' }));
+    const r = single(checkAreaPageSet(['P'], sharing, 'fixture pages'));
+    expect(r.ok, 'two areas on one page passed').toBe(false);
+    expect(r.detail).toContain('the v2 area list: area-a (page P), area-b (page P) share the route research-areas/p');
   });
 
   it('fails naming a page no v2 area has', () => {
