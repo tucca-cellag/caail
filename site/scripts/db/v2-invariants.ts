@@ -39,102 +39,168 @@
  *
  * ## The specs that hold v1's subject counts and names
  *
- * Each spec below either asserts a count of v1's areas or themes (a literal 8, or v1's own list)
- * or names a v1 area or theme (key, slug, label, page or route), against the real corpus or the
- * built site. They are left as they are while v1's data is live. Paths are under site/; line
- * numbers are as of this file's commit. Each entry gives what it asserts, then the function that
- * makes its v2 assertion.
+ * Snapshot taken 2026-12-14, of this checkout's specs; every count below (v1's 8 areas and 8
+ * themes, a page total of 60) is as of that date. Each entry names a spec file under site/ and
+ * the title of a test in it (an `it`, `test` or `describe` string as the runner shows it, so `%s`
+ * and `${...}` stay), then what it asserts against the real corpus or the built site, then the
+ * function that makes its v2 assertion. The specs are left as they are while v1's data is live. A
+ * test in v2-invariants.test.ts holds every title here to its file. The candidates were found
+ * with this, run from the repo root, and sorted by hand; rerun it to re-derive them:
+ *
+ *   grep -rnE --include='*.test.ts' --include='*.spec.ts' \
+ *     -e "THEME_SLUGS|FINE_TAGS|\bAREAS\b|areaKeyForLabel|researchAreas|research areas|'themes'" \
+ *     -e "toHaveLength\(8\)|toHaveCount\(8\)|toBe\(8\)|\b8 (areas|themes)|subject themes|eight top-level" \
+ *     -e "topics\.themes|perTheme|research-areas/|\?t=|topic:" \
+ *     -e "'(media|cell|bioprocess|scaffolding|sensory|metabolic|foodsafety|tooling)'" \
+ *     -e "Media Optimization|Cellular Engineering|Bioprocess & Scale-Up|Sensory Prediction" \
+ *     -e "Metabolic Modeling|Food Safety Prediction|AI Tooling|AI Evaluation" \
+ *     -e "media-growth-factors|cell-lines-engineering|bioprocess-scale-up|scaffolding-biomaterials" \
+ *     -e "sensory-flavor|metabolism-modeling|food-safety|ai-methods-tooling" \
+ *     site/scripts site/src site/e2e
  *
  * Unit specs:
- *   - scripts/parser/areas.test.ts:11-13, AREAS has exactly 8 entries -> checkAreaKeys.
- *   - scripts/parser/areas.test.ts:15-26, AREAS equals v1's 8 key and label pairs in column
- *     order -> checkAreaRegistry.
- *   - scripts/parser/areas.test.ts:28-31, AREAS keys equal v1's 8 keys in order (the CSS token
- *     names) -> checkAreaKeys with `ordered`.
- *   - scripts/parser/areas.test.ts:35-42, areaKeyForLabel resolves six of v1's labels to their
- *     keys -> checkLabelLookup.
- *   - scripts/parser/areas.test.ts:52-59, the trim and case rules, probed with v1 labels
- *     ('Media Optimization', 'Bioprocess & Scale-Up') -> checkPinnedAreas by label.
- *   - scripts/parser/papers.test.ts:379-391, the real Papers.md has 8 areas with v1's keys in
- *     column order -> checkAreaKeys with `ordered`.
- *   - scripts/parser/papers.test.ts:401-411, spot-checks the Deep Learning x `cell` cell ->
- *     checkPinnedAreas by key.
- *   - scripts/parser/topics.test.ts:154-163, the topic model builds 8 themes, pins the theme
+ *   - scripts/parser/areas.test.ts, `has exactly 8 entries`: AREAS has 8 entries ->
+ *     checkAreaKeys.
+ *   - scripts/parser/areas.test.ts, `entries are in matrix column order with correct keys and
+ *     labels`: AREAS equals v1's 8 key and label pairs -> checkAreaRegistry.
+ *   - scripts/parser/areas.test.ts, `keys exactly match the --caail-area-* CSS token names`: AREAS
+ *     keys equal v1's 8 keys in order -> checkAreaKeys with `ordered`.
+ *   - scripts/parser/areas.test.ts, `resolves each verbatim label to its key`: areaKeyForLabel
+ *     resolves six of v1's labels -> checkLabelLookup.
+ *   - scripts/parser/areas.test.ts, `trims surrounding whitespace before matching` and `returns
+ *     null for wrong case (no case-folding)`: the trim and case rules, probed with v1 labels ->
+ *     checkPinnedAreas by label.
+ *   - scripts/parser/papers.test.ts, `has 8 areas with the exact keys in column order`: the real
+ *     Papers.md has v1's 8 keys in column order -> checkAreaKeys with `ordered`.
+ *   - scripts/parser/papers.test.ts, `spot-checks the Deep Learning × cell cell`: pins the area
+ *     `cell` -> checkPinnedAreas by key.
+ *   - scripts/parser/topics.test.ts, `builds 8 themes with counts and child tags`: 8 themes; pins
  *     `metabolism-modeling` and its area `metabolic` -> checkAreaKeys over the v2 subject model,
  *     and checkPinnedAreas by key for any area it goes on pinning.
- *   - scripts/parser/generate-data.test.ts:133-141, topics.json has 8 themes -> checkAreaKeys.
- *   - scripts/db/seed.test.ts:37-45, the seed makes exactly v1's 8 theme slugs -> checkAreaKeys
- *     over the seeded v2 area table.
- *   - scripts/db/seed.test.ts:54-61, pins the theme `media-growth-factors` and its area ->
- *     checkPinnedAreas by key.
- *   - scripts/db/mutate.test.ts:216-223, pins the theme `ai-methods-tooling` as one with fine
- *     tags under it -> checkPinnedAreas by key, for the v2 area with sub-areas it pins instead.
- *   - scripts/parser/counts.test.ts:98-118, `researchAreas: 8`, the ResearchAreas/ page count ->
- *     checkAreaPageSet.
- *   - scripts/parser/homepage-data.test.ts:29, 38-41, 47-50, pins the areas `scaffolding`,
- *     `bioprocess` and `media` as populated (and `scaffolding` as holding an empty cell) ->
- *     checkPinnedAreas by key.
- *   - scripts/parser/taxonomy.test.ts:133-140, pins the 'Bioprocess & Scale-Up' column definition
- *     -> checkPinnedAreas by label; the definition itself is checkV2AreaDefinitions.
- *   - scripts/parser/taxonomy.test.ts:146-149, no label is shared between the area and theme
- *     axes -> none: v2 has one axis, which checkOneSubjectAxis holds. The spec retires.
- *   - scripts/parser/curation-page.test.ts:113-131, the curation page states the theme total
- *     ("all N subject themes", three times) and lead coverage -> checkStatedAreaTotal over the
- *     numbers the page states, if leads move to areas.
- *   - src/lib/topic-types.test.ts:119-125, anchors on GLOSSARY.md's "One of the eight top-level
- *     browse subjects" -> the anchor moves with GLOSSARY.md; checkStatedAreaTotal if the v2
- *     sentence states a count.
- *   - src/content/caail-pages.test.ts:34, the page `research-areas/bioprocess` is titled
- *     'Bioprocess & Scale-Up' -> checkPinnedAreas by page and by label.
- *   - src/content/caail-pages.test.ts:46-66, the page total 60 counts v1's 8 area pages ->
- *     checkAreaPageSet for the area pages; the total stays a hand-updated literal.
- *   - scripts/db/check.test.ts:18, 126-140, 202-205, a taxonomy fixture built from THEME_SLUGS,
- *     and "flags a theme count that does not match the DB backbone" -> checkV2AreaDefinitions.
- *   - scripts/db/check.test.ts:565-584, checkTopicTiers on the real DB, whose rule holds exactly
- *     v1's 8 themes; pins 'sensory-flavor' -> checkOneSubjectAxis.
- *   - scripts/db/check.test.ts:618-688, checkAxisBijection on the real DB, pinning the themes
- *     `food-safety` and `bioprocess-scale-up` and the areas `sensory` and `bioprocess` ->
- *     checkV2AreaDefinitions (the page half) and checkOneSubjectAxis (no theme left to pair).
- *   - scripts/db/check.test.ts:1584-1591, every db:check rule passes on the real corpus, among them
- *     "exactly the 8 expected themes" -> follows `runChecks` once it carries the functions here.
+ *   - scripts/parser/generate-data.test.ts, `writes topics.json with 8 themes (reaching here ==
+ *     topic-join guard passed)`: topics.json has 8 themes -> checkAreaKeys.
+ *   - scripts/db/seed.test.ts, `seeds exactly 8 themes and every fine tag has a valid theme
+ *     (disjoint slugs)`: the seed makes v1's 8 theme slugs -> checkAreaKeys over the seeded v2
+ *     area table.
+ *   - scripts/db/seed.test.ts, `a theme links to its matrix area and tags papers in that area`:
+ *     pins `media-growth-factors` -> checkPinnedAreas by key.
+ *   - scripts/db/mutate.test.ts, `refuses to remove a topic theme with child fine-tags, leaving
+ *     no partial state (C3-4)`: pins `ai-methods-tooling` as a theme with fine tags ->
+ *     checkPinnedAreas by key, for the v2 area with sub-areas it pins instead.
+ *   - scripts/parser/counts.test.ts, `computeCounts returns the verified ground-truth counts`:
+ *     `researchAreas: 8`, the ResearchAreas/ page count -> checkAreaPageSet.
+ *   - scripts/parser/homepage-data.test.ts, `area "%s" has at least one populated matrix cell`
+ *     and `scaffolding still has an empty cell to contrast against`: pins `scaffolding`,
+ *     `bioprocess` and `media` -> checkPinnedAreas by key.
+ *   - scripts/parser/taxonomy.test.ts, `resolves Bioprocess & Scale-Up to the column scope, and
+ *     no theme claims that label`: pins that column's definition -> checkPinnedAreas by label;
+ *     the definition itself is checkV2AreaDefinitions.
+ *   - scripts/parser/taxonomy.test.ts, `shares no label between the research-area and
+ *     subject-theme axes`: no label on both axes -> none: v2 has one axis (checkOneSubjectAxis)
+ *     and v1's sections go (checkV1DefinitionsRetired). The spec retires.
+ *   - scripts/parser/curation-page.test.ts, `topic-lead coverage matches curatorCoverage()`: the
+ *     page states the theme total three times -> checkStatedAreaTotal over the numbers it states,
+ *     if leads move to areas.
+ *   - src/lib/topic-types.test.ts, `${copy.file}: ${copy.what} names every content type on the
+ *     topic axis`: one copy anchors on GLOSSARY.md's "One of the eight top-level browse subjects"
+ *     -> the anchor moves with GLOSSARY.md; checkStatedAreaTotal if the v2 sentence states a count.
+ *   - src/content/caail-pages.test.ts, `returns title + sidebar metadata by id`: the page
+ *     `research-areas/bioprocess` is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by page
+ *     and by label.
+ *   - src/content/caail-pages.test.ts, `all() returns {id,...meta} objects`: the page total 60
+ *     counts v1's 8 area pages -> checkAreaPageSet for the area pages; the total stays a
+ *     hand-updated literal.
+ *   - scripts/db/check.test.ts, `flags a theme count that does not match the DB backbone`: a
+ *     taxonomy fixture built from THEME_SLUGS -> checkV2AreaDefinitions, and
+ *     checkV1DefinitionsRetired for the theme section.
+ *   - scripts/db/check.test.ts, `checkTopicTiers`: its rule holds exactly v1's 8 themes, and a
+ *     test pins `sensory-flavor` -> checkOneSubjectAxis.
+ *   - scripts/db/check.test.ts, `checkAxisBijection`: pins the themes `food-safety` and
+ *     `bioprocess-scale-up` and the areas `sensory` and `bioprocess` -> checkV2AreaDefinitions
+ *     (the page half) and checkOneSubjectAxis (no theme left to pair).
+ *   - scripts/db/check.test.ts, `passes every guard, the corpus stamp included`: every db:check
+ *     rule passes, among them "exactly the 8 expected themes" -> follows `runChecks` once it
+ *     carries the functions here.
  *
  * End-to-end specs:
- *   - e2e/topics.spec.ts:4-7, the topic hub shows 8 theme cards -> checkAreaKeys over the keys
- *     the hub's cards link to.
- *   - e2e/topics.spec.ts:9-15, pins `?t=metabolism-modeling` -> checkPinnedAreas by key.
- *   - e2e/topics.spec.ts:35-52 and 54-66, pin `?t=ai-methods-tooling`, a theme with a lead ->
- *     checkPinnedAreas by key.
- *   - e2e/explorer.spec.ts:15-26, pins the area `cell` and the label 'Cellular Engineering' ->
- *     checkPinnedAreas by key and by label.
- *   - e2e/explorer.spec.ts:106-124, pins the label 'Media Optimization' -> checkPinnedAreas by
- *     label.
- *   - e2e/explorer.spec.ts:149-152, ./research-areas/bioprocess/ is titled 'Bioprocess &
- *     Scale-Up' -> checkPinnedAreas by page and by label.
- *   - e2e/explorer.spec.ts:174-189, searching "bioprocess" finds /research-areas/bioprocess ->
- *     checkPinnedAreas by page.
- *   - e2e/privacy.spec.ts:131-139, the same search probe -> checkPinnedAreas by page.
- *   - e2e/chat-widget-stacking.spec.ts:30, the route ./research-areas/bioprocess/ ->
- *     checkPinnedAreas by page.
- *   - e2e/report.spec.ts:953-961, pins the cell 'Deep Learning x Cellular Engineering' ->
- *     checkPinnedAreas by label.
+ *   - e2e/topics.spec.ts, `topic hub index lists the 8 themes`: 8 theme cards -> checkAreaKeys
+ *     over the keys the hub's cards link to.
+ *   - e2e/topics.spec.ts, `a theme view shows grouped items and sub-tag nav`: pins
+ *     `?t=metabolism-modeling` -> checkPinnedAreas by key.
+ *   - e2e/topics.spec.ts, `a theme view with a named lead has no axe violations` and `the lead
+ *     credit reads as separate words, not one run-together string`: pin `?t=ai-methods-tooling`,
+ *     a theme with a lead -> checkPinnedAreas by key.
+ *   - e2e/explorer.spec.ts, `explorer cell click opens the reference side panel`: pins `cell` and
+ *     'Cellular Engineering' -> checkPinnedAreas by key and by label.
+ *   - e2e/explorer.spec.ts, `explorer ranks method rows by frequency when an area is selected`:
+ *     pins 'Media Optimization' -> checkPinnedAreas by label.
+ *   - e2e/explorer.spec.ts, `research area prose page renders with its mapped title`: the page
+ *     research-areas/bioprocess is titled 'Bioprocess & Scale-Up' -> checkPinnedAreas by page
+ *     and by label.
+ *   - e2e/explorer.spec.ts, `pagefind indexes prose content`: searching "bioprocess" finds
+ *     /research-areas/bioprocess -> checkPinnedAreas by page.
+ *   - e2e/privacy.spec.ts, `a search records its term and result count, once per term`: the same
+ *     search probe -> checkPinnedAreas by page.
+ *   - e2e/chat-widget-stacking.spec.ts, `the chat button is reachable, not just visible, on
+ *     ${route}`: one route is ./research-areas/bioprocess/ -> checkPinnedAreas by page.
+ *   - e2e/report.spec.ts, `an Explorer reference links with its paper: id, from the cell panel`:
+ *     pins the cell 'Deep Learning × Cellular Engineering' -> checkPinnedAreas by label.
  *
  * Specs that read the theme axis without counting or naming a theme. They retire or change with
- * the axis, and have no v2 count or name to swap in: scripts/parser/metrics.test.ts:136-147 and
- * 187-211; scripts/parser/topics.test.ts:165-176 and 180-186; scripts/parser/catalog.test.ts:144-148;
- * scripts/parser/openapi.test.ts:86-99; scripts/parser/agent-api.test.ts:258-294 (a fixture theme)
- * and 360-372; scripts/parser/taxonomy.test.ts:111-115 (v2 counterpart: checkV2AreaDefinitions);
- * src/lib/hub-lists.test.ts:41-58, 118-213 and 242-247; src/lib/theme-colors.test.ts:15-68;
- * src/lib/topic-curators.test.ts:39-42 and 69-81; e2e/topics-band.spec.ts:37-182;
- * e2e/network-metrics.spec.ts:45-55 and 128-158; e2e/filter-counts.spec.ts:107 onward.
- * Those naming v1 fine tags rather than themes: scripts/parser/homepage-data.test.ts:19-36;
- * scripts/db/seed.test.ts:47-52; scripts/db/check.test.ts:587-616 and 721-740.
+ * the axis, and have no v2 count or name to swap in:
+ *   - scripts/parser/metrics.test.ts, `topics roll up the topic model without recounting it` and
+ *     `both subject grids share one shape and cover every theme with its tags`: retire.
+ *   - scripts/parser/topics.test.ts, `a theme count is the deduped union, so >= any of its
+ *     child-tag counts`, `every fine tag points at a real theme` and `maps content items to
+ *     deduped topic refs (theme carried on each)`: retire.
+ *   - scripts/parser/catalog.test.ts, `folds topics onto entries via the (type,url) join, keyed
+ *     per listing`: retires.
+ *   - scripts/parser/openapi.test.ts, `names the topic keys that were guessed wrong, and rules out
+ *     the guess`: retires.
+ *   - scripts/parser/agent-api.test.ts, `reaches the report record, reports.json, the theme and
+ *     tag counts, and topics.json` (a fixture theme) and `names every open map in the served
+ *     shape, so a new one cannot leave versionNote short`: retire.
+ *   - scripts/parser/taxonomy.test.ts, `defines every matrix area column under the areas axis`:
+ *     its v2 counterpart is checkV2AreaDefinitions.
+ *   - src/lib/hub-lists.test.ts, `each tier count equals its view, under %s`, `each band count
+ *     equals its view, under %s`, `follows the topic and band filters`, `fails the agreement check
+ *     on counts that ignore the active filters`, `/topics/ theme and sub-tag counts` and `lists an
+ *     entry that carries no topics under no topic, rather than failing the view`: retire.
+ *   - src/lib/theme-colors.test.ts, `themeColor`: retires.
+ *   - src/lib/topic-curators.test.ts, `topic curators are consistent with CITATION.cff` and
+ *     `curatorCoverage`: retire.
+ *   - e2e/topics-band.spec.ts, `the band renders one card per theme, each deep-linking to its own
+ *     topic view`, `each card reports the parser's per-type counts, and only those types`, `a
+ *     theme with an empty content type shows the zero rather than omitting it`, `no card presents
+ *     a total, which would read as a completeness claim`, `each card's count pairs fill every row,
+ *     and no label or value wraps`, `every card carries a lead slot, in exactly one of two states`
+ *     and `the recruitment banner agrees with the cards about how many themes are open`: retire.
+ *   - e2e/network-metrics.spec.ts, `by-the-numbers renders the topic, license and citation
+ *     panels` and `citation x theme grid cells open a matching filtered view`: retire.
+ *   - e2e/filter-counts.spec.ts, `a topic sub-tag count follows the active tier filter, and its
+ *     link opens that many items`: retires.
+ *
+ * Specs that name v1 fine tags rather than themes, which retire with the theme axis:
+ *   - scripts/parser/homepage-data.test.ts, `topic "%s" is present in topics.json`: retires.
+ *   - scripts/db/seed.test.ts, `the metabolic-modeling fine tag spans >=3 content types (the
+ *     cross-content hub)`: retires.
+ *   - scripts/db/check.test.ts, `checkRowTagParity`, `passes on the committed corpus (seed.ts
+ *     FINE_TAGS == committed topics)`, `bites when a seeded fine tag label drifts from seed.ts in
+ *     the committed DB` and `bites when a seeded fine tag is missing from the committed DB`: retire.
+ *
+ * Specs whose area count is read from the live area list rather than held, which need no swap:
+ *   - scripts/parser/agent-api.test.ts, `enumerates the COMPLETE grid, not just the populated
+ *     cells`: none needed.
+ *   - e2e/filter-counts.spec.ts, `each Papers Explorer area option shows how many papers it
+ *     holds`: none needed.
+ *   - e2e/report.spec.ts, `a matrix placement is composed from the live matrix axes, with no
+ *     typing`: none needed.
+ *   - scripts/parser/plugin-counts.test.ts, `match the agent manifest`: none needed.
  *
  * Not inventoried: specs that name a v1 area only inside a fixture they build themselves
- * (lint.test.ts, lint-papers.test.ts, papers.test.ts's fixture half, types.test.ts,
- * report-compose.test.ts, bootstrap.test.ts, catalog.test.ts's fixture half, primers.test.ts,
- * structured-data.test.ts, rewrite-caail-links.test.ts), and specs whose area count is read from
- * the live area list rather than held (agent-api.test.ts:92, filter-counts.spec.ts:85 and 92,
- * report.spec.ts:180-199, plugin-counts.test.ts:40).
+ * (lint.test.ts, lint-papers.test.ts, the fixture half of papers.test.ts, types.test.ts,
+ * report-compose.test.ts, bootstrap.test.ts, the fixture half of catalog.test.ts, primers.test.ts,
+ * structured-data.test.ts and rewrite-caail-links.test.ts).
  *
  * Reads only: the DB it is given, and Taxonomy.md and ResearchAreas/ under the root it is given.
  */

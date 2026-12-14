@@ -6,9 +6,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import type { CheckResult } from './check.js';
 import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
@@ -631,5 +632,75 @@ describe('every spec-replacing check, given an empty v2 area list', () => {
     const r = single(run());
     expect(r.ok, `${name} passed on an empty v2 area list`).toBe(false);
     expect(r.detail).toMatch(/the v2 area list: no area was given/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The spec inventory in the module header
+// ---------------------------------------------------------------------------
+
+/** site/, which the inventory's spec paths are relative to. */
+const SITE = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/** The inventory block of v2-invariants.ts's header, comment prefixes stripped, one string per line. */
+function inventoryLines(): string[] {
+  const src = readFileSync(join(SITE, 'scripts', 'db', 'v2-invariants.ts'), 'utf-8');
+  const start = " * ## The specs that hold v1's subject counts and names\n";
+  const end = ' * Reads only:';
+  expect(src.split(start).length - 1, 'the inventory heading, once').toBe(1);
+  expect(src.split(end).length - 1, 'the line after the inventory, once').toBe(1);
+  return src.slice(src.indexOf(start), src.indexOf(end)).split('\n').map((l) => l.replace(/^ \* ?/, ''));
+}
+
+/** The bullets of the inventory, each joined with its continuation lines. */
+function inventoryBullets(): string[] {
+  const out: string[] = [];
+  for (const line of inventoryLines()) {
+    if (/^ {2}- /.test(line)) out.push(line.trim());
+    else if (/^ {4}\S/.test(line) && out.length) out[out.length - 1] += ` ${line.trim()}`;
+  }
+  return out;
+}
+
+/** Each spec file the inventory names with test titles, and the titles: `path, \`title\` and \`title\``. */
+function inventoryAnchors(): Array<{ file: string; title: string }> {
+  const text = inventoryLines().join(' ').replace(/\s+/g, ' ');
+  return [...text.matchAll(/(\S+\.(?:test|spec)\.ts), (`[^`]+`(?:(?:, |,? and )`[^`]+`)*)/g)]
+    .flatMap((m) => [...m[2]!.matchAll(/`([^`]+)`/g)].map((t) => ({ file: m[1]!, title: t[1]! })));
+}
+
+describe('the spec inventory in the module header', () => {
+  it('anchors no entry by a line number, which moves with any edit to the spec', () => {
+    const byLine = inventoryLines().join(' ').match(/\S+\.(?:test|spec)\.ts:\d[\d, -]*/g) ?? [];
+    expect(byLine, 'entries anchored by line number').toEqual([]);
+  });
+
+  it('gives every entry a spec file and at least one test title', () => {
+    const bullets = inventoryBullets();
+    expect(bullets.length).toBeGreaterThan(0);
+    const untitled = bullets.filter((b) => !/^- \S+\.(?:test|spec)\.ts, `[^`]+`/.test(b));
+    expect(untitled, 'entries with no test title').toEqual([]);
+  });
+
+  it('names only titles that are, once each, a test or describe title in that file', () => {
+    const anchors = inventoryAnchors();
+    expect(anchors.length, 'the inventory names no test title at all').toBeGreaterThan(0);
+    const wrong: string[] = [];
+    for (const { file, title } of anchors) {
+      const path = join(SITE, file);
+      if (!existsSync(path)) { wrong.push(`${file}: no such file`); continue; }
+      // A title is written in the file as a string literal, in whichever quote, with any quote
+      // inside it escaped; the inventory writes it as the runner shows it.
+      const text = readFileSync(path, 'utf-8').replace(/\\(['"`])/g, '$1');
+      const times = ["'", '"', '`'].reduce((n, q) => n + text.split(`${q}${title}${q}`).length - 1, 0);
+      if (times !== 1) wrong.push(`${file}: "${title}" appears ${times} times`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('is labelled a dated snapshot and carries the command that re-derives it', () => {
+    const text = inventoryLines().join('\n');
+    expect(text).toContain('Snapshot taken 2026-12-14');
+    expect(text).toMatch(/^ {2}grep -rnE /m);
   });
 });
