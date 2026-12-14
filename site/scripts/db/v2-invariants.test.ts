@@ -172,6 +172,31 @@ describe('checkOneSubjectAxis', () => {
     expect(r.detail).toContain('"Old Category" -> topic:old-theme');
   });
 
+  it('fails naming an alias left in a retired table written in another case', () => {
+    const db = v2DbLoose();
+    db.exec("DROP TABLE aliases; CREATE TABLE ALIASES (alias TEXT, topic_id TEXT); INSERT INTO ALIASES VALUES ('Old Category', 'topic:old-theme')");
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
+    expect(r.detail).toContain('"Old Category" -> topic:old-theme');
+  });
+
+  it('fails naming an alias left in a TEMP table of a retired name', () => {
+    const db = v2Db();
+    db.exec("CREATE TEMP TABLE aliases (alias TEXT, topic_id TEXT); INSERT INTO temp.aliases VALUES ('Old Category', 'topic:old-theme')");
+    const r = onlyFailure(checkOneSubjectAxis(db, AXIS_TABLES), ONE_SUBJECT_AXIS_LABELS.aliases);
+    expect(r.detail).toContain('"Old Category" -> topic:old-theme');
+  });
+
+  it('finds a v2 axis table named in another case, and one in the temp schema', () => {
+    const db = v2Db();
+    db.exec('CREATE TEMP TABLE v2_scratch (key TEXT)');
+    expectAllPass(checkOneSubjectAxis(db, ['V2_AREAS', 'v2_sub_areas', 'v2_item_areas', 'v2_scratch']), ONE_AXIS);
+  });
+
+  it('refuses a retired table named as the v2 axis in another case, and calls no present table absent', () => {
+    const r = onlyFailure(checkOneSubjectAxis(v2Db(), ['V2_AREAS', 'Topics']), ONE_SUBJECT_AXIS_LABELS.tables);
+    expect(r.detail).toBe('named as v2 axis tables, but retired: Topics');
+  });
+
   it('fails naming a v2 axis table the DB does not hold', () => {
     const r = onlyFailure(checkOneSubjectAxis(v2Db(), [...AXIS_TABLES, 'v2_missing']), ONE_SUBJECT_AXIS_LABELS.tables);
     expect(r.detail).toContain('v2_missing');

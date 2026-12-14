@@ -259,28 +259,52 @@ export const ONE_SUBJECT_AXIS_LABELS = {
   registry: 'one subject axis: no topic id is left in the item registry (items, type topic)',
 } as const;
 
+/** A table the DB holds: its schema, and its name as written there. */
+interface TableRef { schema: string; name: string }
+
 /**
- * Whether the DB holds `name` as a table or a view. A view counts: the v2 axis may be built as
- * one, and a retired table recreated as a view still serves its rows to anything that reads it.
+ * Every table the DB holds under `name`, as SQLite resolves a name: ignoring case, in the main
+ * schema and the temp one (a TEMP table is not in sqlite_master, so a lookup there misses it).
+ * A view counts, and a virtual table: the v2 axis may be built as either, and a retired table
+ * recreated as one still serves its rows to anything that reads it.
  */
-function hasTable(db: Db, name: string): boolean {
-  return db.prepare("SELECT 1 FROM sqlite_master WHERE type IN ('table','view') AND name=?").get(name) !== undefined;
+function tableRefs(db: Db, name: string): TableRef[] {
+  return db.prepare(
+    "SELECT schema, name FROM pragma_table_list WHERE schema IN ('main','temp') AND type <> 'shadow' AND lower(name) = lower(?) ORDER BY schema",
+  ).all(name) as unknown as TableRef[];
 }
+
+/** `ref` as SQL can name it, its schema explicit, so a temp table never shadows a main one. */
+const sqlName = (ref: TableRef): string => [ref.schema, ref.name].map((p) => `"${p.replace(/"/g, '""')}"`).join('.');
+
+/** `ref` as a problem names it: bare in main, qualified in temp. */
+const shownName = (ref: TableRef): string => (ref.schema === 'main' ? ref.name : `${ref.schema}.${ref.name}`);
 
 /** What one read found: its rows, each said as a string, or why SQLite refused the read. */
 type Found = { items: string[] } | { error: string };
 
 /**
- * The rows `sql` reads from `table`, each said by `say`; none when `table` is not in the DB. A
- * read SQLite refuses (a table of another shape, say, with no column the query names) is returned
- * as an error naming the table, never thrown: one throw here would abort every rule db:check runs.
+ * The rows `query` reads from every table the DB holds under `table` (`tableRefs`), each said by
+ * `say`; none when there is no such table. `query` is given the table's SQL name. A read SQLite
+ * refuses (a table of another shape, say, with no column the query names) is returned as an error
+ * naming the table, never thrown: one throw here would abort every rule db:check runs.
  */
-function readRows<T>(db: Db, table: string, sql: string, say: (row: T) => string): Found {
+function readRows<T>(db: Db, table: string, query: (from: string) => string, say: (row: T) => string): Found {
+  let refs: TableRef[];
   try {
-    return { items: hasTable(db, table) ? (db.prepare(sql).all() as T[]).map(say) : [] };
+    refs = tableRefs(db, table);
   } catch (err) {
-    return { error: `cannot read ${table}: ${(err as Error).message}` };
+    return { error: `cannot look up ${table}: ${(err as Error).message}` };
   }
+  const items: string[] = [];
+  for (const ref of refs) {
+    try {
+      items.push(...(db.prepare(query(sqlName(ref))).all() as T[]).map(say));
+    } catch (err) {
+      return { error: `cannot read ${shownName(ref)}: ${(err as Error).message}` };
+    }
+  }
+  return { items };
 }
 
 /** A rule over one read: failed with SQLite's refusal, or passed only when the read found nothing. */
@@ -292,17 +316,18 @@ function noneFound(label: string, found: Found, said: (items: string[]) => strin
  * No item carries a subject classification outside the one area axis. One result per rule in
  * `ONE_SUBJECT_AXIS_LABELS`:
  *
- *   - `tables`: `v2AxisTables` names at least one table, each is in the DB as a table or a
- *     view, and none is a retired one, so the axis the rest of the rules leave standing is the
- *     v2 one and not v1's;
+ *   - `tables`: `v2AxisTables` names at least one table, each is in the DB, and none is a
+ *     retired one, so the axis the rest of the rules leave standing is the v2 one and not v1's;
  *   - `themes`, `tags`, `links`, `aliases`: the retired tables hold no row, each naming what it
- *     found, whether each is a table or a view. A retired table that is gone altogether holds
- *     nothing, so either a dropped table or an empty one passes;
+ *     found. A retired table that is gone altogether holds nothing, so either a dropped table or
+ *     an empty one passes;
  *   - `registry`: no `topic:` id is left in `items`. A theme or tag is an item there, so emptying
  *     `topics` without it would leave subject ids behind that nothing defines.
  *
- * It never throws. A read SQLite refuses fails the rule it serves, naming the table and SQLite's
- * message, and the other rules still run.
+ * Tables are found as SQLite finds them (`tableRefs`): ignoring case, in the main and temp
+ * schemas, as tables, views or virtual tables, and the retired names are compared ignoring case
+ * too. It never throws. A read SQLite refuses fails the rule it serves, naming the table and
+ * SQLite's message, and the other rules still run.
  *
  * What a retired subject id becomes (carried on the area axis, or retired or renamed in the
  * retirement map) is `checkRetiredSubjectIds`'s question; this asks only that none is left here.
@@ -313,12 +338,13 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
 
   const tableProblems: string[] = [];
   if (v2AxisTables.length === 0) tableProblems.push('no v2 axis table was named, so nothing says which tables hold the one axis');
-  const namedRetired = v2AxisTables.filter((t) => retired.includes(t));
+  const isRetired = (t: string): boolean => retired.includes(t.toLowerCase());
+  const namedRetired = v2AxisTables.filter(isRetired);
   if (namedRetired.length) tableProblems.push(`named as v2 axis tables, but retired: ${namedRetired.join(', ')}`);
   const absent: string[] = [];
-  for (const t of v2AxisTables.filter((name) => !retired.includes(name))) {
+  for (const t of v2AxisTables.filter((name) => !isRetired(name))) {
     try {
-      if (!hasTable(db, t)) absent.push(t);
+      if (tableRefs(db, t).length === 0) absent.push(t);
     } catch (err) {
       tableProblems.push(`cannot look up ${t}: ${(err as Error).message}`);
     }
@@ -326,13 +352,13 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
   if (absent.length) tableProblems.push(`not in the DB: ${absent.join(', ')}`);
 
   const slug = (r: { slug: string }): string => r.slug;
-  const themes = readRows(db, 'topics', "SELECT slug FROM topics WHERE tier='theme' ORDER BY slug", slug);
-  const tags = readRows(db, 'topics', "SELECT slug FROM topics WHERE tier='tag' ORDER BY slug", slug);
-  const links = readRows(db, 'item_topics', 'SELECT item_id, topic_id FROM item_topics ORDER BY item_id, topic_id',
+  const themes = readRows(db, 'topics', (t) => `SELECT slug FROM ${t} WHERE tier='theme' ORDER BY slug`, slug);
+  const tags = readRows(db, 'topics', (t) => `SELECT slug FROM ${t} WHERE tier='tag' ORDER BY slug`, slug);
+  const links = readRows(db, 'item_topics', (t) => `SELECT item_id, topic_id FROM ${t} ORDER BY item_id, topic_id`,
     (r: { item_id: string; topic_id: string }) => `${r.item_id} -> ${r.topic_id}`);
-  const aliases = readRows(db, 'aliases', 'SELECT alias, topic_id FROM aliases ORDER BY alias',
+  const aliases = readRows(db, 'aliases', (t) => `SELECT alias, topic_id FROM ${t} ORDER BY alias`,
     (r: { alias: string; topic_id: string }) => `"${r.alias}" -> ${r.topic_id}`);
-  const topicIds = readRows(db, 'items', "SELECT id FROM items WHERE type='topic' ORDER BY id", (r: { id: string }) => r.id);
+  const topicIds = readRows(db, 'items', (t) => `SELECT id FROM ${t} WHERE type='topic' ORDER BY id`, (r: { id: string }) => r.id);
 
   return [
     ok(L.tables, tableProblems.length === 0, tableProblems.join('; ')),
