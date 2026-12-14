@@ -1,7 +1,7 @@
 /**
  * v2-invariants.ts: the invariants CAAIL v2's one subject axis must hold, written before the v2
  * tables exist. Nothing runs them yet except v2-invariants.test.ts. The change that builds the v2
- * tables and moves the data adds the first three to `runChecks` in check.ts unchanged, and swaps
+ * tables and moves the data adds the first four to `runChecks` in check.ts unchanged, and swaps
  * the specs inventoried below for the spec-replacing functions at the end of this file.
  *
  * ## What changes at v2
@@ -13,6 +13,12 @@
  * retire. Every v2 area and sub-area is defined in Taxonomy.md under its own heading, and each v2
  * area has one page in ResearchAreas/.
  *
+ * v2's definitions sit in a section of their own, `## Research areas`, beside v1's two
+ * (`## Research areas (columns)` and `## Subject themes (topic tags)`). They coexist until v1's
+ * data retires, because main's db:check reads v1's sections until then. `checkV2AreaDefinitions`
+ * reads v2's section alone, so it passes on a tree holding both; `checkV1DefinitionsRetired` is
+ * the rule that v1's sections are gone, and runs only once v1's data has retired.
+ *
  * ## What each function needs from the later change
  *
  * Every function returns `CheckResult[]`, check.ts's shape, and takes what it compares as input,
@@ -23,6 +29,8 @@
  *   - `checkV2AreaDefinitions(areas, repoRoot)`: the v2 area list (`V2Area`: key, label, page,
  *     and sub-areas, each a key and a label) and the root holding Taxonomy.md and ResearchAreas/.
  *     How a v2 heading is written is `V2_DEFINITION_RULE`, the one place that says it.
+ *   - `checkV1DefinitionsRetired(repoRoot)`: the root holding Taxonomy.md. It refuses each of
+ *     `V1_DEFINITION_SECTIONS` still there, so it is wired only with the change that retires v1.
  *   - `checkRetiredSubjectIds({ v1, carried, mapped })`: for each family in
  *     `V1_UNCHECKED_FAMILIES` (frozen-v1-ids.ts), the ids v1 served, the ids v2 carries, and the
  *     ids the retirement map retires or renames. The id map (id-map.ts) has no row shape for a
@@ -133,7 +141,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Root, RootContent } from 'mdast';
+import type { Heading, Root, RootContent } from 'mdast';
 import { toString as mdToString } from 'mdast-util-to-string';
 
 import type { CheckResult } from './check.js';
@@ -240,9 +248,14 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
  *
  * The rule chosen reuses how taxonomy.ts finds a v1 definition, where that fits:
  *
- *   - An area is a `###` heading under `## Research areas (columns)`, its text the area's label,
- *     as a v1 research area is today. A heading of that text anywhere else does not count, as a
- *     v1 definition counts only under its own axis's `##`.
+ *   - An area is a `###` heading under `## Research areas`, its text the area's label, as a v1
+ *     research area is written under `## Research areas (columns)` today. A heading of that text
+ *     anywhere else does not count, as a v1 definition counts only under its own axis's `##`.
+ *   - v2's section stands beside v1's until v1's data retires: main's db:check reads v1's
+ *     definitions (`checkTaxonomyAxes`), so Taxonomy.md keeps `## Research areas (columns)` and
+ *     `## Subject themes (topic tags)` until then. Nothing here reads either v1 section, so a
+ *     label defined in both (an area kept from v1) is defined once for this rule. That the v1
+ *     sections are gone is `checkV1DefinitionsRetired`'s rule, run once v1's data retires.
  *   - A sub-area is a `####` heading inside its own area's `###` section, its text the
  *     sub-area's label. The same heading under another area does not define it.
  *   - A heading defines only when it carries prose: one or more paragraphs, read as taxonomy.ts
@@ -252,13 +265,16 @@ export function checkOneSubjectAxis(db: Db, v2AxisTables: readonly string[]): Ch
  *     in an area's section, sub-headings included, which is why this does not call it.
  *   - A heading written twice at one level (two `###` of one text, or two `####` of one text
  *     under one area) is refused, as taxonomy.ts refuses a label defined twice within one axis.
+ *   - The reading runs both ways, within v2's section only: every `###` and `####` there is a
+ *     listed area or one of that area's own sub-areas, so a heading with no entry fails by name
+ *     rather than standing as an undeclared definition. Deeper headings are prose.
  *
  * The labels are matched exactly, as v1 matches them. If v2 heads its definitions some other way
  * (by key, say), `heading` is what changes.
  */
 export const V2_DEFINITION_RULE = {
-  /** The `##` section the area axis is defined under: v1's research-area section, kept. */
-  section: 'Research areas (columns)',
+  /** The `##` section v2's areas are defined under, beside v1's `Research areas (columns)` until it retires. */
+  section: 'Research areas',
   /** An area's heading depth: `###`, as a v1 research area is written. */
   areaDepth: 3,
   /** A sub-area's heading depth: `####`, inside its own area's section. */
@@ -267,12 +283,21 @@ export const V2_DEFINITION_RULE = {
   heading: (entry: { key: string; label: string }): string => entry.label,
 } as const;
 
+/**
+ * The `##` sections v1's Taxonomy.md defines its two subject axes under, as taxonomy.ts files
+ * them: its research areas and its subject themes. They stay while v1's data is live and go when
+ * it retires, which `checkV1DefinitionsRetired` asserts. The one place that names the headings.
+ */
+export const V1_DEFINITION_SECTIONS = ['Research areas (columns)', 'Subject themes (topic tags)'] as const;
+
 /** What `readV2Definitions` found, by `V2_DEFINITION_RULE`. */
 export interface V2Definitions {
   /** Each area heading's text, to its own prose and to each of its sub-area headings' prose. */
   areas: Map<string, { prose: string; subAreas: Map<string, string> }>;
   /** Each heading written more than once at its level, as it is written in Taxonomy.md. */
   repeated: string[];
+  /** Each sub-area heading in v2's section that sits before any area heading, as written. */
+  strays: string[];
 }
 
 const hashes = (depth: number): string => '#'.repeat(depth);
@@ -293,8 +318,16 @@ export function readV2Definitions(src: string): V2Definitions {
   const asRoot = (children: RootContent[]): Root => ({ type: 'root', children });
   const areas: V2Definitions['areas'] = new Map();
   const repeated: string[] = [];
+  const strays: string[] = [];
+  const isHeading = (n: RootContent, depth: number): n is Heading => n.type === 'heading' && n.depth === depth;
   for (const group of sectionsAfter(parseMarkdown(src), 2)) {
     if (group.heading !== R.section) continue;
+    // sectionsAfter drops what comes before the first area heading, so a sub-area heading there
+    // is read here, or it would be claimed by nothing and refused by nothing.
+    const firstArea = group.nodes.findIndex((n) => isHeading(n, R.areaDepth));
+    for (const n of firstArea === -1 ? group.nodes : group.nodes.slice(0, firstArea)) {
+      if (isHeading(n, R.subAreaDepth)) strays.push(`${hashes(R.subAreaDepth)} ${mdToString(n)}`);
+    }
     for (const area of sectionsAfter(asRoot(group.nodes), R.areaDepth)) {
       const areaHeading = `${hashes(R.areaDepth)} ${area.heading}`;
       if (areas.has(area.heading)) repeated.push(areaHeading);
@@ -306,7 +339,7 @@ export function readV2Definitions(src: string): V2Definitions {
       areas.set(area.heading, { prose: ownProse(area.nodes), subAreas });
     }
   }
-  return { areas, repeated };
+  return { areas, repeated, strays };
 }
 
 export const V2_AREA_LABELS = {
@@ -319,6 +352,7 @@ export const V2_AREA_LABELS = {
   areaDefined: 'v2 areas: every area has its definition in Taxonomy.md',
   subAreaDefined: 'v2 areas: every sub-area has its definition in Taxonomy.md, under its own area',
   once: 'v2 areas: no area or sub-area heading is written twice in Taxonomy.md',
+  claimed: `v2 areas: every ### and #### under "## ${V2_DEFINITION_RULE.section}" is a listed area or one of its own sub-areas`,
   page: 'v2 areas: every area has its ResearchAreas page on disk',
   pageShared: 'v2 areas: no two areas share a ResearchAreas page',
 } as const;
@@ -360,8 +394,9 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
  * `checkAxisBijection` in check.ts. One result per rule in `V2_AREA_LABELS`, in that order:
  *
  *   - the area list's own rules (`areaListProblems`);
- *   - `areaDefined`, `subAreaDefined`, `once`: by `V2_DEFINITION_RULE`. A missing Taxonomy.md
- *     fails all three, naming the file, and the page rules still run;
+ *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
+ *     section alone, so v1's sections beside it are never read here. A missing Taxonomy.md fails
+ *     all four, naming the file, and the page rules still run;
  *   - `page`: `ResearchAreas/<page>.md` exists for every area;
  *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
  *     to one file.
@@ -369,7 +404,7 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
   const R = V2_DEFINITION_RULE;
   const found: Record<V2AreaRule, string[]> = {
-    ...areaListProblems(areas), areaDefined: [], subAreaDefined: [], once: [], page: [], pageShared: [],
+    ...areaListProblems(areas), areaDefined: [], subAreaDefined: [], once: [], claimed: [], page: [], pageShared: [],
   };
 
   const taxonomyPath = join(repoRoot, 'Taxonomy.md');
@@ -377,7 +412,7 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
     const absent = `Taxonomy.md not found at ${repoRoot}`;
     // Every rule that reads Taxonomy.md fails on its absence: one that passed would report a
     // file it never read as sound.
-    for (const rule of ['areaDefined', 'subAreaDefined', 'once'] as const) found[rule].push(absent);
+    for (const rule of ['areaDefined', 'subAreaDefined', 'once', 'claimed'] as const) found[rule].push(absent);
   } else {
     const defs = readV2Definitions(readFileSync(taxonomyPath, 'utf-8'));
     const areaHeading = (a: V2Area): string => `"${hashes(R.areaDepth)} ${R.heading(a)}"`;
@@ -388,6 +423,19 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
       .filter((s) => !defs.areas.get(R.heading(a))?.subAreas.get(R.heading(s)))
       .map((s) => `${s.key} has no "${hashes(R.subAreaDepth)} ${R.heading(s)}" with prose under ${areaHeading(a)}`));
     found.once = defs.repeated.map((h) => `${h} is written more than once`);
+
+    // The other way: each heading in v2's section is claimed by an entry of the list.
+    const listed = new Map(areas.map((a) => [R.heading(a), new Set(a.subAreas.map((s) => R.heading(s)))]));
+    for (const [h, def] of defs.areas) {
+      const subs = listed.get(h);
+      if (subs === undefined) found.claimed.push(`"${hashes(R.areaDepth)} ${h}" is no listed area`);
+      for (const sub of def.subAreas.keys()) {
+        if (!subs?.has(sub)) {
+          found.claimed.push(`"${hashes(R.subAreaDepth)} ${sub}" under "${hashes(R.areaDepth)} ${h}" is no sub-area listed for it`);
+        }
+      }
+    }
+    for (const stray of defs.strays) found.claimed.push(`"${stray}" sits under no area heading`);
   }
 
   found.page = areas
@@ -398,6 +446,27 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
 
   return (Object.keys(V2_AREA_LABELS) as V2AreaRule[]).map((rule) =>
     ok(V2_AREA_LABELS[rule], found[rule].length === 0, named(found[rule])));
+}
+
+export const V1_DEFINITIONS_RETIRED_LABEL =
+  `v1 definitions retired: Taxonomy.md holds neither ${V1_DEFINITION_SECTIONS.map((h) => `"## ${h}"`).join(' nor ')}`;
+
+/**
+ * v1's definition sections (`V1_DEFINITION_SECTIONS`) are gone from Taxonomy.md under
+ * `repoRoot`: the themes' definitions belong to the second subject axis, and v1's area section
+ * to the column axis v2's section replaces. One result, naming each section still there; a missing
+ * Taxonomy.md fails too, naming the file, since a rule passing on a file it never read would
+ * report it as sound.
+ *
+ * Nothing runs it yet, and nothing may until v1's data retires: main's db:check reads both
+ * sections until then. The change that retires v1's data adds it to `runChecks` with the rest.
+ */
+export function checkV1DefinitionsRetired(repoRoot: string): CheckResult[] {
+  const taxonomyPath = join(repoRoot, 'Taxonomy.md');
+  if (!existsSync(taxonomyPath)) return [ok(V1_DEFINITIONS_RETIRED_LABEL, false, `Taxonomy.md not found at ${repoRoot}`)];
+  const headings = sectionsAfter(parseMarkdown(readFileSync(taxonomyPath, 'utf-8')), 2).map((g) => g.heading);
+  const left = V1_DEFINITION_SECTIONS.filter((h) => headings.includes(h)).map((h) => `Taxonomy.md still has "## ${h}"`);
+  return [ok(V1_DEFINITIONS_RETIRED_LABEL, left.length === 0, left.join('; '))];
 }
 
 // ---------------------------------------------------------------------------

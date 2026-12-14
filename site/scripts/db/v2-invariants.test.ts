@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import type { CheckResult } from './check.js';
 import { V1_UNCHECKED_FAMILIES } from './frozen-v1-ids.js';
 import { openDb, type Db } from './lib.js';
+import { buildTaxonomyModel } from '../parser/taxonomy.js';
 import {
   checkAreaKeys,
   checkAreaPageSet,
@@ -22,11 +23,15 @@ import {
   checkPinnedAreas,
   checkRetiredSubjectIds,
   checkStatedAreaTotal,
+  checkV1DefinitionsRetired,
   checkV2AreaDefinitions,
   ONE_SUBJECT_AXIS_LABELS,
   retiredSubjectIdsLabel,
   RETIRED_SUBJECT_TABLES,
+  V1_DEFINITION_SECTIONS,
+  V1_DEFINITIONS_RETIRED_LABEL,
   V2_AREA_LABELS,
+  V2_DEFINITION_RULE,
   type SubjectIdsByFamily,
   type V1SubjectFamily,
   type V2Area,
@@ -170,7 +175,7 @@ const SUB_TWO = '#### Sub Two\n\nSub Two covers part of the area above it.\n\n';
 
 const TAXONOMY =
   '# Taxonomy fixture\n\n' +
-  '## Research areas (columns)\n\nThe areas preamble.\n\n' +
+  `## ${V2_DEFINITION_RULE.section}\n\nThe areas preamble.\n\n` +
   `### Area A\n\n${AREA_A_PROSE}${SUB_ONE}${AREA_B}` +
   METHODS;
 
@@ -215,11 +220,47 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('#### Sub One');
   });
 
-  it('fails naming a sub-area defined under an area that is not its own', () => {
+  it('fails naming a sub-area defined under an area that is not its own, from both sides', () => {
     const moved = swap(swap(TAXONOMY, SUB_ONE, ''), AREA_B, `${AREA_B}${SUB_ONE}`);
-    const r = onlyFailure(checkV2AreaDefinitions(AREAS, tree({ taxonomy: moved })), V2_AREA_LABELS.subAreaDefined);
-    expect(r.detail).toContain('area-a/sub-1');
-    expect(r.detail).toContain('### Area A');
+    const rs = checkV2AreaDefinitions(AREAS, tree({ taxonomy: moved }));
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.subAreaDefined, V2_AREA_LABELS.claimed]);
+    const missing = rs.find((r) => r.label === V2_AREA_LABELS.subAreaDefined)!;
+    expect(missing.detail).toContain('area-a/sub-1');
+    expect(missing.detail).toContain('### Area A');
+    const unclaimed = rs.find((r) => r.label === V2_AREA_LABELS.claimed)!;
+    expect(unclaimed.detail).toContain('"#### Sub One" under "### Area B"');
+  });
+
+  it('fails naming a ### in the area section that no listed area claims', () => {
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, `${AREA_B}${AREA_C}`) });
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.claimed);
+    expect(r.detail).toContain('"### Area C" is no listed area');
+  });
+
+  it('fails naming a #### that no sub-area of its own area claims', () => {
+    const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, `${AREA_B}${SUB_TWO}`) });
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.claimed);
+    expect(r.detail).toContain('"#### Sub Two" under "### Area B"');
+  });
+
+  it('fails naming a #### in the area section that sits before any area heading', () => {
+    const root = tree({ taxonomy: swap(TAXONOMY, 'The areas preamble.\n\n', `The areas preamble.\n\n${SUB_TWO}`) });
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.claimed);
+    expect(r.detail).toContain('"#### Sub Two" sits under no area heading');
+  });
+
+  it('passes on a tree holding v1\'s sections beside v2\'s, reading v2\'s alone', () => {
+    // v2's section coexists with v1's until v1's data retires. A label in both (Scaffolding, as
+    // an area kept from v1 would be) is not written twice for this rule, and v1's headings that
+    // no v2 entry claims, its themes among them, are not read at all.
+    const [v1Areas, v1Themes] = V1_DEFINITION_SECTIONS;
+    const areas = [...AREAS, { key: 'area-s', label: 'Scaffolding', page: 'AreaS', subAreas: [] }];
+    const v2 = swap(TAXONOMY, AREA_B, `${AREA_B}### Scaffolding\n\nScaffolding, as v2 defines it.\n\n`);
+    const v1 = `## ${v1Areas}\n\n### Scaffolding\n\nScaffolding, as v1 defines it.\n\n` +
+      '### V1 Only Area\n\nAn area v2 does not keep.\n\n#### V1 Sub\n\nA sub-heading in v1\'s section.\n\n' +
+      `## ${v1Themes}\n\n### Theme T\n\nA v1 theme.\n\n`;
+    const root = tree({ taxonomy: swap(v2, METHODS, `${v1}${METHODS}`), pages: ['AreaA', 'AreaB', 'AreaS'] });
+    expectAllPass(checkV2AreaDefinitions(areas, root), AREA_RULES);
   });
 
   it('fails naming an area whose page is not on disk', () => {
@@ -281,7 +322,7 @@ describe('checkV2AreaDefinitions', () => {
       { key: 'a', label: 'Same', page: 'P1', subAreas: [{ key: 'a/s', label: 'Sub S' }] },
       { key: 'a', label: 'Same', page: 'P2', subAreas: [{ key: 'a/s', label: 'Sub S' }] },
     ];
-    const taxonomy = '## Research areas (columns)\n\n### Same\n\nSame covers a subject.\n\n#### Sub S\n\nSub S covers part of it.\n';
+    const taxonomy = `## ${V2_DEFINITION_RULE.section}\n\n### Same\n\nSame covers a subject.\n\n#### Sub S\n\nSub S covers part of it.\n`;
     const rs = checkV2AreaDefinitions(twins, tree({ taxonomy, pages: ['P1', 'P2'] }));
     expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.keysOnce, V2_AREA_LABELS.labelsOnce, V2_AREA_LABELS.subKeysOnce]);
     const r = single(checkAreaKeys(['a'], twins, { what: 'fixture keys' }));
@@ -290,14 +331,54 @@ describe('checkV2AreaDefinitions', () => {
   });
 
   it('fails when the area list is empty, rather than passing on nothing', () => {
-    const r = onlyFailure(checkV2AreaDefinitions([], tree()), V2_AREA_LABELS.listed);
+    // An area section with no headings, so the only defect is the empty list: against the full
+    // fixture every heading would also be unclaimed.
+    const root = tree({ taxonomy: `## ${V2_DEFINITION_RULE.section}\n\nNo areas yet.\n`, pages: [] });
+    const r = onlyFailure(checkV2AreaDefinitions([], root), V2_AREA_LABELS.listed);
     expect(r.detail).toMatch(/no area/);
   });
 
   it('fails every rule that reads Taxonomy.md, naming the file, when it is absent, and still checks the pages', () => {
     const rs = checkV2AreaDefinitions(AREAS, tree({ taxonomy: null }));
-    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.areaDefined, V2_AREA_LABELS.subAreaDefined, V2_AREA_LABELS.once]);
+    expect(failedLabels(rs)).toEqual([
+      V2_AREA_LABELS.areaDefined, V2_AREA_LABELS.subAreaDefined, V2_AREA_LABELS.once, V2_AREA_LABELS.claimed,
+    ]);
     for (const r of rs.filter((x) => !x.ok)) expect(r.detail).toContain('Taxonomy.md not found');
+  });
+});
+
+describe('checkV1DefinitionsRetired', () => {
+  it('passes on a Taxonomy.md holding v2\'s section and neither of v1\'s', () => {
+    expectAllPass(checkV1DefinitionsRetired(tree()), [V1_DEFINITIONS_RETIRED_LABEL]);
+  });
+
+  it.each(V1_DEFINITION_SECTIONS)('fails naming the v1 section "## %s" while it remains', (section) => {
+    const root = tree({ taxonomy: `${TAXONOMY}\n## ${section}\n\n### V1 Heading\n\nA v1 definition.\n` });
+    const r = onlyFailure(checkV1DefinitionsRetired(root), V1_DEFINITIONS_RETIRED_LABEL);
+    expect(r.detail).toBe(`Taxonomy.md still has "## ${section}"`);
+  });
+
+  it('fails naming both v1 sections when both remain', () => {
+    const v1 = V1_DEFINITION_SECTIONS.map((h) => `## ${h}\n\n### V1 Heading\n\nA v1 definition.\n`).join('\n');
+    const r = onlyFailure(checkV1DefinitionsRetired(tree({ taxonomy: `${TAXONOMY}\n${v1}` })), V1_DEFINITIONS_RETIRED_LABEL);
+    for (const h of V1_DEFINITION_SECTIONS) expect(r.detail).toContain(`"## ${h}"`);
+  });
+
+  it('fails naming the file when Taxonomy.md is absent', () => {
+    const r = onlyFailure(checkV1DefinitionsRetired(tree({ taxonomy: null })), V1_DEFINITIONS_RETIRED_LABEL);
+    expect(r.detail).toContain('Taxonomy.md not found');
+  });
+
+  it('names v1\'s sections as taxonomy.ts files them today, its area and theme axes', () => {
+    // The headings are typed here and in taxonomy.ts's AXIS_BY_SECTION. A misspelling here would
+    // make the rule never fire, so the spelling is held to the parser's own reading of a fixture.
+    // Delete this test with v1's sections, when taxonomy.ts stops reading them.
+    const [v1Areas, v1Themes] = V1_DEFINITION_SECTIONS;
+    const path = join(mkdtempSync(join(tmpdir(), 'caail-v1-sections-')), 'Taxonomy.md');
+    writeFileSync(path, `## ${v1Areas}\n\n### Fixture Area\n\nAn area.\n\n## ${v1Themes}\n\n### Fixture Theme\n\nA theme.\n`);
+    const { axes } = buildTaxonomyModel(path);
+    expect(Object.keys(axes.area)).toEqual(['Fixture Area']);
+    expect(Object.keys(axes.theme)).toEqual(['Fixture Theme']);
   });
 });
 
