@@ -127,8 +127,8 @@ matches_any() {
 # can assert that each discovered workflow has BOTH a pattern list and a wrapper
 # that preflight actually calls. A variable with no wrapper, or a wrapper with no
 # call site, leaves preflight blind while every set comparison still passes.
-matches_test()   { matches_any "$1" "$TEST_PATHS"; }
-matches_docs()   { matches_any "$1" "$DOCS_PATHS"; }
+matches_test() { matches_any "$1" "$TEST_PATHS"; }
+matches_docs() { matches_any "$1" "$DOCS_PATHS"; }
 matches_guards() { matches_any "$1" "$GUARDS_PATHS"; }
 
 # Best-effort: map a changed canonical file to the site route to spot-check.
@@ -195,7 +195,8 @@ cmd_preflight() {
   note "working tree clean ✓"
   note "gh authenticated ✓"
 
-  local paths tests=no deploy=no guards=no; local routes=()
+  local paths tests=no deploy=no guards=no
+  local routes=()
   paths="$(changed_paths)"
   [ -n "$paths" ] || die "no changes vs origin/$DEFAULT_BRANCH — nothing to ship."
   printf '\nChanged paths (%s):\n' "$(echo "$paths" | wc -l | tr -d ' ')"
