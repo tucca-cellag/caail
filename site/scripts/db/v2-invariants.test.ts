@@ -5,8 +5,8 @@
  * its vocabulary: the area keys (`area-a`, `area-a/sub-1`) are invented.
  */
 
-import { describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +41,21 @@ import {
   type V2Area,
 } from './v2-invariants.js';
 
+/** Every directory a test here has made under the system temp dir and not yet removed. */
+const madeDirs: string[] = [];
+
+/** A new directory under the system temp dir, removed when the test that made it ends. */
+function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  madeDirs.push(dir);
+  return dir;
+}
+
+// Remove only what tempDir made, so a run leaves nothing behind and touches nothing else.
+afterEach(() => {
+  for (const dir of madeDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
 /** The labels of the rules that failed, in order. */
 const failedLabels = (rs: CheckResult[]): string[] => rs.filter((r) => !r.ok).map((r) => r.label);
 
@@ -71,6 +86,20 @@ const AREAS: readonly V2Area[] = [
   { key: 'area-a', label: 'Area A', page: 'AreaA', subAreas: [{ key: 'area-a/sub-1', label: 'Sub One' }] },
   { key: 'area-b', label: 'Area B', page: 'AreaB', subAreas: [] },
 ];
+
+describe('the temporary directories the tests make', () => {
+  let made: string[] = [];
+
+  it('are made under the system temp dir, as a fixture tree is', () => {
+    made = [tree(), tempDir('caail-v2-cleanup-')];
+    expect(made.filter((d) => existsSync(d))).toEqual(made);
+  });
+
+  it('are gone once the test that made them ends', () => {
+    expect(made).toHaveLength(2);
+    expect(made.filter((d) => existsSync(d)), 'directories a test left behind').toEqual([]);
+  });
+});
 
 // ---------------------------------------------------------------------------
 // 1. One subject axis
@@ -267,7 +296,7 @@ const TAXONOMY =
 
 /** A fixture repo root: Taxonomy.md (none when `taxonomy` is null) and a ResearchAreas page per name. */
 function tree(opts: { taxonomy?: string | null; pages?: readonly string[] } = {}): string {
-  const root = mkdtempSync(join(tmpdir(), 'caail-v2-areas-'));
+  const root = tempDir('caail-v2-areas-');
   if (opts.taxonomy !== null) writeFileSync(join(root, 'Taxonomy.md'), opts.taxonomy ?? TAXONOMY);
   mkdirSync(join(root, 'ResearchAreas'));
   for (const p of opts.pages ?? ['AreaA', 'AreaB']) writeFileSync(join(root, 'ResearchAreas', `${p}.md`), `# ${p}\n`);
@@ -402,7 +431,7 @@ describe('checkV2AreaDefinitions', () => {
   });
 
   it('fails once, naming the directory, when ResearchAreas/ cannot be listed', () => {
-    const root = mkdtempSync(join(tmpdir(), 'caail-v2-nopages-'));
+    const root = tempDir('caail-v2-nopages-');
     writeFileSync(join(root, 'Taxonomy.md'), TAXONOMY);
     const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.page);
     expect(r.detail).toMatch(/^cannot list ResearchAreas\/ under .*ENOENT/);
@@ -526,7 +555,7 @@ describe('checkV1DefinitionsRetired', () => {
     // make the rule never fire, so the spelling is held to the parser's own reading of a fixture.
     // Delete this test with v1's sections, when taxonomy.ts stops reading them.
     const [v1Areas, v1Themes] = V1_DEFINITION_SECTIONS;
-    const path = join(mkdtempSync(join(tmpdir(), 'caail-v1-sections-')), 'Taxonomy.md');
+    const path = join(tempDir('caail-v1-sections-'), 'Taxonomy.md');
     writeFileSync(path, `## ${v1Areas}\n\n### Fixture Area\n\nAn area.\n\n## ${v1Themes}\n\n### Fixture Theme\n\nA theme.\n`);
     const { axes } = buildTaxonomyModel(path);
     expect(Object.keys(axes.area)).toEqual(['Fixture Area']);
