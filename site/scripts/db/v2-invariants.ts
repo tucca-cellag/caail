@@ -565,15 +565,24 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
  *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
  *     section alone, so v1's sections beside it are never read here. A missing Taxonomy.md fails
  *     all four, naming the file, and the page rules still run;
- *   - `page`: every area's page is a bare file name (no path separator, no `..`), and
+ *   - `page`: every area's page is a bare file name (`pageNameProblem`), and
  *     `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/` lists. It is not
  *     asked of the filesystem by path, which on a case-insensitive one would take `areab` for
  *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md;
  *   - `pageShared`: no two areas name one page, which would pass `page` while two areas deep-link
  *     to one file.
  */
-/** A page is a bare file name, so it cannot name a file outside ResearchAreas/. */
-const BARE_PAGE = /^(?!.*\.\.)[^/\\]+$/;
+/**
+ * Why `page` is not a bare file name, or null when it is. It must not be empty, hold a path
+ * separator, or be `.` or `..` whole, so it names one file directly in ResearchAreas/; a dot run
+ * inside a name (`Media..Old`) is a file name like any other.
+ */
+function pageNameProblem(page: string): string | null {
+  if (page === '') return 'is empty';
+  if (/[/\\]/.test(page)) return 'holds a path separator';
+  if (page === '.' || page === '..') return 'names a directory, not a file';
+  return null;
+}
 
 /** The names of the regular files directly in `ResearchAreas/` under `repoRoot`, or why it cannot be listed. */
 function researchAreaFiles(repoRoot: string): { names: ReadonlySet<string> } | { error: string } {
@@ -623,10 +632,10 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
   }
 
   const files = researchAreaFiles(repoRoot);
-  const bare = areas.filter((a) => BARE_PAGE.test(a.page));
+  const bare = areas.filter((a) => pageNameProblem(a.page) === null);
   found.page = areas
-    .filter((a) => !BARE_PAGE.test(a.page))
-    .map((a) => `${a.key}'s page "${a.page}" is not a bare file name: it holds a path separator or ".."`);
+    .filter((a) => pageNameProblem(a.page) !== null)
+    .map((a) => `${a.key}'s page "${a.page}" ${pageNameProblem(a.page)}`);
   if ('error' in files) {
     if (bare.length) found.page.push(files.error);
   } else {

@@ -374,7 +374,22 @@ describe('checkV2AreaDefinitions', () => {
     writeFileSync(join(root, 'Papers.md'), '# Papers\n');
     const escaping = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: '../Papers' } : a));
     const r = onlyFailure(checkV2AreaDefinitions(escaping, root), V2_AREA_LABELS.page);
-    expect(r.detail).toContain('area-b\'s page "../Papers" is not a bare file name');
+    expect(r.detail).toBe('area-b\'s page "../Papers" holds a path separator');
+  });
+
+  it('takes a page holding a dot run inside its name, which is a file name like any other', () => {
+    const dotted = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: 'Area..B' } : a));
+    expectAllPass(checkV2AreaDefinitions(dotted, tree({ pages: ['AreaA', 'Area..B'] })), AREA_RULES);
+  });
+
+  it.each([
+    ['', 'is empty'],
+    ['..', 'names a directory, not a file'],
+    ['.', 'names a directory, not a file'],
+  ])('fails naming the page %j for what it is: %s', (page, problem) => {
+    const odd = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page } : a));
+    const r = onlyFailure(checkV2AreaDefinitions(odd, tree()), V2_AREA_LABELS.page);
+    expect(r.detail).toBe(`area-b's page ${JSON.stringify(page)} ${problem}`);
   });
 
   it('fails naming an area whose page is a directory rather than a file', () => {
