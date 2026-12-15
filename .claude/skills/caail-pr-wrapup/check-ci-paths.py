@@ -140,10 +140,12 @@ The last four are about how the workflows, the ship helper and this check act:
     PR does get one. So, as ~/.claude/rules/gh-watch.md says, the helper lists
     the head commit's runs once, waits one interval if there are none, and
     looks once more; it stops only if still nothing is registered, and watches
-    the runs by id when they exist before the PR lists any check. The real
-    script runs here with gh and sleep stubbed as shell functions, through
-    seven cases, and must never wait under WATCH_FLOOR_SECONDS, wait more than
-    once, or list the runs more than twice.
+    the runs by id when they exist before the PR lists any check. Once those
+    watches end it looks once more: at the PR's checks if it lists them now,
+    else at any run that registered after its first list. The real script runs
+    here with gh and sleep stubbed as shell functions, through eleven cases,
+    and must never wait under WATCH_FLOOR_SECONDS, wait more than once, list
+    the runs more than three times, or watch one run twice.
 
 12. **guards.yml starts on every file this check reads.** This check runs only
     in guards.yml, so a file it reads that guards.yml does not start on (the
@@ -1740,7 +1742,7 @@ gh() {
     "repo view --json nameWithOwner -q .nameWithOwner") echo example/caail ;;
     "repo view --json defaultBranchRef -q .defaultBranchRef.name") echo main ;;
     "pr checks 5")
-      if [ "$(nth checks)" = 1 ]; then c=$CHECKS1; else c=$CHECKS2; fi
+      case "$(nth checks)" in 1) c=$CHECKS1 ;; 2) c=$CHECKS2 ;; *) c=$CHECKS3 ;; esac
       if [ "$c" = none ]; then
         echo "no checks reported on the 'feature' branch" >&2
         return 1
@@ -1749,7 +1751,7 @@ gh() {
     "pr checks 5 --watch --interval 60") return "$WATCH_RC" ;;
     "pr view 5 --json headRefOid -q .headRefOid") echo abc123 ;;
     "run list --commit abc123 --json databaseId -q .[].databaseId")
-      if [ "$(nth runs)" = 1 ]; then r=$RUNS1; else r=$RUNS2; fi
+      case "$(nth runs)" in 1) r=$RUNS1 ;; 2) r=$RUNS2 ;; *) r=$RUNS3 ;; esac
       for id in $r; do echo "$id"; done ;;
     "run watch "*" --exit-status --interval 60")
       id="$*"
@@ -1809,12 +1811,65 @@ WATCH_CHECKS_CASES = [
     ),
     (
         "runs registered and no checks listed yet: each run watched",
-        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "none"},
+        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "none", "RUNS2": "11 12"},
         True,
         0,
         [
             "run watch 11 --exit-status --interval 60",
             "run watch 12 --exit-status --interval 60",
+        ],
+        None,
+    ),
+    (
+        "runs watched, and the PR lists checks once they end",
+        {"CHECKS1": "none", "RUNS1": "11", "CHECKS2": "none", "CHECKS3": "some"},
+        True,
+        0,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "pr checks 5 --watch --interval 60",
+        ],
+        None,
+    ),
+    (
+        "a run that registers while the first is watched",
+        {"CHECKS1": "none", "RUNS1": "11", "CHECKS2": "none", "RUNS2": "11 13"},
+        True,
+        0,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 13 --exit-status --interval 60",
+        ],
+        None,
+    ),
+    (
+        "a late run that fails",
+        {
+            "CHECKS1": "none",
+            "RUNS1": "11",
+            "CHECKS2": "none",
+            "RUNS2": "11 13",
+            "FAILING": "13",
+        },
+        False,
+        0,
+        ["run watch 13 --exit-status --interval 60"],
+        None,
+    ),
+    (
+        "after one wait, a run, then a late one",
+        {
+            "CHECKS1": "none",
+            "RUNS1": "",
+            "RUNS2": "11",
+            "CHECKS2": "none",
+            "RUNS3": "11 13",
+        },
+        True,
+        1,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 13 --exit-status --interval 60",
         ],
         None,
     ),
@@ -1837,7 +1892,14 @@ def watch_checks_problems(ship: Path) -> list[str]:
     problems = []
     for label, env, succeeds, sleeps, wanted, phrase in WATCH_CHECKS_CASES:
         script = WATCH_CHECKS_STUB + f"source {shell_quote(str(ship))} watch-checks 5\n"
-        defaults = {"CHECKS2": "none", "RUNS1": "", "RUNS2": "", "WATCH_RC": "0"}
+        defaults = {
+            "CHECKS2": "none",
+            "CHECKS3": "none",
+            "RUNS1": "",
+            "RUNS2": "",
+            "RUNS3": "",
+            "WATCH_RC": "0",
+        }
         with tempfile.TemporaryDirectory() as tmp:
             calls_file = Path(tmp) / "calls"
             calls_file.write_text("")
@@ -1865,11 +1927,18 @@ def watch_checks_problems(ship: Path) -> list[str]:
                     f"watch-checks, {label}: waited {seconds!r} s, under the "
                     f"{WATCH_FLOOR_SECONDS} s floor"
                 )
-        if len(listed) > 2:
+        if len(listed) > 3:
             problems.append(
                 f"watch-checks, {label}: listed the head commit's runs {len(listed)} "
-                "times, where once, and once more after one wait, is the most"
+                "times, where once, once more after the one wait, and once after the "
+                "watches end, is the most"
             )
+        watched = [c for c in calls if c.startswith("run watch ")]
+        for call in sorted(set(watched)):
+            if watched.count(call) > 1:
+                problems.append(
+                    f"watch-checks, {label}: watched one run twice: gh {call}"
+                )
         for want in wanted:
             if not any(c.startswith(want) for c in calls):
                 problems.append(

@@ -292,6 +292,19 @@ cmd_watch_checks() {
       for id in $runs; do
         gh_watch run watch "$id" --exit-status || rc=1
       done
+      # A workflow whose run registered after that list (test.yml beside
+      # lint-papers.yml, say) has not been watched. One more look, not a loop:
+      # if the PR lists its checks now, watch them all; if not, watch any run
+      # that was not in the first list.
+      out="$(gh pr checks "$pr" 2>&1 || true)"
+      if no_checks "$out"; then
+        for id in $(runs_for "$sha"); do
+          case " $(printf '%s ' $runs)" in *" $id "*) continue ;; esac
+          gh_watch run watch "$id" --exit-status || rc=1
+        done
+        return "$rc"
+      fi
+      gh_watch pr checks "$pr" --watch || rc=1
       return "$rc"
     fi
   fi
