@@ -113,7 +113,9 @@
  *     no partial state (C3-4)`: pins 'ai-methods-tooling' as a theme with fine tags ->
  *     checkPinnedAreas by area key, for the v2 area with sub-areas it pins instead.
  *   - scripts/parser/counts.test.ts, `computeCounts returns the verified ground-truth counts`:
- *     'researchAreas: 8', the ResearchAreas/ page count -> checkAreaPageSet.
+ *     'researchAreas: 8', the number computeCounts gives for the ResearchAreas/ pages ->
+ *     checkStatedAreaTotal([counts.researchAreas], areas, ...), since it holds a number, not the
+ *     page names checkAreaPageSet takes.
  *   - scripts/parser/homepage-data.test.ts, `area "%s" has at least one populated matrix cell`
  *     and `scaffolding still has an empty cell to contrast against`: pins 'scaffolding',
  *     'bioprocess' and 'media' -> checkPinnedAreas by area key.
