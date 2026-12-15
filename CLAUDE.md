@@ -131,8 +131,11 @@ Primers/               Two-audience onboarding hubs (canonical md; media embedde
   README.md            Directory landing + index
   CellAg.md            Cellular agriculture, for AI researchers
   AI.md                AI/ML fundamentals, for cell-ag researchers
-ResearchAreas/         Per-area deep-dive pages (the matrix's COLUMN axis). One file per
-                       page; the set drifts, so it is deliberately not enumerated here
+ResearchAreas/         Two populations. The deep-dive pages for the matrix's COLUMN axis,
+                       one file per column, and a short page per research area Taxonomy.md
+                       defines under `## Research areas`, which points at that definition
+                       rather than synthesizing anything. Both sets drift, so neither is
+                       enumerated here; the directory's CLAUDE.md tells them apart
 Methods/               Per-method deep-dive pages (the matrix's ROW axis). Same, plus a
                        CLAUDE.md carrying why a method page must not live in ResearchAreas/
 CONTRIBUTING.md        How to add resources (read before editing)
@@ -256,6 +259,8 @@ Two curated, audience-oriented onboarding hubs — `CellAg.md` ("Cellular Agricu
 ### `ResearchAreas/<Area>.md`
 
 Per-area deep-dive page (optional, supplementary). The matrix column header links to the area's definition in `Taxonomy.md`, not here. These pages are AI-assisted and not a trusted definition source; when you add a new column, define it in `Taxonomy.md` and point the column header there.
+
+**The directory holds a second population, and a file here is not automatically a column's page.** Beside the column deep dives it carries a short page per research area `Taxonomy.md` defines under `## Research areas`, which states that area's scope in a sentence or two and links to the definition. Those are not deep dives and name no column, so they carry their own group in `site/src/content/caail-pages.ts`, and `caail-pages.test.ts` holds each population to its own membership rule. Read [`ResearchAreas/CLAUDE.md`](./ResearchAreas/CLAUDE.md) before adding, auditing or rewriting anything there: a page's shape follows from which population it is in, and treating one as the other is how a pointer page gets rewritten as a deep dive.
 
 ## Curated summaries are compressed — fetch canonical sources for substantive work
 
