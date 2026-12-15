@@ -35,8 +35,8 @@ required check waiting on a name nothing reports, which blocks every pull reques
 changes to match. Neither job has a matrix, which would add its values to the name.
 
 `check-ci-paths.py` (assertion 10) reads this table and fails when a listed job is missing or named
-otherwise, has a matrix or an expression in its name, has an `if:` other than `always()`, has needs but
-not every other job in its workflow among them, or sits in a workflow that does not start on every pull
+otherwise, has a matrix or an expression in its name, has an `if:` other than `always()`, does not need
+every other job in its workflow (whether or not it has needs of its own), or sits in a workflow that does not start on every pull
 request (no `pull_request` trigger, a `paths` or `paths-ignore` filter on it, or `types:` without opened,
 synchronize and reopened). It also fails when another job anywhere reports the same name, when
 `preflight` does not name the check, and when this table and the jobs whose comment calls their name a

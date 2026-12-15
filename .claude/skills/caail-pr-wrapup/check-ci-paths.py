@@ -120,8 +120,9 @@ The last two are about how the workflows act, which the rest only read:
     no expression in its name, in a workflow whose `pull_request` trigger has
     no `paths` or `paths-ignore` and, if it lists `types:`, all three of
     GitHub's defaults. Its `if:` is `always()` or nothing, since GitHub counts
-    a skipped job as passing a required check; if it has needs, it needs every
-    other job in its workflow, so no failure goes around it. No other job may
+    a skipped job as passing a required check; it needs every other job in its
+    workflow, whether or not it has needs of its own, so no failure goes around
+    it (a lone job, like the lint, needs nothing). No other job may
     report the same name, and `preflight` must name it. Each required job
     carries a comment saying its name is required, and the table and those
     comments must name the same jobs, so a row dropped from the table fails
@@ -1281,10 +1282,14 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
                 "counts as passing. A required check's if: is always() or nothing; "
                 "whatever else it should not pass on, it runs and fails on"
             )
-        if needs and (others := sorted(set(jobs) - {job_id} - set(needs))):
+        # Whether or not it has needs: a job beside it that it does not need can
+        # fail while the required check, and so the merge, goes green.
+        if others := sorted(set(jobs) - {job_id} - set(needs)):
             problems.append(
                 f"{where}: it does not need {', '.join(others)}, so a failure "
-                "there never reaches the required check"
+                "there never reaches the required check. A workflow with a required "
+                "check sends every other job through it: the required job needs them "
+                "all, with if: always()"
             )
         for other_wf, other_doc in docs.items():
             other_jobs = other_doc.get("jobs") if isinstance(other_doc, dict) else None
@@ -1420,6 +1425,16 @@ REJECTED_REQUIRED = [
         "  suite:\n",
         "  suite:\n    name: Catalog lint\n",
         "same name",
+    ),
+    (
+        "a second job the lint job does not need",
+        "lint.yml",
+        "      - run: 'true'\n",
+        (
+            "      - run: 'true'\n  python-tests:\n    runs-on: ubuntu-latest\n"
+            "    steps:\n      - run: 'false'\n"
+        ),
+        "does not need python-tests",
     ),
     ("a row naming no workflow", "rows", "", "nope.yml", "no workflow nope.yml"),
     ("a row dropped from the table", "rows", "", "drop", "the table does not list"),
