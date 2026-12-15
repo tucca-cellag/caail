@@ -1812,7 +1812,7 @@ WATCH_CHECKS_CASES = [
         False,
         1,
         ["run list --commit abc123"],
-        "conflicts with its base",
+        ("conflicts with its base", "[skip ci]", "[skip actions]"),
     ),
     (
         "runs registered and no checks listed yet: each run watched",
@@ -1949,10 +1949,12 @@ def watch_checks_problems(ship: Path) -> list[str]:
                 problems.append(
                     f"watch-checks, {label}: never ran gh {want} (it ran: {calls})"
                 )
-        if phrase is not None and phrase not in log:
-            problems.append(
-                f"watch-checks, {label}: says nothing with {phrase!r} in it: {log}"
-            )
+        phrases = (phrase,) if isinstance(phrase, str) else phrase or ()
+        for want in phrases:
+            if want not in log:
+                problems.append(
+                    f"watch-checks, {label}: says nothing with {want!r} in it: {log}"
+                )
     return problems
 
 

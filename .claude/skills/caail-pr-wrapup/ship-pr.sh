@@ -269,8 +269,10 @@ cmd_watch_checks() {
   # PR starts lint-papers.yml, so it looks a bounded number of times rather
   # than polling, since each gh call counts against the account's shared API
   # rate limit: list the head commit's runs once, and if there are none, wait
-  # one watch interval and look once more. Only if still nothing is registered does it stop, since then
-  # GitHub started none, as it does for a PR that conflicts with its base.
+  # one watch interval and look once more. Only if still nothing is registered
+  # does it stop, since then GitHub started none: it starts none for a PR that
+  # conflicts with its base, or whose head commit's message carries a skip
+  # marker such as [skip ci] or [skip actions].
   # Capture output to a variable first (NOT `gh ... | grep`): under
   # `set -o pipefail` gh's non-zero exit would mask a grep match and wrongly
   # fall through to the blocking --watch below.
@@ -285,7 +287,7 @@ cmd_watch_checks() {
     fi
     if [ -z "$runs" ]; then
       gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
-      die "no checks or runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none, as it does for a PR that conflicts with its base: open the PR and look."
+      die "no checks or runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none. It starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker if that is the cause."
     fi
     out="$(gh pr checks "$pr" 2>&1 || true)"
     if no_checks "$out"; then
