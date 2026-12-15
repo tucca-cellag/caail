@@ -35,6 +35,8 @@ import { TAXONOMY_MD_PATH } from '../../scripts/parser/taxonomy';
 /** The `##` headings each axis is defined under, verbatim. */
 const METHODS_SECTION = 'Methods (rows)';
 const COLUMNS_SECTION = 'Research areas (columns)';
+/** The other research-area section, whose name is a prefix of the one above. */
+const AREAS_SECTION = 'Research areas';
 
 /** A heading read out of the file: its depth, its text, and the `##` above it. */
 interface SourceHeading {
@@ -89,25 +91,47 @@ function slugOwners(src: string): Map<string, string> {
   return owners;
 }
 
+/** One misdirected label: the owner is carried beside the message, not only inside it. */
+interface Misdirection {
+  label: string;
+  slug: string;
+  /** The `##` section that actually claims the slug, or null when no heading does. */
+  owner: string | null;
+  message: string;
+}
+
 /**
- * The labels whose minted anchor does not land under `section`, each as a
- * sentence naming the label, the slug it mints, and where that slug actually
- * went. A label with no heading at all is reported too: its link is a fragment
- * the page cannot resolve.
+ * The labels whose minted anchor does not land under `section`. A label with no
+ * heading at all is reported too: its link is a fragment the page cannot resolve.
+ *
+ * The `owner` field is the point, and it replaced a substring match on the
+ * message that could not make this file's one distinction. `"## Research areas
+ * (columns)" `CONTAINS` "## Research areas"`, so an assertion reading
+ * `toContain('## Research areas')` passed for a collision in either section:
+ * the collision was moved into the columns section and all eight cases stayed
+ * green. Compare the owner, exactly.
  */
-function misdirected(src: string, labels: readonly string[], section: string): string[] {
+function misdirected(src: string, labels: readonly string[], section: string): Misdirection[] {
   const owners = slugOwners(src);
-  const problems: string[] = [];
+  const problems: Misdirection[] = [];
 
   for (const label of labels) {
     const slug = ghSlug(label);
-    const owner = owners.get(slug);
-    if (owner === undefined) {
-      problems.push(`"${label}" mints #${slug}, which no heading in the file claims`);
+    const owner = owners.get(slug) ?? null;
+    if (owner === null) {
+      problems.push({
+        label,
+        slug,
+        owner,
+        message: `"${label}" mints #${slug}, which no heading in the file claims`,
+      });
     } else if (owner !== section) {
-      problems.push(
-        `"${label}" mints #${slug}, which is claimed under "## ${owner}" rather than "## ${section}"`,
-      );
+      problems.push({
+        label,
+        slug,
+        owner,
+        message: `"${label}" mints #${slug}, which is claimed under "## ${owner}" rather than "## ${section}"`,
+      });
     }
   }
   return problems;
@@ -158,8 +182,8 @@ describe('taxonomyHref over the canonical Taxonomy.md', () => {
     const problems = misdirected(src.replace(anchor, `#### ${row}`), model.methods, METHODS_SECTION);
 
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain(`"${row}"`);
-    expect(problems[0]).toContain('## Research areas');
+    expect(problems[0].label).toBe(row);
+    expect(problems[0].owner).toBe(AREAS_SECTION);
   });
 });
 
@@ -206,14 +230,36 @@ describe('a sub-area that shadows a method row', () => {
     const problems = misdirected(shadowed, METHODS, METHODS_SECTION);
 
     expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain('"Deep Learning"');
-    expect(problems[0]).toContain('#deep-learning');
-    expect(problems[0]).toContain('## Research areas');
+    expect(problems[0].label).toBe('Deep Learning');
+    expect(problems[0].slug).toBe('deep-learning');
+    expect(problems[0].owner).toBe(AREAS_SECTION);
+  });
+
+  it('tells the two research-area sections apart, which a substring match cannot', () => {
+    // The case that holds the exact comparison in place. `"## Research areas
+    // (columns)"` contains `"## Research areas"`, so the assertion this
+    // replaced was satisfied by a collision in either section: with the
+    // collision moved here, into the columns section, all eight cases stayed
+    // green while the one distinction this file exists to make went unmade.
+    const inColumns = clean.replace('### Media Optimization', '### Deep Learning');
+    const problems = misdirected(inColumns, METHODS, METHODS_SECTION);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0].owner).toBe(COLUMNS_SECTION);
+    expect(problems[0].owner).not.toBe(AREAS_SECTION);
+    // The message is the reader's half and names the section in full.
+    expect(problems[0].message).toContain(`"## ${COLUMNS_SECTION}"`);
   });
 
   it('reports a label the file defines nowhere, whose link resolves to nothing', () => {
     expect(misdirected(clean, ['Bayesian Optimization'], METHODS_SECTION)).toEqual([
-      '"Bayesian Optimization" mints #bayesian-optimization, which no heading in the file claims',
+      {
+        label: 'Bayesian Optimization',
+        slug: 'bayesian-optimization',
+        owner: null,
+        message:
+          '"Bayesian Optimization" mints #bayesian-optimization, which no heading in the file claims',
+      },
     ]);
   });
 });
