@@ -16,12 +16,12 @@ deploys only on push to `main` (via `.github/workflows/docs.yml`, which gates on
 **Review here is a phase, not a step, and only a risky PR gets it.** Which PRs are risky is named when
 the batch of work is chosen, by the owner session (the session that chose the batch and ships its PRs),
 which is also the reviewer of record. A PR not named risky ships on the local gate plus CI with no
-code-review round, and its body says so in one line. A risky PR gets **one** `/code-review high` round
-over the whole branch diff, a second only if that round's fixes changed code and then only over those
-fix commits, a third on the same rule, and the maintainer's answer after three; and a finding counts
-only once it has been reproduced in a fresh worktree. `reference/review-phase.md` sets all of that out.
-The one part restated below is that a second round is earned rather than scheduled, because an agent
-that reads only this file still has to get it right; every other part of the rule lives there alone.
+code-review round, and its body says so in one line. A risky PR gets **one** `/code-review high` round,
+and a further round only where the last one's fixes changed code. `reference/review-phase.md` sets all
+of that out, including what such a round covers, how a finding is verified, and what happens to a PR
+still unresolved after three. The one part restated below is that a further round is **earned rather
+than scheduled**, because an agent that reads only this file still has to get it right; every other part
+of the rule lives there alone.
 
 **Nothing in step 1 is put to the maintainer round by round.** Each round is recorded on the work's
 planning ticket as it finishes, with its wall time, and once the batch's risky PRs have been reviewed the
