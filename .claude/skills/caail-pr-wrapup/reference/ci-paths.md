@@ -31,12 +31,13 @@ blocks nothing a draft could do. Marking the draft ready starts `test.yml` again
 replaces the mark.
 
 **A red gate from a cancelled run is read the same way.** A run cancelled by a newer run of the same
-workflow still runs its gate, which is `always()`, and the gate fails, saying a job was cancelled. When
-the two runs are for the same commit, as on a reopen, or when a pull request is marked ready while a run is
-going, that failure shows on the head commit until the newer run's gate reports. The newer run's gate is
-the one that counts: wait for it rather than rerunning the cancelled one. It is deliberate that a cancelled
-run's gate fails rather than passes, since a run someone cancelled by hand would otherwise pass a required
-check with no suite run.
+workflow still runs its gate, which is `always()`, and the gate fails, saying a job was cancelled. That
+failure lands on the head commit when the two runs are for the same commit: when a pull request is
+reopened, or marked ready, while a run is still going (a newer run cancels only a run still going, so a
+reopen or a mark-ready after the last run ended cancels nothing). It shows there until the newer run's
+gate reports. The newer run's gate is the one that counts: wait for it rather than rerunning the cancelled
+one. It is deliberate that a cancelled run's gate fails rather than passes, since a run someone cancelled
+by hand would otherwise pass a required check with no suite run.
 
 **No draft gate or path filter on a required check.** The usual ways to save Actions minutes are a
 job `if:` that skips a heavy job while its pull request is a draft, and a `paths-ignore` filter that keeps
