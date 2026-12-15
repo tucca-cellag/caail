@@ -44,7 +44,7 @@
  *     How a v2 heading is written is `V2_DEFINITION_RULE`, the one place that says it.
  *   - `checkV1DefinitionsRetired(areas, repoRoot)`: the v2 area list, as above, and the root
  *     holding Taxonomy.md and ResearchAreas/. It refuses each of `V1_DEFINITION_SECTIONS` still in
- *     Taxonomy.md, and each published ResearchAreas/ page no v2 area claims, so it is wired only
+ *     Taxonomy.md, and each published-markdown ResearchAreas/ file no v2 area claims, so it is wired only
  *     with the change that retires v1.
  *   - `checkRetiredSubjectIds({ v1, carried, retired, renamed })`: for each family in
  *     `V1_UNCHECKED_FAMILIES` (frozen-v1-ids.ts), the ids v1 served, the ids v2 carries, the ids
@@ -662,14 +662,19 @@ function readTaxonomy(repoRoot: string): { text: string } | { problem: string } 
 }
 
 /**
- * The regular files directly in `ResearchAreas/` under `repoRoot`, split by whether the site
- * publishes each as a page, by the site's own corpus rule (`isPublishedMarkdown`,
- * src/lib/canonical-files.ts) rather than a copy of it: CLAUDE.md and a `.local.md` companion
- * are files, not pages. Only a regular file counts, as only a regular file is built: the load
- * step of `caailDocsLoader` (src/content/loaders/caail-docs-loader.ts) keeps a directory entry
- * only when `isFile()` holds, which it does not for a symbolic link, even to a regular file, so a
- * page that is a link is never built and its links would 404. A directory is no page either. Or
- * why the directory cannot be listed.
+ * The regular files directly in `ResearchAreas/` under `repoRoot`, split by whether each name is
+ * published markdown as the site's own corpus rule reads it (`isPublishedMarkdown`,
+ * src/lib/canonical-files.ts), not a copy of that rule: CLAUDE.md and a `.local.md` companion
+ * are not. Only a regular file is listed, as only one is built: the load step of
+ * `caailDocsLoader` (src/content/loaders/caail-docs-loader.ts) keeps a directory entry only when
+ * `isFile()` holds, which it does not for a symbolic link, even to a regular file, so a page that
+ * is a link would never be built and its links would 404; a directory is no page either.
+ *
+ * Those two are all it checks of a page. The site also builds a page only when it has an entry in
+ * its page registry (`CAAIL_PAGES.byId`); that is not checked here, since the registry is the
+ * running checkout's module rather than a file read under `repoRoot`, and caail-pages.test.ts
+ * holds every published-markdown file in ResearchAreas/ to an entry. Or why the directory cannot
+ * be listed.
  */
 function researchAreaFiles(repoRoot: string): { published: ReadonlySet<string>; unpublished: ReadonlySet<string> } | { error: string } {
   try {
@@ -699,12 +704,13 @@ function researchAreaFiles(repoRoot: string): { published: ReadonlySet<string>; 
  *     section alone, so v1's sections beside it are never read here. A Taxonomy.md that is
  *     missing or cannot be read fails all four, naming why, and the page rules still run;
  *   - `page`: every area's page is a bare file name (`pageNameProblem`), and `<page>.md` is,
- *     byte for byte, the name of a regular file `ResearchAreas/` lists that the site publishes
- *     (`researchAreaFiles`), so CLAUDE.md or a `.local.md` companion is no page. It is not asked
+ *     byte for byte, the name of a regular file `ResearchAreas/` lists whose name is published
+ *     markdown (`researchAreaFiles`), so CLAUDE.md or a `.local.md` companion is no page. The
+ *     page's entry in the site's page registry is caail-pages.test.ts's to hold. It is not asked
  *     of the filesystem by path, which on a case-insensitive one would take `areab` for
  *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md. Pages are
  *     checked this way only: v1's pages stay beside v2's until v1's data retires, so that every
- *     published page is a v2 area's is `checkV1DefinitionsRetired`'s rule;
+ *     published-markdown file there is a v2 area's page is `checkV1DefinitionsRetired`'s rule;
  *   - `pageShared`: no two areas reach one page, compared by route (one of `areaListProblems`).
  */
 export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: string): CheckResult[] {
@@ -765,7 +771,7 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
 export const V1_DEFINITIONS_RETIRED_LABEL =
   `v1 definitions retired: Taxonomy.md holds neither ${V1_DEFINITION_SECTIONS.map((h) => `"## ${h}"`).join(' nor ')}`;
 
-export const V1_PAGES_RETIRED_LABEL = 'v1 definitions retired: every page ResearchAreas/ publishes is a v2 area\'s page';
+export const V1_PAGES_RETIRED_LABEL = 'v1 definitions retired: every published-markdown file in ResearchAreas/ is a v2 area\'s page';
 
 /**
  * What of v1's definitions remains under `repoRoot`, once v1's data has retired. Two results:
@@ -773,8 +779,8 @@ export const V1_PAGES_RETIRED_LABEL = 'v1 definitions retired: every page Resear
  *   - `V1_DEFINITIONS_RETIRED_LABEL`: v1's definition sections (`V1_DEFINITION_SECTIONS`) are
  *     gone from Taxonomy.md. The themes' definitions belong to the second subject axis, and v1's
  *     area section to the column axis v2's section replaces. It names each section still there;
- *   - `V1_PAGES_RETIRED_LABEL`: every page the site publishes from ResearchAreas/
- *     (`researchAreaFiles`) is the page of an area in `areas`, the v2 list `checkV2AreaDefinitions`
+ *   - `V1_PAGES_RETIRED_LABEL`: every regular file in ResearchAreas/ whose name is published
+ *     markdown (`researchAreaFiles`) is the page of an area in `areas`, the v2 list `checkV2AreaDefinitions`
  *     takes. It names each page no v2 area claims: a v1 column's page left behind.
  *
  * A Taxonomy.md or ResearchAreas/ that is missing or cannot be read fails the rule that reads it,
