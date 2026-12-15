@@ -14,7 +14,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { PLACEMENT_SPEC_DIR, VOCABULARY_FILE, VOCABULARY_KEYS, extractVocabulary, loadPlacementSpecVocabulary } from './placement-spec';
+import {
+  PLACEMENT_SPEC_DIR,
+  V1_DRY_RUN_FILE,
+  VOCABULARY_FILE,
+  VOCABULARY_KEYS,
+  extractVocabulary,
+  loadPlacementSpecVocabulary,
+} from './placement-spec';
 import { buildSearchTerms } from './search-terms';
 import { buildTaxonomyModel } from './taxonomy';
 import { installCopy } from './vendor-placement-spec';
@@ -22,6 +29,8 @@ import { installCopy } from './vendor-placement-spec';
 const committedText = readFileSync(join(PLACEMENT_SPEC_DIR, VOCABULARY_FILE), 'utf-8');
 const committed = JSON.parse(committedText);
 const committedPin = JSON.parse(readFileSync(join(PLACEMENT_SPEC_DIR, 'PIN.json'), 'utf-8'));
+// The dry run is pinned beside the words, so every copy here carries the committed one unchanged.
+const dryRunText = readFileSync(join(PLACEMENT_SPEC_DIR, V1_DRY_RUN_FILE), 'utf-8');
 
 const scratch = mkdtempSync(join(tmpdir(), 'placement-spec-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -35,8 +44,9 @@ function copy(mutate: (v: typeof committed) => void = () => {}, opts: { repin?: 
   mutate(v);
   const text = `${JSON.stringify(v, null, 2)}\n`;
   writeFileSync(join(dir, VOCABULARY_FILE), text);
+  writeFileSync(join(dir, V1_DRY_RUN_FILE), dryRunText);
   const sha = opts.repin ? createHash('sha256').update(text).digest('hex') : committedPin.files[VOCABULARY_FILE];
-  writeFileSync(join(dir, 'PIN.json'), JSON.stringify({ ...committedPin, files: { [VOCABULARY_FILE]: sha } }));
+  writeFileSync(join(dir, 'PIN.json'), JSON.stringify({ ...committedPin, files: { ...committedPin.files, [VOCABULARY_FILE]: sha } }));
   return dir;
 }
 
@@ -152,14 +162,17 @@ describe('the served searchTerms block', () => {
 
 describe('installing a vendored copy', () => {
   const read = (dir: string) => [VOCABULARY_FILE, 'PIN.json'].map((f) => readFileSync(join(dir, f), 'utf-8'));
-  const pinOf = (text: string) => ({ ...committedPin, files: { [VOCABULARY_FILE]: createHash('sha256').update(text).digest('hex') } });
+  const copyOf = (text: string) => ({
+    files: { [VOCABULARY_FILE]: text, [V1_DRY_RUN_FILE]: dryRunText },
+    pin: { ...committedPin, files: { ...committedPin.files, [VOCABULARY_FILE]: createHash('sha256').update(text).digest('hex') } },
+  });
 
   it('replaces the copy with one the build accepts', () => {
     const target = copy();
     const v = structuredClone(committed);
     v.search_terms.terms[v.sub_areas[0]].push('zzz new word');
     const text = `${JSON.stringify(v, null, 2)}\n`;
-    installCopy(text, pinOf(text), target);
+    installCopy(copyOf(text), target);
     expect(read(target)[0]).toBe(text);
   });
   // The loader accepts a repeated word and only the vocabulary build refuses it, so checking a new
@@ -170,7 +183,7 @@ describe('installing a vendored copy', () => {
     const v = structuredClone(committed);
     v.search_terms.terms[v.sub_areas[0]].push('zzz widget', 'zzz widgets');
     const text = `${JSON.stringify(v, null, 2)}\n`;
-    expect(() => installCopy(text, pinOf(text), target)).toThrow(/repeated "zzz widgets"/);
+    expect(() => installCopy(copyOf(text), target)).toThrow(/repeated "zzz widgets"/);
     expect(read(target)).toEqual(before);
   });
 });

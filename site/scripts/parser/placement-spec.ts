@@ -20,6 +20,15 @@
  * Two blocks side by side, each record keyed by the spec's bare key (the key is its label) as
  * `{ terms, parent }`, the parent one of the spec's areas. The two are always built together and
  * complete (tucca-cellag/caail-planning#397).
+ *
+ * ## The v1 dry run
+ *
+ * The same pin also copies the spec's `v1_dry_run` into `placement-spec/v1-dry-run.json`: for each
+ * v1 research-area key and topic slug, the spec's keys its items went to (`v2_keys`), the places
+ * that are not one key (`other_targets`), and whether each item's own placement decides (`split`).
+ * Keys, target names and the flag only, every string in key form, so no prose can ride along. It is
+ * the input db:subject-map generates the subject half of the id map from (db/subject-id-map.ts);
+ * `loadV1DryRun` reads it and checks it against the word-list copy beside it.
  */
 
 import { createHash } from 'node:crypto';
@@ -29,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
+import { KEY_FORM, OTHER_TARGET_TOKENS, type OtherTarget } from './subject-id-map-api.js';
 import { SEARCH_TERM_FORM } from './types.js';
 
 /** Where the pinned copy lives, stable regardless of cwd. */
@@ -41,8 +51,15 @@ export const PLACEMENT_SPEC_DIR: string = fileURLToPath(new URL('./placement-spe
  */
 export const SPEC_SOURCE = 'spec/placement/rules.json';
 
-/** The extract's file name, the one file PIN.json hashes. */
+/** The word-list extract's file name. */
 export const VOCABULARY_FILE = 'vocabulary.json';
+
+/** The v1 dry run's file name (`loadV1DryRun`). */
+export const V1_DRY_RUN_FILE = 'v1-dry-run.json';
+
+/** The files one pin covers, both copied from the same commit, each hashed in PIN.json. */
+export const PINNED_FILES = [VOCABULARY_FILE, V1_DRY_RUN_FILE] as const;
+type PinnedFile = (typeof PINNED_FILES)[number];
 
 /** The keys of the spec's rules the extract holds, and nothing else. */
 export const VOCABULARY_KEYS = [
@@ -65,13 +82,55 @@ export function extractVocabulary(rules: Record<string, unknown>): Record<string
   return { ...Object.fromEntries(VOCABULARY_KEYS.map((k) => [k, rules[k]])), search_terms: { terms } };
 }
 
+/** The key in the spec's rules the dry-run copy is taken from. */
+export const V1_DRY_RUN_KEY = 'v1_dry_run';
+
+const Key = z.string().regex(KEY_FORM, 'not in key form');
+const DryRunRowSchema = z.strictObject({ v2_keys: z.array(Key), other_targets: z.array(Key), split: z.boolean() });
+const V1DryRunSchema = z.strictObject({
+  areas: z.record(Key, DryRunRowSchema),
+  topics: z.record(Key, DryRunRowSchema),
+  other_targets: z.array(Key),
+});
+type DryRunRow = z.infer<typeof DryRunRowSchema>;
+
+/** Code-unit order, the same on every machine, unlike `localeCompare`. */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The dry-run copy of the spec's rules: `v1_dry_run` as the schema above holds it, rows sorted by
+ * key and each row's fields in one order, so the bytes do not depend on how the spec writes them.
+ * Lists keep the spec's order. Anything else in the block (another key, another field of a row, a
+ * string not in key form) is refused rather than dropped, so a change in the spec's shape stops the
+ * copy instead of being trimmed away unseen.
+ *
+ * @throws If the rules have no `v1_dry_run`, or it does not fit the schema.
+ */
+export function extractV1DryRun(rules: Record<string, unknown>): Record<string, unknown> {
+  if (!Object.hasOwn(rules, V1_DRY_RUN_KEY)) throw new Error(`placement-spec: the spec's rules have no ${V1_DRY_RUN_KEY}`);
+  const parsed = V1DryRunSchema.safeParse(rules[V1_DRY_RUN_KEY]);
+  if (!parsed.success) {
+    throw new Error(`placement-spec: the spec's ${V1_DRY_RUN_KEY} is not keys, targets and flags alone: ${parsed.error.message}`);
+  }
+  const rows = (rec: Record<string, DryRunRow>) => Object.fromEntries(
+    Object.keys(rec).sort(byCodeUnit).map((k) => {
+      const { v2_keys, other_targets, split } = rec[k]!;
+      return [k, { v2_keys, other_targets, split }];
+    }),
+  );
+  const d = parsed.data;
+  return { areas: rows(d.areas), topics: rows(d.topics), other_targets: d.other_targets };
+}
+
 const PinSchema = z
   .object({
     sha: z.string().regex(/^[0-9a-f]{40}$/),
     spec_version: z.string().min(1),
     vendored_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     source: z.object({ path: z.literal(SPEC_SOURCE), sha256: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
-    files: z.object({ [VOCABULARY_FILE]: z.string().regex(/^[0-9a-f]{64}$/) }).strict(),
+    files: z.strictObject(
+      Object.fromEntries(PINNED_FILES.map((f) => [f, z.string().regex(/^[0-9a-f]{64}$/)])) as Record<PinnedFile, z.ZodString>,
+    ),
   })
   .strict();
 export type PlacementSpecPin = z.infer<typeof PinSchema>;
@@ -113,24 +172,45 @@ function parseFile<T>(path: string, text: string, schema: z.ZodType<T>): T {
 }
 
 /**
- * Load the pinned copy and build the two blocks.
+ * PIN.json and the text of every file it pins, each checked against its sha256, so either loader
+ * refuses a copy any part of which was edited after it was pinned.
  *
- * @throws If PIN.json or the extract fails its schema, if the extract's sha256 differs from its pin,
- *         or if any check in the header fails. Every failure names the directory and every problem.
+ * @throws If PIN.json fails its schema, a pinned file cannot be read, or one no longer matches.
  */
-export function loadPlacementSpecVocabulary(dir: string = PLACEMENT_SPEC_DIR): PlacementSpecVocabulary {
+function readPinned(dir: string): { pin: PlacementSpecPin; texts: Record<PinnedFile, string> } {
   const pinPath = join(dir, 'PIN.json');
   const pin = parseFile(pinPath, readFileSync(pinPath, 'utf-8'), PinSchema);
-  const text = readFileSync(join(dir, VOCABULARY_FILE), 'utf-8');
-  const actual = sha256(text);
-  if (actual !== pin.files[VOCABULARY_FILE]) {
-    throw new Error(
-      `placement-spec: ${join(dir, VOCABULARY_FILE)} no longer matches its pin (sha256 ${actual}, ` +
-        `PIN.json records ${pin.files[VOCABULARY_FILE]}). The words belong to the spec: change them ` +
-        `there and run \`pnpm --dir site spec:vendor <owner/repo> <sha>\` rather than editing the copy.`,
-    );
+  const texts = {} as Record<PinnedFile, string>;
+  for (const file of PINNED_FILES) {
+    const path = join(dir, file);
+    let text: string;
+    try {
+      text = readFileSync(path, 'utf-8');
+    } catch (err) {
+      throw new Error(`placement-spec: ${path} cannot be read: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    }
+    const actual = sha256(text);
+    if (actual !== pin.files[file]) {
+      throw new Error(
+        `placement-spec: ${path} no longer matches its pin (sha256 ${actual}, PIN.json records ` +
+          `${pin.files[file]}). The copy belongs to the spec: change it there and run ` +
+          `\`pnpm --dir site spec:vendor <owner/repo> <sha>\` rather than editing the copy.`,
+      );
+    }
+    texts[file] = text;
   }
-  const v = parseFile(join(dir, VOCABULARY_FILE), text, VocabularySchema);
+  return { pin, texts };
+}
+
+/**
+ * Load the pinned copy and build the two blocks.
+ *
+ * @throws If PIN.json or the extract fails its schema, if a pinned file's sha256 differs from its
+ *         pin, or if any check in the header fails. Every failure names the directory and every problem.
+ */
+export function loadPlacementSpecVocabulary(dir: string = PLACEMENT_SPEC_DIR): PlacementSpecVocabulary {
+  const { pin, texts } = readPinned(dir);
+  const v = parseFile(join(dir, VOCABULARY_FILE), texts[VOCABULARY_FILE], VocabularySchema);
   const problems: string[] = [];
 
   const subAreas = new Set(v.sub_areas);
@@ -173,4 +253,87 @@ export function loadPlacementSpecVocabulary(dir: string = PLACEMENT_SPEC_DIR): P
   const block = (keys: Set<string>, parents: Record<string, string>) =>
     Object.fromEntries([...keys].sort().map((k) => [k, { terms: v.search_terms.terms[k], parent: parents[k] }]));
   return { subAreas: block(subAreas, v.sub_area_parent), whitespace: block(whitespace, v.whitespace_parent), pin };
+}
+
+/** One row of the dry run: where a v1 id's items went. */
+export interface V1DryRunRow {
+  v2_keys: string[];
+  other_targets: OtherTarget[];
+  split: boolean;
+}
+
+/** The dry run as `loadV1DryRun` returns it, checked, with the pin behind it. */
+export interface V1DryRun {
+  /** Each v1 research-area key, to its row. */
+  areas: Record<string, V1DryRunRow>;
+  /** Each v1 topic slug, to its row. */
+  topics: Record<string, V1DryRunRow>;
+  /** The other targets any row may name. */
+  other_targets: OtherTarget[];
+  pin: PlacementSpecPin;
+}
+
+/**
+ * Load the pinned dry run and check it against itself and the word-list copy beside it, from the
+ * same pin. Every problem is listed:
+ *
+ *   - the block's own list of other targets repeats one, or names one the catalog cannot explain
+ *     (`OTHER_TARGETS` in subject-id-map-api.ts);
+ *   - a row repeats a key or target, or names an other target its block does not list;
+ *   - a row's v2 key is no research area or sub-area of the spec, or is a whitespace record, which
+ *     no item is placed on;
+ *   - a row that is not split names an other target, or no v2 key: such a row's v2 keys are the
+ *     whole answer;
+ *   - a row names no target at all. There is no retired form for a v1 subject id.
+ *
+ * Whether the rows cover the v1 ids the catalog served, both ways, is the generator's check
+ * (db/subject-id-map.ts), since this module does not read the DB.
+ *
+ * @throws If any pinned file fails its pin or schema, or any check above fails.
+ */
+export function loadV1DryRun(dir: string = PLACEMENT_SPEC_DIR): V1DryRun {
+  const { pin, texts } = readPinned(dir);
+  const d = parseFile(join(dir, V1_DRY_RUN_FILE), texts[V1_DRY_RUN_FILE], V1DryRunSchema);
+  const v = parseFile(join(dir, VOCABULARY_FILE), texts[VOCABULARY_FILE], VocabularySchema);
+  const problems: string[] = [];
+  const repeated = (list: string[]) => list.filter((k, i) => list.indexOf(k) !== i);
+
+  const known = new Set<string>(OTHER_TARGET_TOKENS);
+  const listed = new Set(d.other_targets);
+  if (repeated(d.other_targets).length > 0) problems.push(`other_targets lists ${quoted(repeated(d.other_targets))} twice`);
+  const unexplained = d.other_targets.filter((t) => !known.has(t));
+  if (unexplained.length > 0) {
+    problems.push(`other_targets names ${quoted(unexplained)}, which the catalog has no explanation for (OTHER_TARGETS)`);
+  }
+
+  const areas = new Set(v.areas);
+  const subAreas = new Set(v.sub_areas);
+  const whitespace = new Set(v.whitespace_keys);
+  for (const [family, rows] of [['area', d.areas], ['topic', d.topics]] as const) {
+    for (const [key, row] of Object.entries(rows)) {
+      const at = `the v1 ${family} "${key}"`;
+      for (const [field, list] of [['v2_keys', row.v2_keys], ['other_targets', row.other_targets]] as const) {
+        if (repeated(list).length > 0) problems.push(`${at} lists ${quoted(repeated(list))} twice in ${field}`);
+      }
+      const offList = row.other_targets.filter((t) => !listed.has(t));
+      if (offList.length > 0) problems.push(`${at} names ${quoted(offList)}, which other_targets does not list`);
+      for (const k of row.v2_keys) {
+        if (whitespace.has(k)) problems.push(`${at} names the whitespace record "${k}", which no item is placed on`);
+        else if (!areas.has(k) && !subAreas.has(k)) problems.push(`${at} names "${k}", which is no research area or sub-area of the spec`);
+      }
+      if (row.v2_keys.length === 0 && row.other_targets.length === 0) {
+        problems.push(`${at} names no target, and a v1 subject id has no retired form`);
+      } else if (!row.split && row.other_targets.length > 0) {
+        problems.push(`${at} is not split but names other targets: its v2 keys must be the whole answer`);
+      } else if (!row.split && row.v2_keys.length === 0) {
+        problems.push(`${at} is not split but names no v2 key`);
+      }
+    }
+  }
+
+  if (problems.length > 0) {
+    throw new Error(`placement-spec: ${join(dir, V1_DRY_RUN_FILE)} does not hold a usable dry run:\n  - ${problems.join('\n  - ')}`);
+  }
+  const narrow = (rows: Record<string, DryRunRow>) => rows as Record<string, V1DryRunRow>;
+  return { areas: narrow(d.areas), topics: narrow(d.topics), other_targets: d.other_targets as OtherTarget[], pin };
 }
