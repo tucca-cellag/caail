@@ -18,7 +18,7 @@ built that way, its push filter listing the same patterns.
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Eleven assertions, each guarding a failure this repo has actually had, or one the
+Twelve assertions, each guarding a failure this repo has actually had, or one the
 change that added it could cause. The first five are about the path lists:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
@@ -98,7 +98,7 @@ already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
    would wait for a run that never comes. Fixtures check it in both
    directions on every run.
 
-The last three are about how the workflows and the ship helper act:
+The last four are about how the workflows, the ship helper and this check act:
 
 9. **test.yml's change-detection and gate steps decide as their fixtures say.**
    Both are shell in the workflow, and no run on GitHub can be had from here,
@@ -144,6 +144,12 @@ The last three are about how the workflows and the ship helper act:
     script runs here with gh and sleep stubbed as shell functions, through
     seven cases, and must never wait under WATCH_FLOOR_SECONDS, wait more than
     once, or list the runs more than twice.
+
+12. **guards.yml starts on every file this check reads.** This check runs only
+    in guards.yml, so a file it reads that guards.yml does not start on (the
+    two CLAUDE.md files, for the name-copy part of assertion 10) can change in
+    a pull request that never runs it, which merges green and leaves the next
+    pull request that does run it red. Matched with ship-pr.sh's matches_any.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -1876,6 +1882,47 @@ def watch_checks_problems(ship: Path) -> list[str]:
     return problems
 
 
+def files_read() -> list[Path]:
+    """Every file this script reads, so guards.yml can be held to starting on it."""
+    return [
+        Path(__file__).resolve(),
+        SHIP_PR,
+        *workflow_files(),
+        *SKILL_MARKDOWN,
+        CI_PATHS_MD,
+        *NAME_COPY_FILES,
+    ]
+
+
+def guards_reach_problems(guards: list[str], ship_src: str) -> list[str]:
+    """Each file this script reads that guards.yml's list would not start on.
+
+    Matched with ship-pr.sh's own `matches_any`, the matcher assertion 9 holds
+    to the workflows, so this asks the question the way the rest of the check
+    answers it.
+    """
+    matcher = path_matches_source(ship_src)
+    if matcher is None:
+        return ["path_matches() or matches_any() is missing from ship-pr.sh"]
+    rels = sorted({str(f.relative_to(ROOT)) for f in files_read()})
+    checks = "".join(
+        f'if matches_any {shell_quote(r)} "$LIST"; then echo "y {r}"; '
+        f'else echo "n {r}"; fi\n'
+        for r in rels
+    )
+    code, log, _ = run_bash(matcher + checks, {"LIST": " ".join(guards)})
+    if code != 0:
+        return [f"could not match the files this script reads: {log}"]
+    return [
+        f"{line[2:]} is read by check-ci-paths.py and guards.yml does not start on "
+        "it, so a pull request changing only it merges without this check, and the "
+        "next one that runs it goes red for it. Add it to guards.yml's pull_request "
+        "and push paths, and to GUARDS_PATHS in ship-pr.sh"
+        for line in log.splitlines()
+        if line.startswith("n ")
+    ]
+
+
 def trigger_type_problems(name: str, doc) -> list[str]:
     """What breaks assertion 8 in one parsed workflow; empty when nothing does.
 
@@ -2309,6 +2356,20 @@ def main() -> int:
             f"  [PASS] {', '.join(repr(r[0]) for r in rows)}: each a job in a workflow "
             "that starts on every pull request, and named in preflight"
         )
+
+    print("\n=== guards.yml starts on every file this check reads ===")
+    guards_lists = filters.get("guards.yml", {})
+    problems = guards_reach_problems(
+        guards_lists[deciding(guards_lists)] if guards_lists else [],
+        SHIP_PR.read_text(),
+    )
+    if problems:
+        ok = False
+        print("  [FAIL] a change this check guards can skip it")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print(f"  [PASS] all {len(set(files_read()))} files it reads")
 
     print("\n=== watch-checks waits once for a new PR's checks, then stops ===")
     problems = watch_checks_problems(SHIP_PR)

@@ -22,6 +22,12 @@ on:
       # lint-papers.yml is precisely what desyncs it.
       - .claude/skills/caail-pr-wrapup/**
       - .github/workflows/**
+      # The two CLAUDE.md files, because check-ci-paths.py fails when either
+      # names a required check outside reference/ci-paths.md's table. Without
+      # them a PR adding such a name merges green and the next workflow PR goes
+      # red for it. check-ci-paths.py fails when a file it reads is missing here.
+      - CLAUDE.md
+      - site/CLAUDE.md
   push:
     branches: [main]
     paths:
@@ -30,6 +36,8 @@ on:
       - .claude/settings.json
       - .claude/skills/caail-pr-wrapup/**
       - .github/workflows/**
+      - CLAUDE.md
+      - site/CLAUDE.md
   workflow_dispatch:
 
 permissions:

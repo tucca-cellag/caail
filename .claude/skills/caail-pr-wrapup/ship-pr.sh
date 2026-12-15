@@ -98,7 +98,7 @@ changed_paths() {
 # match nothing rather than erroring.
 TEST_PATHS='site/** workers/** *.md LICENSE ResearchAreas/** Datasets/** Primers/** Methods/** .claude/hooks/** .claude/settings.json .claude/skills/matrix-classification-audit/README.md .claude/skills/matrix-classification-audit/docling_sections.py .claude/skills/matrix-classification-audit/docling_sections.test.py .claude/skills/matrix-classification-audit/extract_matrix_corpus.py .claude/skills/caail-db-authoring/SKILL.md .claude/skills/zotero-to-caail-sync/SKILL.md .github/workflows/lint-papers.yml .github/workflows/test.yml CITATION.cff .github/ISSUE_TEMPLATE/** plugin-contribute/** plugin/** .claude-plugin/** .gitignore .worktreeinclude .gitattributes .env.example'
 DOCS_PATHS='site/** *.md ResearchAreas/** Datasets/** Primers/** Methods/** .github/ISSUE_TEMPLATE/**'
-GUARDS_PATHS='.claude/hooks/** .claude/scripts/lib/** .claude/settings.json .claude/skills/caail-pr-wrapup/** .github/workflows/**'
+GUARDS_PATHS='.claude/hooks/** .claude/scripts/lib/** .claude/settings.json .claude/skills/caail-pr-wrapup/** .github/workflows/** CLAUDE.md site/CLAUDE.md'
 
 # Does $1 (a repo-relative path) match $2 (one GitHub Actions paths pattern)?
 path_matches() {

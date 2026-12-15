@@ -182,8 +182,9 @@ the `*_PATHS` lists in `ship-pr.sh`, **not from the YAML**, and `check-ci-paths.
 pins those lists to the YAML. It runs in `guards.yml`, and both files that can desync the lists,
 `ship-pr.sh` and the workflows, are inside that trigger set on `pull_request` and `push`. **That is
 narrower than it sounds and is not a guarantee.** `guards.yml` is not a required check, so a PR can merge
-with it red. A workflow that stops carrying a list now fails the check while its `*_PATHS` list or wrapper
-stays behind, but nothing asserts that `guards.yml`'s own filter still covers both sides. So drift can
+with it red. A workflow that stops carrying a list fails the check while its `*_PATHS` list or wrapper
+stays behind, and the check fails when `guards.yml`'s own filter misses a file it reads, both sides
+included. So drift can
 also predate the guard or land through a red or bypassed merge, and `preflight` states its consequence
 just as confidently either way. When a check you expected is missing, open the workflow rather than
 trusting either the list above or `preflight`.
