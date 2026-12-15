@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { CAAIL_PAGES } from './caail-pages.ts';
 import { CANONICAL_SOURCES } from './canonical-sources.ts';
 import { isPublishedMarkdown } from '../lib/canonical-files.ts';
+import { RESEARCH_AREA_SLUG } from '../lib/axis-links.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -116,6 +117,38 @@ describe('CAAIL_PAGES', () => {
       .map((p) => p.id)
       .filter((id) => !backed.has(id));
     expect(orphans).toEqual([]);
+  });
+
+  it('the column group holds exactly the matrix columns\u2019 pages, and nothing else', () => {
+    // The guard a mis-axed page runs into. `ResearchAreas/` is the column axis,
+    // and until the homepage count was derived from the matrix, a method page
+    // dropped in there inflated a number labelled "Research Areas" and was
+    // caught by that. Nothing reads the directory for a count any more, and the
+    // all() literal above moves for every legitimate new page, so bumping it is
+    // exactly what a page-adding commit does: a page filed under the wrong axis
+    // would ride through on the same bump and reach the sidebar group and the
+    // Matrix Axes dropdown as though it were a column.
+    //
+    // RESEARCH_AREA_SLUG is the right thing to measure against because it is not
+    // a literal: `db:check` pins its key set to the DB's own areas, so this
+    // assertion follows the real column list. A page for a research area that is
+    // not a column belongs in `group: 'areas'`, and a method page belongs in
+    // `Methods/`.
+    const columnPageIds = Object.values(RESEARCH_AREA_SLUG).map((slug) => `research-areas/${slug}`);
+    const claimed = CAAIL_PAGES.all()
+      .filter((p) => p.group === 'research-areas')
+      .map((p) => p.id);
+
+    // Nothing in the column group that is not a column's page.
+    const notAColumn = claimed.filter((id) => !columnPageIds.includes(id));
+    expect(notAColumn).toEqual([]);
+
+    // And every column claimed by exactly one entry, so a column cannot quietly
+    // lose its page to the other group either.
+    const miscounted = columnPageIds.filter(
+      (id) => claimed.filter((c) => c === id).length !== 1,
+    );
+    expect(miscounted).toEqual([]);
   });
 });
 
