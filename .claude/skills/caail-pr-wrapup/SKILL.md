@@ -131,6 +131,12 @@ Compose the title and body yourself, then write the body to a temp file and open
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh open-pr "<title>" /tmp/pr-body.md
 ```
+- **A draft PR's red gate is by design.** `open-pr` opens a ready PR. One opened as a draft instead (a
+  common way to save Actions minutes) shows `test.yml`'s gate failed until it is marked ready, and that
+  red is not a broken branch. The gate is a required check, and a skipped required check counts as
+  passing, so on a draft it runs and fails on purpose, saying the suites run once the PR is ready for
+  review. Marking it ready starts a run whose gate replaces the mark. `reference/ci-paths.md` says why;
+  `reference/gotchas.md` has the row.
 - **Title:** Conventional Commits, Angular flavor — `<type>(<scope>): <subject>`. CAAIL scopes:
   `papers`, `software`, `data`/`datasets`, `databases`, `resources`, `research-areas`, `site`, `docs`,
   `chore`, `fix`. Reuse the lead commit's subject when it already fits. Step 2's keyword rule binds the
