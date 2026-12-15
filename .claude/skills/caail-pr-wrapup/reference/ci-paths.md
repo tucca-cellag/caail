@@ -12,8 +12,9 @@ setting.
 | `Test gate` | `test.yml` | `gate` | passes when every suite the change needs passed (the Worker dry runs, vitest, and the Playwright and axe runs), or when the change needed none, and fails otherwise |
 
 **This table is the one list of these names.** Everything else that mentions them, in this skill or in
-either `CLAUDE.md`, points here instead; `check-ci-paths.py` fails on a copy, except the two lines
-`preflight` prints, which it holds to this table.
+either `CLAUDE.md`, points here instead; `check-ci-paths.py` fails on a copy, except `ship-pr.sh`'s
+`REQUIRED_CHECKS`, the one list `preflight` prints and `watch-checks` reads on the pull request's head
+commit, which it holds to this table.
 
 **Each of the two workflows must start on every pull request.** A required check whose workflow never
 starts on a pull request stays pending, and the pull request cannot merge, which a path filter on
@@ -59,8 +60,8 @@ every other job in its workflow (whether or not it has needs of its own), or sit
 does not start on every pull request: no `pull_request` trigger, a `paths` or `paths-ignore` filter on
 it, a `branches` filter that leaves out `main` or a `branches-ignore` that matches it (read with GitHub's
 globs), or `types:` without opened, synchronize and reopened. It also fails when another job anywhere reports the same name, when
-`preflight` does not name the check, and when this table and the jobs whose comment calls their name a
-required check do not name the same jobs. It cannot see branch protection: after a rename, the maintainer
+`ship-pr.sh`'s `REQUIRED_CHECKS` does not hold exactly this table's names, and when this table and the
+jobs whose comment calls their name a required check do not name the same jobs. It cannot see branch protection: after a rename, the maintainer
 changes the required check by hand.
 
 ## What runs when

@@ -196,15 +196,17 @@ also predate the guard or land through a red or bypassed merge, and `preflight` 
 just as confidently either way. When a check you expected is missing, open the workflow rather than
 trusting either the list above or `preflight`.
 
-When a PR reports **no checks yet**, as it can right after `open-pr`, the helper lists the head commit's
-runs once; if there are none it waits one interval and looks once more, and it watches the runs by id when
-they exist before the PR lists any check. When those watches end it looks once more, so a workflow whose
-run registered a moment later is watched too: the PR's checks if it lists them by then, else any new
-run. It stops with an error only if nothing is registered even then: every PR starts `lint-papers.yml`,
-so GitHub started none, which it does for a PR that conflicts with its base, or whose head commit's message
-carries a skip marker such as `[skip ci]` or `[skip actions]`; the error names both. **If you expected the
-suites or a guard
-to run and they did not, and the diff is not in that list, treat it as a paths gap rather than expected
+The helper reads everything for the PR's **head commit, by its SHA**, and never the PR's own check
+listing, which right after a push can still show the previous commit's finished checks. It lists the
+head's runs once; if there are none, as right after `open-pr` or a push, it waits one interval and looks
+once more. It stops with an error only if nothing is registered even then: every PR starts
+`lint-papers.yml`, so GitHub started none, which it does for a PR that conflicts with its base, or whose
+head commit's message carries a skip marker such as `[skip ci]` or `[skip actions]`; the error names
+both. It watches each run, then looks once more, so a workflow whose run registered a moment later is
+watched too. Then it reads each check main requires on the head, and returns 0 only when every one
+completed with success. A check not passed yet gets one more look at the head's runs still going; if it
+has still not passed, the helper fails, naming the check and the commit. A failed run that is not a
+required check fails it too. **If you expected the suites or a guard to run and they did not, and the diff is not in that list, treat it as a paths gap rather than expected
 quiet**: that is the exact failure `reference/ci-paths.md` documents twice over.
 
 If a check **fails**, stop — surface it and fix the branch; do not merge red.

@@ -14,7 +14,7 @@
 #   ship-pr.sh preflight                 # read-only: branch/tree/auth + CI prediction + route hints
 #   ship-pr.sh push                      # push the current branch to origin
 #   ship-pr.sh open-pr <title> <body-file>
-#   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if clean, non-zero if a check fails or nothing registers
+#   ship-pr.sh watch-checks <pr>         # watches the head commit's runs; 0 only if they pass and every required check passed on that commit
 #   ship-pr.sh merge <pr>               # merge + delete remote branch; local branch kept; prints SHA
 #   ship-pr.sh watch-deploy <merge-sha> # finds + watches the docs.yml run for that SHA; 0 if no deploy fires
 #   ship-pr.sh watch-run <run-id>       # watches one Actions run by id; non-zero if the run fails
@@ -46,6 +46,12 @@ readonly -f gh_watch
 # interval. check-ci-paths.py runs watch-checks against a stub and fails if it
 # waits under its WATCH_FLOOR_SECONDS, or more than once.
 readonly REGISTER_WAIT_SECONDS=60
+
+# The checks main requires, by name. The table in reference/ci-paths.md is the
+# one list of them: check-ci-paths.py fails unless this holds exactly its names,
+# and on a copy of one anywhere else in this script. preflight names them from
+# here, and watch-checks reads each one on the PR's head commit.
+readonly -a REQUIRED_CHECKS=("Catalog lint" "Test gate")
 
 current_branch() { git rev-parse --abbrev-ref HEAD; }
 
@@ -228,10 +234,13 @@ cmd_preflight() {
   done <<< "$paths"
 
   printf '\nCI prediction:\n'
-  # The two required checks (reference/ci-paths.md lists them by name, and
-  # check-ci-paths.py fails if this function stops naming them).
-  note "Catalog lint (required) on PR:    yes (lint-papers.yml starts on every PR)"
-  note "Test gate (required) on PR:       yes (test.yml starts on every PR; red while a draft)"
+  # The required checks, named from REQUIRED_CHECKS. Each one's workflow starts
+  # on every PR (check-ci-paths.py's assertion 10 holds that).
+  local check
+  for check in "${REQUIRED_CHECKS[@]}"; do
+    note "$(printf '%-34s%s' "$check (required) on PR:" 'yes (its workflow starts on every PR)')"
+  done
+  note "test.yml's gate on a draft PR:    red until the PR is marked ready"
   note "test.yml's suites on the PR:      $tests   (Worker dry runs, vitest, Playwright + axe)"
   note "guards (hook + CI paths) on PR:   $guards"
   note "docs.yml will deploy on merge:    $deploy   (if no, there is no deploy to watch)"
@@ -270,63 +279,114 @@ cmd_open_pr() {
   gh pr create --base "$DEFAULT_BRANCH" --head "$br" --title "$title" --body-file "$body_file"
 }
 
-# Does $1 (a `gh pr checks` output) say the PR has no checks yet?
-no_checks() { printf '%s\n' "$1" | grep -qi 'no checks reported'; }
+# The newest run of each workflow registered for a commit, one id per line;
+# empty when there are none. Only the newest: a reopen, or marking a draft
+# ready, starts a second run of a workflow for the same commit, and once it
+# exists the first (a draft's red gate, or a run the second cancelled) says
+# nothing about the commit.
+runs_for() {
+  gh run list --commit "$1" --json databaseId,workflowDatabaseId \
+    -q 'group_by(.workflowDatabaseId) | .[] | max_by(.databaseId) | .databaseId'
+}
 
-# Runs registered for a commit, one id per line; empty when there are none.
-runs_for() { gh run list --commit "$1" --json databaseId -q '.[].databaseId'; }
+# The runs registered for a commit that have not completed, one id per line.
+runs_running() {
+  gh run list --commit "$1" --json databaseId,status \
+    -q '.[] | select(.status != "completed") | .databaseId'
+}
+
+# One check's state on a commit, read by its SHA from the check-runs endpoint,
+# which returns the latest check run of each name: its status, then its
+# conclusion once it has one ("completed success" when it passed), or "absent"
+# when the commit has no check run of that name. Should it ever return more
+# than one, the newest decides.
+check_state() {
+  gh api -X GET "repos/$REPO/commits/$1/check-runs" -f check_name="$2" \
+    --jq '.check_runs | max_by(.id) | if . == null then "absent" else [.status, (.conclusion // empty)] | join(" ") end'
+}
+
+# Each required check that has not passed on commit $1, one line each, naming
+# the check and its state; empty when every one passed.
+#
+# Only `completed success` passes. GitHub counts a skipped or neutral check as
+# passing a required check, but neither required job can be skipped (its if:
+# is always() or absent, which check-ci-paths.py's assertion 10 holds), so here
+# anything else means the check did not pass. A read that fails counts as not
+# passed too.
+required_not_passed() {
+  local check state
+  for check in "${REQUIRED_CHECKS[@]}"; do
+    state="$(check_state "$1" "$check")" || state=""
+    if [ "$state" = "absent" ]; then
+      printf "'%s' has no check run\n" "$check"
+    elif [ "$state" != "completed success" ]; then
+      printf "'%s' is %s\n" "$check" "${state:-unreadable}"
+    fi
+  done
+}
+
+# Watch each run whose id is in $1 and not yet in the caller's `watched`, once;
+# 1 if a run failed.
+watch_new_runs() {
+  local id rc=0
+  for id in $1; do
+    case " $watched " in *" $id "*) continue ;; esac
+    watched="$watched $id"
+    gh_watch run watch "$id" --exit-status || rc=1
+  done
+  return "$rc"
+}
 
 cmd_watch_checks() {
-  local pr="$1" out sha runs id rc=0
-  # `gh pr checks` exits non-zero when there are no checks at all, which is the
-  # normal answer right after `open-pr`, before GitHub has registered any. Every
-  # PR starts lint-papers.yml, so it looks a bounded number of times rather
-  # than polling, since each gh call counts against the account's shared API
-  # rate limit: list the head commit's runs once, and if there are none, wait
-  # one watch interval and look once more. Only if still nothing is registered
-  # does it stop, since then GitHub started none: it starts none for a PR that
-  # conflicts with its base, or whose head commit's message carries a skip
-  # marker such as [skip ci] or [skip actions].
-  # Capture output to a variable first (NOT `gh ... | grep`): under
-  # `set -o pipefail` gh's non-zero exit would mask a grep match and wrongly
-  # fall through to the blocking --watch below.
-  out="$(gh pr checks "$pr" 2>&1 || true)"
-  if no_checks "$out"; then
-    sha="$(gh pr view "$pr" --json headRefOid -q .headRefOid)"
+  local pr="$1" sha runs bad running watched="" rc=0
+  # Every answer here is about the PR's head commit, read by its SHA. Nothing
+  # reads the PR's own check listing (`gh pr checks`): right after a push it
+  # can still list the previous commit's finished checks, so a watch on it
+  # returns at once, green, for a commit nobody tested. Its watch also ends
+  # once nothing it lists is pending, which can be before test.yml's gate is
+  # even queued, since the gate waits on the jobs it needs.
+  sha="$(gh pr view "$pr" --json headRefOid -q .headRefOid)"
+  [ -n "$sha" ] || die "could not read the head commit of PR #$pr."
+  # Right after `open-pr` or a push, GitHub may have registered no run for the
+  # head yet. Every PR starts lint-papers.yml, so it looks a bounded number of
+  # times rather than polling, since each gh call counts against the account's
+  # shared API rate limit: list the head's runs once, and if there are none,
+  # wait one watch interval and look once more. Only if still nothing is
+  # registered does it stop, since then GitHub started none: it starts none for
+  # a PR that conflicts with its base, or whose head commit's message carries a
+  # skip marker such as [skip ci] or [skip actions].
+  runs="$(runs_for "$sha")"
+  if [ -z "$runs" ]; then
+    note "no runs registered for $sha yet; looking once more in ${REGISTER_WAIT_SECONDS}s."
+    sleep "$REGISTER_WAIT_SECONDS"
     runs="$(runs_for "$sha")"
-    if [ -z "$runs" ]; then
-      note "no checks or runs registered for $sha yet; looking once more in ${REGISTER_WAIT_SECONDS}s."
-      sleep "$REGISTER_WAIT_SECONDS"
-      runs="$(runs_for "$sha")"
-    fi
-    if [ -z "$runs" ]; then
-      gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
-      die "no checks or runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none. It starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker if that is the cause."
-    fi
-    out="$(gh pr checks "$pr" 2>&1 || true)"
-    if no_checks "$out"; then
-      # Runs exist and the PR lists no checks yet: watch the runs themselves.
-      for id in $runs; do
-        gh_watch run watch "$id" --exit-status || rc=1
-      done
-      # A workflow whose run registered after that list (test.yml beside
-      # lint-papers.yml, say) has not been watched. One more look, not a loop:
-      # if the PR lists its checks now, watch them all; if not, watch any run
-      # that was not in the first list.
-      out="$(gh pr checks "$pr" 2>&1 || true)"
-      if no_checks "$out"; then
-        for id in $(runs_for "$sha"); do
-          case " $(printf '%s ' $runs)" in *" $id "*) continue ;; esac
-          gh_watch run watch "$id" --exit-status || rc=1
-        done
-        return "$rc"
-      fi
-      gh_watch pr checks "$pr" --watch || rc=1
-      return "$rc"
+  fi
+  if [ -z "$runs" ]; then
+    gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
+    die "no runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none. It starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker if that is the cause."
+  fi
+  watch_new_runs "$runs" || rc=1
+  # A workflow whose run registered after that list (test.yml beside
+  # lint-papers.yml, say) has not been watched. One more look, not a loop.
+  watch_new_runs "$(runs_for "$sha")" || rc=1
+  # The verdict on the checks main requires is read from the head by SHA, not
+  # inferred from the watches. One not passed yet may still be coming, from a
+  # run registered after the look above. So one bounded step, not a loop: watch
+  # the head's runs still going, if any, and read once more.
+  bad="$(required_not_passed "$sha")"
+  if [ -n "$bad" ]; then
+    running="$(runs_running "$sha")"
+    if [ -n "$running" ]; then
+      watch_new_runs "$running" || rc=1
+      bad="$(required_not_passed "$sha")"
     fi
   fi
-  # Checks exist → block on them; non-zero propagates a failure to the caller.
-  gh_watch pr checks "$pr" --watch
+  if [ -n "$bad" ]; then
+    die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. Only a check that completed with success on the head counts. If it failed, read its run and fix the branch; if it has not run yet, run watch-checks again once it has."
+  fi
+  note "every required check completed with success on $sha."
+  [ "$rc" = 0 ] || note "a watched run failed (its output is above): do not merge red."
+  return "$rc"
 }
 
 cmd_merge() {

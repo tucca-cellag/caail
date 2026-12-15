@@ -126,9 +126,12 @@ The last five are about how the workflows, the ship helper and this check act:
     a skipped job as passing a required check; it needs every other job in its
     workflow, whether or not it has needs of its own, so no failure goes around
     it (a lone job, like the lint, needs nothing). No other job may
-    report the same name, and `preflight` must name it; neither CLAUDE.md, nor
-    this skill's Markdown outside the table's rows, may, so a rename leaves no
-    copy behind. Each required job
+    report the same name. ship-pr.sh holds the names in one list,
+    REQUIRED_CHECKS, which preflight prints and watch-checks reads on the PR's
+    head; it must hold exactly the table's names, none missing, extra or
+    doubled. No other line of ship-pr.sh may name one, and neither may either
+    CLAUDE.md, nor this skill's Markdown outside the table's rows, so a rename
+    leaves no copy behind. Each required job
     carries a comment saying its name is required, in the comment lines right
     under its job id (found by id; the name is read from the parsed YAML, so
     quoting it changes nothing), and the table and those
@@ -138,19 +141,31 @@ The last five are about how the workflows, the ship helper and this check act:
     passes a pull request nothing checked. Fixtures check it in both
     directions on every run.
 
-11. **`ship-pr.sh watch-checks` waits once for a new PR's checks, then stops.**
-    Right after `open-pr`, GitHub may have registered no check yet, and every
-    PR does get one. Each gh call counts against a rate limit every session on
-    the account shares, so the helper looks a bounded number of times and never
-    polls: it lists the head commit's runs once, waits one interval (no shorter
-    than a watch refreshes, 60 s) if there are none, and
-    looks once more; it stops only if still nothing is registered, and watches
-    the runs by id when they exist before the PR lists any check. Once those
-    watches end it looks once more: at the PR's checks if it lists them now,
-    else at any run that registered after its first list. The real script runs
-    here with gh and sleep stubbed as shell functions, through eleven cases,
-    and must never wait under WATCH_FLOOR_SECONDS, wait more than once, list
-    the runs more than three times, or watch one run twice.
+11. **`ship-pr.sh watch-checks` passes only when every required check passed
+    on the PR's head commit, and waits at most once.** Every answer it gives
+    is about the head, read by its SHA. It never reads the PR's own check
+    listing: right after a push that can still be the previous commit's, so a
+    watch on it returns at once, green, for a commit nobody tested, and its
+    watch ends once nothing listed is pending, which can be before test.yml's
+    gate is even queued. Right after `open-pr` or a push GitHub may have
+    registered no run for the head yet, and every PR does get one. Each gh call
+    counts against a rate limit every session on the account shares, so the
+    helper looks a bounded number of times and never polls: it lists the
+    head's runs once, waits one interval (no shorter than a watch refreshes,
+    60 s) if there are none, and looks once more; it stops only if still
+    nothing is registered. It watches each run by id, looks once more for a run
+    that registered later, then reads each required check on the head and
+    passes only on `completed success`. One not passed yet gets one bounded
+    step: the head's runs still going are watched and the checks read once
+    more. The real script runs here with gh and sleep stubbed as shell
+    functions, through the cases in WATCH_CHECKS_CASES, among them a listing
+    that shows every check passed but the gate, and one that shows the
+    previous commit's green checks while the head has no run. It must never
+    read the listing, wait under WATCH_FLOOR_SECONDS, wait more than once, list
+    the runs more than four times, make more than a fixed number of other gh
+    calls, or watch one run twice. The stub does not run the jq filters the
+    helper passes gh, so which run of a workflow counts as its newest, and how
+    a check run's state is read, are outside this check.
 
 12. **guards.yml starts on every file this check reads.** This check runs only
     in guards.yml, so a file it reads that guards.yml does not start on (the
@@ -162,7 +177,8 @@ The last five are about how the workflows, the ship helper and this check act:
     has.** Its changed paths list both sides of a rename, which the suite
     prediction needs, but a renamed or deleted page's old route 404s once the
     branch merges. The real script runs here with gh and git stubbed, on a
-    rename, a deletion, an edit and a change with no page.
+    rename, a deletion, an edit and a change with no page, and must name every
+    required check in each.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -176,6 +192,7 @@ Run from anywhere:  python3 .claude/skills/caail-pr-wrapup/check-ci-paths.py
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -282,6 +299,11 @@ CI_PATHS_MD = SKILL_DIR / "reference" / "ci-paths.md"
 REQUIRED_HEADING = re.compile(r"^## Required checks on `main`[ \t]*$", re.MULTILINE)
 REQUIRED_ROW = re.compile(
     r"^\| `([^`]+)` \| `([^`]+\.ya?ml)` \| `([^`]+)` \|", re.MULTILINE
+)
+# ship-pr.sh holds those names once too, in this list, which preflight prints
+# and watch-checks reads on the PR's head commit (assertion 10).
+REQUIRED_LIST = re.compile(
+    r"^readonly -a REQUIRED_CHECKS=\(([^()]*)\)[ \t]*(?:#.*)?$", re.MULTILINE
 )
 
 
@@ -719,7 +741,7 @@ GOOD_MD = """\
 Watch it with `bash .claude/skills/caail-pr-wrapup/ship-pr.sh watch-run <id>`,
 once `gh run list --workflow docs.yml --commit <sha>` finds it. Use gh to list
 runs, then run watch-run on one: `gh pr checks` returns early, and
-`ship-pr.sh watch-checks` uses --watch.
+`ship-pr.sh watch-checks` passes no --watch.
 
 ```bash
 gh pr view <pr> --json headRefOid
@@ -1328,6 +1350,53 @@ def name_copy_problems(names: list[str], texts: dict[str, str]) -> list[str]:
     return problems
 
 
+def required_list_problems(src: str, names: list[str]) -> list[str]:
+    """What breaks ship-pr.sh's list of the required checks; empty when nothing does.
+
+    `names` are the table's. The list must hold exactly those, each once, and no
+    other line of ship-pr.sh may name one, so a rename changes the table and
+    this one line. That preflight prints the list and watch-checks reads it is
+    held by running both (assertions 11 and 13), not by reading their text.
+    """
+    found = REQUIRED_LIST.findall(src)
+    if len(found) != 1:
+        return [
+            "ship-pr.sh must define its list of required checks once, as "
+            f"`readonly -a REQUIRED_CHECKS=(...)` on one line; found {len(found)}"
+        ]
+    try:
+        listed = shlex.split(found[0])
+    except ValueError as err:
+        return [f"ship-pr.sh's REQUIRED_CHECKS cannot be read: {err}"]
+    problems = [
+        f"ship-pr.sh's REQUIRED_CHECKS lacks {name!r}, which the table in "
+        "reference/ci-paths.md lists, so preflight would not name it and "
+        "watch-checks would pass a PR without reading it"
+        for name in names
+        if name not in listed
+    ]
+    problems += [
+        f"ship-pr.sh's REQUIRED_CHECKS holds {name!r}, which the table in "
+        "reference/ci-paths.md does not list, so watch-checks would wait on a "
+        "check main does not require"
+        for name in sorted(set(listed) - set(names))
+    ]
+    problems += [
+        f"ship-pr.sh's REQUIRED_CHECKS holds {name!r} more than once"
+        for name in sorted({n for n in listed if listed.count(n) > 1})
+    ]
+    for n, line in enumerate(src.splitlines(), 1):
+        if REQUIRED_LIST.match(line):
+            continue
+        problems += [
+            f"ship-pr.sh:{n} names the required check {name!r} outside "
+            "REQUIRED_CHECKS. Read it from that list, so a rename changes one line"
+            for name in names
+            if name in line
+        ]
+    return problems
+
+
 def required_rows(text: str) -> list[tuple[str, str, str]]:
     """(check name, workflow, job id) for each row of the required-checks table."""
     heading = REQUIRED_HEADING.search(text)
@@ -1867,6 +1936,42 @@ NAME_COPY_CASES = [
 ]
 
 
+# ship-pr.sh's list the same way: a source holding the table's names once, and
+# sources that each differ from it by the one change their label names, with a
+# phrase the problem must hold.
+LIST_LINE = 'readonly -a REQUIRED_CHECKS=("Catalog lint" "Test gate")  # main requires\n'
+GOOD_LIST_SH = f"""\
+{LIST_LINE}cmd_preflight() {{
+  for check in "${{REQUIRED_CHECKS[@]}}"; do note "$check (required)"; done
+}}
+"""
+LIST_NAMES = ["Catalog lint", "Test gate"]
+REJECTED_LIST = [
+    (
+        "a name missing from the list",
+        GOOD_LIST_SH.replace(' "Test gate")', ")"),
+        "lacks 'Test gate'",
+    ),
+    (
+        "a name the table does not list",
+        GOOD_LIST_SH.replace('"Test gate")', '"Test gate" "Docs build")'),
+        "holds 'Docs build', which the table",
+    ),
+    (
+        "a name listed twice",
+        GOOD_LIST_SH.replace('"Test gate")', '"Test gate" "Test gate")'),
+        "more than once",
+    ),
+    (
+        "a name copied outside the list",
+        GOOD_LIST_SH + 'note "Test gate (required) on PR: yes"\n',
+        "outside REQUIRED_CHECKS",
+    ),
+    ("no list at all", GOOD_LIST_SH.replace(LIST_LINE, ""), "found 0"),
+    ("the list defined twice", GOOD_LIST_SH + LIST_LINE, "found 2"),
+]
+
+
 def required_fixture_failures() -> list[str]:
     """Every way assertion 10 fails to accept or reject its fixtures."""
 
@@ -1882,6 +1987,14 @@ def required_fixture_failures() -> list[str]:
         if (not got) != passes:
             failures.append(
                 f"the name-copy check {'rejects' if passes else 'accepts'} {label}: {got}"
+            )
+    if got := required_list_problems(GOOD_LIST_SH, LIST_NAMES):
+        failures.append(f"the list check rejects the accepted ship-pr.sh: {got}")
+    for label, src, phrase in REJECTED_LIST:
+        got = required_list_problems(src, LIST_NAMES)
+        if not any(phrase in problem for problem in got):
+            failures.append(
+                f"the list check, {label}: expected a problem saying {phrase!r}, got {got}"
             )
     for label, where, old, new in ACCEPTED_REQUIRED:
         texts = dict(FIX_DOCS)
@@ -1905,13 +2018,21 @@ def required_fixture_failures() -> list[str]:
 
 
 # Assertion 11: `ship-pr.sh watch-checks` run whole, with gh and sleep stubbed
-# as shell functions, so nothing leaves the machine and no time passes. Right
-# after a PR is opened GitHub may have registered no checks yet, so the helper
-# lists the head commit's runs once, waits one interval if there are none,
-# looks once more, and stops only if still nothing is registered
-# (each gh call counts against a shared API rate limit, so it looks a bounded
-# number of times and never polls). The stub answers each gh call the helper may
-# make and logs every call, sleeps included.
+# as shell functions, so nothing leaves the machine and no time passes. Every
+# answer the helper gives must be about the PR's head commit, read by its SHA:
+# the PR's own check listing can be the previous commit's right after a push,
+# and its watch ends once nothing listed is pending, before test.yml's gate is
+# queued. So the stub offers a listing that would mislead (every check passed,
+# no gate) and the helper must never read it. Right after a PR is opened or
+# pushed to, GitHub may have registered no run for the head yet, so the helper
+# lists the head's runs once, waits one interval if there are none, looks once
+# more, and stops only if still nothing is registered (each gh call counts
+# against a shared API rate limit, so it looks a bounded number of times and
+# never polls). It watches each run, then reads every required check on the
+# head, and passes only on `completed success`. The stub answers each gh call
+# the helper may make and logs every call, sleeps included. A required check's
+# state turns from its BEFORE value to its DONE value once the run carrying it
+# has been watched.
 WATCH_CHECKS_STUB = r"""nth() {
   local f="$RUNNER_TEMP/n-$1" n=0
   if [ -f "$f" ]; then n=$(cat "$f"); fi
@@ -1919,28 +2040,41 @@ WATCH_CHECKS_STUB = r"""nth() {
   echo "$n" > "$f"
   echo "$n"
 }
+state() {
+  if [ -n "$1" ] && grep -qx "$1" "$RUNNER_TEMP/watched"; then
+    echo "$3"
+  else
+    echo "$2"
+  fi
+}
 gh() {
   printf '%s\n' "$*" >> "$RUNNER_TEMP/calls"
   case "$*" in
     "repo view --json nameWithOwner -q .nameWithOwner") echo example/caail ;;
     "repo view --json defaultBranchRef -q .defaultBranchRef.name") echo main ;;
+    "pr view 5 --json headRefOid -q .headRefOid") echo abc123 ;;
     "pr checks 5")
-      case "$(nth checks)" in 1) c=$CHECKS1 ;; 2) c=$CHECKS2 ;; *) c=$CHECKS3 ;; esac
-      if [ "$c" = none ]; then
+      if [ "$LISTING" = none ]; then
         echo "no checks reported on the 'feature' branch" >&2
         return 1
       fi
-      printf 'lint\tpending\n' ;;
-    "pr checks 5 --watch --interval 60") return "$WATCH_RC" ;;
-    "pr view 5 --json headRefOid -q .headRefOid") echo abc123 ;;
-    "run list --commit abc123 --json databaseId -q .[].databaseId")
+      printf '%s\n' "$LISTING" ;;
+    "pr checks 5 --watch --interval 60") return 0 ;;
+    "run list --commit abc123 --json databaseId,status "*)
+      for id in $RUNNING; do echo "$id"; done ;;
+    "run list --commit abc123 "*)
       case "$(nth runs)" in 1) r=$RUNS1 ;; 2) r=$RUNS2 ;; *) r=$RUNS3 ;; esac
       for id in $r; do echo "$id"; done ;;
     "run watch "*" --exit-status --interval 60")
       id="$*"
       id=${id#run watch }
       id=${id%% *}
+      echo "$id" >> "$RUNNER_TEMP/watched"
       case " $FAILING " in *" $id "*) return 1 ;; esac ;;
+    "api -X GET repos/example/caail/commits/abc123/check-runs -f check_name=$LINT_NAME --jq "*)
+      state "$LINT_RUN" "$LINT_BEFORE" "$LINT_DONE" ;;
+    "api -X GET repos/example/caail/commits/abc123/check-runs -f check_name=$GATE_NAME --jq "*)
+      state "$GATE_RUN" "$GATE_BEFORE" "$GATE_DONE" ;;
     "pr view 5 --json mergeStateStatus -q "*) echo "  mergeStateStatus: UNKNOWN" ;;
     *)
       echo "stub gh: unexpected: $*" >&2
@@ -1949,150 +2083,208 @@ gh() {
 }
 sleep() { printf 'sleep %s\n' "$1" >> "$RUNNER_TEMP/calls"; }
 """
+# What every case starts from: no listing and no runs, run 11 carrying the
+# lint's required check and run 12 the gate's, both passing once watched.
+WATCH_CHECKS_DEFAULTS = {
+    "LISTING": "none",
+    "RUNS1": "",
+    "RUNS2": "",
+    "RUNS3": "",
+    "RUNNING": "",
+    "FAILING": "",
+    "LINT_RUN": "11",
+    "GATE_RUN": "12",
+    "LINT_BEFORE": "in_progress",
+    "GATE_BEFORE": "absent",
+    "LINT_DONE": "completed success",
+    "GATE_DONE": "completed success",
+}
+# The PR's listing as gh pr checks prints it once every job but the gate has
+# passed, which is also how it can look for the previous commit after a push.
+STALE_LISTING = (
+    "changes\tpass\t5s\nworker\tpass\t40s\ntest\tpass\t9m\n{lint}\tpass\t3m"
+)
+# A gh call that reads a required check on the head, by name.
+READ = "api -X GET repos/example/caail/commits/abc123/check-runs -f check_name="
+# The most gh calls the helper may make besides its run watches: two repo views
+# at start, the head's SHA, three lists of its runs (once, once more after the
+# one wait, once after the watches) and one of those still going, and each
+# required check read twice. Each run is watched at most once.
+WATCH_CHECKS_FIXED_CALLS = 7
 # (label, env, whether it must succeed, sleeps it must take, gh calls it must
-# make, a phrase its output must hold or None)
+# make, phrases its output must hold). `{lint}` and `{gate}` stand for the
+# names the table in reference/ci-paths.md gives lint-papers.yml's and
+# test.yml's required checks.
 WATCH_CHECKS_CASES = [
     (
-        "checks already reported",
-        {"CHECKS1": "some"},
+        "both required checks pass on the head",
+        {"RUNS1": "11 12"},
         True,
         0,
-        ["pr checks 5 --watch --interval 60"],
-        None,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+            READ + "{lint}",
+            READ + "{gate}",
+        ],
+        ("every required check completed with success on abc123",),
     ),
     (
-        "checks reported, one fails",
-        {"CHECKS1": "some", "WATCH_RC": "1"},
+        "the PR lists every check passed and no gate, and the gate fails on the head",
+        {
+            "LISTING": STALE_LISTING,
+            "RUNS1": "11 12",
+            "FAILING": "12",
+            "GATE_DONE": "completed failure",
+        },
         False,
         0,
-        ["pr checks 5 --watch --interval 60"],
-        None,
+        ["run watch 12 --exit-status --interval 60", READ + "{gate}"],
+        ("'{gate}' is completed failure", "abc123"),
     ),
     (
-        "no checks yet, runs registered, checks listed on the second look",
-        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "some"},
+        "the PR lists every check passed and no gate, and the gate passes once "
+        "its run ends",
+        {"LISTING": STALE_LISTING, "RUNS1": "11 12"},
         True,
         0,
-        ["run list --commit abc123", "pr checks 5 --watch --interval 60"],
-        None,
+        ["run watch 12 --exit-status --interval 60", READ + "{gate}"],
+        (),
     ),
     (
-        "no checks and no runs, runs registered after one wait",
-        {"CHECKS1": "none", "RUNS1": "", "RUNS2": "11", "CHECKS2": "some"},
-        True,
-        1,
-        ["run list --commit abc123", "pr checks 5 --watch --interval 60"],
-        None,
-    ),
-    (
-        "nothing registered even after the wait",
-        {"CHECKS1": "none", "RUNS1": "", "RUNS2": ""},
+        "the PR lists the previous commit's green checks, and the head has no "
+        "run even after the wait",
+        {"LISTING": STALE_LISTING},
         False,
         1,
         ["run list --commit abc123"],
         ("conflicts with its base", "[skip ci]", "[skip actions]"),
     ),
     (
-        "runs registered and no checks listed yet: each run watched",
-        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "none", "RUNS2": "11 12"},
-        True,
-        0,
-        [
-            "run watch 11 --exit-status --interval 60",
-            "run watch 12 --exit-status --interval 60",
-        ],
-        None,
-    ),
-    (
-        "runs watched, and the PR lists checks once they end",
-        {"CHECKS1": "none", "RUNS1": "11", "CHECKS2": "none", "CHECKS3": "some"},
-        True,
-        0,
-        [
-            "run watch 11 --exit-status --interval 60",
-            "pr checks 5 --watch --interval 60",
-        ],
-        None,
-    ),
-    (
-        "a run that registers while the first is watched",
-        {"CHECKS1": "none", "RUNS1": "11", "CHECKS2": "none", "RUNS2": "11 13"},
-        True,
-        0,
-        [
-            "run watch 11 --exit-status --interval 60",
-            "run watch 13 --exit-status --interval 60",
-        ],
-        None,
-    ),
-    (
-        "a late run that fails",
-        {
-            "CHECKS1": "none",
-            "RUNS1": "11",
-            "CHECKS2": "none",
-            "RUNS2": "11 13",
-            "FAILING": "13",
-        },
-        False,
-        0,
-        ["run watch 13 --exit-status --interval 60"],
-        None,
-    ),
-    (
-        "after one wait, a run, then a late one",
-        {
-            "CHECKS1": "none",
-            "RUNS1": "",
-            "RUNS2": "11",
-            "CHECKS2": "none",
-            "RUNS3": "11 13",
-        },
+        "the PR lists the previous commit's green checks, and the head's runs "
+        "register after one wait",
+        {"LISTING": STALE_LISTING, "RUNS2": "11 12"},
         True,
         1,
         [
             "run watch 11 --exit-status --interval 60",
-            "run watch 13 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+            READ + "{lint}",
+            READ + "{gate}",
         ],
-        None,
+        (),
     ),
     (
-        "runs watched one by one, and one fails",
-        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "none", "FAILING": "12"},
+        "a required check completed with failure on the head",
+        {"RUNS1": "11 12", "FAILING": "11", "LINT_DONE": "completed failure"},
         False,
+        0,
+        [READ + "{lint}"],
+        ("'{lint}' is completed failure", "abc123"),
+    ),
+    (
+        "a required check skipped on the head does not pass",
+        {"RUNS1": "11 12", "LINT_DONE": "completed skipped"},
+        False,
+        0,
+        [READ + "{lint}"],
+        ("'{lint}' is completed skipped", "abc123"),
+    ),
+    (
+        "a required check with no check run on the head",
+        {"RUNS1": "12", "LINT_RUN": "", "LINT_BEFORE": "absent"},
+        False,
+        0,
+        ["run list --commit abc123 --json databaseId,status"],
+        ("'{lint}' has no check run", "abc123"),
+    ),
+    (
+        "the gate's run registers after the watches: one bounded step watches it",
+        {"RUNS1": "11", "RUNS2": "11", "RUNNING": "12", "GATE_BEFORE": "queued"},
+        True,
+        0,
+        ["run watch 12 --exit-status --interval 60", READ + "{gate}"],
+        (),
+    ),
+    (
+        "the gate still queued after the bounded step",
+        {"RUNS1": "11", "RUNS2": "11", "GATE_RUN": "", "GATE_BEFORE": "queued"},
+        False,
+        0,
+        ["run list --commit abc123 --json databaseId,status"],
+        ("'{gate}' is queued", "abc123"),
+    ),
+    (
+        "a run that registers while the first is watched",
+        {"RUNS1": "11", "RUNS2": "11 12"},
+        True,
         0,
         [
             "run watch 11 --exit-status --interval 60",
             "run watch 12 --exit-status --interval 60",
         ],
-        None,
+        (),
+    ),
+    (
+        "after one wait, a run, then a late one",
+        {"RUNS2": "11", "RUNS3": "11 12"},
+        True,
+        1,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+        ],
+        (),
+    ),
+    (
+        "a late run that fails, beside required checks that pass",
+        {"RUNS1": "11 12", "RUNS2": "11 12 13", "FAILING": "13"},
+        False,
+        0,
+        ["run watch 13 --exit-status --interval 60"],
+        ("do not merge red",),
+    ),
+    (
+        "runs watched one by one, and one fails",
+        {"RUNS1": "11 12 13", "FAILING": "13"},
+        False,
+        0,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+            "run watch 13 --exit-status --interval 60",
+        ],
+        ("do not merge red",),
     ),
 ]
 
 
 def watch_checks_problems(ship: Path) -> list[str]:
     """Every way `ship-pr.sh watch-checks` misses a case in WATCH_CHECKS_CASES."""
+    rows = required_rows(CI_PATHS_MD.read_text())
+    names = {wf: check for check, wf, _ in rows}
+    lint, gate = names.get("lint-papers.yml"), names.get("test.yml")
+    if lint is None or gate is None:
+        return [
+            "the table in reference/ci-paths.md names no required check for "
+            "lint-papers.yml or test.yml, so these cases cannot run"
+        ]
+    most = WATCH_CHECKS_FIXED_CALLS + 2 * len(rows)
     problems = []
-    for label, env, succeeds, sleeps, wanted, phrase in WATCH_CHECKS_CASES:
+    for label, env, succeeds, sleeps, wanted, phrases in WATCH_CHECKS_CASES:
         script = WATCH_CHECKS_STUB + f"source {shell_quote(str(ship))} watch-checks 5\n"
-        defaults = {
-            "CHECKS2": "none",
-            "CHECKS3": "none",
-            "RUNS1": "",
-            "RUNS2": "",
-            "RUNS3": "",
-            "WATCH_RC": "0",
-        }
+        full = {**WATCH_CHECKS_DEFAULTS, **env, "LINT_NAME": lint, "GATE_NAME": gate}
+        full["LISTING"] = full["LISTING"].format(lint=lint, gate=gate)
         with tempfile.TemporaryDirectory() as tmp:
             calls_file = Path(tmp) / "calls"
             calls_file.write_text("")
-            code, log, _ = run_bash(
-                f"RUNNER_TEMP={shell_quote(tmp)}\n" + script,
-                {"FAILING": "", **defaults, **env},
-            )
+            (Path(tmp) / "watched").write_text("")
+            code, log, _ = run_bash(f"RUNNER_TEMP={shell_quote(tmp)}\n" + script, full)
             calls = calls_file.read_text().splitlines()
         slept = [c for c in calls if c.startswith("sleep ")]
         listed = [c for c in calls if c.startswith("run list ")]
+        watched = [c for c in calls if c.startswith("run watch ")]
+        others = [c for c in calls if c not in slept and c not in watched]
         if (code == 0) != succeeds:
             problems.append(
                 f"watch-checks, {label}: exit {code} where it must "
@@ -2110,25 +2302,37 @@ def watch_checks_problems(ship: Path) -> list[str]:
                     f"watch-checks, {label}: waited {seconds!r} s, under the "
                     f"{WATCH_FLOOR_SECONDS} s floor"
                 )
-        if len(listed) > 3:
+        if listing := [c for c in calls if c.startswith("pr checks ")]:
+            problems.append(
+                f"watch-checks, {label}: read the PR's own check listing "
+                f"({'; '.join('gh ' + c for c in listing)}), which right after a "
+                "push can be the previous commit's, and whose watch ends before "
+                "the gate is queued"
+            )
+        if len(listed) > 4:
             problems.append(
                 f"watch-checks, {label}: listed the head commit's runs {len(listed)} "
-                "times, where once, once more after the one wait, and once after the "
-                "watches end, is the most"
+                "times, where once, once more after the one wait, once after the "
+                "watches end and once for the runs still going is the most"
             )
-        watched = [c for c in calls if c.startswith("run watch ")]
+        if len(others) > most:
+            problems.append(
+                f"watch-checks, {label}: made {len(others)} gh calls besides its "
+                f"run watches, where {most} is the most: {others}"
+            )
         for call in sorted(set(watched)):
             if watched.count(call) > 1:
                 problems.append(
                     f"watch-checks, {label}: watched one run twice: gh {call}"
                 )
         for want in wanted:
+            want = want.format(lint=lint, gate=gate)
             if not any(c.startswith(want) for c in calls):
                 problems.append(
                     f"watch-checks, {label}: never ran gh {want} (it ran: {calls})"
                 )
-        phrases = (phrase,) if isinstance(phrase, str) else phrase or ()
         for want in phrases:
+            want = want.format(lint=lint, gate=gate)
             if want not in log:
                 problems.append(
                     f"watch-checks, {label}: says nothing with {want!r} in it: {log}"
@@ -2225,12 +2429,18 @@ PREFLIGHT_CASES = [
 def preflight_problems(ship: Path) -> list[str]:
     """Every way `ship-pr.sh preflight` misses a case in PREFLIGHT_CASES."""
     problems = []
+    names = [row[0] for row in required_rows(CI_PATHS_MD.read_text())]
     for label, changed, present, routes, suites in PREFLIGHT_CASES:
         script = PREFLIGHT_STUB + f"source {shell_quote(str(ship))} preflight\n"
         code, log, _ = run_bash(script, {"CHANGED": changed, "PRESENT": present})
         if code != 0:
             problems.append(f"preflight, {label}: exit {code}: {log}")
             continue
+        problems += [
+            f"preflight, {label}: does not name the required check {name!r}"
+            for name in names
+            if f"{name} (required)" not in log
+        ]
         line = next(
             (x for x in log.splitlines() if x.startswith("Suggested routes")), ""
         )
@@ -2645,8 +2855,9 @@ def main() -> int:
     else:
         print(
             f"  [PASS] {len(REJECTED_REQUIRED)} rejected, "
-            f"{len(ACCEPTED_REQUIRED) + 1} accepted, and {len(NAME_COPY_CASES)} "
-            "name-copy cases, as expected"
+            f"{len(ACCEPTED_REQUIRED) + 1} accepted, {len(NAME_COPY_CASES)} "
+            f"name-copy cases, and {len(REJECTED_LIST)} rejected and 1 accepted "
+            "ship-pr.sh list, as expected"
         )
 
     print("\n=== every required check reports on every pull request, stably named ===")
@@ -2664,16 +2875,7 @@ def main() -> int:
             continue
         copies[str(f.relative_to(base))] = f.read_text()
     problems += name_copy_problems([row[0] for row in rows], copies)
-    preflight = re.search(
-        r"^cmd_preflight\(\) \{\n.*?^\}$",
-        SHIP_PR.read_text(),
-        re.MULTILINE | re.DOTALL,
-    )
-    for check, _, _ in rows:
-        if preflight is None or check not in preflight.group(0):
-            problems.append(
-                f"cmd_preflight in ship-pr.sh does not name the required check {check!r}"
-            )
+    problems += required_list_problems(SHIP_PR.read_text(), [row[0] for row in rows])
     if problems:
         ok = False
         print("  [FAIL] the required checks")
@@ -2682,7 +2884,7 @@ def main() -> int:
     else:
         print(
             f"  [PASS] {', '.join(repr(r[0]) for r in rows)}: each a job in a workflow "
-            "that starts on every pull request, and named in preflight"
+            "that starts on every pull request, and in ship-pr.sh's one list of them"
         )
 
     print("\n=== guards.yml starts on every file this check reads ===")
@@ -2699,7 +2901,10 @@ def main() -> int:
     else:
         print(f"  [PASS] all {len(set(files_read()))} files it reads")
 
-    print("\n=== watch-checks waits once for a new PR's checks, then stops ===")
+    print(
+        "\n=== watch-checks passes only on the required checks passed on the PR's "
+        "head, waiting at most once ==="
+    )
     problems = watch_checks_problems(SHIP_PR)
     if problems:
         ok = False
@@ -2708,8 +2913,9 @@ def main() -> int:
             print(f"           {problem}")
     else:
         print(
-            f"  [PASS] {len(WATCH_CHECKS_CASES)} cases, each wait at or above the "
-            f"{WATCH_FLOOR_SECONDS} s floor and no more than one"
+            f"  [PASS] {len(WATCH_CHECKS_CASES)} cases, each read by the head's SHA, "
+            f"each wait at or above the {WATCH_FLOOR_SECONDS} s floor and no more "
+            "than one, and the gh calls bounded"
         )
 
     print("\n=== preflight suggests a route only for a path the head still has ===")
@@ -2720,7 +2926,7 @@ def main() -> int:
         for problem in problems:
             print(f"           {problem}")
     else:
-        print(f"  [PASS] {len(PREFLIGHT_CASES)} cases")
+        print(f"  [PASS] {len(PREFLIGHT_CASES)} cases, each naming every required check")
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")
     return 0 if ok else 1
