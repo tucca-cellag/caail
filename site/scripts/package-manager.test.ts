@@ -167,7 +167,7 @@ function theRepo(): Repo {
     .filter((f) => f.split('/').pop() === 'pnpm-lock.yaml')
     .map((lock) => join(dirname(lock), 'package.json'));
   const jobs = published('.github/workflows/*.yml', '.github/workflows/*.yaml').flatMap((file) => {
-    let workflow: { jobs?: Record<string, { steps?: Step[] }> };
+    let workflow: { jobs?: Record<string, { steps?: Step[] } | null> };
     try {
       workflow = parse(readFileSync(join(REPO_ROOT, file), 'utf-8'));
     } catch (err) {
@@ -175,7 +175,7 @@ function theRepo(): Repo {
     }
     return Object.entries(workflow.jobs ?? {}).map(([name, job]) => ({
       where: `${file} › ${name}`,
-      steps: job.steps ?? [],
+      steps: job?.steps ?? [],
     }));
   });
   const named = jobs

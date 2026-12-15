@@ -482,9 +482,9 @@ describe('the tag rule lives in one place', () => {
 
   it("is not restated in lint-papers.yml, which takes the tag from api:check-frozen --print-tag", () => {
     const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
-      jobs: Record<string, { steps: Array<{ name?: string; run?: string }> }>;
+      jobs: Record<string, { steps?: Array<{ name?: string; run?: string }> } | null>;
     };
-    const steps = Object.values(workflow.jobs).flatMap((j) => j.steps);
+    const steps = Object.values(workflow.jobs).flatMap((j) => j?.steps ?? []);
     const step = steps.find((st) => st.name === 'Frozen v1 API ↔ tag check');
     expect(step?.run, 'the frozen tag step').toBeDefined();
     const run = step!.run!;

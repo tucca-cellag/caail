@@ -40,10 +40,20 @@ const OTHER_JOB = `  test:
     steps:
       - run: 'true'
 `;
+// A job key with nothing under it. YAML parses the body to null, not to an empty mapping.
+const EMPTY_JOB = `  prepare:
+`;
 
 describe('readSuitePathLists', () => {
   it('reads on.push.paths and the changes job list, one pattern per line', () => {
     expect(readSuitePathLists(PUSH + CHANGES_JOB + OTHER_JOB)).toEqual({
+      push: ['site/**', '*.md'],
+      pullRequest: ['site/**', '*.md'],
+    });
+  });
+
+  it('reads past a job key with no body, which YAML parses to null', () => {
+    expect(readSuitePathLists(PUSH + CHANGES_JOB + EMPTY_JOB + OTHER_JOB)).toEqual({
       push: ['site/**', '*.md'],
       pullRequest: ['site/**', '*.md'],
     });

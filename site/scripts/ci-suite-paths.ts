@@ -26,7 +26,7 @@ export interface SuitePathLists {
 
 interface Workflow {
   on?: Record<string, { paths?: unknown; 'paths-ignore'?: unknown } | null>;
-  jobs?: Record<string, { steps?: Array<{ env?: Record<string, unknown> }> }>;
+  jobs?: Record<string, { steps?: Array<{ env?: Record<string, unknown> }> } | null>;
 }
 
 /** The two lists in a test.yml-shaped workflow's text. */
@@ -45,7 +45,7 @@ export function readSuitePathLists(text: string): SuitePathLists {
     }
   }
   const lists = Object.values(workflow.jobs ?? {})
-    .flatMap((job) => job.steps ?? [])
+    .flatMap((job) => job?.steps ?? [])
     .map((step) => step.env?.SUITE_PATHS)
     .filter((value) => value !== undefined);
   if (lists.length !== 1) {
