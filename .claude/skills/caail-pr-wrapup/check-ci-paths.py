@@ -182,7 +182,9 @@ The last five are about how the workflows, the ship helper and this check act:
     prediction needs, but a renamed or deleted page's old route 404s once the
     branch merges. The real script runs here with gh and git stubbed, on a
     rename, a deletion, an edit and a change with no page, and must name every
-    required check in each.
+    required check in each. Its changed-path header counts paths, so it must
+    say a renamed file is listed at its old and its new path, or one rename
+    reads as two files changed.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -2442,7 +2444,9 @@ def guards_reach_problems(guards: list[str], ship_src: str) -> list[str]:
 # Assertion 13: `ship-pr.sh preflight` run whole, with gh and git stubbed.
 # changed_paths lists both sides of a rename (--no-renames), which the suite
 # prediction needs; but a renamed or deleted page's old path 404s once the
-# branch merges, so it must not be suggested as a route to check live.
+# branch merges, so it must not be suggested as a route to check live. Its count
+# is of paths, so the header that prints it must say a rename is listed twice.
+RENAME_HEADER = "a renamed file is listed at its old and its new path"
 PREFLIGHT_STUB = r"""gh() {
   case "$*" in
     "repo view --json nameWithOwner -q .nameWithOwner") echo example/caail ;;
@@ -2499,6 +2503,17 @@ def preflight_problems(ship: Path) -> list[str]:
             for name in names
             if f"{name} (required)" not in log
         ]
+        header = next(
+            (x for x in log.splitlines() if x.startswith("Changed paths (")), ""
+        )
+        if not header.startswith(f"Changed paths ({len(changed.split())}") or (
+            RENAME_HEADER not in header
+        ):
+            problems.append(
+                f"preflight, {label}: its changed-path header {header!r} does not "
+                f"count the {len(changed.split())} paths listed and say "
+                f"{RENAME_HEADER!r}, so a rename's two paths read as two files changed"
+            )
         line = next(
             (x for x in log.splitlines() if x.startswith("Suggested routes")), ""
         )
@@ -2984,7 +2999,10 @@ def main() -> int:
         for problem in problems:
             print(f"           {problem}")
     else:
-        print(f"  [PASS] {len(PREFLIGHT_CASES)} cases, each naming every required check")
+        print(
+            f"  [PASS] {len(PREFLIGHT_CASES)} cases, each naming every required "
+            "check, and its changed-path header saying a rename is listed twice"
+        )
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")
     return 0 if ok else 1

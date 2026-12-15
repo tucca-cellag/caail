@@ -220,7 +220,11 @@ cmd_preflight() {
   local present
   present="$(present_paths)"
   [ -n "$paths" ] || die "no changes vs origin/$DEFAULT_BRANCH — nothing to ship."
-  printf '\nChanged paths (%s):\n' "$(echo "$paths" | wc -l | tr -d ' ')"
+  # The list keeps both sides of a rename, which the suite prediction reads and
+  # which is part of the diff's shape, so its count is of paths, not of files
+  # changed. The header says so, so the count is not read as a file count.
+  printf '\nChanged paths (%s; a renamed file is listed at its old and its new path):\n' \
+    "$(echo "$paths" | wc -l | tr -d ' ')"
   while IFS= read -r p; do
     note "$p"
     matches_test "$p" && tests=yes
