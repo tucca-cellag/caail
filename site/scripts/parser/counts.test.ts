@@ -23,7 +23,7 @@ const FIXTURE_DIR = join(fileURLToPath(import.meta.url), '..', 'fixtures');
 // ---------------------------------------------------------------------------
 
 describe('computeCounts — talks counting (fixture)', () => {
-  // Build a minimal stub PapersData — we only care about talks, species and the
+  // Build a minimal stub PapersData: we only care about talks, species and the
   // area list here. The three areas are what `researchAreas` is now read from,
   // and are deliberately a different number from the fixture directory's page
   // count (see the case below).
@@ -115,8 +115,8 @@ describe('computeCounts — real corpus (ground-truth contract)', () => {
       databases: 150,
       species: 14,
       datasets: 217,
-      // 8: the matrix's own research areas, read off `model.areas` — the area
-      // list the parser has already built from the matrix header — and labelled
+      // 8: the matrix's own research areas, read off `model.areas` (the area
+      // list the parser has already built from the matrix header) and labelled
       // "Research Areas" on the homepage. The matrix's columns are what that
       // label means, so the number and the label now count one population.
       //
