@@ -2178,6 +2178,11 @@ def main() -> int:
     copies = {}
     for f in NAME_COPY_FILES:
         base = SKILL_DIR if SKILL_DIR in f.parents else ROOT
+        if not f.is_file():
+            problems.append(
+                f"{f.relative_to(base)} is missing, so no copy there was read"
+            )
+            continue
         copies[str(f.relative_to(base))] = f.read_text()
     problems += name_copy_problems([row[0] for row in rows], copies)
     preflight = re.search(
