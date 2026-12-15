@@ -1,0 +1,219 @@
+/**
+ * axis-links.test.ts: the Taxonomy anchors `taxonomyHref` mints land on a
+ * heading of the axis they name.
+ *
+ * `ghSlug` and `taxonomyHref` turn a matrix row or column label into
+ * `/taxonomy/#<slug>`, and both the Papers Explorer's axis labels and the By
+ * the Numbers dashboard's method bars are links built that way. Until this
+ * file, nothing in the suite referenced either function, and the failure they
+ * can produce is silent: the anchor is well formed, the page loads, and the
+ * reader is simply shown somebody else's definition.
+ *
+ * The hazard is ordering, not spelling. A rendered page gives the first heading
+ * with a given slug the bare slug and each later twin a numeric suffix, and
+ * `## Research areas` sits above `## Methods (rows)` in the file. So a `####`
+ * sub-area whose label matches a method row's label would take that row's
+ * anchor, and the row's Explorer popup link and its dashboard bar would point
+ * at an area definition instead. No other check would notice.
+ *
+ * The theme axis is deliberately not asserted here. `#### Sensory & flavor`
+ * under `## Research areas` and `### Sensory & Flavor` under `## Subject themes
+ * (topic tags)` already take the same base slug in the live file, so the theme's
+ * own anchor already resolves to the sub-area. That is a curation question about
+ * two labels rather than a defect in these functions, and it sits with the
+ * maintainer. Once it is settled, covering the theme axis is one more
+ * `misdirected` call with the theme labels and the themes section heading.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+import { ghSlug, taxonomyHref } from './axis-links';
+import { buildPapersModel } from '../../scripts/parser/papers';
+import { TAXONOMY_MD_PATH } from '../../scripts/parser/taxonomy';
+
+/** The `##` headings each axis is defined under, verbatim. */
+const METHODS_SECTION = 'Methods (rows)';
+const COLUMNS_SECTION = 'Research areas (columns)';
+
+/** A heading read out of the file: its depth, its text, and the `##` above it. */
+interface SourceHeading {
+  depth: number;
+  text: string;
+  section: string;
+}
+
+/**
+ * Every ATX heading in document order, fenced code skipped. A `#` inside a fence
+ * is sample text, and reading one as a heading would hand its slug to nothing.
+ */
+function headingsOf(src: string): SourceHeading[] {
+  const out: SourceHeading[] = [];
+  let section = '';
+  let inFence = false;
+
+  for (const line of src.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    const m = /^(#{2,6})\s+(.*\S)\s*$/.exec(line);
+    if (!m) continue;
+
+    const depth = m[1].length;
+    const text = m[2].trim();
+    if (depth === 2) section = text;
+    out.push({ depth, text, section });
+  }
+  return out;
+}
+
+/**
+ * slug -> the `##` section of the heading that claims it, assigned the way the
+ * rendered page assigns them: the first heading with a base slug takes it bare,
+ * and each later twin takes the next numeric suffix.
+ */
+function slugOwners(src: string): Map<string, string> {
+  const seen = new Map<string, number>();
+  const owners = new Map<string, string>();
+
+  for (const h of headingsOf(src)) {
+    const base = ghSlug(h.text);
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    const slug = n === 0 ? base : `${base}-${n}`;
+    if (!owners.has(slug)) owners.set(slug, h.section);
+  }
+  return owners;
+}
+
+/**
+ * The labels whose minted anchor does not land under `section`, each as a
+ * sentence naming the label, the slug it mints, and where that slug actually
+ * went. A label with no heading at all is reported too: its link is a fragment
+ * the page cannot resolve.
+ */
+function misdirected(src: string, labels: readonly string[], section: string): string[] {
+  const owners = slugOwners(src);
+  const problems: string[] = [];
+
+  for (const label of labels) {
+    const slug = ghSlug(label);
+    const owner = owners.get(slug);
+    if (owner === undefined) {
+      problems.push(`"${label}" mints #${slug}, which no heading in the file claims`);
+    } else if (owner !== section) {
+      problems.push(
+        `"${label}" mints #${slug}, which is claimed under "## ${owner}" rather than "## ${section}"`,
+      );
+    }
+  }
+  return problems;
+}
+
+// ---------------------------------------------------------------------------
+// The slug rule itself
+// ---------------------------------------------------------------------------
+
+describe('ghSlug', () => {
+  it('collapses a dropped character between two spaces to a double hyphen', () => {
+    // The two live labels that exercise it, and the reason the map above cannot
+    // be a plain lowercase-and-hyphenate.
+    expect(ghSlug('AI Tooling / Methodology')).toBe('ai-tooling--methodology');
+    expect(ghSlug('Bioprocess & Scale-Up')).toBe('bioprocess--scale-up');
+  });
+
+  it('is what taxonomyHref puts in the fragment', () => {
+    expect(taxonomyHref('Bioprocess & Scale-Up')).toContain('/taxonomy/#bioprocess--scale-up');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Over the canonical file
+// ---------------------------------------------------------------------------
+
+describe('taxonomyHref over the canonical Taxonomy.md', () => {
+  const src = readFileSync(TAXONOMY_MD_PATH, 'utf-8');
+  const model = buildPapersModel();
+
+  it('sends every matrix method row to a definition under the methods section', () => {
+    expect(misdirected(src, model.methods, METHODS_SECTION)).toEqual([]);
+  });
+
+  it('sends every matrix column to a definition under the columns section', () => {
+    expect(misdirected(src, model.areas.map((a) => a.label), COLUMNS_SECTION)).toEqual([]);
+  });
+
+  it('rejects the live file with one sub-area renamed to a method row label', () => {
+    // The fixtures below show the rule on a small file. This shows it on the
+    // real one, whose section ordering is what makes the collision possible at
+    // all. The source is mutated in memory; nothing on disk is touched.
+    const anchor = '#### Cell-line engineering';
+    // Fail loudly rather than silently become a no-op if that heading is renamed.
+    expect(src.split(anchor).length - 1).toBe(1);
+
+    const row = model.methods[0];
+    const problems = misdirected(src.replace(anchor, `#### ${row}`), model.methods, METHODS_SECTION);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain(`"${row}"`);
+    expect(problems[0]).toContain('## Research areas');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Over fixtures: the half that shows the assertion discriminating
+// ---------------------------------------------------------------------------
+
+describe('a sub-area that shadows a method row', () => {
+  const METHODS = ['Deep Learning', 'GNN'];
+
+  /** The shape of the real file: columns, then areas with sub-areas, then rows. */
+  const clean = [
+    '# Matrix taxonomy',
+    '',
+    '## Research areas (columns)',
+    '',
+    '### Media Optimization',
+    'Designing the culture medium.',
+    '',
+    '## Research areas',
+    '',
+    '### Cell lines',
+    'Establishing and engineering animal cells.',
+    '',
+    '#### Cell-line engineering',
+    'How a production line is engineered.',
+    '',
+    '## Methods (rows)',
+    '',
+    '### Deep Learning',
+    'Neural networks.',
+    '',
+    '### GNN',
+    'Graph neural networks.',
+    '',
+  ].join('\n');
+
+  it('passes a file where no sub-area carries a row label', () => {
+    expect(misdirected(clean, METHODS, METHODS_SECTION)).toEqual([]);
+  });
+
+  it('names the row whose anchor a sub-area took', () => {
+    const shadowed = clean.replace('#### Cell-line engineering', '#### Deep Learning');
+    const problems = misdirected(shadowed, METHODS, METHODS_SECTION);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('"Deep Learning"');
+    expect(problems[0]).toContain('#deep-learning');
+    expect(problems[0]).toContain('## Research areas');
+  });
+
+  it('reports a label the file defines nowhere, whose link resolves to nothing', () => {
+    expect(misdirected(clean, ['Bayesian Optimization'], METHODS_SECTION)).toEqual([
+      '"Bayesian Optimization" mints #bayesian-optimization, which no heading in the file claims',
+    ]);
+  });
+});
