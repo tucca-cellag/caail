@@ -560,6 +560,7 @@ export function readV2Definitions(src: string): V2Definitions {
 export const V2_AREA_LABELS = {
   listed: 'v2 areas: the area list given is not empty',
   blank: 'v2 areas: no area or sub-area has an empty or blank key or label',
+  pageName: 'v2 areas: every area\'s page is a bare file name, not empty, with no path separator, and not . or ..',
   keysOnce: 'v2 areas: no area key is listed twice',
   labelsOnce: 'v2 areas: no area label is listed twice',
   subKeysOnce: 'v2 areas: no sub-area key is listed twice, across all the areas',
@@ -578,7 +579,7 @@ type V2AreaRule = keyof typeof V2_AREA_LABELS;
 
 /** The rules that read the area list alone. */
 export type AreaListRule =
-  'listed' | 'blank' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
+  'listed' | 'blank' | 'pageName' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
 
 /**
  * What is wrong with a v2 area list itself, before anything is compared with it: one list of
@@ -586,6 +587,8 @@ export type AreaListRule =
  * these, since each would otherwise pass or mislead on one:
  *
  *   - `listed`: an empty list, on which every comparison passes while checking nothing;
+ *   - `pageName`: an area whose page is not a bare file name (`pageNameProblem`), which no file in
+ *     ResearchAreas/ can be and no page pin should take;
  *   - `blank`: an area or sub-area whose key or label is empty or only whitespace, which no pin can
  *     name and whose definition would sit under an empty heading;
  *   - `keysOnce`, `subKeysOnce`, `subKeyNotArea`: a key listed twice, or a sub-area key that is
@@ -606,6 +609,9 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
   const subKeys = areas.flatMap((a) => a.subAreas.map((s) => s.key));
   return {
     listed: areas.length === 0 ? ['no area was given, so every rule would pass while checking nothing'] : [],
+    pageName: areas
+      .filter((a) => pageNameProblem(a.page) !== null)
+      .map((a) => `${a.key}'s page "${a.page}" ${pageNameProblem(a.page)}`),
     blank: areas.flatMap((a, i) => {
       const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
       const area = blank(a.key) ? `area ${i + 1}` : a.key;
@@ -703,12 +709,12 @@ function researchAreaFiles(repoRoot: string): { published: ReadonlySet<string>; 
  *   - `areaDefined`, `subAreaDefined`, `once`, `claimed`: by `V2_DEFINITION_RULE`, reading v2's
  *     section alone, so v1's sections beside it are never read here. A Taxonomy.md that is
  *     missing or cannot be read fails all four, naming why, and the page rules still run;
- *   - `page`: every area's page is a bare file name (`pageNameProblem`), and `<page>.md` is,
- *     byte for byte, the name of a regular file `ResearchAreas/` lists whose name is published
- *     markdown (`researchAreaFiles`), so CLAUDE.md or a `.local.md` companion is no page. The
- *     page's entry in the site's page registry is caail-pages.test.ts's to hold. It is not asked
- *     of the filesystem by path, which on a case-insensitive one would take `areab` for
- *     `AreaB.md`, and would follow `../Papers` out of the directory to Papers.md. Pages are
+ *   - `page`: for every area whose page is a bare file name (the list rule `pageName` reports one
+ *     that is not), `<page>.md` is, byte for byte, the name of a regular file `ResearchAreas/`
+ *     lists whose name is published markdown (`researchAreaFiles`), so CLAUDE.md or a `.local.md`
+ *     companion is no page. The page's entry in the site's page registry is caail-pages.test.ts's
+ *     to hold. It is not asked of the filesystem by path, which on a case-insensitive one would
+ *     take `areab` for `AreaB.md`, and would follow `../Papers` out of the directory. Pages are
  *     checked this way only: v1's pages stay beside v2's until v1's data retires, so that every
  *     published-markdown file there is a v2 area's page is `checkV1DefinitionsRetired`'s rule;
  *   - `pageShared`: no two areas reach one page, compared by route (one of `areaListProblems`).
@@ -750,10 +756,8 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
   }
 
   const files = researchAreaFiles(repoRoot);
+  // A page that is not a bare file name is the list rule pageName's to report, not this one's.
   const bare = areas.filter((a) => pageNameProblem(a.page) === null);
-  found.page = areas
-    .filter((a) => pageNameProblem(a.page) !== null)
-    .map((a) => `${a.key}'s page "${a.page}" ${pageNameProblem(a.page)}`);
   if ('error' in files) {
     if (bare.length) found.page.push(files.error);
   } else {

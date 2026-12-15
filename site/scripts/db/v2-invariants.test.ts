@@ -420,7 +420,7 @@ describe('checkV2AreaDefinitions', () => {
     const root = tree();
     writeFileSync(join(root, 'Papers.md'), '# Papers\n');
     const escaping = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page: '../Papers' } : a));
-    const r = onlyFailure(checkV2AreaDefinitions(escaping, root), V2_AREA_LABELS.page);
+    const r = onlyFailure(checkV2AreaDefinitions(escaping, root), V2_AREA_LABELS.pageName);
     expect(r.detail).toBe('area-b\'s page "../Papers" holds a path separator');
   });
 
@@ -435,7 +435,7 @@ describe('checkV2AreaDefinitions', () => {
     ['.', 'names a directory, not a file'],
   ])('fails naming the page %j for what it is: %s', (page, problem) => {
     const odd = AREAS.map((a) => (a.key === 'area-b' ? { ...a, page } : a));
-    const r = onlyFailure(checkV2AreaDefinitions(odd, tree()), V2_AREA_LABELS.page);
+    const r = onlyFailure(checkV2AreaDefinitions(odd, tree()), V2_AREA_LABELS.pageName);
     expect(r.detail).toBe(`area-b's page ${JSON.stringify(page)} ${problem}`);
   });
 
@@ -535,6 +535,14 @@ describe('checkV2AreaDefinitions', () => {
     const taxonomy = swap(TAXONOMY, AREA_B, `${AREA_B}### \n\nAn area with no name.\n\n`);
     const rs = checkV2AreaDefinitions([...AREAS, { key: '', label: '', page: 'X', subAreas: [] }], tree({ taxonomy, pages: ['AreaA', 'AreaB', 'X'] }));
     expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.blank]);
+  });
+
+  it('fails a list holding a page that is no bare file name, in every check that takes the list', () => {
+    const bad: V2Area[] = [{ key: 'a', label: 'A', page: 'A', subAreas: [] }, { key: 'b', label: 'B', page: '', subAreas: [] }];
+    expect(areaListProblems(bad).pageName).toEqual(['b\'s page "" is empty']);
+    const r = single(checkPinnedAreas([''], bad, 'page', 'fixture spec'));
+    expect(r.ok, 'a pin of an empty page passed').toBe(false);
+    expect(r.detail).toContain('the v2 area list: b\'s page "" is empty');
   });
 
   it('fails naming a sub-area label repeated across two areas, which a label pin cannot tell apart', () => {
