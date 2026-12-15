@@ -24,10 +24,13 @@ failure, with one gap worth knowing: the `merge` check only runs when you are **
 because from anywhere else local `HEAD` says nothing about this PR. Merging PR #A while standing on branch
 B is therefore unguarded against an unpushed commit on A. Nothing checks that the rounds happened at all.
 
-**Neither guard has automated coverage.** `check-ci-paths.py` is what CI runs when this script changes,
-and it mostly reads text: the `*_PATHS` variables and their `matches_*` wrappers, the `gh_watch` wrapper and every watch in this script, every line for `--delete-branch` and its `gh` merge lines for a short flag with a `d` in it, the names `cmd_preflight` prints, and the code in this skill's Markdown, where naming a `gh` watch at all fails it. It runs two parts of this script: `path_matches` and `matches_any`, against the same cases as `test.yml`'s change detection, and the whole of `watch-checks`, with `gh` and `sleep` stubbed. It never executes
-`assert_shippable` or the divergence block. So a refactor could silently turn either into a no-op and
-every check would stay green, on the one script whose failure mode is shipping a PR that is missing a fix.
+**Neither guard's refusal has automated coverage.** `check-ci-paths.py` is what CI runs when this script
+changes, and much of it reads text: the `*_PATHS` variables and their `matches_*` wrappers, the `gh_watch` wrapper and every watch in this script, every line for `--delete-branch` and its `gh` merge lines for a short flag with a `d` in it, the `REQUIRED_CHECKS` list against the required-checks table in `ci-paths.md`, and the code in this skill's Markdown, where naming a `gh` watch at all fails it. It runs three parts of this script: `path_matches` and `matches_any`, against the same cases as `test.yml`'s change detection; the whole of `watch-checks`, with `gh` and `sleep` stubbed, on cases that include a PR whose listing shows every check passed but the gate, one whose listing shows the previous commit's green checks while the head has no run, and a required check that failed, was skipped or has no run on the head, each held to a bound on its `gh` calls; and the whole of `preflight`, with `gh` and `git` stubbed. `preflight` calls
+`assert_shippable`, so that runs too, but only on its happy path: a clean tree, a feature branch and `gh`
+authenticated. No case gives it a dirty tree, the default branch or a failed auth check, and nothing runs
+`push` or `merge`'s divergence block. So a refactor that turned `assert_shippable` or the divergence
+block into a no-op would still pass every check, on the one script whose failure mode is shipping a PR
+that is missing a fix.
 Until there is a harness, treat both as things to re-demonstrate by hand (per the `tucca-cellag/caail-planning#189` rule in `review-phase.md`)
 whenever you touch them, rather than as things CI is watching.
 That is deliberate: a skipped round produces a thin PR body a reader can notice, whereas an uncommitted
