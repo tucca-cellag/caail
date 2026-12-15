@@ -25,7 +25,7 @@ export interface SuitePathLists {
 }
 
 interface Workflow {
-  on?: Record<string, { paths?: unknown } | null>;
+  on?: Record<string, { paths?: unknown; 'paths-ignore'?: unknown } | null>;
   jobs?: Record<string, { steps?: Array<{ env?: Record<string, unknown> }> }>;
 }
 
@@ -36,11 +36,13 @@ export function readSuitePathLists(text: string): SuitePathLists {
   if (!Array.isArray(push) || push.length === 0) {
     throw new Error('ci-suite-paths: no on.push.paths list to read');
   }
-  if (workflow.on?.pull_request?.paths !== undefined) {
-    throw new Error(
-      'ci-suite-paths: the pull_request trigger filters on paths, so SUITE_PATHS no longer ' +
-        'decides what a pull request runs',
-    );
+  for (const key of ['paths', 'paths-ignore'] as const) {
+    if (workflow.on?.pull_request?.[key] !== undefined) {
+      throw new Error(
+        `ci-suite-paths: the pull_request trigger filters on ${key}, so SUITE_PATHS no longer ` +
+          'decides what a pull request runs',
+      );
+    }
   }
   const lists = Object.values(workflow.jobs ?? {})
     .flatMap((job) => job.steps ?? [])

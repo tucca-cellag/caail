@@ -958,6 +958,12 @@ def run_bash(script: str, env: dict[str, str]) -> tuple[int, str, dict[str, str]
     return proc.returncode, (proc.stdout + proc.stderr).strip(), outputs
 
 
+def env_of(step: dict) -> dict:
+    """A step's env: when it is a mapping; an expression string sets nothing here."""
+    env = step.get("env")
+    return env if isinstance(env, dict) else {}
+
+
 def find_steps(doc) -> tuple[dict | None, dict | None, list[str]]:
     """(the change-detection step, the gate step, problems) in test.yml."""
     problems = []
@@ -968,7 +974,7 @@ def find_steps(doc) -> tuple[dict | None, dict | None, list[str]]:
         for job in jobs.values()
         if isinstance(job, dict)
         for step in job.get("steps") or []
-        if isinstance(step, dict) and JOB_LIST_ENV in (step.get("env") or {})
+        if isinstance(step, dict) and JOB_LIST_ENV in env_of(step)
     ]
     if len(changes) != 1 or not isinstance(changes[0].get("run"), str):
         problems.append(
@@ -986,12 +992,12 @@ def find_steps(doc) -> tuple[dict | None, dict | None, list[str]]:
             f"{GATE[0]} jobs.{GATE[1]} needs exactly one step that runs a script, "
             f"and has {len(gate)}"
         )
-    elif missing := [k for k in GATE_ENV if k not in (gate[0].get("env") or {})]:
+    elif missing := [k for k in GATE_ENV if k not in env_of(gate[0])]:
         problems.append(
             f"{GATE[0]} jobs.{GATE[1]}'s step reads {', '.join(missing)} from env "
             "that its env: does not set"
         )
-    elif "needs.*.result" not in str(gate[0]["env"]["RESULTS"]):
+    elif "needs.*.result" not in str(env_of(gate[0])["RESULTS"]):
         problems.append(
             f"{GATE[0]} jobs.{GATE[1]}'s RESULTS is not every needed job's result "
             "(needs.*.result), so a suite could fail outside the gate's view"
@@ -1001,6 +1007,69 @@ def find_steps(doc) -> tuple[dict | None, dict | None, list[str]]:
         gate[0] if len(gate) == 1 else None,
         problems,
     )
+
+
+# find_steps on workflows built here as parsed YAML. `env:` may be an
+# expression string, such as one from fromJSON, which can hold any text: it
+# sets no variable this check can read, so it is never the change-detection
+# step, nor a gate env that sets what the gate reads.
+_STEP_ENV = {"SUITE_PATHS": "site/**\n"}
+_GATE_ENV = {
+    "DRAFT": "",
+    "CHANGES": "",
+    "SUITES": "",
+    "RESULTS": "${{ join(needs.*.result, ' ') }}",
+}
+_ENV_STRING = "${{ fromJSON(vars.E) }} SUITE_PATHS DRAFT CHANGES SUITES RESULTS"
+
+
+def _steps_doc(changes_steps: list, gate_env) -> dict:
+    return {
+        "jobs": {
+            "changes": {"steps": changes_steps},
+            "gate": {"steps": [{"env": gate_env, "run": "true"}]},
+        }
+    }
+
+
+# (label, doc, phrase a problem must hold, or None when there must be none)
+FIND_STEPS_CASES = [
+    (
+        "an expression env beside the change-detection step",
+        _steps_doc(
+            [{"env": _STEP_ENV, "run": "true"}, {"env": _ENV_STRING, "run": "true"}],
+            _GATE_ENV,
+        ),
+        None,
+    ),
+    (
+        "only an expression env",
+        _steps_doc([{"env": _ENV_STRING, "run": "true"}], _GATE_ENV),
+        "has 0",
+    ),
+    (
+        "a gate whose env is an expression",
+        _steps_doc([{"env": _STEP_ENV, "run": "true"}], _ENV_STRING),
+        "does not set",
+    ),
+]
+
+
+def find_steps_fixture_failures() -> list[str]:
+    """Every way find_steps misreads FIND_STEPS_CASES."""
+    failures = []
+    for label, doc, phrase in FIND_STEPS_CASES:
+        try:
+            _, _, got = find_steps(doc)
+        except (AttributeError, KeyError, TypeError) as err:  # a misread, reported
+            got = [f"crashed: {err!r}"]
+        if phrase is None and got:
+            failures.append(f"find_steps, {label}: expected no problem, got {got}")
+        if phrase is not None and not any(phrase in g for g in got):
+            failures.append(
+                f"find_steps, {label}: expected a problem saying {phrase!r}, got {got}"
+            )
+    return failures
 
 
 def synthesized(pattern: str) -> str:
@@ -2085,6 +2154,7 @@ def main() -> int:
     )
     gate_doc = yaml.safe_load((WORKFLOWS / GATE[0]).read_text())
     problems = step_script_problems(gate_doc, SHIP_PR.read_text(), test)
+    problems += find_steps_fixture_failures()
     if problems:
         ok = False
         print("  [FAIL] a step or the matcher decides wrongly")

@@ -73,6 +73,14 @@ describe('readSuitePathLists', () => {
     expect(() => readSuitePathLists(filtered + CHANGES_JOB)).toThrow(/pull_request trigger filters on paths/);
   });
 
+  it('refuses a pull_request trigger that ignores paths itself', () => {
+    const ignoring = PUSH.replace(
+      '    types: [opened, synchronize, reopened, ready_for_review]\n',
+      '    paths-ignore:\n      - docs/**\n',
+    );
+    expect(() => readSuitePathLists(ignoring + CHANGES_JOB)).toThrow(/pull_request trigger filters on paths-ignore/);
+  });
+
   it('refuses a workflow with no on.push.paths', () => {
     const unfiltered = PUSH.replace(/    paths:\n(?: {6}.*\n)+/, '');
     expect(() => readSuitePathLists(unfiltered + CHANGES_JOB)).toThrow(/no on\.push\.paths/);
