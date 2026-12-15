@@ -88,9 +88,9 @@ Run the helper from the repo (worktree) root: `bash .claude/skills/caail-pr-wrap
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh preflight
 ```
 This confirms the branch/tree/auth, lists the changed paths, and predicts (from `ship-pr.sh`'s mirrored
-lists, not the YAML: see step 4) **whether `test.yml`'s suites and `guards` will run on the PR** (the two
-required checks, `Catalog lint` and `Test gate`, run on every PR) and **whether `docs.yml` will deploy on
-merge**, plus the routes worth verifying live. It tells you what to expect in steps 4
+lists, not the YAML: see step 4) **whether `test.yml`'s suites and `guards` will run on the PR** (the
+checks main requires, listed in `reference/ci-paths.md`, run on every PR) and **whether `docs.yml` will
+deploy on merge**, plus the routes worth verifying live. It tells you what to expect in steps 4
 and 6. The changed-path list it prints is also what step 1 reads to pick a risky PR's floor on rounds. Then re-run
 the local gate (above) if you haven't this session.
 
@@ -171,10 +171,10 @@ bash .claude/skills/caail-pr-wrapup/ship-pr.sh open-pr "<title>" /tmp/pr-body.md
 ```bash
 bash .claude/skills/caail-pr-wrapup/ship-pr.sh watch-checks <pr>
 ```
-Per `reference/ci-paths.md`, every PR runs the two checks main requires, `Catalog lint` and `Test
-gate`. `test.yml`'s suites and `guards.yml` run only when the diff touches their paths, and the deploy is
-**post-merge**, so not every PR has every check. On a draft `Test gate` is red until the PR is marked
-ready, and `ship-pr.sh open-pr` opens a ready one. **The paths that run the two required checks and
+Per `reference/ci-paths.md`, every PR runs the checks main requires, which its table lists.
+`test.yml`'s suites and `guards.yml` run only when the diff touches their paths, and the deploy is
+**post-merge**, so not every PR has every check. On a draft `test.yml`'s gate is red until the PR is
+marked ready, and `ship-pr.sh open-pr` opens a ready one. **The paths that run the two required checks and
 nothing else are enumerated once, in `reference/ci-paths.md`, and deliberately not repeated here.** That
 list has already been wrong in both directions once each, so a second copy in this file is the exact
 hand-typed-fact-beside-another defect the enumeration keeps causing. `preflight` computes its answer from

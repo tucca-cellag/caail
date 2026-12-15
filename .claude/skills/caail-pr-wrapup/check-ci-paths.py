@@ -123,7 +123,9 @@ The last three are about how the workflows and the ship helper act:
     a skipped job as passing a required check; it needs every other job in its
     workflow, whether or not it has needs of its own, so no failure goes around
     it (a lone job, like the lint, needs nothing). No other job may
-    report the same name, and `preflight` must name it. Each required job
+    report the same name, and `preflight` must name it; neither CLAUDE.md, nor
+    this skill's Markdown outside the table's rows, may, so a rename leaves no
+    copy behind. Each required job
     carries a comment saying its name is required, in the comment lines right
     under its job id (found by id; the name is read from the parsed YAML, so
     quoting it changes nothing), and the table and those
@@ -1214,6 +1216,28 @@ def marked_jobs(texts: dict, docs: dict) -> set[tuple[str, str, str]]:
     return found
 
 
+# Prose that should point at the table rather than name the checks, since a
+# copy there is one a rename leaves behind: both CLAUDE.md files and this
+# skill's Markdown, the table's own rows excepted.
+NAME_COPY_FILES = [ROOT / "CLAUDE.md", ROOT / "site" / "CLAUDE.md", *SKILL_MARKDOWN]
+
+
+def name_copy_problems(names: list[str], texts: dict[str, str]) -> list[str]:
+    """Each line, outside the required-checks table, that names a required check."""
+    problems = []
+    for label, text in texts.items():
+        for n, line in enumerate(text.splitlines(), 1):
+            if label.endswith("ci-paths.md") and REQUIRED_ROW.match(line):
+                continue
+            problems += [
+                f"{label}:{n} names the required check {name!r}. Point at the table "
+                "in reference/ci-paths.md instead, so a rename leaves no copy behind"
+                for name in names
+                if name in line
+            ]
+    return problems
+
+
 def required_rows(text: str) -> list[tuple[str, str, str]]:
     """(check name, workflow, job id) for each row of the required-checks table."""
     heading = REQUIRED_HEADING.search(text)
@@ -1529,6 +1553,27 @@ REJECTED_REQUIRED = [
 ]
 
 
+# The name-copy check the same way: (label, texts, whether it must pass).
+NAME_COPY_CASES = [
+    (
+        "the table's own rows",
+        {"reference/ci-paths.md": "| `Test gate` | `test.yml` | `gate` | suites |\n"},
+        True,
+    ),
+    (
+        "a pointer at the table",
+        {"CLAUDE.md": "main requires the checks ci-paths.md lists\n"},
+        True,
+    ),
+    ("a name in CLAUDE.md", {"CLAUDE.md": "main requires `Test gate`\n"}, False),
+    (
+        "a name in ci-paths.md's prose",
+        {"reference/ci-paths.md": "Every PR runs `Catalog lint`.\n"},
+        False,
+    ),
+]
+
+
 def required_fixture_failures() -> list[str]:
     """Every way assertion 10 fails to accept or reject its fixtures."""
 
@@ -1539,6 +1584,12 @@ def required_fixture_failures() -> list[str]:
     failures = []
     if got := check(FIX_DOCS, FIX_ROWS):
         failures.append(f"rejects the accepted workflows: {got}")
+    for label, texts, passes in NAME_COPY_CASES:
+        got = name_copy_problems(["Catalog lint", "Test gate"], texts)
+        if (not got) != passes:
+            failures.append(
+                f"the name-copy check {'rejects' if passes else 'accepts'} {label}: {got}"
+            )
     for label, where, old, new in ACCEPTED_REQUIRED:
         texts = dict(FIX_DOCS)
         assert texts[where].count(old) == 1, label
@@ -2115,7 +2166,8 @@ def main() -> int:
     else:
         print(
             f"  [PASS] {len(REJECTED_REQUIRED)} rejected, "
-            f"{len(ACCEPTED_REQUIRED) + 1} accepted, as expected"
+            f"{len(ACCEPTED_REQUIRED) + 1} accepted, and {len(NAME_COPY_CASES)} "
+            "name-copy cases, as expected"
         )
 
     print("\n=== every required check reports on every pull request, stably named ===")
@@ -2123,6 +2175,11 @@ def main() -> int:
     docs = {wf.name: yaml.safe_load(wf.read_text()) for wf in workflow_files()}
     texts = {wf.name: wf.read_text() for wf in workflow_files()}
     problems = required_problems(rows, docs, texts)
+    copies = {}
+    for f in NAME_COPY_FILES:
+        base = SKILL_DIR if SKILL_DIR in f.parents else ROOT
+        copies[str(f.relative_to(base))] = f.read_text()
+    problems += name_copy_problems([row[0] for row in rows], copies)
     preflight = re.search(
         r"^cmd_preflight\(\) \{\n.*?^\}$",
         SHIP_PR.read_text(),

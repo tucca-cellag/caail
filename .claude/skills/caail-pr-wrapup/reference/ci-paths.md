@@ -6,15 +6,14 @@ From cutover, a pull request merges into `main` only when these checks have pass
 them in branch protection on GitHub, by the exact names below; nothing in this repository can read that
 setting.
 
-| Check name | Workflow | Job id |
-| --- | --- | --- |
-| `Catalog lint` | `lint-papers.yml` | `lint` |
-| `Test gate` | `test.yml` | `gate` |
+| Check name | Workflow | Job id | What it is |
+| --- | --- | --- | --- |
+| `Catalog lint` | `lint-papers.yml` | `lint` | the matrix and reference lint, `db:check`, `db:verify`, the DB and agent-API sync guards, the frozen-API check, and the new-item and stamp-order guards |
+| `Test gate` | `test.yml` | `gate` | passes when every suite the change needs passed (the Worker dry runs, vitest, and the Playwright and axe runs), or when the change needed none, and fails otherwise |
 
-- `Catalog lint` runs the matrix and reference lint, `db:check`, `db:verify`, the DB and agent-API sync
-  guards, the frozen-API check, and the new-item and stamp-order guards.
-- `Test gate` passes when every suite the change needs passed (the Worker dry runs, vitest, and the
-  Playwright and axe runs), or when the change needed none, and fails otherwise.
+**This table is the one list of these names.** Everything else that mentions them, in this skill or in
+either `CLAUDE.md`, points here instead; `check-ci-paths.py` fails on a copy, except the two lines
+`preflight` prints, which it holds to this table.
 
 **Each of the two workflows must start on every pull request.** A required check whose workflow never
 starts on a pull request stays pending, and the pull request cannot merge, which a path filter on
@@ -100,15 +99,15 @@ bug.
 
 | Workflow | Trigger | Paths (snapshot) |
 | --- | --- | --- |
-| `lint-papers.yml` (matrix ↔ ref lint + `db:check`/`db:verify` + sync guards; its job is the required check `Catalog lint`) | **every pull_request** + every push to main | none: it starts on every change |
-| `test.yml` (a changes job, then Worker config + vitest + Playwright/axe, then the required check `Test gate`) | **every pull_request** (opened, synchronize, reopened, ready_for_review) + push to main | On a pull request the suites run only when the change touches one of these, and on a push to main they are its `paths:` filter: `site/**`, `workers/**`, root `*.md`, `LICENSE`, `ResearchAreas/**`, `Datasets/**`, `Primers/**`, `Methods/**`, `.claude/hooks/**`, `.claude/settings.json`, four `.claude/skills/matrix-classification-audit/` files (`README.md`, `docling_sections.py`, `docling_sections.test.py`, `extract_matrix_corpus.py`), `.claude/skills/caail-db-authoring/SKILL.md`, `.claude/skills/zotero-to-caail-sync/SKILL.md`, `.github/workflows/lint-papers.yml`, `.github/workflows/test.yml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/**`, `plugin-contribute/**`, `plugin/**`, `.claude-plugin/**`, `.gitignore`, `.worktreeinclude`, `.gitattributes`, `.env.example`. On a draft the suites skip and `Test gate` fails until the draft is marked ready |
+| `lint-papers.yml` (matrix ↔ ref lint + `db:check`/`db:verify` + sync guards; its one job is a required check in the table above) | **every pull_request** + every push to main | none: it starts on every change |
+| `test.yml` (a changes job, then Worker config + vitest + Playwright/axe, then the gate, a required check in the table above) | **every pull_request** (opened, synchronize, reopened, ready_for_review) + push to main | On a pull request the suites run only when the change touches one of these, and on a push to main they are its `paths:` filter: `site/**`, `workers/**`, root `*.md`, `LICENSE`, `ResearchAreas/**`, `Datasets/**`, `Primers/**`, `Methods/**`, `.claude/hooks/**`, `.claude/settings.json`, four `.claude/skills/matrix-classification-audit/` files (`README.md`, `docling_sections.py`, `docling_sections.test.py`, `extract_matrix_corpus.py`), `.claude/skills/caail-db-authoring/SKILL.md`, `.claude/skills/zotero-to-caail-sync/SKILL.md`, `.github/workflows/lint-papers.yml`, `.github/workflows/test.yml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/**`, `plugin-contribute/**`, `plugin/**`, `.claude-plugin/**`, `.gitignore`, `.worktreeinclude`, `.gitattributes`, `.env.example`. On a draft the suites skip and the gate fails until the draft is marked ready |
 | `guards.yml` (publish-provenance hook + CI-paths consistency) | **pull_request** + push to main | `.claude/hooks/**`, `.claude/scripts/lib/**`, `.claude/settings.json`, `.claude/skills/caail-pr-wrapup/**`, `.github/workflows/**` |
 | `docs.yml` (build + Lighthouse + deploy) | **push to `main` only** | `site/**`, root `*.md`, `ResearchAreas/**`, `Methods/**`, `Datasets/**`, `Primers/**`, `.github/ISSUE_TEMPLATE/**` |
 
-Consequences: **every pull request runs at least the two required checks**, `Catalog lint` and `Test
-gate`. What varies is whether `test.yml`'s suites run, whether `guards.yml` runs, and whether `docs.yml`
+Consequences: **every pull request runs at least the two required checks** in the table above. What
+varies is whether `test.yml`'s suites run, whether `guards.yml` runs, and whether `docs.yml`
 deploys after the merge. Most `site/**` and root-`*.md` pull requests run the suites. **Skills split
-several ways**, so do not generalise in any direction. Every skill runs `Catalog lint`, which runs the
+several ways**, so do not generalise in any direction. Every skill runs `lint-papers.yml`'s required check, which runs the
 Python tests that read `.claude/skills/matrix-classification-audit/`,
 `.claude/skills/zotero-collection-scope/` and `.claude/skills/papers-dataset-audit/`, and whose sync
 guard regenerates `site/public/setup.md` from `skills/**`. The suites also run for `plugin/**` and `plugin-contribute/**` whole, for the `SKILL.md` of
