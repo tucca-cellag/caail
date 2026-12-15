@@ -202,12 +202,16 @@ head's runs once; if there are none, as right after `open-pr` or a push, it wait
 once more. It stops with an error only if nothing is registered even then: every PR starts
 `lint-papers.yml`, so GitHub started none, which it does for a PR that conflicts with its base, or whose
 head commit's message carries a skip marker such as `[skip ci]` or `[skip actions]`; the error names
-both. It watches each run, then looks once more, so a workflow whose run registered a moment later is
-watched too. Then it reads each check main requires on the head, and returns 0 only when every one
-completed with success. A check not passed yet gets one more look at the head's runs still going; if it
-has still not passed, the helper fails, naming the check and the commit. A failed run that is not a
-required check fails it too. **If you expected the suites or a guard to run and they did not, and the diff is not in that list, treat it as a paths gap rather than expected
-quiet**: that is the exact failure `reference/ci-paths.md` documents twice over.
+both. It watches the newest run of each workflow, then looks once more, so a workflow whose run
+registered a moment later is watched too. Then it reads each check main requires on the head, and
+returns 0 only when every one completed with success. A check not passed yet gets one more look at the
+head's runs still going; if it has still not passed, the helper fails, naming the check and the commit.
+Right after a PR is marked ready or reopened, that can be the earlier run's check while the newer run has
+not registered, and the error says to run `watch-checks` again once it has. Last, it lists each
+workflow's newest run once more, and fails if one of them failed, required check or not; a run that a
+newer run of its workflow replaced, such as a draft's red gate, does not count. **If you expected the
+suites or a guard to run and they did not, and the diff is not in that list, treat it as a paths gap
+rather than expected quiet**: that is the exact failure `reference/ci-paths.md` documents twice over.
 
 If a check **fails**, stop — surface it and fix the branch; do not merge red.
 

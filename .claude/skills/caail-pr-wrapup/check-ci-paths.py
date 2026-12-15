@@ -153,19 +153,23 @@ The last five are about how the workflows, the ship helper and this check act:
     helper looks a bounded number of times and never polls: it lists the
     head's runs once, waits one interval (no shorter than a watch refreshes,
     60 s) if there are none, and looks once more; it stops only if still
-    nothing is registered. It watches each run by id, looks once more for a run
-    that registered later, then reads each required check on the head and
-    passes only on `completed success`. One not passed yet gets one bounded
-    step: the head's runs still going are watched and the checks read once
-    more. The real script runs here with gh and sleep stubbed as shell
-    functions, through the cases in WATCH_CHECKS_CASES, among them a listing
-    that shows every check passed but the gate, and one that shows the
-    previous commit's green checks while the head has no run. It must never
-    read the listing, wait under WATCH_FLOOR_SECONDS, wait more than once, list
-    the runs more than four times, make more than a fixed number of other gh
-    calls, or watch one run twice. The stub does not run the jq filters the
-    helper passes gh, so which run of a workflow counts as its newest, and how
-    a check run's state is read, are outside this check.
+    nothing is registered. It watches the newest run of each workflow by id,
+    looks once more for a run that registered later, then reads each required
+    check on the head and passes only on `completed success`. One not passed
+    yet gets one bounded step: the head's newest runs still going are watched
+    and the checks read once more. The verdict on the other runs comes from the
+    newest run of each workflow, listed once more, so a run a newer one of its
+    workflow replaced (a draft's red gate) never decides it. The real script
+    runs here with gh and sleep stubbed as shell functions, through the cases
+    in WATCH_CHECKS_CASES, among them a listing that shows every check passed
+    but the gate, one that shows the previous commit's green checks while the
+    head has no run, and a draft's failed run replaced by the ready run. It
+    must never read the listing, wait under WATCH_FLOOR_SECONDS, wait more than
+    once, list the runs more than WATCH_CHECKS_MOST_LISTS times, make more than
+    a fixed number of other gh calls, or watch one run twice. The stub does
+    not run the jq filters the helper passes gh, so which run of a workflow
+    counts as its newest, and how a check run's state is read, are outside
+    this check.
 
 12. **guards.yml starts on every file this check reads.** This check runs only
     in guards.yml, so a file it reads that guards.yml does not start on (the
@@ -2028,8 +2032,10 @@ def required_fixture_failures() -> list[str]:
 # lists the head's runs once, waits one interval if there are none, looks once
 # more, and stops only if still nothing is registered (each gh call counts
 # against a shared API rate limit, so it looks a bounded number of times and
-# never polls). It watches each run, then reads every required check on the
-# head, and passes only on `completed success`. The stub answers each gh call
+# never polls). It watches the newest run of each workflow, then reads every
+# required check on the head, and passes only on `completed success` and only
+# when no workflow's newest run, listed once more, failed; a run that a newer
+# run of its workflow replaced does not decide it. The stub answers each gh call
 # the helper may make and logs every call, sleeps included. A required check's
 # state turns from its BEFORE value to its DONE value once the run carrying it
 # has been watched.
@@ -2060,10 +2066,15 @@ gh() {
       fi
       printf '%s\n' "$LISTING" ;;
     "pr checks 5 --watch --interval 60") return 0 ;;
-    "run list --commit abc123 --json databaseId,status "*)
+    "run list --commit abc123 --json databaseId,workflowDatabaseId,status "*)
       for id in $RUNNING; do echo "$id"; done ;;
     "run list --commit abc123 "*)
-      case "$(nth runs)" in 1) r=$RUNS1 ;; 2) r=$RUNS2 ;; *) r=$RUNS3 ;; esac
+      case "$(nth runs)" in
+        1) r=$RUNS1 ;;
+        2) r=$RUNS2 ;;
+        3) r=$RUNS3 ;;
+        *) r=$RUNS4 ;;
+      esac
       for id in $r; do echo "$id"; done ;;
     "run watch "*" --exit-status --interval 60")
       id="$*"
@@ -2085,11 +2096,11 @@ sleep() { printf 'sleep %s\n' "$1" >> "$RUNNER_TEMP/calls"; }
 """
 # What every case starts from: no listing and no runs, run 11 carrying the
 # lint's required check and run 12 the gate's, both passing once watched.
+# RUNS<n> is the newest run of each workflow at the helper's nth list of the
+# head's runs; a list a case does not give repeats the one before it.
 WATCH_CHECKS_DEFAULTS = {
     "LISTING": "none",
     "RUNS1": "",
-    "RUNS2": "",
-    "RUNS3": "",
     "RUNNING": "",
     "FAILING": "",
     "LINT_RUN": "11",
@@ -2107,10 +2118,13 @@ STALE_LISTING = (
 # A gh call that reads a required check on the head, by name.
 READ = "api -X GET repos/example/caail/commits/abc123/check-runs -f check_name="
 # The most gh calls the helper may make besides its run watches: two repo views
-# at start, the head's SHA, three lists of its runs (once, once more after the
-# one wait, once after the watches) and one of those still going, and each
-# required check read twice. Each run is watched at most once.
-WATCH_CHECKS_FIXED_CALLS = 7
+# at start, the head's SHA, four lists of its newest runs (once, once more after
+# the one wait, once after the watches, and once for the verdict) and one of
+# those still going, and each required check read twice. Each run is watched at
+# most once.
+WATCH_CHECKS_FIXED_CALLS = 8
+# The most lists of the head's runs among those calls.
+WATCH_CHECKS_MOST_LISTS = 5
 # (label, env, whether it must succeed, sleeps it must take, gh calls it must
 # make, phrases its output must hold). `{lint}` and `{gate}` stand for the
 # names the table in reference/ci-paths.md gives lint-papers.yml's and
@@ -2195,12 +2209,17 @@ WATCH_CHECKS_CASES = [
         {"RUNS1": "12", "LINT_RUN": "", "LINT_BEFORE": "absent"},
         False,
         0,
-        ["run list --commit abc123 --json databaseId,status"],
+        ["run list --commit abc123 --json databaseId,workflowDatabaseId,status"],
         ("'{lint}' has no check run", "abc123"),
     ),
     (
         "the gate's run registers after the watches: one bounded step watches it",
-        {"RUNS1": "11", "RUNS2": "11", "RUNNING": "12", "GATE_BEFORE": "queued"},
+        {
+            "RUNS1": "11",
+            "RUNNING": "12",
+            "RUNS3": "11 12",
+            "GATE_BEFORE": "queued",
+        },
         True,
         0,
         ["run watch 12 --exit-status --interval 60", READ + "{gate}"],
@@ -2208,11 +2227,39 @@ WATCH_CHECKS_CASES = [
     ),
     (
         "the gate still queued after the bounded step",
-        {"RUNS1": "11", "RUNS2": "11", "GATE_RUN": "", "GATE_BEFORE": "queued"},
+        {"RUNS1": "11", "GATE_RUN": "", "GATE_BEFORE": "queued"},
         False,
         0,
-        ["run list --commit abc123 --json databaseId,status"],
+        ["run list --commit abc123 --json databaseId,workflowDatabaseId,status"],
         ("'{gate}' is queued", "abc123"),
+    ),
+    (
+        "a draft's run failed and the ready run replaced it after the first list",
+        {"RUNS1": "11 10", "RUNS2": "11 12", "FAILING": "10"},
+        True,
+        0,
+        [
+            "run watch 10 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+        ],
+        ("every required check completed with success on abc123",),
+    ),
+    (
+        "a draft's run failed and the ready run has not registered at either look",
+        {
+            "RUNS1": "11 10",
+            "RUNS2": "11 10",
+            "FAILING": "10",
+            "GATE_RUN": "10",
+            "GATE_DONE": "completed failure",
+        },
+        False,
+        0,
+        ["run watch 10 --exit-status --interval 60", READ + "{gate}"],
+        (
+            "'{gate}' is completed failure",
+            "run watch-checks again once the newer run has registered",
+        ),
     ),
     (
         "a run that registers while the first is watched",
@@ -2245,6 +2292,14 @@ WATCH_CHECKS_CASES = [
         ("do not merge red",),
     ),
     (
+        "a run first listed for the verdict is watched, and it fails",
+        {"RUNS1": "11 12", "RUNS3": "11 12 13", "FAILING": "13"},
+        False,
+        0,
+        ["run watch 13 --exit-status --interval 60"],
+        ("run 13", "do not merge red"),
+    ),
+    (
         "runs watched one by one, and one fails",
         {"RUNS1": "11 12 13", "FAILING": "13"},
         False,
@@ -2275,6 +2330,8 @@ def watch_checks_problems(ship: Path) -> list[str]:
         script = WATCH_CHECKS_STUB + f"source {shell_quote(str(ship))} watch-checks 5\n"
         full = {**WATCH_CHECKS_DEFAULTS, **env, "LINT_NAME": lint, "GATE_NAME": gate}
         full["LISTING"] = full["LISTING"].format(lint=lint, gate=gate)
+        for n in (2, 3, 4):  # the stub answers a fourth list and later with RUNS4
+            full.setdefault(f"RUNS{n}", full[f"RUNS{n - 1}"])
         with tempfile.TemporaryDirectory() as tmp:
             calls_file = Path(tmp) / "calls"
             calls_file.write_text("")
@@ -2309,11 +2366,12 @@ def watch_checks_problems(ship: Path) -> list[str]:
                 "push can be the previous commit's, and whose watch ends before "
                 "the gate is queued"
             )
-        if len(listed) > 4:
+        if len(listed) > WATCH_CHECKS_MOST_LISTS:
             problems.append(
                 f"watch-checks, {label}: listed the head commit's runs {len(listed)} "
-                "times, where once, once more after the one wait, once after the "
-                "watches end and once for the runs still going is the most"
+                f"times, where {WATCH_CHECKS_MOST_LISTS} is the most: once, once more "
+                "after the one wait, once after the watches end, once for the runs "
+                "still going and once for the verdict"
             )
         if len(others) > most:
             problems.append(

@@ -14,7 +14,7 @@
 #   ship-pr.sh preflight                 # read-only: branch/tree/auth + CI prediction + route hints
 #   ship-pr.sh push                      # push the current branch to origin
 #   ship-pr.sh open-pr <title> <body-file>
-#   ship-pr.sh watch-checks <pr>         # watches the head commit's runs; 0 only if they pass and every required check passed on that commit
+#   ship-pr.sh watch-checks <pr>         # watches the head commit's newest runs; 0 only if they pass and every required check passed on that commit
 #   ship-pr.sh merge <pr>               # merge + delete remote branch; local branch kept; prints SHA
 #   ship-pr.sh watch-deploy <merge-sha> # finds + watches the docs.yml run for that SHA; 0 if no deploy fires
 #   ship-pr.sh watch-run <run-id>       # watches one Actions run by id; non-zero if the run fails
@@ -289,10 +289,10 @@ runs_for() {
     -q 'group_by(.workflowDatabaseId) | .[] | max_by(.databaseId) | .databaseId'
 }
 
-# The runs registered for a commit that have not completed, one id per line.
+# The same newest runs, only those that have not completed, one id per line.
 runs_running() {
-  gh run list --commit "$1" --json databaseId,status \
-    -q '.[] | select(.status != "completed") | .databaseId'
+  gh run list --commit "$1" --json databaseId,workflowDatabaseId,status \
+    -q 'group_by(.workflowDatabaseId) | .[] | max_by(.databaseId) | select(.status != "completed") | .databaseId'
 }
 
 # One check's state on a commit, read by its SHA from the check-runs endpoint,
@@ -325,20 +325,21 @@ required_not_passed() {
   done
 }
 
-# Watch each run whose id is in $1 and not yet in the caller's `watched`, once;
-# 1 if a run failed.
+# Watch each run whose id is in $1 and not yet in the caller's `watched`, once,
+# adding its id to the caller's `failed` when its watch fails. Whether a failed
+# run decides anything is the caller's question: one a newer run of its
+# workflow has replaced does not.
 watch_new_runs() {
-  local id rc=0
+  local id
   for id in $1; do
     case " $watched " in *" $id "*) continue ;; esac
     watched="$watched $id"
-    gh_watch run watch "$id" --exit-status || rc=1
+    gh_watch run watch "$id" --exit-status || failed="$failed $id"
   done
-  return "$rc"
 }
 
 cmd_watch_checks() {
-  local pr="$1" sha runs bad running watched="" rc=0
+  local pr="$1" sha runs bad running latest id watched="" failed="" lost=""
   # Every answer here is about the PR's head commit, read by its SHA. Nothing
   # reads the PR's own check listing (`gh pr checks`): right after a push it
   # can still list the previous commit's finished checks, so a watch on it
@@ -365,28 +366,40 @@ cmd_watch_checks() {
     gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
     die "no runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none. It starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker if that is the cause."
   fi
-  watch_new_runs "$runs" || rc=1
+  watch_new_runs "$runs"
   # A workflow whose run registered after that list (test.yml beside
   # lint-papers.yml, say) has not been watched. One more look, not a loop.
-  watch_new_runs "$(runs_for "$sha")" || rc=1
+  watch_new_runs "$(runs_for "$sha")"
   # The verdict on the checks main requires is read from the head by SHA, not
   # inferred from the watches. One not passed yet may still be coming, from a
   # run registered after the look above. So one bounded step, not a loop: watch
-  # the head's runs still going, if any, and read once more.
+  # the head's newest runs still going, if any, and read once more.
   bad="$(required_not_passed "$sha")"
   if [ -n "$bad" ]; then
     running="$(runs_running "$sha")"
     if [ -n "$running" ]; then
-      watch_new_runs "$running" || rc=1
+      watch_new_runs "$running"
       bad="$(required_not_passed "$sha")"
     fi
   fi
   if [ -n "$bad" ]; then
-    die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. Only a check that completed with success on the head counts. If it failed, read its run and fix the branch; if it has not run yet, run watch-checks again once it has."
+    die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. Only a check that completed with success on the head counts. Right after a PR is marked ready or reopened, the newest run GitHub lists can still be the earlier one (a draft's red gate, or a run the newer one cancelled): if that is what happened, run watch-checks again once the newer run has registered. Otherwise, if the check failed, read its run and fix the branch; if it has not run yet, run watch-checks again once it has."
   fi
   note "every required check completed with success on $sha."
-  [ "$rc" = 0 ] || note "a watched run failed (its output is above): do not merge red."
-  return "$rc"
+  # The verdict on the other runs comes from the newest run of each workflow,
+  # listed once more now, not from every run watched: a run that a newer run of
+  # its workflow has replaced (a draft's red gate, say) was watched and must not
+  # decide it. A newest run not watched yet is watched now, once.
+  latest="$(runs_for "$sha")"
+  [ -n "$latest" ] || die "could not list the runs for $sha once more, so there is no verdict on them."
+  watch_new_runs "$latest"
+  for id in $latest; do
+    case " $failed " in *" $id "*) lost="$lost $id" ;; esac
+  done
+  if [ -n "$lost" ]; then
+    note "the newest run of a workflow failed on $sha (run$lost, output above): do not merge red."
+    return 1
+  fi
 }
 
 cmd_merge() {
