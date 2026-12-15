@@ -19,9 +19,11 @@ which is also the reviewer of record. A PR not named risky ships on the local ga
 code-review round, and its body says so in one line. A risky PR gets **one** `/code-review high` round,
 and a further round only where the last one's fixes changed code. `reference/review-phase.md` sets all
 of that out, including what such a round covers, how a finding is verified, and what happens to a PR
-still unresolved after three. The one part restated below is that a further round is **earned rather
-than scheduled**, because an agent that reads only this file still has to get it right; every other part
-of the rule lives there alone.
+still unresolved after three. The one part restated in this paragraph is that a further round is
+**earned rather than scheduled**, because an agent that reads only the overview still has to get it
+right. Step 1 then restates four things on purpose, so that a ship which skips the reference file is
+visibly wrong rather than merely undocumented; everything outside those two places lives in the
+reference file alone.
 
 **Nothing in step 1 is put to the maintainer round by round.** Each round is recorded on the work's
 planning ticket as it finishes, with its wall time, and once the batch's risky PRs have been reviewed the
@@ -210,9 +212,9 @@ somehow.
 
 - **Not named risky:** the body says so in one line, with the local gate it ran.
 - **Risky:** the rounds ended **done** unless the PR was held, and the body names the range each round
-  covered. A body claiming done needs both stop conditions, the second of which is that the last round
-  changed nothing in the diff: a fix made after the last round is code no round has read, whatever the
-  round count. A **held** PR needs the maintainer's answer on the batch's findings list and ships only
+  covered. A body claiming done needs both stop conditions, including that the last round changed
+  nothing in the diff: a fix made after the last round is code no round has read, whatever the round
+  count. A **held** PR needs the maintainer's answer on the batch's findings list and ships only
   as that answer says; if its last round changed the diff, the body says those fixes went unreviewed.
 - **Either way**, the body names every finding ticketed, declined or awaiting an answer, since a reader
   cannot tell an unmentioned finding from an unnoticed one. **The exception is the publishing carve-out in

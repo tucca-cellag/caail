@@ -137,11 +137,13 @@ one of them. If you change a definition, change it here and nowhere else.
   caused by this diff, while a pre-existing bug you happened to read in a file you did edit was not.
   Causation is also what keeps this consistent with "check the surfaces the diff did not touch" below:
   a contradiction this change *introduced* one click away is diff-caused, one that was already there
-  is not. **A later round does not reach that first case.** Its range holds only the commits of the
-  previous round's fixes, so only the files those fixes edited; measured on a two-file exercise, a fix
-  editing one file yields a range naming that file alone, and the dependent it broke appears nowhere
-  in it. The classification is unchanged; what a later round covers is narrower than it was, and that
-  case is one to carry to the maintainer rather than to assume a round will catch.
+  is not. **A later round's range does not contain that first case.** The range holds only the commits
+  of the previous round's fixes, so only the files those fixes edited. Re-run it yourself: commit
+  a one-file fix over a two-file base where the second file imports the first, and
+  `git diff <reviewed>...<head> --name-only` names the edited file alone (run 2026-12-15). That is a
+  fact about the range and **not** about what a round does with it, which is the review tool's business
+  and not this file's to predict. The classification is unchanged; the range a later round is given is
+  narrower than the one round 2 used to get.
 - **Not reproduced.** A finding whose reproduction did not fail at the reviewed commit. It is recorded with
   what was run, it does not count, and it blocks nothing.
 - **The dispositions.** **Fixed**, in a named commit, with the reproduction seen passing after it.
@@ -245,8 +247,8 @@ decide outcomes and deadlocked repeatedly; do not reintroduce it.
    and proposing a disposition are not changes to the diff; only an edit to the code under review is.
    This condition is what makes a second round necessary and what makes the last one final: a fix written
    in response to a round is code no round has read, and this is the only thing standing between that and
-   a merge. It is not redundant with condition 1: a round whose findings were *all* pre-existing
-   satisfies condition 1 by construction.
+   a merge. It is not redundant with the nothing-is-blocking condition: a round whose findings were
+   *all* pre-existing satisfies that one by construction.
 
 So round 1 ends the rounds when it changed nothing in the diff, whatever shape the diff is and whether or
 not the round was empty; a round whose fixes changed code owes the next one.
