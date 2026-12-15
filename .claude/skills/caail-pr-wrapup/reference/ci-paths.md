@@ -30,6 +30,19 @@ fails, saying the suites run once the pull request is ready for review: one shor
 blocks nothing a draft could do. Marking the draft ready starts `test.yml` again, and that run's gate
 replaces the mark.
 
+**Not the cost rule's draft gate.** The GitHub Actions cost rule
+(`~/.claude/rules/github-actions-cost.md`) says heavy jobs run only on ready pull requests, with a job
+`if:` that skips them on a draft, and that heavy workflows take `paths-ignore` for docs-only changes. A
+cost sweep reading that rule will find `lint-papers.yml` starting on every pull request, drafts and
+docs-only ones included, with neither. That is deliberate, for both jobs listed above, and the sweep
+should leave them so. A skipped job counts as passing a required check, so a draft `if:` on the lint job
+would pass a pull request nothing had linted; a `paths-ignore` (or `paths`) filter keeps the workflow from
+starting at all, and its required check then waits forever. Both checks are cheap, and this repository is
+public, so its Actions minutes are unbilled. The rule is applied where it can be without touching a
+required check: `test.yml`'s suites skip on a draft and on a change outside their paths, and only the gate
+always runs. `check-ci-paths.py` refuses a draft `if:` or a path filter on a required check, and its
+message points here.
+
 **The names are stable on purpose**, and each job carries a comment saying so: renaming one leaves the
 required check waiting on a name nothing reports, which blocks every pull request until branch protection
 changes to match. Neither job has a matrix, which would add its values to the name.

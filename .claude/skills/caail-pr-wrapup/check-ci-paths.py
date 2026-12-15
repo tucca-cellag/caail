@@ -1169,6 +1169,12 @@ def shell_quote(text: str) -> str:
     return "'" + text.replace("'", "'\\''") + "'"
 
 
+# Appended to a problem a cost sweep would cause, where it would read it.
+COST_RULE_NOTE = (
+    " The cost rule's draft gate and paths-ignore do not apply to a required "
+    "check; reference/ci-paths.md, 'Not the cost rule's draft gate', says why"
+)
+
 # The comment each required job carries, in the comment lines directly under
 # its job id, and a job id's line inside `jobs:`.
 REQUIRED_MARK = "# This name is a required status check on main"
@@ -1293,7 +1299,7 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
                     problems.append(
                         f"{where}: {wf}'s pull_request trigger filters on {key}, so a "
                         "pull request outside it starts no run and the required check "
-                        "waits forever"
+                        "waits forever." + COST_RULE_NOTE
                     )
             types = block.get("types")
             listed = [str(t) for t in (types if isinstance(types, list) else [types])]
@@ -1316,7 +1322,8 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
             problems.append(
                 f"{where}: its if: ({cond}) can skip it, and a skipped required check "
                 "counts as passing. A required check's if: is always() or nothing; "
-                "whatever else it should not pass on, it runs and fails on"
+                "whatever else it should not pass on, it runs and fails on."
+                + COST_RULE_NOTE
             )
         # Whether or not it has needs: a job beside it that it does not need can
         # fail while the required check, and so the merge, goes green.
@@ -1442,6 +1449,20 @@ REJECTED_REQUIRED = [
         "    name: Catalog lint\n",
         "    name: Catalog lint\n    if: github.event_name == 'push'\n",
         "can skip it",
+    ),
+    (
+        "a cost sweep's draft if: on the lint job",
+        "lint.yml",
+        "    name: Catalog lint\n",
+        "    name: Catalog lint\n    if: ${{ !github.event.pull_request.draft }}\n",
+        "cost rule's draft gate",
+    ),
+    (
+        "a cost sweep's paths-ignore on the lint workflow",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    paths-ignore: ['**.md']\n  push:",
+        "cost rule's draft gate",
     ),
     (
         "a gate without an if:",
