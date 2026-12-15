@@ -1248,6 +1248,22 @@ def required_rows(text: str) -> list[tuple[str, str, str]]:
     return REQUIRED_ROW.findall(rest[: end.start()] if end else rest)
 
 
+def triggers(doc) -> dict:
+    """A workflow's `on:` as a mapping of event to its settings, or None.
+
+    GitHub takes `on:` as a mapping, a list of events, or one event's name;
+    the last two are events with no filter and the default types, so each
+    becomes a key with None under it.
+    """
+    # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
+    trig = doc.get("on", doc.get(True)) if isinstance(doc, dict) else None
+    if isinstance(trig, str):
+        return {trig: None}
+    if isinstance(trig, list):
+        return {str(event): None for event in trig}
+    return trig if isinstance(trig, dict) else {}
+
+
 def check_name(job_id: str, job) -> str:
     """The name a job's check reports: its `name:`, else its id."""
     name = job.get("name") if isinstance(job, dict) else None
@@ -1311,9 +1327,8 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
                 f"{where}: the job has a matrix, which adds its values to the name of "
                 "every check it reports"
             )
-        # PyYAML resolves the bare key `on:` to the boolean True (YAML 1.1 tag).
-        trig = doc.get("on", doc.get(True))
-        if not isinstance(trig, dict) or "pull_request" not in trig:
+        trig = triggers(doc)
+        if "pull_request" not in trig:
             problems.append(f"{where}: {wf} never starts on a pull request")
         else:
             block = trig["pull_request"]
@@ -1429,6 +1444,18 @@ ACCEPTED_REQUIRED = [
         "    needs: [changes, suite]\n    name: Test gate\n",
     ),
     (
+        "on: as a list",
+        "lint.yml",
+        "on:\n  pull_request:\n  push:\n    branches: [main]\n",
+        "on: [pull_request, push, workflow_dispatch]\n",
+    ),
+    (
+        "on: as a string",
+        "lint.yml",
+        "on:\n  pull_request:\n  push:\n    branches: [main]\n",
+        "on: pull_request\n",
+    ),
+    (
         "a longer comment, and a comment after the job id",
         "lint.yml",
         "  lint:\n    # This name",
@@ -1452,6 +1479,13 @@ REJECTED_REQUIRED = [
         "filters on paths-ignore",
     ),
     ("no pull_request", "lint.yml", "  pull_request:\n", "", "never starts on a pull"),
+    (
+        "on: as a list without pull_request",
+        "lint.yml",
+        "on:\n  pull_request:\n  push:\n    branches: [main]\n",
+        "on: [push, workflow_dispatch]\n",
+        "never starts on a pull",
+    ),
     ("the job renamed", "lint.yml", "name: Catalog lint", "name: Lint", "named 'Lint'"),
     (
         "a name that is an expression",
