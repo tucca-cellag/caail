@@ -371,8 +371,9 @@ function noneFound(label: string, found: Found, said: (items: string[]) => strin
  * No item carries a subject classification outside the one area axis. One result per rule in
  * `ONE_SUBJECT_AXIS_LABELS`:
  *
- *   - `tables`: `v2AxisTables` names at least one table, each is in the DB, and none is a
- *     retired one, so the axis the rest of the rules leave standing is the v2 one and not v1's;
+ *   - `tables`: `v2AxisTables` names at least one table, each is in the DB, and none is one of
+ *     the retired topic tables (`RETIRED_SUBJECT_TABLES`). That is all it asks of them: it does
+ *     not refuse v1's `areas` or `matrix_cells`, which the v2 tables may reuse;
  *   - `themes`, `tags`, `otherTopics`, `links`, `aliases`: the retired tables hold no row, each
  *     naming what it found. `otherTopics` takes every `topics` row that is neither a theme nor a
  *     tag, naming its tier, NULL included, since a topics table of another shape need not hold
