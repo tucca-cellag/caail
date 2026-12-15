@@ -535,6 +535,7 @@ export function readV2Definitions(src: string): V2Definitions {
 
 export const V2_AREA_LABELS = {
   listed: 'v2 areas: the area list given is not empty',
+  blank: 'v2 areas: no area or sub-area has an empty or blank key or label',
   keysOnce: 'v2 areas: no area key is listed twice',
   labelsOnce: 'v2 areas: no area label is listed twice',
   subKeysOnce: 'v2 areas: no sub-area key is listed twice, across all the areas',
@@ -553,7 +554,7 @@ type V2AreaRule = keyof typeof V2_AREA_LABELS;
 
 /** The rules that read the area list alone. */
 export type AreaListRule =
-  'listed' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
+  'listed' | 'blank' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
 
 /**
  * What is wrong with a v2 area list itself, before anything is compared with it: one list of
@@ -561,6 +562,8 @@ export type AreaListRule =
  * these, since each would otherwise pass or mislead on one:
  *
  *   - `listed`: an empty list, on which every comparison passes while checking nothing;
+ *   - `blank`: an area or sub-area whose key or label is empty or only whitespace, which no pin can
+ *     name and whose definition would sit under an empty heading;
  *   - `keysOnce`, `subKeysOnce`, `subKeyNotArea`: a key listed twice, or a sub-area key that is
  *     also an area key, makes two entries one id, so a spec holding only one of them passes;
  *   - `labelsOnce`, `subLabelsOnce`: definitions are found by label (`V2_DEFINITION_RULE.heading`),
@@ -579,6 +582,15 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
   const subKeys = areas.flatMap((a) => a.subAreas.map((s) => s.key));
   return {
     listed: areas.length === 0 ? ['no area was given, so every rule would pass while checking nothing'] : [],
+    blank: areas.flatMap((a, i) => {
+      const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
+      const area = blank(a.key) ? `area ${i + 1}` : a.key;
+      return [
+        ...(['key', 'label'] as const).filter((f) => blank(a[f])).map((f) => `${area} has a blank ${f}`),
+        ...a.subAreas.flatMap((sub, j) => (['key', 'label'] as const).filter((f) => blank(sub[f]))
+          .map((f) => `sub-area ${j + 1} of ${area} has a blank ${f}`)),
+      ];
+    }),
     keysOnce: repeatsIn(keys).map((k) => `area key ${k} is listed more than once`),
     labelsOnce: repeatsIn(areas.map((a) => a.label)).map((l) => `area label "${l}" is listed more than once`),
     subKeysOnce: repeatsIn(subKeys).map((k) => `sub-area key ${k} is listed more than once`),

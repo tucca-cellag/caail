@@ -518,6 +518,23 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('area-a is both an area key and a sub-area key');
   });
 
+  it('fails naming an area or sub-area whose key or label is empty or only whitespace', () => {
+    const blanks: V2Area[] = [
+      ...AREAS.map((a) => (a.key === 'area-a' ? { ...a, subAreas: [...a.subAreas, { key: 'area-a/sub-2', label: '  ' }] } : a)),
+      { key: '', label: '', page: 'X', subAreas: [] },
+    ];
+    expect(areaListProblems(blanks).blank).toEqual([
+      'sub-area 2 of area-a has a blank label', 'area 3 has a blank key', 'area 3 has a blank label',
+    ]);
+    expect(single(checkAreaKeys(['area-a', 'area-b', ''], blanks, { what: 'fixture keys' })).ok, 'a blank area passed a spec check').toBe(false);
+  });
+
+  it('fails an area with an empty key and label under an empty heading, which passed every other rule', () => {
+    const taxonomy = swap(TAXONOMY, AREA_B, `${AREA_B}### \n\nAn area with no name.\n\n`);
+    const rs = checkV2AreaDefinitions([...AREAS, { key: '', label: '', page: 'X', subAreas: [] }], tree({ taxonomy, pages: ['AreaA', 'AreaB', 'X'] }));
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.blank]);
+  });
+
   it('fails naming a sub-area label repeated across two areas, which a label pin cannot tell apart', () => {
     const shared = AREAS.map((a) => ({ ...a, subAreas: [{ key: `${a.key}/shared`, label: 'Shared' }] }));
     expect(areaListProblems(shared).subLabelsOnce).toEqual(['sub-area label "Shared" is listed more than once, under area-a, area-b']);
