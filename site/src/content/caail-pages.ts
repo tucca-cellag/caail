@@ -139,8 +139,14 @@ const PAGES: Record<string, PageMeta> = {
   // They are not matrix columns, so they carry their own group rather than the
   // column one. The Matrix Axes dropdown and the sidebar group both advertise the
   // column deep dives, and a short page that points at a definition does not
-  // belong in either list; these keep their routes and stay reachable by link and
-  // by search.
+  // belong in either list.
+  //
+  // The consequence is worth stating, because it is the thing most likely to be
+  // read as a bug later: NOTHING ON THE SITE LINKS TO THEM. They keep their
+  // routes, they are in the sitemap, and search indexes them like any other
+  // rendered page, and that is the whole of how a reader reaches one. Measured
+  // on a build, a page's own HTML and the sitemap are the only two artifacts
+  // that name it, where a column page's route is named across the nav.
   'research-areas/celllines': {
     title: 'Cell lines',
     sidebarLabel: 'Cell lines',

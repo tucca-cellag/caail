@@ -122,9 +122,10 @@ theme (`RESEARCH_AREA_SLUG`). The bijection is the live state rather than a targ
 `db:check`'s `checkAxisBijection` is what holds it there.
 
 **Deep-dive page**:
-A hand-authored prose overview of one axis member: `ResearchAreas/<Area>.md` for a research
-area, `Methods/<Method>.md` for a method. Editorial, AI-assisted, and not a definition
-source.
+A hand-authored prose overview of one axis member: `ResearchAreas/<Column>.md` for a matrix
+column, `Methods/<Method>.md` for a method. Editorial, AI-assisted, and not a definition
+source. `ResearchAreas/` also holds the short area pages, which point at a definition rather
+than synthesising anything and are not deep dives.
 _Avoid_: area page, docs page
 
 ### Naming convention
