@@ -6,6 +6,10 @@
  * Titles for ResearchAreas pages use the matrix column labels from Papers.md,
  * and titles for Methods pages the matrix row labels: the two directories are
  * the two matrix axes, one deep-dive page each.
+ *
+ * `ResearchAreas/` also holds a short page per research area defined in
+ * Taxonomy.md under `## Research areas`, titled with the area's own heading
+ * there. Those name no matrix column, so they carry `group: 'areas'`.
  */
 
 export type PageGroup = 'research-areas' | 'areas' | 'methods' | 'datasets' | 'top';
@@ -126,8 +130,10 @@ const PAGES: Record<string, PageMeta> = {
     description:
       'Predicting the allergenicity, immunogenicity, and toxicity of the novel proteins cultivated meat and precision fermentation introduce: sequence-based classifiers, IgE-epitope mapping, and regulatory screening.',
   },
-  // The research areas Taxonomy.md defines under `## Research areas`. Two of them,
-  // Bioprocess design and Scaffolding, are read off the pages registered above.
+  // The research areas Taxonomy.md defines under `## Research areas`. Six of the
+  // eight have a page of their own here; Bioprocess design and Scaffolding have
+  // none, and the similarly named files in that directory are the column pages
+  // registered above, which are a different thing.
   //
   // They are not matrix columns, so they carry their own group rather than the
   // column one. The Matrix Axes dropdown and the sidebar group both advertise the
