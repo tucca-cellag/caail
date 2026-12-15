@@ -98,9 +98,20 @@ describe('CAAIL_PAGES', () => {
       readdirSync(`${REPO_ROOT}${dir}`)
         .filter(isPublishedMarkdown)
         .map((f) => CAAIL_PAGES.idForSourcePath(`${dir}/${f}`));
+    //
+    // Every group whose pages are backed by a file in one of the three canonical
+    // directories belongs in the filter, `areas` included: those pages sit in
+    // `ResearchAreas/` alongside the column ones, and a group left out of this
+    // list loses its deletion guard with nothing failing.
     const backed = new Set([...idsFrom('ResearchAreas'), ...idsFrom('Methods'), ...idsFrom('Datasets')]);
     const orphans = CAAIL_PAGES.all()
-      .filter((p) => p.group === 'research-areas' || p.group === 'methods' || p.group === 'datasets')
+      .filter(
+        (p) =>
+          p.group === 'research-areas' ||
+          p.group === 'areas' ||
+          p.group === 'methods' ||
+          p.group === 'datasets',
+      )
       .map((p) => p.id)
       .filter((id) => !backed.has(id));
     expect(orphans).toEqual([]);
