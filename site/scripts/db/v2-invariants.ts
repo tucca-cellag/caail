@@ -757,7 +757,14 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
     found.once = defs.repeated.map((h) => `${h} is written more than once`);
 
     // The other way: each heading in v2's section is claimed by an entry of the list.
-    const listed = new Map(areas.map((a) => [R.heading(a), new Set(subAreasOf(a).map((s) => R.heading(s)))]));
+    // Keyed by heading, and so by label: two areas of one label (which labelsOnce reports) claim
+    // the union of their sub-area headings, so neither's correctly placed sub-heading reads unlisted.
+    const listed = new Map<string, Set<string>>();
+    for (const a of areas) {
+      const subs = listed.get(R.heading(a)) ?? new Set<string>();
+      for (const sub of subAreasOf(a)) subs.add(R.heading(sub));
+      listed.set(R.heading(a), subs);
+    }
     for (const [h, def] of defs.areas) {
       const subs = listed.get(h);
       if (subs === undefined) found.claimed.push(`"${hashes(R.areaDepth)} ${h}" is no listed area`);

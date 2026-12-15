@@ -513,6 +513,16 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('"Area B"');
   });
 
+  it('reports two areas of one label once, as labelsOnce, not also as unclaimed sub-headings', () => {
+    const same: V2Area[] = [
+      { key: 'x', label: 'Same', page: 'P1', subAreas: [{ key: 'x/1', label: 'Sub X' }] },
+      { key: 'y', label: 'Same', page: 'P2', subAreas: [{ key: 'y/1', label: 'Sub Y' }] },
+    ];
+    const taxonomy = `## ${V2_DEFINITION_RULE.section}\n\n### Same\n\nSame covers a subject.\n\n#### Sub X\n\nSub X covers part.\n\n#### Sub Y\n\nSub Y covers part.\n`;
+    const rs = checkV2AreaDefinitions(same, tree({ taxonomy, pages: ['P1', 'P2'] }));
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.labelsOnce]);
+  });
+
   it('fails naming a sub-area key listed twice, across two areas', () => {
     const areas = AREAS.map((a) => (a.key === 'area-b' ? { ...a, subAreas: [{ key: 'area-a/sub-1', label: 'Sub Two' }] } : a));
     const root = tree({ taxonomy: swap(TAXONOMY, AREA_B, `${AREA_B}${SUB_TWO}`) });
