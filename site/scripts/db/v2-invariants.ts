@@ -845,7 +845,7 @@ export function checkRetiredSubjectIds(ids: {
     const problems: string[] = [];
     // Each input is read for this family alone; one with no entry for it is read as empty and named.
     const entry = <T>(input: keyof typeof ids, empty: T): T => {
-      const record = ids[input] as Readonly<Record<string, T>> | undefined;
+      const record = ids[input] as unknown as Readonly<Record<string, T>> | undefined;
       if (record != null && Object.hasOwn(record, family) && record[family] != null) return record[family]!;
       problems.push(`the ${input} input has no ${family} entry`);
       return empty;
@@ -853,7 +853,7 @@ export function checkRetiredSubjectIds(ids: {
     const v1 = entry<ReadonlySet<string>>('v1', new Set());
     const carried = entry<ReadonlySet<string>>('carried', new Set());
     const retired = entry<ReadonlySet<string>>('retired', new Set());
-    const renamed = entry<ReadonlyMap<string, string>>('renamed', new Map());
+    const renamed = entry<ReadonlyMap<string, SubjectSuccessor>>('renamed', new Map());
     const mapped = (id: string): boolean => retired.has(id) || renamed.has(id);
     if (v1.size === 0) problems.push(`no v1 ${family} id was given, so this would pass while checking nothing`);
     const neither = [...v1].filter((id) => !carried.has(id) && !mapped(id)).sort();
