@@ -101,7 +101,46 @@ const AXIS_BY_SECTION: ReadonlyMap<string, TaxonomyAxis> = new Map([
  * throws. The change that serves these areas moves the name out of this set and
  * into AXIS_BY_SECTION.
  */
-const UNSERVED_SECTIONS: ReadonlySet<string> = new Set(['Research areas']);
+export const RESEARCH_AREAS_SECTION = 'Research areas';
+
+const UNSERVED_SECTIONS: ReadonlySet<string> = new Set([RESEARCH_AREAS_SECTION]);
+
+/**
+ * The `###` headings under one `##` section, each with its `####` headings, in
+ * document order. Headings only: no prose, so this says what a section
+ * CONTAINS rather than what it defines.
+ *
+ * It exists because `buildTaxonomyModel` skips an UNSERVED_SECTIONS group
+ * whole, so nothing else here can answer what `## Research areas` holds, and
+ * two checks need to: that every page filed under the `areas` group is titled
+ * with an area this file defines, and that the section's shape still matches
+ * the placement spec's vocabulary. Both would otherwise keep their own copy of
+ * the heading list, which is the drift they exist to catch.
+ *
+ * @throws If the file has no `##` section of that name, rather than returning
+ *         an empty list a caller would read as "nothing is defined there".
+ */
+export function headingsUnder(
+  section: string,
+  taxonomyPath: string = TAXONOMY_MD_PATH,
+): Array<{ heading: string; subHeadings: string[] }> {
+  const root = parseMarkdown(readFileSync(taxonomyPath, 'utf-8'));
+  const group = sectionsAfter(root, 2).find((g) => g.heading === section);
+  if (group === undefined) {
+    throw new Error(
+      `taxonomy: ${taxonomyPath} has no "## ${section}" section. ` +
+        `An empty answer here would read as a section that defines nothing.`,
+    );
+  }
+  return sectionsAfter({ type: 'root', children: group.nodes } as Root, 3).map(
+    ({ heading, nodes }) => ({
+      heading,
+      subHeadings: sectionsAfter({ type: 'root', children: nodes } as Root, 4).map(
+        (s) => s.heading,
+      ),
+    }),
+  );
+}
 
 /** Flatten a heading's prose paragraphs to one clean plain-text line. */
 function flattenDefinition(nodes: readonly { type: string }[]): string {

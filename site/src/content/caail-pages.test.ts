@@ -5,6 +5,7 @@ import { CAAIL_PAGES } from './caail-pages.ts';
 import { CANONICAL_SOURCES } from './canonical-sources.ts';
 import { isPublishedMarkdown } from '../lib/canonical-files.ts';
 import { RESEARCH_AREA_SLUG } from '../lib/axis-links.ts';
+import { RESEARCH_AREAS_SECTION, headingsUnder } from '../../scripts/parser/taxonomy.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -149,6 +150,41 @@ describe('CAAIL_PAGES', () => {
       (id) => claimed.filter((c) => c === id).length !== 1,
     );
     expect(miscounted).toEqual([]);
+  });
+
+  it('files every ResearchAreas/ page under one of the two groups that directory has', () => {
+    // The assertion above closes the column group and says nothing about the
+    // rest, which left the second group an unconstrained way in: a method page
+    // registered under `areas` (or `methods`, or `datasets`) still takes a
+    // `research-areas/<name>` route, and nothing stood between it and the site.
+    // Those are the only two groups a file in that directory may carry.
+    const misfiled = CAAIL_PAGES.all()
+      .filter((p) => p.id.startsWith('research-areas/'))
+      .filter((p) => p.group !== 'research-areas' && p.group !== 'areas')
+      .map((p) => `${p.id} is group '${p.group}'`);
+    expect(misfiled).toEqual([]);
+  });
+
+  it('titles every page in the areas group with a research area Taxonomy.md defines', () => {
+    // And what rejects a method page that picks the `areas` group: its title has
+    // to be the text of a `###` heading under `## Research areas`. The headings
+    // are read out of the file by the parser's own reader rather than listed
+    // here, so this cannot drift from the section it measures against, which is
+    // the whole reason it is an assertion and not a comment.
+    //
+    // Not every area has a page, so this is one-directional on purpose: an area
+    // with no page is a gap the curator may leave open, while a page naming no
+    // area is a page on the wrong axis.
+    const defined = new Set(headingsUnder(RESEARCH_AREAS_SECTION).map((a) => a.heading));
+    const unknown = CAAIL_PAGES.all()
+      .filter((p) => p.group === 'areas')
+      .filter((p) => !defined.has(p.title))
+      .map(
+        (p) =>
+          `${p.id} is titled "${p.title}", which no "###" heading under ` +
+          `"## ${RESEARCH_AREAS_SECTION}" carries`,
+      );
+    expect(unknown).toEqual([]);
   });
 });
 
