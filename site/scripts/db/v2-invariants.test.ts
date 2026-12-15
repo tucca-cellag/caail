@@ -430,7 +430,8 @@ describe('checkV2AreaDefinitions', () => {
   });
 
   it.each([
-    ['', 'is empty'],
+    ['', 'is empty or blank'],
+    ['  ', 'is empty or blank'],
     ['..', 'names a directory, not a file'],
     ['.', 'names a directory, not a file'],
   ])('fails naming the page %j for what it is: %s', (page, problem) => {
@@ -460,6 +461,12 @@ describe('checkV2AreaDefinitions', () => {
     symlinkSync(join(root, 'a-directory'), join(root, 'ResearchAreas', 'AreaB.md'));
     const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.page);
     expect(r.detail).toBe('area-b needs ResearchAreas/AreaB.md');
+  });
+
+  it.each([['null', null], ['undefined', undefined]])('fails naming a page that is %s, not a string, though a file of that name is on disk', (shown, page) => {
+    const odd = AREAS.map((a) => (a.key === 'area-b' ? ({ ...a, page } as unknown as V2Area) : a));
+    const r = onlyFailure(checkV2AreaDefinitions(odd, tree({ pages: ['AreaA', String(page)] })), V2_AREA_LABELS.pageName);
+    expect(r.detail).toBe(`area-b's page ${shown} is not a string`);
   });
 
   it('fails naming an area whose page is a directory rather than a file', () => {
@@ -551,10 +558,10 @@ describe('checkV2AreaDefinitions', () => {
 
   it('fails a list holding a page that is no bare file name, in every check that takes the list', () => {
     const bad: V2Area[] = [{ key: 'a', label: 'A', page: 'A', subAreas: [] }, { key: 'b', label: 'B', page: '', subAreas: [] }];
-    expect(areaListProblems(bad).pageName).toEqual(['b\'s page "" is empty']);
+    expect(areaListProblems(bad).pageName).toEqual(['b\'s page "" is empty or blank']);
     const r = single(checkPinnedAreas([''], bad, 'page', 'fixture spec'));
     expect(r.ok, 'a pin of an empty page passed').toBe(false);
-    expect(r.detail).toContain('the v2 area list: b\'s page "" is empty');
+    expect(r.detail).toContain('the v2 area list: b\'s page "" is empty or blank');
   });
 
   it('fails naming a sub-area label repeated across two areas, which a label pin cannot tell apart', () => {

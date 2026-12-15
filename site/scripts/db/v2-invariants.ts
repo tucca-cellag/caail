@@ -570,7 +570,7 @@ export const V2_AREA_LABELS = {
   listed: 'v2 areas: the area list given is not empty',
   blank: 'v2 areas: no area or sub-area has an empty or blank key or label',
   subAreaList: 'v2 areas: every area gives its sub-areas as a list, an empty one when it has none',
-  pageName: 'v2 areas: every area\'s page is a bare file name, not empty, with no path separator, and not . or ..',
+  pageName: 'v2 areas: every area\'s page is a bare file name: a string, not blank, with no path separator, and not . or ..',
   keysOnce: 'v2 areas: no area key is listed twice',
   labelsOnce: 'v2 areas: no area label is listed twice',
   subKeysOnce: 'v2 areas: no sub-area key is listed twice, across all the areas',
@@ -625,7 +625,7 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
       : [`${typeof a.key === 'string' && a.key.trim() !== '' ? a.key : `area ${i + 1}`}'s sub-areas are ${a.subAreas === null ? 'null' : typeof a.subAreas}, not a list`])),
     pageName: areas
       .filter((a) => pageNameProblem(a.page) !== null)
-      .map((a) => `${a.key}'s page "${a.page}" ${pageNameProblem(a.page)}`),
+      .map((a) => `${a.key}'s page ${JSON.stringify(a.page) ?? 'undefined'} ${pageNameProblem(a.page)}`),
     blank: areas.flatMap((a, i) => {
       const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
       const area = blank(a.key) ? `area ${i + 1}` : a.key;
@@ -655,12 +655,13 @@ function listProblemLines(areas: readonly V2Area[]): string[] {
 }
 
 /**
- * Why `page` is not a bare file name, or null when it is. It must not be empty, hold a path
- * separator, or be `.` or `..` whole, so it names one file directly in ResearchAreas/; a dot run
- * inside a name (`Media..Old`) is a file name like any other.
+ * Why `page` is not a bare file name, or null when it is. It must be a string, not empty or only
+ * whitespace, hold no path separator, and not be `.` or `..` whole, so it names one file directly
+ * in ResearchAreas/; a dot run inside a name (`Media..Old`) is a file name like any other.
  */
-function pageNameProblem(page: string): string | null {
-  if (page === '') return 'is empty';
+function pageNameProblem(page: unknown): string | null {
+  if (typeof page !== 'string') return 'is not a string';
+  if (page.trim() === '') return 'is empty or blank';
   if (/[/\\]/.test(page)) return 'holds a path separator';
   if (page === '.' || page === '..') return 'names a directory, not a file';
   return null;
