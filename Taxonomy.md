@@ -15,7 +15,8 @@ presence: a row records a paper's contribution, not every technique its methods 
 ## Two axes, and how to tell which one you are reading
 
 This file defines its vocabularies under four `##` definition sections, two of which define research
-areas, and two of the vocabularies are *subject* axes over different populations:
+areas. Two of the vocabularies are *subject* axes over different populations, and those two are the
+pair this section tells apart:
 
 - **Research areas** are the problems of the field, and two sections define them side by side.
   `## Research areas (columns)` defines the **matrix columns**: a classification instrument, one axis
@@ -28,9 +29,9 @@ areas, and two of the vocabularies are *subject* axes over different populations
   datasets and field reports, so they reach databases, datasets, software and field reports that
   never enter the matrix.
 
-The two are **paired but never equated**. Each theme names exactly one research area and each research
-area is named by exactly one theme, a correspondence stored as `topics.area_key` and asserted by
-`db:check`. The assertion runs through that key and never by comparing labels, because the populations
+The column axis and the theme axis are **paired but never equated**. Each theme names exactly one
+matrix column and each matrix column is named by exactly one theme, a correspondence stored as
+`topics.area_key` and asserted by `db:check`. The assertion runs through that key and never by comparing labels, because the populations
 genuinely differ: on every pair the theme is the larger, because it also tags datasets, software,
 databases and field reports that never enter the matrix, and the size of the gap varies widely
 from pair to pair.
@@ -39,7 +40,7 @@ from pair to pair.
 Because the axes are paired, their labels are deliberately shaped differently so that no label appears
 on both:
 
-- a **research area** reads as a *problem* (Media Optimization, Sensory Prediction, Food Safety Prediction);
+- a **matrix column** reads as a *problem* (Media Optimization, Sensory Prediction, Food Safety Prediction);
 - a **subject theme** reads as an *&-joined subject* (Media & Growth Factors, Sensory & Flavor).
 
 The one pair that once shared a label, `Bioprocess & Scale-Up`, is the one pair that produced a bug: a

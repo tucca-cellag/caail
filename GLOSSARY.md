@@ -48,12 +48,14 @@ A row of the matrix: a family of AI/ML techniques.
 _Avoid_: technique, model class, algorithm, approach
 
 **Research area**:
-A column of the matrix. Usually the cellular-agriculture problem a paper's method is
+Two senses, each defined under its own `##` heading in `Taxonomy.md`. The matrix's **columns**
+(`## Research areas (columns)`), usually the cellular-agriculture problem a paper's method is
 demonstrated on, with `AI Tooling / Methodology` as the deliberate exception: it holds
-general methods, agents and tools not yet tied to an applied cell-ag result. Read each
-column's actual boundary from `Taxonomy.md` rather than from this sentence. Distinct from a
-subject theme, which spans research areas and tags papers, software, databases, datasets and
-field reports.
+general methods, agents and tools not yet tied to an applied cell-ag result. And the areas **the
+library classifies by** (`## Research areas`), which carry sub-areas and reach items of every
+type. A matrix placement is judged against the column definition. Read either boundary from
+`Taxonomy.md` rather than from this sentence. Distinct from a subject theme, which spans the
+matrix columns and tags papers, software, databases, datasets and field reports.
 _Avoid as a synonym_: domain, sector, field, application area. The last of those is banned only
 in this sense: it is the live name for the `Software.md` and `Databases.md` groupings, so keep
 using it there.
@@ -114,8 +116,8 @@ label still has to match exactly at seed time even though nothing downstream rea
 must reproduce the committed themes on label *and* key — because a stale label there re-mints a
 theme under its old name with a valid key, which the first assertion alone would not catch.
 
-**The join is total.** Each of the eight themes reaches one of the eight research areas, and each
-research area has exactly one `ResearchAreas/` deep-dive page hanging off it rather than off the
+**The join is total.** Each of the eight themes reaches one of the eight matrix columns, and each
+matrix column has exactly one `ResearchAreas/` deep-dive page hanging off it rather than off the
 theme (`RESEARCH_AREA_SLUG`). The bijection is the live state rather than a target, and
 `db:check`'s `checkAxisBijection` is what holds it there.
 
