@@ -124,7 +124,9 @@ The last two are about how the workflows act, which the rest only read:
     workflow, whether or not it has needs of its own, so no failure goes around
     it (a lone job, like the lint, needs nothing). No other job may
     report the same name, and `preflight` must name it. Each required job
-    carries a comment saying its name is required, and the table and those
+    carries a comment saying its name is required, in the comment lines right
+    under its job id (found by id; the name is read from the parsed YAML, so
+    quoting it changes nothing), and the table and those
     comments must name the same jobs, so a row dropped from the table fails
     rather than quietly ending the check of that job. A required check whose
     workflow never starts waits forever and blocks the merge; one that skips
@@ -1157,19 +1159,43 @@ def shell_quote(text: str) -> str:
     return "'" + text.replace("'", "'\\''") + "'"
 
 
-# The comment each required job carries, above its `name:`.
+# The comment each required job carries, in the comment lines directly under
+# its job id, and a job id's line inside `jobs:`.
 REQUIRED_MARK = "# This name is a required status check on main"
-MARKED_JOB = re.compile(r"^  ([\w-]+):\n((?:    #.*\n)+)    name: (.+)$", re.MULTILINE)
+JOB_HEADER = re.compile(r"^  ([\w-]+):[ \t]*(?:#.*)?$")
 
 
-def marked_jobs(texts: dict) -> set[tuple[str, str, str]]:
-    """(check name, workflow, job id) for each job whose comment says required."""
-    return {
-        (m.group(3).strip(), wf, m.group(1))
-        for wf, text in texts.items()
-        for m in MARKED_JOB.finditer(text)
-        if REQUIRED_MARK in m.group(2)
-    }
+def marked_jobs(texts: dict, docs: dict) -> set[tuple[str, str, str]]:
+    """(check name, workflow, job id) for each job whose comment says required.
+
+    The comment is found by job id, in the run of comment lines right under the
+    id's line, and the name comes from the parsed YAML, so quoting the name, a
+    trailing comment, or the name sitting below another key changes nothing.
+    """
+    found = set()
+    for wf, text in texts.items():
+        doc = docs.get(wf)
+        jobs = doc.get("jobs") if isinstance(doc, dict) else None
+        if not isinstance(jobs, dict):
+            continue
+        lines = text.splitlines()
+        in_jobs = False
+        for i, line in enumerate(lines):
+            if re.match(r"^\S", line):
+                in_jobs = line.split("#")[0].strip() == "jobs:"
+                continue
+            header = JOB_HEADER.match(line) if in_jobs else None
+            if header is None or header.group(1) not in jobs:
+                continue
+            comments = []
+            for below in lines[i + 1 :]:
+                if not below.startswith("    #"):
+                    break
+                comments.append(below)
+            if any(REQUIRED_MARK in c for c in comments):
+                job_id = header.group(1)
+                found.add((check_name(job_id, jobs[job_id]), wf, job_id))
+    return found
 
 
 def required_rows(text: str) -> list[tuple[str, str, str]]:
@@ -1198,7 +1224,7 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
     counts as passing. The table and the comments must name the same jobs, so
     a row dropped from one is not a check that quietly stops being checked.
     """
-    marked = marked_jobs(texts)
+    marked = marked_jobs(texts, docs)
     problems = [
         f"{check!r} ({wf} jobs.{job_id}): its comment says the name is a required "
         "check, and the table does not list it"
@@ -1206,7 +1232,7 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
     ]
     problems += [
         f"{check!r} ({wf} jobs.{job_id}): the table lists it, and the job carries no "
-        f"comment saying {REQUIRED_MARK[2:]!r} right above its name"
+        f"comment saying {REQUIRED_MARK[2:]!r} in the comment lines under its id"
         for check, wf, job_id in sorted(set(rows) - marked)
     ]
     if not rows:
@@ -1345,6 +1371,29 @@ jobs:
 """
 FIX_DOCS = {"lint.yml": FIX_LINT, "gated.yml": FIX_GATED}
 FIX_ROWS = [("Catalog lint", "lint.yml", "lint"), ("Test gate", "gated.yml", "gate")]
+# Workflows written another way that must still pass: (label, file, old, new).
+ACCEPTED_REQUIRED = [
+    ("a single-quoted name", "lint.yml", "name: Catalog lint", "name: 'Catalog lint'"),
+    ("a double-quoted name", "gated.yml", "name: Test gate", 'name: "Test gate"'),
+    (
+        "a trailing comment on the name",
+        "lint.yml",
+        "name: Catalog lint",
+        "name: Catalog lint  # stable",
+    ),
+    (
+        "the name below another key",
+        "gated.yml",
+        "    name: Test gate\n    needs: [changes, suite]\n",
+        "    needs: [changes, suite]\n    name: Test gate\n",
+    ),
+    (
+        "a longer comment, and a comment after the job id",
+        "lint.yml",
+        "  lint:\n    # This name",
+        "  lint:  # the catalog checks\n    # The lint.\n    #\n    # This name",
+    ),
+]
 # (label, file or "rows", old, new, phrase the problem must hold)
 REJECTED_REQUIRED = [
     (
@@ -1459,6 +1508,12 @@ def required_fixture_failures() -> list[str]:
     failures = []
     if got := check(FIX_DOCS, FIX_ROWS):
         failures.append(f"rejects the accepted workflows: {got}")
+    for label, where, old, new in ACCEPTED_REQUIRED:
+        texts = dict(FIX_DOCS)
+        assert texts[where].count(old) == 1, label
+        texts[where] = texts[where].replace(old, new)
+        if got := check(texts, FIX_ROWS):
+            failures.append(f"rejects {label}: {got}")
     for label, where, old, new, phrase in REJECTED_REQUIRED:
         texts, rows = dict(FIX_DOCS), list(FIX_ROWS)
         if where == "rows" and new == "drop":
@@ -1865,7 +1920,10 @@ def main() -> int:
         for failure in failures:
             print(f"           {failure}")
     else:
-        print(f"  [PASS] {len(REJECTED_REQUIRED)} rejected, 1 accepted, as expected")
+        print(
+            f"  [PASS] {len(REJECTED_REQUIRED)} rejected, "
+            f"{len(ACCEPTED_REQUIRED) + 1} accepted, as expected"
+        )
 
     print("\n=== every required check reports on every pull request, stably named ===")
     rows = required_rows(CI_PATHS_MD.read_text())
