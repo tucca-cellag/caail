@@ -20,11 +20,31 @@
  * (`populationOf`), an alias the topic it followed included. The generator refuses, listing every
  * problem and writing nothing, when the dry run and the v1 ids differ in either direction: a v1 id
  * with no row, a row for an id that is no v1 id, an alias following a topic that is no v1 topic.
+ *
+ * ## What db:check holds it to
+ *
+ * Two rules, so that the one needing the v1 ids can change source without touching the other
+ * (`checkSubjectIdMap`):
+ *
+ *   1. Derivation, which reads no DB: the map is exactly what the pinned dry run gives for the v1
+ *      ids the map itself lists, byte for byte, and the dry run maps no id the map lacks.
+ *   2. Coverage: the map lists every v1 area key, topic slug and alias a source holds, and no other,
+ *      each alias following the same topic. Today the source is the DB. Once the frozen copy of the
+ *      v1 API exists, its subject ids are a source too; when the v1 subject ids leave the DB, the DB
+ *      stops being one, in the same change. The rule takes its source as an argument for that.
+ *
+ * A third rule covers the v1 ids the dry run does not: the matrix method rows v1 served. Each must
+ * still be a method row in Taxonomy.md (`checkV1MethodLabels`), so a row renamed or retired comes
+ * with a decision about what its v1 label maps to, rather than leaving the label to resolve to
+ * nothing. The map holds no method entries: none is needed while every label is still a row.
  */
 
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { z } from 'zod';
+
+import type { CheckResult } from './check.js';
 import { importNdjson, REPO_ROOT, runsAsMain, type Db } from './lib.js';
 import { loadV1DryRun, type V1DryRun, type V1DryRunRow } from '../parser/placement-spec.js';
 import {
@@ -34,6 +54,7 @@ import {
   type SubjectEntry,
   type SubjectMapping,
 } from '../parser/subject-id-map-api.js';
+import { buildTaxonomyModel } from '../parser/taxonomy.js';
 
 /** The file's name, beside the NDJSON directory. */
 export const SUBJECT_ID_MAP_FILE = 'subject-id-map.json';
@@ -88,9 +109,16 @@ const quoted = (s: string) => JSON.stringify(s);
 
 /**
  * One entry per id in `population`, from the dry run's row for it (an alias from its topic's row),
- * sorted as the file keeps them, and every way the two differ. Writes nothing.
+ * sorted as the file keeps them, and every way the two differ. `listedBy` says where `population`
+ * came from, for the message about an id the dry run maps and it lacks: the v1 ids themselves, or
+ * the map's own entries. Writes nothing.
  */
-export function generateSubjectIdMap(dryRun: Pick<V1DryRun, 'areas' | 'topics'>, population: V1SubjectPopulation): { entries: SubjectEntry[]; problems: string[] } {
+export function generateSubjectIdMap(
+  dryRun: Pick<V1DryRun, 'areas' | 'topics'>,
+  population: V1SubjectPopulation,
+  listedBy: 'v1' | 'map' = 'v1',
+): { entries: SubjectEntry[]; problems: string[] } {
+  const lacks = (family: string) => (listedBy === 'v1' ? `which is no v1 ${family}` : 'which the map has no entry for');
   const problems: string[] = [];
   const entries: SubjectEntry[] = [];
   const rowsFor = { area: dryRun.areas, topic: dryRun.topics } as const;
@@ -107,7 +135,7 @@ export function generateSubjectIdMap(dryRun: Pick<V1DryRun, 'areas' | 'topics'>,
     }
     const held = new Set(ids);
     for (const id of Object.keys(rows)) {
-      if (!held.has(id)) problems.push(`the dry run maps the ${family} ${quoted(id)}, which is no v1 ${family}`);
+      if (!held.has(id)) problems.push(`the dry run maps the ${family} ${quoted(id)}, ${lacks(family)}`);
     }
   }
 
@@ -115,7 +143,7 @@ export function generateSubjectIdMap(dryRun: Pick<V1DryRun, 'areas' | 'topics'>,
   const aliasNames = population.aliases.map((a) => a.alias);
   for (const name of new Set(aliasNames.filter((n, i) => aliasNames.indexOf(n) !== i))) problems.push(`the alias ${quoted(name)} is listed twice`);
   for (const { alias, topic } of population.aliases.filter((a, i) => aliasNames.indexOf(a.alias) === i)) {
-    if (!topics.has(topic)) problems.push(`the alias ${quoted(alias)} follows ${quoted(topic)}, which is no v1 topic`);
+    if (!topics.has(topic)) problems.push(`the alias ${quoted(alias)} follows ${quoted(topic)}, ${lacks('topic')}`);
     else if (Object.hasOwn(dryRun.topics, topic)) entries.push({ family: 'alias', v1Id: alias, topic, ...mappingOf(dryRun.topics[topic]!) } as SubjectEntry);
   }
 
@@ -129,6 +157,150 @@ export function generateSubjectIdMap(dryRun: Pick<V1DryRun, 'areas' | 'topics'>,
 /** The file's text for `entries`: the one form the generator writes and db:check compares with. */
 export function serializeSubjectIdMap(entries: readonly SubjectEntry[]): string {
   return `${JSON.stringify({ entries: [...entries].sort(compareSubjectEntries) }, null, 2)}\n`;
+}
+
+const SubjectIdMapFileSchema = z.strictObject({ entries: z.array(SubjectEntrySchema) });
+
+/** The map's text and entries, or why it cannot be read as one. */
+export function readSubjectIdMap(path: string): { text: string; entries: SubjectEntry[] } | { problem: string } {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf-8');
+  } catch (err) {
+    return { problem: `${path} cannot be read (${(err as Error).message})` };
+  }
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch (err) {
+    return { problem: `${path} is not JSON (${(err as Error).message})` };
+  }
+  const parsed = SubjectIdMapFileSchema.safeParse(data);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.slice(0, SHOWN).map((i) => `${i.path.join('.') || 'the file'}: ${i.message}`);
+    return { problem: `${path} does not hold { entries: [...] } of valid entries: ${issues.join('; ')}` };
+  }
+  return { text, entries: parsed.data.entries };
+}
+
+/** The most ids one problem names, before saying how many more there are. */
+const SHOWN = 10;
+const named = (ids: readonly string[]): string =>
+  ids.length <= SHOWN ? ids.join(', ') : `${ids.slice(0, SHOWN).join(', ')}, and ${ids.length - SHOWN} more`;
+const keyOf = (e: Pick<SubjectEntry, 'family' | 'v1Id'>) => `${e.family} ${quoted(e.v1Id)}`;
+/** An entry as text with its keys sorted, so two entries compare by content alone. */
+const canonical = (e: SubjectEntry) => JSON.stringify(e, Object.keys(e).sort());
+
+/**
+ * Rule 1: how the map differs from what the pinned dry run gives for the v1 ids it lists. Reads no
+ * DB: the ids come from the map's own entries.
+ */
+export function subjectMapDerivationProblems(map: { text: string; entries: SubjectEntry[] }, dryRun: Pick<V1DryRun, 'areas' | 'topics'>): string[] {
+  const keys = map.entries.map(keyOf);
+  const twice = [...new Set(keys.filter((k, i) => keys.indexOf(k) !== i))];
+  const problems = twice.map((k) => `the ${k} has more than one entry`);
+  const generated = generateSubjectIdMap(dryRun, populationOf(map.entries), 'map');
+  problems.push(...generated.problems);
+  if (map.text !== serializeSubjectIdMap(generated.entries)) {
+    const want = new Map(generated.entries.map((e) => [keyOf(e), canonical(e)]));
+    const differ = map.entries.filter((e) => want.has(keyOf(e)) && want.get(keyOf(e)) !== canonical(e)).map(keyOf);
+    if (differ.length > 0) problems.push(`the dry run maps these otherwise: ${named(differ)}`);
+    else if (problems.length === 0) problems.push('every entry is what the dry run gives, but not in the order or form the generator writes');
+  }
+  return problems;
+}
+
+/** Rule 2: how the ids the map lists differ, either way, from the ids `source` holds. */
+export function subjectMapCoverageProblems(entries: readonly SubjectEntry[], population: V1SubjectPopulation, source: string): string[] {
+  const listed = populationOf(entries);
+  const problems: string[] = [];
+  const families = [['area', listed.areas, population.areas], ['topic', listed.topics, population.topics],
+    ['alias', listed.aliases.map((a) => a.alias), population.aliases.map((a) => a.alias)]] as const;
+  for (const [family, inMap, inSource] of families) {
+    const mapSet = new Set(inMap);
+    const sourceSet = new Set(inSource);
+    const missing = [...sourceSet].filter((id) => !mapSet.has(id)).sort().map(quoted);
+    const extra = [...mapSet].filter((id) => !sourceSet.has(id)).sort().map(quoted);
+    if (missing.length > 0) problems.push(`no entry for the v1 ${family} ${named(missing)}, which ${source} holds`);
+    if (extra.length > 0) problems.push(`an entry for the ${family} ${named(extra)}, which ${source} does not hold`);
+  }
+  const followed = new Map(population.aliases.map((a) => [a.alias, a.topic]));
+  const moved = listed.aliases
+    .filter((a) => followed.has(a.alias) && followed.get(a.alias) !== a.topic)
+    .map((a) => `${quoted(a.alias)} (the map: ${quoted(a.topic)}, ${source}: ${quoted(followed.get(a.alias)!)})`);
+  if (moved.length > 0) problems.push(`aliases following another topic than in ${source}: ${named(moved)}`);
+  return problems;
+}
+
+/** Rule 1's label, as db:check prints it. */
+export const SUBJECT_MAP_DERIVED_LABEL =
+  `subject id map: ${SUBJECT_ID_MAP_FILE} is what the pinned v1 dry run gives for the v1 ids it lists`;
+
+/** Rule 2's label for one source of v1 ids. */
+export const subjectMapCoverageLabel = (source: string): string =>
+  `subject id map: ${SUBJECT_ID_MAP_FILE} lists every v1 area key, topic and alias ${source} holds, and no other`;
+
+/** The source the v1 subject ids and method labels are read from today. */
+export const DB_SOURCE = 'the DB';
+
+const REGENERATE =
+  `Run ${SUBJECT_ID_MAP_COMMAND} to regenerate it; it refuses, naming why, when the dry run itself ` +
+  'does not cover the v1 ids, which only a change to the spec mends.';
+
+/**
+ * Rules 1 and 2 for the checkout at `repoRoot`, rule 2 with the DB as its source. Every problem is
+ * reported, never thrown: an unreadable map or dry run fails the rule that needs it.
+ */
+export function checkSubjectIdMap(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
+  const map = readSubjectIdMap(subjectIdMapPathOf(repoRoot));
+  let dryRun: V1DryRun | undefined;
+  let dryProblem = '';
+  try {
+    dryRun = loadV1DryRun(placementSpecDirOf(repoRoot));
+  } catch (err) {
+    dryProblem = (err as Error).message;
+  }
+  const result = (label: string, problems: string[]): CheckResult =>
+    ({ label, ok: problems.length === 0, detail: problems.length === 0 ? '' : `${problems.join('; ')}. ${REGENERATE}` });
+  const derivation = 'problem' in map ? [map.problem]
+    : dryRun === undefined ? [dryProblem]
+      : subjectMapDerivationProblems(map, dryRun);
+  const coverage = 'problem' in map ? [map.problem]
+    : subjectMapCoverageProblems(map.entries, readDbSubjectPopulation(db), DB_SOURCE);
+  return [result(SUBJECT_MAP_DERIVED_LABEL, derivation), result(subjectMapCoverageLabel(DB_SOURCE), coverage)];
+}
+
+/** The matrix method rows v1 served, as the DB holds them today. */
+export function readDbV1MethodLabels(db: Db): string[] {
+  return (db.prepare('SELECT label FROM methods ORDER BY ordinal').all() as { label: string }[]).map((r) => r.label);
+}
+
+/** Rule 3: each v1 method label that is not one of `methodRows`. */
+export function v1MethodLabelProblems(labels: readonly string[], methodRows: ReadonlySet<string>): string[] {
+  const gone = labels.filter((l) => !methodRows.has(l)).map(quoted);
+  return gone.length === 0 ? [] : [`no longer a method row in Taxonomy.md: ${named(gone)}`];
+}
+
+/** Rule 3's label for one source of v1 method labels. */
+export const v1MethodLabelsLabel = (source: string): string =>
+  `v1 method labels: every matrix method row ${source} holds is still a method row in Taxonomy.md`;
+
+/** Rule 3 for the checkout at `repoRoot`, with the DB as the source of the v1 labels. */
+export function checkV1MethodLabels(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
+  const label = v1MethodLabelsLabel(DB_SOURCE);
+  let rows: Set<string>;
+  try {
+    rows = new Set(Object.keys(buildTaxonomyModel(join(repoRoot, 'Taxonomy.md')).axes.method));
+  } catch (err) {
+    return [{ label, ok: false, detail: `Taxonomy.md cannot be read as a taxonomy: ${(err as Error).message}` }];
+  }
+  const problems = v1MethodLabelProblems(readDbV1MethodLabels(db), rows);
+  return [{
+    label,
+    ok: problems.length === 0,
+    detail: problems.length === 0 ? '' : `${problems.join('; ')}. Version 1 served each of these as a row, so ` +
+      'renaming or retiring one needs a decision on what its v1 label maps to before the row changes.',
+  }];
 }
 
 /** How many entries of each family and kind, as the generator reports them. */

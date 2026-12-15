@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { openDb, importNdjson, NDJSON_DIR, REPO_ROOT, ACCESSION_SOURCE, type Db } from './lib.js';
 import { checkIntegrity, checkReachability, checkColumnDrift, checkTaxonomyAxes, checkTopicTiers, checkAxisBijection, checkCatalogHeadings, checkLicenses, checkManualLicenseKeys, checkDois, checkManualDoiKeys, checkRelatedDois, checkSubseries, checkRowTagParity, checkFineTagSeedDrift, checkInventoryCells, INVENTORY_CELLS_LABEL, INVENTORY_CELLS_SHOWN, checkInventoryPages, INVENTORY_PAGES_LABEL, checkEntryRowTwins, ENTRY_ROW_TWINS_LABEL, ZENODO_TWO_WAYS_LABEL, checkZenodoTypes, ZENODO_TYPES_LABEL, checkAccessions, ACCESSIONS_LABEL, ACCESSION_FAMILIES, checkDataLinks, DATA_LINKS_LABEL, runChecks, checkCorpusStamp, CORPUS_STAMP_LABEL, runDbCheck } from './check.js';
 import { stampPathFor } from './corpus-stamp.js';
+import { checkSubjectIdMap, checkV1MethodLabels } from './subject-id-map.js';
 import { NON_DEPOSIT_LABELS, parseRowCells, readInventoryHeader, STATUS_WORDS, SUPPLEMENT_PREFIX } from '../parser/dataset-inventory.js';
 import { THEME_SLUGS, FINE_TAGS } from './seed.js';
 import { loadZenodoTypes } from '../parser/doi-relation.js';
@@ -1599,11 +1600,13 @@ describe('checkCorpusStamp (tucca-cellag/caail-planning#655)', () => {
 });
 
 describe('db:check on the real corpus', () => {
-  it('passes every guard, the corpus stamp included', () => {
-    const results = runDbCheck(importNdjson());
+  it('passes every guard, the corpus stamp and the subject id map included', () => {
+    const db = importNdjson();
+    const results = runDbCheck(db);
     const failed = results.filter((r) => !r.ok);
     expect(failed, failed.map((r) => `${r.label}: ${r.detail}`).join('; ')).toEqual([]);
-    expect(results.map((r) => r.label)).toContain(CORPUS_STAMP_LABEL);
-    expect(results.length).toBe(runChecks(importNdjson()).length + 1);
+    const beside = [...checkCorpusStamp(), ...checkSubjectIdMap(db), ...checkV1MethodLabels(db)].map((r) => r.label);
+    expect(results.map((r) => r.label)).toEqual(expect.arrayContaining([CORPUS_STAMP_LABEL, ...beside]));
+    expect(results.length).toBe(runChecks(db).length + beside.length);
   });
 });

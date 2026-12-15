@@ -35,6 +35,9 @@
  *    dataset sits on and its row's Species cell (checkSpeciesPlace).
  *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
  *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
+ *  - the subject half of the id map: site/db/subject-id-map.json is what the pinned v1 dry run
+ *    gives, and covers every v1 area key, topic and alias the DB holds; and every v1 matrix method
+ *    row is still a method row in Taxonomy.md (subject-id-map.ts, through runDbCheck).
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -46,6 +49,7 @@ import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, 
 import { isSpeciesGroup, loadSpeciesVocabulary, parseSpeciesColumn, SPECIES_GROUPS } from '../parser/species.js';
 import { BENCHMARKS_PAGE, INVENTORY_PAGES, ON_REQUEST_PAGES, REFERENCE_PAGES, SPECIES_PAGES } from '../parser/datasets.js';
 import { strayInventoryTables } from './extract.js';
+import { checkSubjectIdMap, checkV1MethodLabels } from './subject-id-map.js';
 import { buildTaxonomyModel } from '../parser/taxonomy.js';
 import { AREAS } from '../parser/areas.js';
 import { MATRIX_SECTION, SEARCH_TERM_FORM } from '../parser/types.js';
@@ -1756,9 +1760,15 @@ export function checkCorpusStamp(ndjsonDir: string = NDJSON_DIR): CheckResult[] 
     found.actual === null ? stampProblemMessage(found) : `${stampProblemMessage(found)}, then commit the stamp with it.`)];
 }
 
-/** Everything db:check runs: every guard on the DB, then the stamp on the NDJSON it was built from. */
+/**
+ * Everything db:check runs: every guard on the DB, then the stamp on the NDJSON it was built from,
+ * then the subject half of the id map and the v1 method labels. The last two sit here rather than in
+ * `runChecks` for the stamp's reason: `runChecks` also runs inside db:add and db:remove, and against
+ * fixture roots that hold no map.
+ */
 export function runDbCheck(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
-  return [...runChecks(db, repoRoot), ...checkCorpusStamp(ndjsonDirOf(repoRoot))];
+  return [...runChecks(db, repoRoot), ...checkCorpusStamp(ndjsonDirOf(repoRoot)),
+    ...checkSubjectIdMap(db, repoRoot), ...checkV1MethodLabels(db, repoRoot)];
 }
 
 function main(): void {
