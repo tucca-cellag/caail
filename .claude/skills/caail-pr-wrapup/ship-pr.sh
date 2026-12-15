@@ -14,7 +14,7 @@
 #   ship-pr.sh preflight                 # read-only: branch/tree/auth + CI prediction + route hints
 #   ship-pr.sh push                      # push the current branch to origin
 #   ship-pr.sh open-pr <title> <body-file>
-#   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if clean, non-zero if a check fails or none is reported
+#   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if clean, non-zero if a check fails or nothing registers
 #   ship-pr.sh merge <pr>               # merge + delete remote branch; local branch kept; prints SHA
 #   ship-pr.sh watch-deploy <merge-sha> # finds + watches the docs.yml run for that SHA; 0 if no deploy fires
 #   ship-pr.sh watch-run <run-id>       # watches one Actions run by id; non-zero if the run fails
@@ -41,6 +41,11 @@ note() { printf '  %s\n' "$*"; }
 # under its WATCH_FLOOR_SECONDS, or a watch does not go through here.
 gh_watch() { gh "$@" --interval 60; }
 readonly -f gh_watch
+
+# How long watch-checks waits, once, for a new PR's runs to register: one watch
+# interval. check-ci-paths.py runs watch-checks against a stub and fails if it
+# waits under its WATCH_FLOOR_SECONDS, or more than once.
+readonly REGISTER_WAIT_SECONDS=60
 
 current_branch() { git rev-parse --abbrev-ref HEAD; }
 
@@ -251,19 +256,44 @@ cmd_open_pr() {
   gh pr create --base "$DEFAULT_BRANCH" --head "$br" --title "$title" --body-file "$body_file"
 }
 
+# Does $1 (a `gh pr checks` output) say the PR has no checks yet?
+no_checks() { printf '%s\n' "$1" | grep -qi 'no checks reported'; }
+
+# Runs registered for a commit, one id per line; empty when there are none.
+runs_for() { gh run list --commit "$1" --json databaseId -q '.[].databaseId'; }
+
 cmd_watch_checks() {
-  local pr="$1" out
-  # `gh pr checks` exits non-zero when there are no checks at all. Every PR
-  # starts lint-papers.yml, so that means its runs have not registered yet, or
+  local pr="$1" out sha runs id rc=0
+  # `gh pr checks` exits non-zero when there are no checks at all, which is the
+  # normal answer right after `open-pr`, before GitHub has registered any. Every
+  # PR starts lint-papers.yml, so this follows ~/.claude/rules/gh-watch.md: list
+  # the head commit's runs once, and if there are none, wait one interval and
+  # look once more. Only if still nothing is registered does it stop, since then
   # GitHub started none, as it does for a PR that conflicts with its base.
-  # Neither is a PR to merge, so this stops rather than proceeding.
-  # Capture its output to a variable first (NOT `gh ... | grep`): under
+  # Capture output to a variable first (NOT `gh ... | grep`): under
   # `set -o pipefail` gh's non-zero exit would mask a grep match and wrongly
   # fall through to the blocking --watch below.
   out="$(gh pr checks "$pr" 2>&1 || true)"
-  if printf '%s\n' "$out" | grep -qi 'no checks reported'; then
-    gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
-    die "no checks reported on PR #$pr. Every PR starts lint-papers.yml, so either its runs have not registered yet (run watch-checks again in a minute) or GitHub started none (it starts none for a PR that conflicts with its base)."
+  if no_checks "$out"; then
+    sha="$(gh pr view "$pr" --json headRefOid -q .headRefOid)"
+    runs="$(runs_for "$sha")"
+    if [ -z "$runs" ]; then
+      note "no checks or runs registered for $sha yet; looking once more in ${REGISTER_WAIT_SECONDS}s."
+      sleep "$REGISTER_WAIT_SECONDS"
+      runs="$(runs_for "$sha")"
+    fi
+    if [ -z "$runs" ]; then
+      gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
+      die "no checks or runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none, as it does for a PR that conflicts with its base: open the PR and look."
+    fi
+    out="$(gh pr checks "$pr" 2>&1 || true)"
+    if no_checks "$out"; then
+      # Runs exist and the PR lists no checks yet: watch the runs themselves.
+      for id in $runs; do
+        gh_watch run watch "$id" --exit-status || rc=1
+      done
+      return "$rc"
+    fi
   fi
   # Checks exist → block on them; non-zero propagates a failure to the caller.
   gh_watch pr checks "$pr" --watch

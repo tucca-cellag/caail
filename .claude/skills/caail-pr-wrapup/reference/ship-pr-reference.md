@@ -5,7 +5,7 @@
 | `preflight` | branch/tree/auth checks + CI prediction + route hints | no |
 | `push` | `git push -u origin <branch>`; **re-asserts branch, clean tree and auth first** | yes |
 | `open-pr <title> <body-file>` | `gh pr create --base "$DEFAULT_BRANCH"` (resolved from `gh repo view`, not hardcoded, so a fork works); prints PR url | yes |
-| `watch-checks <pr>` | blocks on checks; 0 if clean, non-zero on a failure or when the PR reports no checks at all, since every PR runs `Catalog lint` | no |
+| `watch-checks <pr>` | blocks on checks; 0 if clean, non-zero on a failure. With no checks yet (right after `open-pr`) it lists the head commit's runs once, waits one interval if there are none and looks once more, and watches the runs by id if the PR lists no check yet; non-zero if nothing registers even then, since every PR starts `lint-papers.yml` | no |
 | `merge <pr>` | **when run from the PR's own branch**, refuses if local `HEAD` differs from the PR head, naming which way it diverged since the remedies are opposite. From any other branch that check cannot mean anything and is skipped, so an unpushed commit is **not** caught there. Then merges with `--merge` alone (no `--delete-branch`, see `gotchas.md`), verifies `MERGED`, deletes the remote branch through the API, and prints the merge SHA. Changes nothing local: the branch and any worktree holding it stay for step 8 | yes |
 | `watch-deploy <merge-sha>` | finds + watches the `docs.yml` run; **0 when it finds no run, whether or not a deploy was due** (`SKILL.md` step 6 says how to tell) | no |
 | `watch-run <run-id>` | watches one Actions run by id, at the helper's watch interval; non-zero if the run fails. What step 6 uses when it finds the deploy run by hand | no |
@@ -25,7 +25,7 @@ because from anywhere else local `HEAD` says nothing about this PR. Merging PR #
 B is therefore unguarded against an unpushed commit on A. Nothing checks that the rounds happened at all.
 
 **Neither guard has automated coverage.** `check-ci-paths.py` is what CI runs when this script changes,
-and it mostly reads text: the `*_PATHS` variables and their `matches_*` wrappers, the `gh_watch` wrapper and every watch in this script, every line for `--delete-branch` and its `gh` merge lines for a short flag with a `d` in it, the names `cmd_preflight` prints, and the code in this skill's Markdown, where naming a `gh` watch at all fails it. The one part of this script it runs is `path_matches` and `matches_any`, against the same cases as `test.yml`'s change detection. It never executes
+and it mostly reads text: the `*_PATHS` variables and their `matches_*` wrappers, the `gh_watch` wrapper and every watch in this script, every line for `--delete-branch` and its `gh` merge lines for a short flag with a `d` in it, the names `cmd_preflight` prints, and the code in this skill's Markdown, where naming a `gh` watch at all fails it. It runs two parts of this script: `path_matches` and `matches_any`, against the same cases as `test.yml`'s change detection, and the whole of `watch-checks`, with `gh` and `sleep` stubbed. It never executes
 `assert_shippable` or the divergence block. So a refactor could silently turn either into a no-op and
 every check would stay green, on the one script whose failure mode is shipping a PR that is missing a fix.
 Until there is a harness, treat both as things to re-demonstrate by hand (per the `tucca-cellag/caail-planning#189` rule in `review-phase.md`)

@@ -18,7 +18,7 @@ built that way, its push filter listing the same patterns.
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Ten assertions, each guarding a failure this repo has actually had, or one the
+Eleven assertions, each guarding a failure this repo has actually had, or one the
 change that added it could cause. The first five are about the path lists:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
@@ -98,7 +98,7 @@ already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
    would wait for a run that never comes. Fixtures check it in both
    directions on every run.
 
-The last two are about how the workflows act, which the rest only read:
+The last three are about how the workflows and the ship helper act:
 
 9. **test.yml's change-detection and gate steps decide as their fixtures say.**
    Both are shell in the workflow, and no run on GitHub can be had from here,
@@ -132,6 +132,16 @@ The last two are about how the workflows act, which the rest only read:
     workflow never starts waits forever and blocks the merge; one that skips
     passes a pull request nothing checked. Fixtures check it in both
     directions on every run.
+
+11. **`ship-pr.sh watch-checks` waits once for a new PR's checks, then stops.**
+    Right after `open-pr`, GitHub may have registered no check yet, and every
+    PR does get one. So, as ~/.claude/rules/gh-watch.md says, the helper lists
+    the head commit's runs once, waits one interval if there are none, and
+    looks once more; it stops only if still nothing is registered, and watches
+    the runs by id when they exist before the PR lists any check. The real
+    script runs here with gh and sleep stubbed as shell functions, through
+    seven cases, and must never wait under WATCH_FLOOR_SECONDS, wait more than
+    once, or list the runs more than twice.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -1529,6 +1539,168 @@ def required_fixture_failures() -> list[str]:
     return failures
 
 
+# Assertion 11: `ship-pr.sh watch-checks` run whole, with gh and sleep stubbed
+# as shell functions, so nothing leaves the machine and no time passes. Right
+# after a PR is opened GitHub may have registered no checks yet, so the helper
+# lists the head commit's runs once, waits one interval if there are none,
+# looks once more, and stops only if still nothing is registered
+# (~/.claude/rules/gh-watch.md). The stub answers each gh call the helper may
+# make and logs every call, sleeps included.
+WATCH_CHECKS_STUB = r"""nth() {
+  local f="$RUNNER_TEMP/n-$1" n=0
+  if [ -f "$f" ]; then n=$(cat "$f"); fi
+  n=$((n + 1))
+  echo "$n" > "$f"
+  echo "$n"
+}
+gh() {
+  printf '%s\n' "$*" >> "$RUNNER_TEMP/calls"
+  case "$*" in
+    "repo view --json nameWithOwner -q .nameWithOwner") echo example/caail ;;
+    "repo view --json defaultBranchRef -q .defaultBranchRef.name") echo main ;;
+    "pr checks 5")
+      if [ "$(nth checks)" = 1 ]; then c=$CHECKS1; else c=$CHECKS2; fi
+      if [ "$c" = none ]; then
+        echo "no checks reported on the 'feature' branch" >&2
+        return 1
+      fi
+      printf 'lint\tpending\n' ;;
+    "pr checks 5 --watch --interval 60") return "$WATCH_RC" ;;
+    "pr view 5 --json headRefOid -q .headRefOid") echo abc123 ;;
+    "run list --commit abc123 --json databaseId -q .[].databaseId")
+      if [ "$(nth runs)" = 1 ]; then r=$RUNS1; else r=$RUNS2; fi
+      for id in $r; do echo "$id"; done ;;
+    "run watch "*" --exit-status --interval 60")
+      id="$*"
+      id=${id#run watch }
+      id=${id%% *}
+      case " $FAILING " in *" $id "*) return 1 ;; esac ;;
+    "pr view 5 --json mergeStateStatus -q "*) echo "  mergeStateStatus: UNKNOWN" ;;
+    *)
+      echo "stub gh: unexpected: $*" >&2
+      return 9 ;;
+  esac
+}
+sleep() { printf 'sleep %s\n' "$1" >> "$RUNNER_TEMP/calls"; }
+"""
+# (label, env, whether it must succeed, sleeps it must take, gh calls it must
+# make, a phrase its output must hold or None)
+WATCH_CHECKS_CASES = [
+    (
+        "checks already reported",
+        {"CHECKS1": "some"},
+        True,
+        0,
+        ["pr checks 5 --watch --interval 60"],
+        None,
+    ),
+    (
+        "checks reported, one fails",
+        {"CHECKS1": "some", "WATCH_RC": "1"},
+        False,
+        0,
+        ["pr checks 5 --watch --interval 60"],
+        None,
+    ),
+    (
+        "no checks yet, runs registered, checks listed on the second look",
+        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "some"},
+        True,
+        0,
+        ["run list --commit abc123", "pr checks 5 --watch --interval 60"],
+        None,
+    ),
+    (
+        "no checks and no runs, runs registered after one wait",
+        {"CHECKS1": "none", "RUNS1": "", "RUNS2": "11", "CHECKS2": "some"},
+        True,
+        1,
+        ["run list --commit abc123", "pr checks 5 --watch --interval 60"],
+        None,
+    ),
+    (
+        "nothing registered even after the wait",
+        {"CHECKS1": "none", "RUNS1": "", "RUNS2": ""},
+        False,
+        1,
+        ["run list --commit abc123"],
+        "conflicts with its base",
+    ),
+    (
+        "runs registered and no checks listed yet: each run watched",
+        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "none"},
+        True,
+        0,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+        ],
+        None,
+    ),
+    (
+        "runs watched one by one, and one fails",
+        {"CHECKS1": "none", "RUNS1": "11 12", "CHECKS2": "none", "FAILING": "12"},
+        False,
+        0,
+        [
+            "run watch 11 --exit-status --interval 60",
+            "run watch 12 --exit-status --interval 60",
+        ],
+        None,
+    ),
+]
+
+
+def watch_checks_problems(ship: Path) -> list[str]:
+    """Every way `ship-pr.sh watch-checks` misses a case in WATCH_CHECKS_CASES."""
+    problems = []
+    for label, env, succeeds, sleeps, wanted, phrase in WATCH_CHECKS_CASES:
+        script = WATCH_CHECKS_STUB + f"source {shell_quote(str(ship))} watch-checks 5\n"
+        defaults = {"CHECKS2": "none", "RUNS1": "", "RUNS2": "", "WATCH_RC": "0"}
+        with tempfile.TemporaryDirectory() as tmp:
+            calls_file = Path(tmp) / "calls"
+            calls_file.write_text("")
+            code, log, _ = run_bash(
+                f"RUNNER_TEMP={shell_quote(tmp)}\n" + script,
+                {"FAILING": "", **defaults, **env},
+            )
+            calls = calls_file.read_text().splitlines()
+        slept = [c for c in calls if c.startswith("sleep ")]
+        listed = [c for c in calls if c.startswith("run list ")]
+        if (code == 0) != succeeds:
+            problems.append(
+                f"watch-checks, {label}: exit {code} where it must "
+                f"{'succeed' if succeeds else 'fail'}: {log}"
+            )
+        if len(slept) != sleeps:
+            problems.append(
+                f"watch-checks, {label}: slept {len(slept)} time(s) ({slept}) where "
+                f"it must sleep {sleeps}"
+            )
+        for call in slept:
+            seconds = call.split()[1] if len(call.split()) > 1 else ""
+            if not seconds.isdigit() or int(seconds) < WATCH_FLOOR_SECONDS:
+                problems.append(
+                    f"watch-checks, {label}: waited {seconds!r} s, under the "
+                    f"{WATCH_FLOOR_SECONDS} s floor"
+                )
+        if len(listed) > 2:
+            problems.append(
+                f"watch-checks, {label}: listed the head commit's runs {len(listed)} "
+                "times, where once, and once more after one wait, is the most"
+            )
+        for want in wanted:
+            if not any(c.startswith(want) for c in calls):
+                problems.append(
+                    f"watch-checks, {label}: never ran gh {want} (it ran: {calls})"
+                )
+        if phrase is not None and phrase not in log:
+            problems.append(
+                f"watch-checks, {label}: says nothing with {phrase!r} in it: {log}"
+            )
+    return problems
+
+
 def trigger_type_problems(name: str, doc) -> list[str]:
     """What breaks assertion 8 in one parsed workflow; empty when nothing does.
 
@@ -1949,6 +2121,19 @@ def main() -> int:
         print(
             f"  [PASS] {', '.join(repr(r[0]) for r in rows)}: each a job in a workflow "
             "that starts on every pull request, and named in preflight"
+        )
+
+    print("\n=== watch-checks waits once for a new PR's checks, then stops ===")
+    problems = watch_checks_problems(SHIP_PR)
+    if problems:
+        ok = False
+        print("  [FAIL] ship-pr.sh watch-checks")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print(
+            f"  [PASS] {len(WATCH_CHECKS_CASES)} cases, each wait at or above the "
+            f"{WATCH_FLOOR_SECONDS} s floor and no more than one"
         )
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")

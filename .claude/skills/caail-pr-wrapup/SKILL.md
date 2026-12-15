@@ -188,9 +188,11 @@ also predate the guard or land through a red or bypassed merge, and `preflight` 
 just as confidently either way. When a check you expected is missing, open the workflow rather than
 trusting either the list above or `preflight`.
 
-The helper stops with an error when a PR reports **no checks at all**: every PR starts
-`lint-papers.yml`, so its runs have not registered yet (run `watch-checks` again in a minute), or GitHub
-started none, as it does for a PR that conflicts with its base. **If you expected the suites or a guard
+When a PR reports **no checks yet**, as it can right after `open-pr`, the helper lists the head commit's
+runs once; if there are none it waits one interval and looks once more, and it watches the runs by id when
+they exist before the PR lists any check. It stops with an error only if nothing is registered even
+then: every PR starts `lint-papers.yml`, so GitHub started none, as it does for a PR that conflicts with
+its base. **If you expected the suites or a guard
 to run and they did not, and the diff is not in that list, treat it as a paths gap rather than expected
 quiet**: that is the exact failure `reference/ci-paths.md` documents twice over.
 
