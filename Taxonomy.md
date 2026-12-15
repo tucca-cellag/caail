@@ -215,6 +215,12 @@ cultivated-food research grows it as the edible product, as a precursor of that 
 it, and an undifferentiated production line counts. Muscle and fat and their stem and precursor cells,
 fibroblasts, hepatocytes, mammary epithelial cells and insect cells are all examples.
 
+**Plant-only work is an admission question, not an area's scope.** New plant-only work with no
+cultivated or fermentation-derived component is not admitted. Plant-only work the library already
+holds stays, with its platform recorded as none. That decides whether an item enters at all; the area
+rules below then decide which areas an admitted item takes, so an admitted item is never kept out of
+an area for being plant-only.
+
 ### Cell lines
 
 Establishing, characterizing and engineering animal cells and their states: isolation and
@@ -371,7 +377,7 @@ decellularization.
 The computational design of a scaffold (its material, geometry and microstructure) and the prediction
 of its structural and mechanical properties. Predicting a plant analog's mechanical texture, such as
 texture-profile hardness or chewiness, from its formulation belongs here, and takes *End products* as
-well.
+well when the two-part test in this area's preamble holds.
 
 #### Scaffold characterization
 
@@ -395,9 +401,7 @@ product), and hybrid products that combine cultivated or fermentation-derived in
 
 Out of scope: the structural matrix as a material (→ *Scaffolding*, with both areas taken when the
 eating-quality test under *Scaffolding* holds); and the safety of what the product introduces
-(→ *Safety & regulatory science*). New plant-only work with no cultivated or fermentation-derived
-component is out of scope; plant-only work already in the library stays, with its platform recorded
-as none.
+(→ *Safety & regulatory science*).
 
 #### Sensory & flavor
 
@@ -412,8 +416,8 @@ bite, juiciness, and how it changes on cooking.
 #### Product characterization & authentication
 
 What is actually in the finished product, and whether its identity can be proved: compositional and
-metabolomic characterization, the measurement methods that do it, and species and product
-authentication.
+metabolomic characterization, the measurement methods that do it, spoilage and freshness as quality
+attributes of the product, and species and product authentication.
 
 #### Nutrition
 
@@ -503,7 +507,7 @@ Out of scope: a resource specific to one area, such as a flavor-compound, allerg
 database, sits in that area, and this area holds cross-cutting infrastructure. A tissue study whose
 only contribution is a finding about a cell state goes to *Cell lines*, not here. An item that is both
 a map and a cell-state finding takes *Species reference resources* here and *Differentiation & cell
-state* in *Cell lines*, whichever claim its title leads with.
+state* in *Cell lines*.
 
 #### Species reference resources
 
