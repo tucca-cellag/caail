@@ -16,13 +16,16 @@
  * anchor, and the row's Explorer popup link and its dashboard bar would point
  * at an area definition instead. No other check would notice.
  *
- * The theme axis is deliberately not asserted here. `#### Sensory & flavor`
- * under `## Research areas` and `### Sensory & Flavor` under `## Subject themes
- * (topic tags)` already take the same base slug in the live file, so the theme's
- * own anchor already resolves to the sub-area. That is a curation question about
- * two labels rather than a defect in these functions, and it sits with the
- * maintainer. Once it is settled, covering the theme axis is one more
- * `misdirected` call with the theme labels and the themes section heading.
+ * The theme axis is asserted too, with one collision recorded as accepted.
+ * `#### Sensory & flavor` under `## Research areas` and `### Sensory & Flavor`
+ * under `## Subject themes (topic tags)` slug identically, and the sub-area is
+ * the earlier heading, so it holds the bare `sensory--flavor` and the theme's
+ * own anchor has moved to `sensory--flavor-1`. That was accepted rather than
+ * fixed, so `ACCEPTED_THEME_COLLISION` below records it where the assertion can
+ * see it. The live check expects exactly that one problem and nothing else,
+ * which is what makes the record load-bearing: it passes today, a SECOND theme
+ * collision fails, and the collision going away fails too rather than leaving a
+ * stale note behind.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -30,6 +33,7 @@ import { readFileSync } from 'node:fs';
 
 import { ghSlug, taxonomyHref } from './axis-links';
 import { buildPapersModel } from '../../scripts/parser/papers';
+import { buildTopicsModel } from '../../scripts/parser/topics';
 import { TAXONOMY_MD_PATH } from '../../scripts/parser/taxonomy';
 
 /** The `##` headings each axis is defined under, verbatim. */
@@ -37,6 +41,30 @@ const METHODS_SECTION = 'Methods (rows)';
 const COLUMNS_SECTION = 'Research areas (columns)';
 /** The other research-area section, whose name is a prefix of the one above. */
 const AREAS_SECTION = 'Research areas';
+const THEMES_SECTION = 'Subject themes (topic tags)';
+
+/**
+ * The one anchor collision that was accepted rather than fixed.
+ *
+ * A sub-area and a subject theme slug identically, the sub-area is the earlier
+ * heading, so it holds the bare slug and the theme's own anchor carries the
+ * `-1` suffix. The maintainer took that over renaming either heading and over
+ * widening the prose convention, on the grounds that recording it here is the
+ * only option a check can see.
+ *
+ * ONE ENTRY, and it is an accepted fact rather than a list meant to grow. The
+ * theme assertion below expects exactly this and nothing else, so a second
+ * collision reaches whoever can decide about it as a red suite rather than as
+ * another line here.
+ */
+const ACCEPTED_THEME_COLLISION = {
+  /** The subject theme whose anchor moved to the suffixed slug. */
+  theme: 'Sensory & Flavor',
+  /** The `####` heading that holds the bare slug instead. */
+  takenBy: 'Sensory & flavor',
+  /** The `##` section that heading sits under. */
+  owner: AREAS_SECTION,
+} as const;
 
 /** A heading read out of the file: its depth, its text, and the `##` above it. */
 interface SourceHeading {
@@ -161,6 +189,10 @@ describe('ghSlug', () => {
 describe('taxonomyHref over the canonical Taxonomy.md', () => {
   const src = readFileSync(TAXONOMY_MD_PATH, 'utf-8');
   const model = buildPapersModel();
+  // The theme labels come from the committed topic NDJSON rather than from the
+  // headings under test, so this compares two sources rather than one with
+  // itself. `db:check` asserts the file documents exactly those themes.
+  const themeLabels = buildTopicsModel().themes.map((t) => t.label);
 
   it('sends every matrix method row to a definition under the methods section', () => {
     expect(misdirected(src, model.methods, METHODS_SECTION)).toEqual([]);
@@ -168,6 +200,49 @@ describe('taxonomyHref over the canonical Taxonomy.md', () => {
 
   it('sends every matrix column to a definition under the columns section', () => {
     expect(misdirected(src, model.areas.map((a) => a.label), COLUMNS_SECTION)).toEqual([]);
+  });
+
+  it('sends every subject theme to the themes section, bar the accepted collision', () => {
+    const problems = misdirected(src, themeLabels, THEMES_SECTION);
+
+    // Asserted as the WHOLE list rather than with the accepted one filtered out.
+    // Filtering would let the exception cover a second collision silently; an
+    // exact list fails both ways, on an extra problem and on this one going
+    // away, and names whichever it is.
+    expect(problems.map((pr) => ({ label: pr.label, owner: pr.owner }))).toEqual([
+      { label: ACCEPTED_THEME_COLLISION.theme, owner: ACCEPTED_THEME_COLLISION.owner },
+    ]);
+  });
+
+  it('records that collision accurately, so the exception cannot go stale unnoticed', () => {
+    // Every fact the record rests on, read back out of the file. If the
+    // sub-area is renamed the collision disappears and the assertion above
+    // fails, which is the intended direction; this case says which half moved.
+    expect(ghSlug(ACCEPTED_THEME_COLLISION.theme)).toBe(ghSlug(ACCEPTED_THEME_COLLISION.takenBy));
+    expect(slugOwners(src).get(ghSlug(ACCEPTED_THEME_COLLISION.theme))).toBe(AREAS_SECTION);
+    expect(src.split(`#### ${ACCEPTED_THEME_COLLISION.takenBy}\n`).length - 1).toBe(1);
+    expect(themeLabels).toContain(ACCEPTED_THEME_COLLISION.theme);
+  });
+
+  it('catches a second theme collision, which the exception does not excuse', () => {
+    // The record is one accepted fact, so a new collision has to fail. Rename a
+    // sub-area to another theme's label in memory and the live assertion reports
+    // two problems where it expects one. Nothing on disk is touched.
+    const anchor = '#### Cell-line engineering';
+    // Fail loudly rather than silently become a no-op if that heading is renamed.
+    expect(src.split(anchor).length - 1).toBe(1);
+    const theme = themeLabels.find((l) => l !== ACCEPTED_THEME_COLLISION.theme)!;
+
+    const problems = misdirected(
+      src.replace(anchor, `#### ${theme}`),
+      themeLabels,
+      THEMES_SECTION,
+    );
+
+    expect(problems.map((pr) => pr.label).sort()).toEqual(
+      [ACCEPTED_THEME_COLLISION.theme, theme].sort(),
+    );
+    expect(problems.find((pr) => pr.label === theme)?.owner).toBe(AREAS_SECTION);
   });
 
   it('rejects the live file with one sub-area renamed to a method row label', () => {
