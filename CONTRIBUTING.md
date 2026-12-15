@@ -235,9 +235,11 @@ The matrix has two axes, and they have separate homes. A **research area** is a 
 `ResearchAreas/`; an **AI/ML method** is a row, written up under `Methods/`. A method page goes in
 `Methods/`, never in `ResearchAreas/`.
 
-That is a hard rule with a mechanical reason: `counts.json`'s `researchAreas` figure is derived by counting
-the `*.md` files in `ResearchAreas/`, and the homepage labels that number "Research Areas". A method page
-placed there would silently inflate a public statistic that says it is counting something else.
+That is a hard rule, and the reason is the axis split itself: a page in `ResearchAreas/` takes a
+`research-areas/<name>` route and is registered, listed and linked as a research area, so a method page
+there is filed under the wrong axis everywhere the site surfaces it. No count will flag the mistake for
+you, because the homepage's "Research Areas" number is read from the matrix's own columns rather than
+from that directory.
 
 1. **Create `Methods/<MethodName>.md`** (PascalCase, no spaces, e.g. `BenchmarksEvaluation.md`), naming the
    matrix row it covers. The shape the row pages share is a scope boundary against the rows it is

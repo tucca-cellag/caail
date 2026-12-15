@@ -17,19 +17,21 @@ can resolve them, and whether an always-loaded public file should carry them is 
 argument that belongs on the tracker rather than here. A glossary that states a decided end-state as present fact tells a
 reader the work is already done.
 
-**Every count below is a snapshot taken 2026-08-20, except where a line carries its own later date.** Their source is `site/db/ndjson/`, with one exception: the number of pages in `ResearchAreas/` is a filesystem count that no NDJSON file carries, so a disagreement about that one is settled against the directory rather than the DB. Not by a bare `ls`, which returns nine: the figure counts PUBLISHED pages, and `isPublishedMarkdown` drops `CLAUDE.md` and any `*.local.md` beside them. `areas.ndjson`,
+**Every count below is a snapshot taken 2026-08-20, except where a line carries its own later date.** Their source is `site/db/ndjson/`. `areas.ndjson`,
 `topics.ndjson`, `item_topics.ndjson` and `matrix_cells.ndjson` are the source of truth: where a
 number here disagrees with them, they are right and this file is stale. **No one command prints
 all of these.** `pnpm --dir site db:check` prints the theme assertions, including that there are
 exactly eight; `pnpm --dir site parse` prints the headline totals but not the 230 matrix-eligible
-subset, nor any theme or `area_key` count. Read `parse`'s output carefully: its `researchAreas`
-figure counts files in `ResearchAreas/` and is **not** the number of research areas as defined
-below, which is the matrix columns in `areas.ndjson`. Both are 8 as of 2026-08-25, and that is the
-bijection holding rather than the two being the same measurement. They can diverge, and
-**only one direction is guarded**: `db:check` fails if a column has no page, and says nothing
-about an extra page that names no column. A ninth non-column file in `ResearchAreas/` passes
-`db:check`; what catches it is `counts.test.ts`'s literal and `caail-pages.test.ts`. Read the
-four files rather than either figure.
+subset, nor any theme or `area_key` count. Its `researchAreas` figure is the number of research
+areas as defined below, the matrix columns in `areas.ndjson`, read off the parsed matrix rather
+than counted out of a directory.
+
+The page set in `ResearchAreas/` is a **separate population** and is not that figure. Every matrix
+column has a page there, and `db:check` fails if one does not, but **only that direction is
+guarded**: it says nothing about an extra page naming no column, and the directory also carries a
+page for each research area `Taxonomy.md` defines under `## Research areas`. What requires every
+file there to be registered is `caail-pages.test.ts`. For a count, read the four NDJSON files named
+above rather than the directory.
 
 ## Language
 
