@@ -236,10 +236,11 @@ The matrix has two axes, and they have separate homes. A **research area** is a 
 `Methods/`, never in `ResearchAreas/`.
 
 That is a hard rule, and the reason is the axis split itself: a page in `ResearchAreas/` takes a
-`research-areas/<name>` route and is registered, listed and linked as a research area, so a method page
-there is filed under the wrong axis everywhere the site surfaces it. No count will flag the mistake for
-you, because the homepage's "Research Areas" number is read from the matrix's own columns rather than
-from that directory.
+`research-areas/<name>` route and has to be registered as a research area in the site's page map, so a
+method page there is filed under the wrong axis at its own URL. The homepage's "Research Areas" number
+will not flag it, since that is read from the matrix's own columns rather than from the directory. What
+will is `caail-pages.test.ts`, which asserts that the page map's column group holds exactly one page per
+matrix column.
 
 1. **Create `Methods/<MethodName>.md`** (PascalCase, no spaces, e.g. `BenchmarksEvaluation.md`), naming the
    matrix row it covers. The shape the row pages share is a scope boundary against the rows it is

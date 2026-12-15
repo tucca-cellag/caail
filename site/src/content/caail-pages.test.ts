@@ -58,10 +58,10 @@ describe('CAAIL_PAGES', () => {
     // Gaussian Processes, belongs to tucca-cellag/caail-planning#203 and was split onto its own branch.
     // 60 → 57: tucca-cellag/caail-planning#907 put the ten species pages on six class pages and added
     // MurineReference.
-    // 57 → 63: a ResearchAreas/ page for each research area Taxonomy.md defines under
-    // `## Research areas`. +6, not +8: Bioprocess design and Scaffolding have no page
-    // of their own, and the similarly named Bioprocess.md and Scaffolding.md are the
-    // column pages rather than theirs.
+    // 57 → 63: a ResearchAreas/ page for six of the eight research areas Taxonomy.md
+    // defines under `## Research areas`. +6, not +8: Bioprocess design and Scaffolding
+    // have no page of their own, and the similarly named Bioprocess.md and
+    // Scaffolding.md are the column pages rather than theirs.
     // This is a ground-truth contract, not a derived value — it is meant to fail when
     // the page set changes, so update it deliberately with the reason rather than
     // relaxing it to `toBeGreaterThan`.

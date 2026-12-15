@@ -11,9 +11,11 @@
  *
  * ## Why definitions are keyed by axis and not by heading text alone
  *
- * Taxonomy.md defines three *separate* vocabularies under three H2 sections:
- * research areas (matrix columns), methods (matrix rows), and subject
- * themes (topic tags). Sharing a label across two of them is legal here, and
+ * Taxonomy.md carries four H2 definition sections. Three of them are the
+ * *separate* vocabularies this parser serves: research areas (matrix columns),
+ * methods (matrix rows), and subject themes (topic tags). The fourth,
+ * `## Research areas`, is read and deliberately skipped (`UNSERVED_SECTIONS`
+ * below). Sharing a label across two of the served three is legal here, and
  * this keying is what makes it safe.
  *
  * The clash that motivated this — a `Bioprocess & Scale-Up` column beside a
@@ -61,7 +63,11 @@ export const TAXONOMY_MD_PATH: string = fileURLToPath(
   new URL('../../../Taxonomy.md', import.meta.url),
 );
 
-/** The three vocabularies Taxonomy.md defines. */
+/**
+ * The three vocabularies this parser serves. Taxonomy.md carries a fourth
+ * definition section, read and skipped rather than assigned an axis; see
+ * UNSERVED_SECTIONS below.
+ */
 export type TaxonomyAxis = 'area' | 'method' | 'theme';
 
 /**

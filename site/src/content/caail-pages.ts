@@ -7,9 +7,10 @@
  * and titles for Methods pages the matrix row labels: the two directories are
  * the two matrix axes, one deep-dive page each.
  *
- * `ResearchAreas/` also holds a short page per research area defined in
- * Taxonomy.md under `## Research areas`, titled with the area's own heading
- * there. Those name no matrix column, so they carry `group: 'areas'`.
+ * `ResearchAreas/` also holds a short page for six of the eight research areas
+ * defined in Taxonomy.md under `## Research areas`, each titled with the area's
+ * own heading there; Bioprocess design and Scaffolding have none. Those name no
+ * matrix column, so they carry `group: 'areas'`.
  */
 
 export type PageGroup = 'research-areas' | 'areas' | 'methods' | 'datasets' | 'top';

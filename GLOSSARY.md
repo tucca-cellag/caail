@@ -29,7 +29,8 @@ than counted out of a directory.
 The page set in `ResearchAreas/` is a **separate population** and is not that figure. Every matrix
 column has a page there, and `db:check` fails if one does not, but **only that direction is
 guarded**: it says nothing about an extra page naming no column, and the directory also carries a
-page for each research area `Taxonomy.md` defines under `## Research areas`. What requires every
+page for six of the eight research areas `Taxonomy.md` defines under `## Research areas`, Bioprocess
+design and Scaffolding having none. What requires every
 file there to be registered is `caail-pages.test.ts`. For a count, read the four NDJSON files named
 above rather than the directory.
 
