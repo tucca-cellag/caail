@@ -213,6 +213,17 @@
  *     panels` and `citation x theme grid cells open a matching filtered view`: retire.
  *   - e2e/filter-counts.spec.ts, `a topic sub-tag count follows the active tier filter, and its
  *     link opens that many items`: retires.
+ *   - e2e/datasets.spec.ts, `curated dataset entries render as tagged cards on /datasets/chicken/`
+ *     and `dataset-card chips are not offset by Starlight prose-flow margins (#67 trap)`: read a
+ *     card's topic chips and their hub links; retire.
+ *   - e2e/field-reports.spec.ts, `the cards render one topic chip per topic the served
+ *     api/reports.json gives a report`, `each report topic chip leads to a /topics/ view that
+ *     lists that report`, `a current report edition the /topics/ hub lists carries no
+ *     earlier-edition note` and `a superseded report edition the /topics/ hub lists says so and
+ *     links to the current one`: read the reports' topic chips, api/topics.json's report index
+ *     and the /topics/ hub; retire.
+ *   - src/lib/report.test.ts, `rejects topic ids, which are not reportable entries`: requires at
+ *     least one topic: id in the live registry, which v2 leaves none of; retires.
  *
  * Specs that name v1 fine tags rather than themes, which retire with the theme axis:
  *   - scripts/parser/homepage-data.test.ts, `topic "%s" is present in topics.json`: retires.
@@ -231,10 +242,18 @@
  *     typing`: none needed.
  *   - scripts/parser/plugin-counts.test.ts, `match the agent manifest`: none needed.
  *
- * Not inventoried: specs that name a v1 area only inside a fixture they build themselves
+ * Not inventoried: specs that name a v1 area or theme only inside a fixture they build themselves
  * (lint.test.ts, lint-papers.test.ts, the fixture half of papers.test.ts, types.test.ts,
  * report-compose.test.ts, bootstrap.test.ts, the fixture half of catalog.test.ts, primers.test.ts,
- * structured-data.test.ts and rewrite-caail-links.test.ts).
+ * structured-data.test.ts, rewrite-caail-links.test.ts, hub-filters.test.ts, topic-chips.test.ts,
+ * dataset-cards.test.ts and canonical-files.test.ts). Nor the files the grep reaches that hold no
+ * v1 subject fact: apa.test.ts (a paper's title), lib.test.ts (a catalog group's name),
+ * dataset-inventory.test.ts and citation-counts.test.ts (an 8 that counts something else),
+ * site-config.test.ts (a query string), analytics.test.ts and papers-filter.test.ts (search
+ * words), check-new-items.test.ts, item-ids.test.ts, frozen-v1-ids.test.ts, id-map.test.ts and
+ * id-map-api.test.ts (made-up topic: ids testing an id's shape), homepage-agent.spec.ts (comments
+ * only), beta-notice.spec.ts (the beta notice's own words) and v2-invariants.test.ts (this
+ * module's tests).
  *
  * Reads only: the DB it is given, and Taxonomy.md and ResearchAreas/ under the root it is given.
  */
