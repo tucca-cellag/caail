@@ -88,9 +88,15 @@ Two safe ways to fetch, in order of preference:
 1. **`site/public/api/taxonomy.json`**, which is axis-resolved and build-checked:
    `axes.area["<column>"]`, `axes.method["<row>"]`, `axes.theme["<theme>"]`. The
    flat `definitions` map holds areas and methods only, never themes, so it is
-   also safe for a matrix label.
+   also safe for a matrix label. **It serves those three axes and no others**,
+   and `axes.area` is the matrix columns. A definition under `## Research areas`
+   is not in this file at all: the parser reads that section and skips it, so
+   seven of its eight labels are absent from every axis, and `Scaffolding`, the
+   one label both research-area sections define, resolves here to the
+   **column's** scope. Route 2 is the only way to an area's scope.
 2. **`Taxonomy.md` directly**, but only after locating the enclosing `##`
-   section and confirming the heading you read sits under the right one.
+   section and confirming the heading you read sits under the right one. This is
+   the only route to a definition under `## Research areas`.
 
 Never quote a `DEFENSIBLE` span measured against a definition whose axis you did
 not check.
