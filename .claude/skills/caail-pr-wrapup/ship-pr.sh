@@ -57,6 +57,14 @@ changed_paths() {
   git diff --name-only --no-renames "origin/${DEFAULT_BRANCH}...HEAD"
 }
 
+# The changed paths the head still has, for route hints only. --diff-filter=d
+# drops deletions, and with --no-renames a renamed or moved file's old path is a
+# deletion, so a page that will 404 once the branch merges is not suggested.
+# Run after changed_paths, whose fetch it relies on.
+present_paths() {
+  git diff --name-only --no-renames --diff-filter=d "origin/${DEFAULT_BRANCH}...HEAD"
+}
+
 # --- CI path filters -------------------------------------------------------
 #
 # Each list below mirrors one workflow's paths list, written in GitHub Actions'
@@ -203,6 +211,8 @@ cmd_preflight() {
   local paths tests=no deploy=no guards=no
   local routes=()
   paths="$(changed_paths)"
+  local present
+  present="$(present_paths)"
   [ -n "$paths" ] || die "no changes vs origin/$DEFAULT_BRANCH — nothing to ship."
   printf '\nChanged paths (%s):\n' "$(echo "$paths" | wc -l | tr -d ' ')"
   while IFS= read -r p; do
@@ -210,7 +220,11 @@ cmd_preflight() {
     matches_test "$p" && tests=yes
     matches_docs "$p" && deploy=yes
     matches_guards "$p" && guards=yes
-    if r="$(route_for "$p" 2>/dev/null)"; then routes+=("$r"); fi
+    case $'\n'"$present"$'\n' in
+      *$'\n'"$p"$'\n'*)
+        if r="$(route_for "$p" 2>/dev/null)"; then routes+=("$r"); fi
+        ;;
+    esac
   done <<< "$paths"
 
   printf '\nCI prediction:\n'

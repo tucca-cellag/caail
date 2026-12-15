@@ -18,7 +18,7 @@ built that way, its push filter listing the same patterns.
 Hand-listing the workflows here would reproduce, one level up, the exact defect
 this script exists to catch.
 
-Twelve assertions, each guarding a failure this repo has actually had, or one the
+Thirteen assertions, each guarding a failure this repo has actually had, or one the
 change that added it could cause. The first five are about the path lists:
 
 1. **Every pattern is a form `path_matches` can evaluate.** A set comparison
@@ -98,7 +98,7 @@ already reads `ship-pr.sh` and the workflows, and already runs in `guards.yml`:
    would wait for a run that never comes. Fixtures check it in both
    directions on every run.
 
-The last four are about how the workflows, the ship helper and this check act:
+The last five are about how the workflows, the ship helper and this check act:
 
 9. **test.yml's change-detection and gate steps decide as their fixtures say.**
    Both are shell in the workflow, and no run on GitHub can be had from here,
@@ -154,6 +154,12 @@ The last four are about how the workflows, the ship helper and this check act:
     two CLAUDE.md files, for the name-copy part of assertion 10) can change in
     a pull request that never runs it, which merges green and leaves the next
     pull request that does run it red. Matched with ship-pr.sh's matches_any.
+
+13. **`ship-pr.sh preflight` suggests a route only for a page the head still
+    has.** Its changed paths list both sides of a rename, which the suite
+    prediction needs, but a renamed or deleted page's old route 404s once the
+    branch merges. The real script runs here with gh and git stubbed, on a
+    rename, a deletion, an edit and a change with no page.
 
 The ship-pr.sh comparison is deliberately a set comparison of pattern strings
 rather than a glob evaluation: it asks the question that keeps going wrong
@@ -1999,6 +2005,80 @@ def guards_reach_problems(guards: list[str], ship_src: str) -> list[str]:
     ]
 
 
+# Assertion 13: `ship-pr.sh preflight` run whole, with gh and git stubbed.
+# changed_paths lists both sides of a rename (--no-renames), which the suite
+# prediction needs; but a renamed or deleted page's old path 404s once the
+# branch merges, so it must not be suggested as a route to check live.
+PREFLIGHT_STUB = r"""gh() {
+  case "$*" in
+    "repo view --json nameWithOwner -q .nameWithOwner") echo example/caail ;;
+    "repo view --json defaultBranchRef -q .defaultBranchRef.name") echo main ;;
+    "auth status") return 0 ;;
+    "repo view example/caail --json visibility --jq .visibility") echo PUBLIC ;;
+    *)
+      echo "stub gh: unexpected: $*" >&2
+      return 9 ;;
+  esac
+}
+git() {
+  case "$*" in
+    "rev-parse --abbrev-ref HEAD") echo ci/example ;;
+    "status --porcelain") ;;
+    "fetch -q origin main") ;;
+    "diff --name-only --no-renames origin/main...HEAD") printf '%s\n' $CHANGED ;;
+    "diff --name-only --no-renames --diff-filter=d origin/main...HEAD")
+      printf '%s\n' $PRESENT ;;
+    *)
+      echo "stub git: unexpected: $*" >&2
+      return 9 ;;
+  esac
+}
+"""
+# (label, changed paths, paths still present at the head, routes to suggest,
+# whether the suites are predicted)
+PREFLIGHT_CASES = [
+    (
+        "a renamed dataset page",
+        "Datasets/OldFish.md Datasets/Fish.md",
+        "Datasets/Fish.md",
+        {"datasets/fish"},
+        "yes",
+    ),
+    ("a deleted dataset page", "Datasets/Gone.md", "", set(), "yes"),
+    ("an edited papers page", "Papers.md", "Papers.md", {"papers/explorer"}, "yes"),
+    ("a change with no page", ".zenodo.json", ".zenodo.json", set(), "no"),
+]
+
+
+def preflight_problems(ship: Path) -> list[str]:
+    """Every way `ship-pr.sh preflight` misses a case in PREFLIGHT_CASES."""
+    problems = []
+    for label, changed, present, routes, suites in PREFLIGHT_CASES:
+        script = PREFLIGHT_STUB + f"source {shell_quote(str(ship))} preflight\n"
+        code, log, _ = run_bash(script, {"CHANGED": changed, "PRESENT": present})
+        if code != 0:
+            problems.append(f"preflight, {label}: exit {code}: {log}")
+            continue
+        line = next(
+            (x for x in log.splitlines() if x.startswith("Suggested routes")), ""
+        )
+        got = set() if "none derived" in line else set(line.split(":", 1)[-1].split())
+        if got != routes:
+            problems.append(
+                f"preflight, {label}: suggests routes {sorted(got)}, where "
+                f"{sorted(routes)} is right (a route for a path the head no longer "
+                "has 404s once the branch merges)"
+            )
+        predicted = re.search(r"test\.yml's suites on the PR:\s+(\w+)", log)
+        if predicted is None or predicted.group(1) != suites:
+            problems.append(
+                f"preflight, {label}: predicts suites "
+                f"{predicted.group(1) if predicted else 'nothing'}, where {suites} "
+                "is right"
+            )
+    return problems
+
+
 def trigger_type_problems(name: str, doc) -> list[str]:
     """What breaks assertion 8 in one parsed workflow; empty when nothing does.
 
@@ -2459,6 +2539,16 @@ def main() -> int:
             f"  [PASS] {len(WATCH_CHECKS_CASES)} cases, each wait at or above the "
             f"{WATCH_FLOOR_SECONDS} s floor and no more than one"
         )
+
+    print("\n=== preflight suggests a route only for a path the head still has ===")
+    problems = preflight_problems(SHIP_PR)
+    if problems:
+        ok = False
+        print("  [FAIL] ship-pr.sh preflight")
+        for problem in problems:
+            print(f"           {problem}")
+    else:
+        print(f"  [PASS] {len(PREFLIGHT_CASES)} cases")
 
     print("\nALL PASS" if ok else "\nFAILURES — see above")
     return 0 if ok else 1
