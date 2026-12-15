@@ -163,7 +163,8 @@ The last five are about how the workflows, the ship helper and this check act:
     runs here with gh and sleep stubbed as shell functions, through the cases
     in WATCH_CHECKS_CASES, among them a listing that shows every check passed
     but the gate, one that shows the previous commit's green checks while the
-    head has no run, and a draft's failed run replaced by the ready run. It
+    head has no run, a draft's failed run replaced by the ready run, and a
+    required check not passed while the PR is still a draft. It
     must never read the listing, wait under WATCH_FLOOR_SECONDS, wait more than
     once, list the runs more than WATCH_CHECKS_MOST_LISTS times, make more than
     a fixed number of other gh calls, or watch one run twice. The stub does
@@ -2089,6 +2090,7 @@ gh() {
     "api -X GET repos/example/caail/commits/abc123/check-runs -f check_name=$GATE_NAME --jq "*)
       state "$GATE_RUN" "$GATE_BEFORE" "$GATE_DONE" ;;
     "pr view 5 --json mergeStateStatus -q "*) echo "  mergeStateStatus: UNKNOWN" ;;
+    "pr view 5 --json isDraft -q .isDraft") echo "$ISDRAFT" ;;
     *)
       echo "stub gh: unexpected: $*" >&2
       return 9 ;;
@@ -2111,6 +2113,7 @@ WATCH_CHECKS_DEFAULTS = {
     "GATE_BEFORE": "absent",
     "LINT_DONE": "completed success",
     "GATE_DONE": "completed success",
+    "ISDRAFT": "false",
 }
 # The PR's listing as gh pr checks prints it once every job but the gate has
 # passed, which is also how it can look for the previous commit after a push.
@@ -2122,9 +2125,10 @@ READ = "api -X GET repos/example/caail/commits/abc123/check-runs -f check_name="
 # The most gh calls the helper may make besides its run watches: two repo views
 # at start, the head's SHA, four lists of its newest runs (once, once more after
 # the one wait, once after the watches, and once for the verdict) and one of
-# those still going, and each required check read twice. Each run is watched at
+# those still going, whether the PR is a draft (read only where a required check
+# has not passed), and each required check read twice. Each run is watched at
 # most once.
-WATCH_CHECKS_FIXED_CALLS = 8
+WATCH_CHECKS_FIXED_CALLS = 9
 # The most lists of the head's runs among those calls.
 WATCH_CHECKS_MOST_LISTS = 5
 # (label, env, whether it must succeed, sleeps it must take, gh calls it must
@@ -2197,6 +2201,14 @@ WATCH_CHECKS_CASES = [
         0,
         [READ + "{lint}"],
         ("'{lint}' is completed failure", "abc123"),
+    ),
+    (
+        "a required check has not passed while the PR is still a draft",
+        {"RUNS1": "11 12", "GATE_DONE": "completed failure", "ISDRAFT": "true"},
+        False,
+        0,
+        [READ + "{gate}", "pr view 5 --json isDraft -q .isDraft"],
+        ("still a draft", "mark the PR ready", "watch-checks again"),
     ),
     (
         "a required check skipped on the head does not pass",

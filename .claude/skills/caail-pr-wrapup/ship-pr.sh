@@ -391,6 +391,17 @@ cmd_watch_checks() {
     fi
   fi
   if [ -n "$bad" ]; then
+    # Which remedy is right turns on whether the PR is still a draft. test.yml's
+    # gate fails on a draft by design (cmd_preflight prints that too), and the
+    # house rule is to open every PR as a draft, so an ordinary draft reaches
+    # this die and its operator must be told to mark the PR ready rather than to
+    # go looking for a defect in the branch. isDraft is read here and not beside
+    # the head SHA above: on the one path that has already failed it is a single
+    # extra gh call rather than one per run of the helper, and it leaves that
+    # read, whose exact flags check-ci-paths.py's stub answers, alone.
+    if [ "$(gh pr view "$pr" --json isDraft -q .isDraft)" = true ]; then
+      die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. PR #$pr is still a draft, and test.yml's gate fails on a draft by design, saying its suites run once the PR is ready for review. So the remedy is to mark the PR ready, not to change the branch: mark it ready, then run watch-checks again once the run that starts has registered. Read a check's run and fix the branch only if it failed for a reason of its own."
+    fi
     die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. Only a check that completed with success on the head counts. Right after a PR is marked ready or reopened, the newest run GitHub lists can still be the earlier one (a draft's red gate, or a run the newer one cancelled): if that is what happened, run watch-checks again once the newer run has registered. Otherwise, if the check failed, read its run and fix the branch; if it has not run yet, run watch-checks again once it has."
   fi
   note "every required check completed with success on $sha."
