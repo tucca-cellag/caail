@@ -258,7 +258,7 @@
  * Reads only: the DB it is given, and Taxonomy.md and ResearchAreas/ under the root it is given.
  */
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Heading, Root, RootContent } from 'mdast';
 import { toString as mdToString } from 'mdast-util-to-string';
@@ -665,22 +665,16 @@ function readTaxonomy(repoRoot: string): { text: string } | { problem: string } 
  * The regular files directly in `ResearchAreas/` under `repoRoot`, split by whether the site
  * publishes each as a page, by the site's own corpus rule (`isPublishedMarkdown`,
  * src/lib/canonical-files.ts) rather than a copy of it: CLAUDE.md and a `.local.md` companion
- * are files, not pages. A symbolic link counts when its target is a regular file, as the site
- * reads through it; a directory, a link to one, or a broken link does not. Or why the directory
- * cannot be listed.
+ * are files, not pages. Only a regular file counts, as only a regular file is built: the load
+ * step of `caailDocsLoader` (src/content/loaders/caail-docs-loader.ts) keeps a directory entry
+ * only when `isFile()` holds, which it does not for a symbolic link, even to a regular file, so a
+ * page that is a link is never built and its links would 404. A directory is no page either. Or
+ * why the directory cannot be listed.
  */
 function researchAreaFiles(repoRoot: string): { published: ReadonlySet<string>; unpublished: ReadonlySet<string> } | { error: string } {
   try {
-    const dir = join(repoRoot, 'ResearchAreas');
-    const linksToFile = (name: string): boolean => {
-      try {
-        return statSync(join(dir, name)).isFile();
-      } catch {
-        return false;
-      }
-    };
-    const files = readdirSync(dir, { withFileTypes: true })
-      .filter((e) => e.isFile() || (e.isSymbolicLink() && linksToFile(e.name)))
+    const files = readdirSync(join(repoRoot, 'ResearchAreas'), { withFileTypes: true })
+      .filter((e) => e.isFile())
       .map((e) => e.name);
     return { published: new Set(files.filter((f) => isPublishedMarkdown(f))), unpublished: new Set(files.filter((f) => !isPublishedMarkdown(f))) };
   } catch (err) {

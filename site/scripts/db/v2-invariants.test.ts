@@ -445,11 +445,13 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toBe(`area-b's page ResearchAreas/${file}.md is a file the site does not publish as a page`);
   });
 
-  it('takes a page that is a symbolic link to a regular file', () => {
+  it('refuses a page that is a symbolic link to a regular file, which the site never builds', () => {
+    // The docs loader keeps only entries for which isFile() holds, which a link is not.
     const root = tree({ pages: ['AreaA'] });
     writeFileSync(join(root, 'AreaB-source.md'), '# Area B\n');
     symlinkSync(join(root, 'AreaB-source.md'), join(root, 'ResearchAreas', 'AreaB.md'));
-    expectAllPass(checkV2AreaDefinitions(AREAS, root), AREA_RULES);
+    const r = onlyFailure(checkV2AreaDefinitions(AREAS, root), V2_AREA_LABELS.page);
+    expect(r.detail).toBe('area-b needs ResearchAreas/AreaB.md');
   });
 
   it('refuses a page that is a symbolic link to a directory', () => {
