@@ -1141,10 +1141,12 @@ describe('the spec inventory in the module header', () => {
   it('names the v2 form of each guard checkAxisBijection holds, the registry and slug ones included', () => {
     const entry = inventoryBullets().find((b) => b.startsWith('- scripts/db/check.test.ts, `checkAxisBijection`'));
     expect(entry, 'no inventory entry for checkAxisBijection').toBeDefined();
-    for (const name of ['checkV2AreaDefinitions', 'checkOneSubjectAxis', 'checkAreaRegistry', 'checkAreaKeys']) {
+    for (const name of ['checkV2AreaDefinitions', 'checkOneSubjectAxis', 'checkAreaRegistry', 'checkAreaKeys', 'checkAreaPageSet']) {
       expect(entry, `the entry does not name ${name}`).toContain(name);
     }
-    expect(entry).toContain('the wiring change runs the last two against the DB\'s v2 area rows');
+    // The slug-value guard: each RESEARCH_AREA_SLUG value is its area's page route, read as a route.
+    expect(entry, 'the entry does not map the slug-value guard').toContain("checkAreaPageSet with form 'route' over 'research-areas/<slug>' for each value");
+    expect(entry).toContain('The wiring change runs the last three against the DB\'s v2 area rows');
   });
 
   it('is labelled a dated snapshot that nothing checks, and carries the command that re-derives it', () => {

@@ -141,12 +141,17 @@
  *   - scripts/db/check.test.ts, `checkTopicTiers`: its rule holds exactly v1's 8 themes, and a
  *     test pins 'sensory-flavor' -> checkOneSubjectAxis.
  *   - scripts/db/check.test.ts, `checkAxisBijection`: pins the themes 'food-safety' and
- *     'bioprocess-scale-up' and the areas 'sensory' and 'bioprocess', and guards that the
- *     parser's AREAS registry equals the DB's areas in key, label and order and that axis-links'
- *     RESEARCH_AREA_SLUG covers exactly the DB's area keys -> checkV2AreaDefinitions (the page
- *     half), checkOneSubjectAxis (no theme left to pair), checkAreaRegistry for the AREAS
- *     registry, and checkAreaKeys for RESEARCH_AREA_SLUG's key set; the wiring change runs the
- *     last two against the DB's v2 area rows.
+ *     'bioprocess-scale-up' and the areas 'sensory' and 'bioprocess'. Its nine guards and their
+ *     v2 forms: every theme names an area, each area is named by one theme, and the seed's THEMES
+ *     match the committed themes -> retire, no theme being left (checkOneSubjectAxis); the page
+ *     map covers exactly the DB's areas -> the list is built from the DB's v2 area rows, which
+ *     the wiring change asserts; no two areas share a page, and each has its page on disk ->
+ *     checkV2AreaDefinitions; the parser's AREAS registry equals the DB's areas in key, label and
+ *     order -> checkAreaRegistry; axis-links' RESEARCH_AREA_SLUG covers exactly the DB's area
+ *     keys -> checkAreaKeys; and each of its slug values is its area's page name lowercased, so a
+ *     By the Numbers bar cannot link to a 404 -> checkAreaPageSet with form 'route' over
+ *     'research-areas/<slug>' for each value. The wiring change runs the last three against the
+ *     DB's v2 area rows.
  *   - scripts/db/check.test.ts, `passes every guard, the corpus stamp included`: every db:check
  *     rule passes, among them "exactly the 8 expected themes" -> follows 'runChecks' once it
  *     carries the functions here.
