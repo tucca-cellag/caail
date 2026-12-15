@@ -4,11 +4,11 @@ name: Papers matrix lint
 # because its job is a required check on main: a required check whose workflow
 # never starts on a pull request stays pending, and the pull request cannot merge.
 #
-# It also runs on a draft, deliberately. The GitHub Actions cost rule's draft
-# gate (a job if: that skips a draft) and its paths-ignore for docs-only changes
-# do not apply to a required check: a skipped job counts as passing one, so a
-# draft gate would pass a pull request nothing had linted, and a path filter would
-# leave the check waiting. The job is short and this repository is public, so its
+# It also runs on a draft, deliberately. The usual ways to save Actions minutes,
+# a job if: that skips a draft and a paths-ignore for docs-only changes, do not
+# apply to a required check: a skipped job counts as passing one, so a draft gate
+# would pass a pull request nothing had linted, and a path filter would leave the
+# check waiting. The job is short and this repository is public, so its
 # minutes are unbilled. The caail-pr-wrapup skill's reference/ci-paths.md says so
 # in full, and check-ci-paths.py refuses either change.
 #

@@ -137,8 +137,10 @@ The last four are about how the workflows, the ship helper and this check act:
 
 11. **`ship-pr.sh watch-checks` waits once for a new PR's checks, then stops.**
     Right after `open-pr`, GitHub may have registered no check yet, and every
-    PR does get one. So, as ~/.claude/rules/gh-watch.md says, the helper lists
-    the head commit's runs once, waits one interval if there are none, and
+    PR does get one. Each gh call counts against a rate limit every session on
+    the account shares, so the helper looks a bounded number of times and never
+    polls: it lists the head commit's runs once, waits one interval (no shorter
+    than a watch refreshes, 60 s) if there are none, and
     looks once more; it stops only if still nothing is registered, and watches
     the runs by id when they exist before the PR lists any check. Once those
     watches end it looks once more: at the PR's checks if it lists them now,
@@ -1248,10 +1250,12 @@ def shell_quote(text: str) -> str:
     return "'" + text.replace("'", "'\\''") + "'"
 
 
-# Appended to a problem a cost sweep would cause, where it would read it.
-COST_RULE_NOTE = (
-    " The cost rule's draft gate and paths-ignore do not apply to a required "
-    "check; reference/ci-paths.md, 'Not the cost rule's draft gate', says why"
+# Appended to the problem that trimming CI for minutes would cause, where whoever
+# trims it reads it.
+MINUTES_NOTE = (
+    " A draft gate or a path filter, the usual ways to save Actions minutes, does "
+    "not apply to a required check; reference/ci-paths.md, 'No draft gate or path "
+    "filter on a required check', says why"
 )
 
 # The comment each required job carries, in the comment lines directly under
@@ -1415,7 +1419,7 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
                     problems.append(
                         f"{where}: {wf}'s pull_request trigger filters on {key}, so a "
                         "pull request outside it starts no run and the required check "
-                        "waits forever." + COST_RULE_NOTE
+                        "waits forever." + MINUTES_NOTE
                     )
             types = block.get("types")
             listed = [str(t) for t in (types if isinstance(types, list) else [types])]
@@ -1439,7 +1443,7 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
                 f"{where}: its if: ({cond}) can skip it, and a skipped required check "
                 "counts as passing. A required check's if: is always() or nothing; "
                 "whatever else it should not pass on, it runs and fails on."
-                + COST_RULE_NOTE
+                + MINUTES_NOTE
             )
         # Whether or not it has needs: a job beside it that it does not need can
         # fail while the required check, and so the merge, goes green.
@@ -1586,18 +1590,18 @@ REJECTED_REQUIRED = [
         "can skip it",
     ),
     (
-        "a cost sweep's draft if: on the lint job",
+        "a draft if: on the lint job, to save minutes",
         "lint.yml",
         "    name: Catalog lint\n",
         "    name: Catalog lint\n    if: ${{ !github.event.pull_request.draft }}\n",
-        "cost rule's draft gate",
+        "draft gate or a path filter",
     ),
     (
-        "a cost sweep's paths-ignore on the lint workflow",
+        "a paths-ignore on the lint workflow, to save minutes",
         "lint.yml",
         "  pull_request:\n  push:",
         "  pull_request:\n    paths-ignore: ['**.md']\n  push:",
-        "cost rule's draft gate",
+        "draft gate or a path filter",
     ),
     (
         "a gate without an if:",
@@ -1727,7 +1731,8 @@ def required_fixture_failures() -> list[str]:
 # after a PR is opened GitHub may have registered no checks yet, so the helper
 # lists the head commit's runs once, waits one interval if there are none,
 # looks once more, and stops only if still nothing is registered
-# (~/.claude/rules/gh-watch.md). The stub answers each gh call the helper may
+# (each gh call counts against a shared API rate limit, so it looks a bounded
+# number of times and never polls). The stub answers each gh call the helper may
 # make and logs every call, sleeps included.
 WATCH_CHECKS_STUB = r"""nth() {
   local f="$RUNNER_TEMP/n-$1" n=0

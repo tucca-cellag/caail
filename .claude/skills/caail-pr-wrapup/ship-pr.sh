@@ -266,9 +266,10 @@ cmd_watch_checks() {
   local pr="$1" out sha runs id rc=0
   # `gh pr checks` exits non-zero when there are no checks at all, which is the
   # normal answer right after `open-pr`, before GitHub has registered any. Every
-  # PR starts lint-papers.yml, so this follows ~/.claude/rules/gh-watch.md: list
-  # the head commit's runs once, and if there are none, wait one interval and
-  # look once more. Only if still nothing is registered does it stop, since then
+  # PR starts lint-papers.yml, so it looks a bounded number of times rather
+  # than polling, since each gh call counts against the account's shared API
+  # rate limit: list the head commit's runs once, and if there are none, wait
+  # one watch interval and look once more. Only if still nothing is registered does it stop, since then
   # GitHub started none, as it does for a PR that conflicts with its base.
   # Capture output to a variable first (NOT `gh ... | grep`): under
   # `set -o pipefail` gh's non-zero exit would mask a grep match and wrongly
