@@ -321,12 +321,12 @@ export function loadV1DryRun(dir: string = PLACEMENT_SPEC_DIR): V1DryRun {
         if (whitespace.has(k)) problems.push(`${at} names the whitespace record "${k}", which no item is placed on`);
         else if (!areas.has(k) && !subAreas.has(k)) problems.push(`${at} names "${k}", which is no research area or sub-area of the spec`);
       }
+      // A row that is not split and names no other target names at least one v2 key once the
+      // first test passes, so these two cover every shape a row may not take.
       if (row.v2_keys.length === 0 && row.other_targets.length === 0) {
         problems.push(`${at} names no target, and a v1 subject id has no retired form`);
       } else if (!row.split && row.other_targets.length > 0) {
         problems.push(`${at} is not split but names other targets: its v2 keys must be the whole answer`);
-      } else if (!row.split && row.v2_keys.length === 0) {
-        problems.push(`${at} is not split but names no v2 key`);
       }
     }
   }
