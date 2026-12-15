@@ -30,6 +30,14 @@ fails, saying the suites run once the pull request is ready for review: one shor
 blocks nothing a draft could do. Marking the draft ready starts `test.yml` again, and that run's gate
 replaces the mark.
 
+**A red gate from a cancelled run is read the same way.** A run cancelled by a newer run of the same
+workflow still runs its gate, which is `always()`, and the gate fails, saying a job was cancelled. When
+the two runs are for the same commit, as on a reopen, or when a pull request is marked ready while a run is
+going, that failure shows on the head commit until the newer run's gate reports. The newer run's gate is
+the one that counts: wait for it rather than rerunning the cancelled one. It is deliberate that a cancelled
+run's gate fails rather than passes, since a run someone cancelled by hand would otherwise pass a required
+check with no suite run.
+
 **Not the cost rule's draft gate.** The GitHub Actions cost rule
 (`~/.claude/rules/github-actions-cost.md`) says heavy jobs run only on ready pull requests, with a job
 `if:` that skips them on a draft, and that heavy workflows take `paths-ignore` for docs-only changes. A
