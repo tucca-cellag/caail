@@ -2174,7 +2174,7 @@ WATCH_CHECKS_CASES = [
         False,
         1,
         ["run list --commit abc123"],
-        ("conflicts with its base", "[skip ci]", "[skip actions]"),
+        ("watch-checks again", "conflicts with its base", "[skip ci]", "[skip actions]"),
     ),
     (
         "the PR lists the previous commit's green checks, and the head's runs "

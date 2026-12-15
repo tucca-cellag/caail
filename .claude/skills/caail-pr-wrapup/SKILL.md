@@ -199,10 +199,12 @@ trusting either the list above or `preflight`.
 The helper reads everything for the PR's **head commit, by its SHA**, and never the PR's own check
 listing, which right after a push can still show the previous commit's finished checks. It lists the
 head's runs once; if there are none, as right after `open-pr` or a push, it waits one interval and looks
-once more. It stops with an error only if nothing is registered even then: every PR starts
-`lint-papers.yml`, so GitHub started none, which it does for a PR that conflicts with its base, or whose
-head commit's message carries a skip marker such as `[skip ci]` or `[skip actions]`; the error names
-both. It watches the newest run of each workflow, then looks once more, so a workflow whose run
+once more. It stops with an error only if nothing is registered even then, which bounds how long it
+looked rather than settling why: every PR starts `lint-papers.yml`, so either GitHub has not registered
+its run yet or it started none, which it does for a PR that conflicts with its base, or whose head
+commit's message carries a skip marker such as `[skip ci]` or `[skip actions]`. The error names all
+three, and says that right after `open-pr` the registration lag is likeliest and its remedy is another
+`watch-checks` rather than a push. It watches the newest run of each workflow, then looks once more, so a workflow whose run
 registered a moment later is watched too. Then it reads each check main requires on the head, and
 returns 0 only when every one completed with success. A check not passed yet gets one more look at the
 head's runs still going; if it has still not passed, the helper fails, naming the check and the commit.

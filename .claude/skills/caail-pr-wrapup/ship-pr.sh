@@ -357,9 +357,13 @@ cmd_watch_checks() {
   # times rather than polling, since each gh call counts against the account's
   # shared API rate limit: list the head's runs once, and if there are none,
   # wait one watch interval and look once more. Only if still nothing is
-  # registered does it stop, since then GitHub started none: it starts none for
-  # a PR that conflicts with its base, or whose head commit's message carries a
-  # skip marker such as [skip ci] or [skip actions].
+  # registered does it stop, and the wait bounds how long it looked rather than
+  # settling why: GitHub may simply not have registered the head's runs yet,
+  # which is the likeliest cause right after `open-pr`, or it may have started
+  # none, as it does for a PR that conflicts with its base or whose head
+  # commit's message carries a skip marker such as [skip ci] or [skip actions].
+  # So the error names the lag first, whose remedy is another watch-checks
+  # rather than a push.
   runs="$(runs_for "$sha")"
   if [ -z "$runs" ]; then
     note "no runs registered for $sha yet; looking once more in ${REGISTER_WAIT_SECONDS}s."
@@ -368,7 +372,7 @@ cmd_watch_checks() {
   fi
   if [ -z "$runs" ]; then
     gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
-    die "no runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so GitHub started none. It starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker if that is the cause."
+    die "no runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so either GitHub has not registered its run yet or it started none, and that wait bounds how long this looked rather than how long GitHub takes. Right after open-pr the registration lag is the likeliest of the three, and its remedy is to run watch-checks again, not to push. GitHub starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker only if the marker is the cause."
   fi
   watch_new_runs "$runs"
   # A workflow whose run registered after that list (test.yml beside
