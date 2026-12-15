@@ -71,8 +71,9 @@ any risky PR, and a shape nobody thought to list is not evidence that a change i
 **These globs are hand-typed and nothing checks them, so read them as a guide and not as an authority.**
 `preflight` prints the changed-path list, which is the input you want, but it does **not** compute these
 shapes: it answers which suites, guards and deploys fire, and a `site/src/**`-only diff and an
-editorial-prose-only diff produce the identical `suites: yes / guards: no / deploy: yes`. Nothing in its output separates the
-3-round row from the 2-round row, so that mapping is yours to make. The machine-checked lists in
+editorial-prose-only diff get the same predictions from it: `test.yml`'s suites run, the guards do not, and
+`docs.yml` deploys on merge. Nothing in its output separates the 3-round row from the 2-round row, so
+that mapping is yours to make. The machine-checked lists in
 `ship-pr.sh` govern *which workflows run*, which is a different question from how much review a change
 deserves; where the two disagree about a path, neither is wrong, they are answering different things. When
 a diff sits on a boundary, take the deeper row.
