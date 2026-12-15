@@ -77,11 +77,12 @@ repo, and a claim about its internals rots silently and is believed anyway.
 - **Commit the fixes before the next round starts.** Not at the end of the phase: both ranges below are
   commit-to-commit and **neither includes the working tree**. Don't rely on the reviewer noticing
   uncommitted work and folding it in; whether it does is its business, and the range you handed it is the
-  one thing you control. Leaving a fix uncommitted fails worse now that the next round reads only the fix
-  commits: with none committed that range is **empty**, so the round has nothing to read and comes back
-  with nothing, which looks exactly like a round that read the fixes and found them sound. The defects the
-  fixes *introduced* are the one thing the next round exists to find, and they are invisible to it either
-  way.
+  one thing you control. Leaving a fix uncommitted matters more now that the next round reads only the
+  fix commits: with none committed there are **no fix commits**, so the range you name holds nothing of
+  the fix and the round's record names a range that does not contain what it was supposed to review.
+  What the review tool does with such a range is its business, and this file predicts nothing about it;
+  the answer is to commit first rather than to find out. The defects the fixes *introduced* are the one
+  thing the next round exists to find, and an uncommitted fix keeps them out of its reach.
 - **Record the round** on the planning ticket as it finishes, with `date -u` again as its end time (see
   "Recording each round").
 - **A second round runs only if the first round's fixes changed code, and it covers only those fix
@@ -133,10 +134,14 @@ one of them. If you change a definition, change it here and nowhere else.
 - **Diff-caused and pre-existing.** The boundary is causation, not file identity. A finding this diff
   *caused* is diff-caused; one it merely *revealed* is pre-existing. "The files this session edited" is
   the wrong test in both directions: a fix in one file that breaks another **without editing it** was
-  caused by this diff (that is what round 2 is for), while a pre-existing bug you happened to read in a
-  file you did edit was not. Causation is also what keeps this consistent with "check the surfaces the
-  diff did not touch" below: a contradiction this change *introduced* one click away is diff-caused, one
-  that was already there is not.
+  caused by this diff, while a pre-existing bug you happened to read in a file you did edit was not.
+  Causation is also what keeps this consistent with "check the surfaces the diff did not touch" below:
+  a contradiction this change *introduced* one click away is diff-caused, one that was already there
+  is not. **A later round does not reach that first case.** Its range holds only the commits of the
+  previous round's fixes, so only the files those fixes edited; measured on a two-file exercise, a fix
+  editing one file yields a range naming that file alone, and the dependent it broke appears nowhere
+  in it. The classification is unchanged; what a later round covers is narrower than it was, and that
+  case is one to carry to the maintainer rather than to assume a round will catch.
 - **Not reproduced.** A finding whose reproduction did not fail at the reviewed commit. It is recorded with
   what was run, it does not count, and it blocks nothing.
 - **The dispositions.** **Fixed**, in a named commit, with the reproduction seen passing after it.
@@ -146,8 +151,10 @@ one of them. If you change a definition, change it here and nowhere else.
   A pre-existing finding is not fixed here by default; it goes on the list as outstanding with a proposed
   disposition, usually a ticket, and the answer decides. Every ticket is filed in the private planning
   repo and never on this public one, routed as the "Issue tracker" section of `CLAUDE.md` says.
-- **Blocking.** A reproduced diff-caused finding that is not fixed. Condition 2 of "When to stop" tests
-  it.
+- **Blocking.** A reproduced diff-caused finding that is not fixed. The nothing-is-blocking condition
+  of "When to stop" tests it, and a PR carrying one is held rather than done. **Named, not
+  numbered, on purpose**: that list has been renumbered once already and this pointer was the one
+  site the renumbering swept past, leaving it aimed at the condition about changes to the diff.
 - **A re-raise.** A finding that reports the same defect an earlier round already recorded, wherever the
   reviewer now locates it; when you cannot tell whether it is the same defect, treat it as new. It keeps
   its earlier record and is not verified or triaged again. **There are two exceptions**, and either one
