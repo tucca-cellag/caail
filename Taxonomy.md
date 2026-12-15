@@ -14,10 +14,16 @@ presence: a row records a paper's contribution, not every technique its methods 
 
 ## Two axes, and how to tell which one you are reading
 
-This file defines three vocabularies, and two of them are *subject* axes over different populations:
+This file defines its vocabularies under four `##` definition sections, two of which define research
+areas, and two of the vocabularies are *subject* axes over different populations:
 
-- **Research areas** are the matrix's columns. They are a classification instrument: one axis of
-  *method x research area*, covering only work that applies a method to a problem.
+- **Research areas** are the problems of the field, and two sections define them side by side.
+  `## Research areas (columns)` defines the **matrix columns**: a classification instrument, one axis
+  of *method x research area*, covering only work that applies a method to a problem.
+  `## Research areas` defines the areas **the library classifies by**, each with its sub-areas, over
+  items of every type. Where one label appears under both, the two are not interchangeable: **a matrix
+  placement is judged against the definition under `## Research areas (columns)`**, and against
+  nothing else.
 - **Subject themes** are the browse taxonomy behind `/topics/`. They tag papers, software, databases,
   datasets and field reports, so they reach databases, datasets, software and field reports that
   never enter the matrix.
@@ -182,8 +188,9 @@ they bear on. An area is not a method. Nor is it a platform or a species, which 
 area below states its scope, what falls outside it and where that work goes instead, and then its
 sub-areas. A sub-area is a distinct problem within its area, one readers look for by name.
 
-**The papers matrix is a view of these areas.** It shows the same areas, filtered to the items that
-apply a computational method. Every count of an area's items names its filter.
+**The papers matrix is the view restricted to items that apply a computational method.** Its columns
+are the areas defined under `## Research areas (columns)` above, so a placement is judged against the
+definition under the heading its own axis names. Every count of an area's items names its filter.
 
 **"Not yet applied" is a state, not an area.** General-purpose AI and computational work (agents,
 foundation models, benchmarks, frameworks) with no demonstrated cell-ag problem carries its method rows

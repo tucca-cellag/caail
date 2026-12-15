@@ -62,12 +62,13 @@ The dispatcher gives you, for one reference, a record (`ref-<id>.json`) with:
 
 ### Fetching a definition — always name the axis
 
-`Taxonomy.md` defines **three separate vocabularies** under three `##` sections,
-and they are allowed to share a label:
+`Taxonomy.md` defines **four separate vocabularies** under four `##` sections,
+two of them research-area vocabularies, and they are allowed to share a label:
 
 | `##` section | Vocabulary | What a definition there means |
 | --- | --- | --- |
 | `Research areas (columns)` | matrix **column** | full scope, with explicit in-scope / out-of-scope criteria |
+| `Research areas` | research **area** | an area's full scope with its sub-areas, over items of every type: **not** a matrix column |
 | `Methods (rows)` | matrix **row** | what the method is, and what it is distinct from |
 | `Subject themes (topic tags)` | topic tag | a one-line subject blurb, **no scope boundaries** |
 
@@ -75,6 +76,12 @@ and they are allowed to share a label:
 for `### Bioprocess & Scale-Up` has two hits, and the theme one is two lines
 that end in a self-reference. **Judging a placement against it is judging against
 nothing, and it produces a confident verdict rather than an error.**
+
+`### Scaffolding` is the same trap in its newer shape: it sits under both
+research-area sections, with different scope in each, so a bare heading search
+returns whichever comes first and that need not be the one a column placement is
+measured against. **A column placement is judged only against
+`## Research areas (columns)`.**
 
 Two safe ways to fetch, in order of preference:
 
