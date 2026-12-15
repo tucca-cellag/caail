@@ -291,6 +291,14 @@ export interface V2SubArea { key: string; label: string }
  */
 export interface V2Area { key: string; label: string; page: string; subAreas: readonly V2SubArea[] }
 
+/**
+ * An area's sub-areas, read as none when `subAreas` is not a list (missing, null, anything else),
+ * so a malformed entry never throws out of a check. The list rule `subAreaList` reports it.
+ */
+function subAreasOf(area: V2Area): readonly V2SubArea[] {
+  return Array.isArray(area.subAreas) ? area.subAreas : [];
+}
+
 // ---------------------------------------------------------------------------
 // 1. One subject axis
 // ---------------------------------------------------------------------------
@@ -561,6 +569,7 @@ export function readV2Definitions(src: string): V2Definitions {
 export const V2_AREA_LABELS = {
   listed: 'v2 areas: the area list given is not empty',
   blank: 'v2 areas: no area or sub-area has an empty or blank key or label',
+  subAreaList: 'v2 areas: every area gives its sub-areas as a list, an empty one when it has none',
   pageName: 'v2 areas: every area\'s page is a bare file name, not empty, with no path separator, and not . or ..',
   keysOnce: 'v2 areas: no area key is listed twice',
   labelsOnce: 'v2 areas: no area label is listed twice',
@@ -580,7 +589,7 @@ type V2AreaRule = keyof typeof V2_AREA_LABELS;
 
 /** The rules that read the area list alone. */
 export type AreaListRule =
-  'listed' | 'blank' | 'pageName' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
+  'listed' | 'blank' | 'subAreaList' | 'pageName' | 'keysOnce' | 'labelsOnce' | 'subKeysOnce' | 'subKeyNotArea' | 'subLabelsOnce' | 'subLabelNotArea' | 'pageShared';
 
 /**
  * What is wrong with a v2 area list itself, before anything is compared with it: one list of
@@ -590,6 +599,8 @@ export type AreaListRule =
  *   - `listed`: an empty list, on which every comparison passes while checking nothing;
  *   - `pageName`: an area whose page is not a bare file name (`pageNameProblem`), which no file in
  *     ResearchAreas/ can be and no page pin should take;
+ *   - `subAreaList`: an area whose `subAreas` is not a list (missing or null, say), read as none
+ *     everywhere else (`subAreasOf`) so that no check throws on it;
  *   - `blank`: an area or sub-area whose key or label is empty or only whitespace, which no pin can
  *     name and whose definition would sit under an empty heading;
  *   - `keysOnce`, `subKeysOnce`, `subKeyNotArea`: a key listed twice, or a sub-area key that is
@@ -607,9 +618,11 @@ export type AreaListRule =
  */
 export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule, string[]> {
   const keys = areas.map((a) => a.key);
-  const subKeys = areas.flatMap((a) => a.subAreas.map((s) => s.key));
+  const subKeys = areas.flatMap((a) => subAreasOf(a).map((s) => s.key));
   return {
     listed: areas.length === 0 ? ['no area was given, so every rule would pass while checking nothing'] : [],
+    subAreaList: areas.flatMap((a, i) => (Array.isArray(a.subAreas) ? []
+      : [`${typeof a.key === 'string' && a.key.trim() !== '' ? a.key : `area ${i + 1}`}'s sub-areas are ${a.subAreas === null ? 'null' : typeof a.subAreas}, not a list`])),
     pageName: areas
       .filter((a) => pageNameProblem(a.page) !== null)
       .map((a) => `${a.key}'s page "${a.page}" ${pageNameProblem(a.page)}`),
@@ -618,7 +631,7 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
       const area = blank(a.key) ? `area ${i + 1}` : a.key;
       return [
         ...(['key', 'label'] as const).filter((f) => blank(a[f])).map((f) => `${area} has a blank ${f}`),
-        ...a.subAreas.flatMap((sub, j) => (['key', 'label'] as const).filter((f) => blank(sub[f]))
+        ...subAreasOf(a).flatMap((sub, j) => (['key', 'label'] as const).filter((f) => blank(sub[f]))
           .map((f) => `sub-area ${j + 1} of ${area} has a blank ${f}`)),
       ];
     }),
@@ -626,9 +639,9 @@ export function areaListProblems(areas: readonly V2Area[]): Record<AreaListRule,
     labelsOnce: repeatsIn(areas.map((a) => a.label)).map((l) => `area label "${l}" is listed more than once`),
     subKeysOnce: repeatsIn(subKeys).map((k) => `sub-area key ${k} is listed more than once`),
     subKeyNotArea: [...new Set(subKeys.filter((k) => keys.includes(k)))].map((k) => `${k} is both an area key and a sub-area key`),
-    subLabelsOnce: repeatsIn(areas.flatMap((a) => a.subAreas.map((s) => s.label)))
-      .map((l) => `sub-area label "${l}" is listed more than once, under ${areas.filter((a) => a.subAreas.some((s) => s.label === l)).map((a) => a.key).join(', ')}`),
-    subLabelNotArea: areas.flatMap((a) => a.subAreas
+    subLabelsOnce: repeatsIn(areas.flatMap((a) => subAreasOf(a).map((s) => s.label)))
+      .map((l) => `sub-area label "${l}" is listed more than once, under ${areas.filter((a) => subAreasOf(a).some((s) => s.label === l)).map((a) => a.key).join(', ')}`),
+    subLabelNotArea: areas.flatMap((a) => subAreasOf(a)
       .filter((s) => areas.some((x) => x.label === s.label))
       .map((s) => `"${s.label}" is both an area label and the label of sub-area ${s.key}`)),
     pageShared: repeatsIn(areas.map(areaRoute)).map((route) =>
@@ -737,13 +750,13 @@ export function checkV2AreaDefinitions(areas: readonly V2Area[], repoRoot: strin
     found.areaDefined = areas
       .filter((a) => !defs.areas.get(R.heading(a))?.prose)
       .map((a) => `${a.key} has no ${areaHeading(a)} with prose of its own under "## ${R.section}"`);
-    found.subAreaDefined = areas.flatMap((a) => a.subAreas
+    found.subAreaDefined = areas.flatMap((a) => subAreasOf(a)
       .filter((s) => !defs.areas.get(R.heading(a))?.subAreas.get(R.heading(s)))
       .map((s) => `${s.key} has no "${hashes(R.subAreaDepth)} ${R.heading(s)}" with prose under ${areaHeading(a)}`));
     found.once = defs.repeated.map((h) => `${h} is written more than once`);
 
     // The other way: each heading in v2's section is claimed by an entry of the list.
-    const listed = new Map(areas.map((a) => [R.heading(a), new Set(a.subAreas.map((s) => R.heading(s)))]));
+    const listed = new Map(areas.map((a) => [R.heading(a), new Set(subAreasOf(a).map((s) => R.heading(s)))]));
     for (const [h, def] of defs.areas) {
       const subs = listed.get(h);
       if (subs === undefined) found.claimed.push(`"${hashes(R.areaDepth)} ${h}" is no listed area`);
@@ -998,7 +1011,7 @@ export function checkPinnedAreas(
   pinned: readonly string[], areas: readonly V2Area[],
   by: 'key' | 'label' | 'area key' | 'area label' | 'page' | 'route', what: string,
 ): CheckResult[] {
-  const entries = by === 'key' || by === 'label' ? areas.flatMap((a) => [a, ...a.subAreas]) : areas;
+  const entries = by === 'key' || by === 'label' ? areas.flatMap((a) => [a, ...subAreasOf(a)]) : areas;
   const held = new Set(by === 'page' ? areas.map((a) => a.page)
     : by === 'route' ? areas.map(areaRoute)
       : entries.map((x) => (by === 'key' || by === 'area key' ? x.key : x.label)));

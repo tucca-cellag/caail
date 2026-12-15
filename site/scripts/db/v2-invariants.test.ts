@@ -520,6 +520,18 @@ describe('checkV2AreaDefinitions', () => {
     expect(r.detail).toContain('area-a is both an area key and a sub-area key');
   });
 
+  it.each([['missing', undefined], ['null', null]])('fails naming an area whose sub-areas are %s, in every check, without throwing', (_what, subAreas) => {
+    const odd = AREAS.map((a) => (a.key === 'area-b' ? ({ ...a, subAreas } as unknown as V2Area) : a));
+    const shown = subAreas === null ? 'null' : 'undefined';
+    let problems: Record<string, string[]> = {};
+    expect(() => { problems = areaListProblems(odd); }, 'a throw here aborts every check that takes the list').not.toThrow();
+    expect(problems.subAreaList).toEqual([`area-b's sub-areas are ${shown}, not a list`]);
+    let rs: CheckResult[] = [];
+    expect(() => { rs = checkV2AreaDefinitions(odd, tree()); }).not.toThrow();
+    expect(failedLabels(rs)).toEqual([V2_AREA_LABELS.subAreaList]);
+    expect(single(checkPinnedAreas(['area-b'], odd, 'key', 'fixture spec')).ok).toBe(false);
+  });
+
   it('fails naming an area or sub-area whose key or label is empty or only whitespace', () => {
     const blanks: V2Area[] = [
       ...AREAS.map((a) => (a.key === 'area-a' ? { ...a, subAreas: [...a.subAreas, { key: 'area-a/sub-2', label: '  ' }] } : a)),
