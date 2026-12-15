@@ -118,8 +118,11 @@ The last five are about how the workflows, the ship helper and this check act:
     checks on `main`" in reference/ci-paths.md, since branch protection is out
     of this check's sight. Each must be a job of that name, with no matrix and
     no expression in its name, in a workflow whose `pull_request` trigger has
-    no `paths` or `paths-ignore` and, if it lists `types:`, all three of
-    GitHub's defaults. Its `if:` is `always()` or nothing, since GitHub counts
+    no `paths` or `paths-ignore`, a `branches` that lets main through and a
+    `branches-ignore` that does not match it (read with GitHub's globs and `!`
+    negation), and, if it lists `types:`, all three of GitHub's defaults. `on:`
+    as a list or a string counts as each event unfiltered. Its `if:` is
+    `always()` or nothing, since GitHub counts
     a skipped job as passing a required check; it needs every other job in its
     workflow, whether or not it has needs of its own, so no failure goes around
     it (a lone job, like the lint, needs nothing). No other job may
@@ -1335,6 +1338,65 @@ def required_rows(text: str) -> list[tuple[str, str, str]]:
     return REQUIRED_ROW.findall(rest[: end.start()] if end else rest)
 
 
+# The branch every pull request a required check guards is opened against.
+MAIN_BRANCH = "main"
+
+
+def filter_regex(pattern: str) -> str:
+    """A GitHub branch or path filter pattern as a regular expression.
+
+    `*` is any run of characters but `/`, `**` any run at all, `?` and `+` make
+    the character before them optional or repeatable, `[...]` is a class, and
+    `\\` escapes the character after it.
+    """
+    out = []
+    i = 0
+    while i < len(pattern):
+        c = pattern[i]
+        if c == "\\" and i + 1 < len(pattern):
+            out.append(re.escape(pattern[i + 1]))
+            i += 2
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif c == "*":
+            out.append("[^/]*")
+            i += 1
+        elif c in "?+" and out:
+            out.append(c)
+            i += 1
+        elif c == "[" and (end := pattern.find("]", i + 1)) > i:
+            out.append(pattern[i : end + 1])
+            i = end + 1
+        else:
+            out.append(re.escape(c))
+            i += 1
+    return "".join(out)
+
+
+def filter_matches(pattern: str, name: str) -> bool:
+    try:
+        return re.fullmatch(filter_regex(pattern), name) is not None
+    except re.error:
+        return False
+
+
+def branches_cover(patterns: list[str], name: str) -> bool:
+    """Whether a `branches:` list lets `name` through.
+
+    Patterns apply in order, and one starting with `!` takes back what the
+    patterns before it let through, as GitHub reads them.
+    """
+    covered = False
+    for pattern in patterns:
+        if pattern.startswith("!"):
+            if filter_matches(pattern[1:], name):
+                covered = False
+        elif filter_matches(pattern, name):
+            covered = True
+    return covered
+
+
 def triggers(doc) -> dict:
     """A workflow's `on:` as a mapping of event to its settings, or None.
 
@@ -1426,6 +1488,26 @@ def required_problems(rows, docs: dict, texts: dict) -> list[str]:
                         f"{where}: {wf}'s pull_request trigger filters on {key}, so a "
                         "pull request outside it starts no run and the required check "
                         "waits forever." + MINUTES_NOTE
+                    )
+            for key in ("branches", "branches-ignore"):
+                value = block.get(key)
+                if value is None:
+                    continue
+                values = value if isinstance(value, list) else [value]
+                patterns = [str(v) for v in values]
+                if key == "branches" and not branches_cover(patterns, MAIN_BRANCH):
+                    problems.append(
+                        f"{where}: {wf}'s pull_request trigger has branches: {patterns}, "
+                        f"which leave out {MAIN_BRANCH}, so a pull request into "
+                        f"{MAIN_BRANCH} starts no run and the required check waits forever"
+                    )
+                if key == "branches-ignore" and any(
+                    filter_matches(pat, MAIN_BRANCH) for pat in patterns
+                ):
+                    problems.append(
+                        f"{where}: {wf}'s pull_request trigger has branches-ignore: "
+                        f"{patterns}, which ignore {MAIN_BRANCH}, so a pull request into "
+                        f"{MAIN_BRANCH} starts no run and the required check waits forever"
                     )
             types = block.get("types")
             listed = [str(t) for t in (types if isinstance(types, list) else [types])]
@@ -1531,6 +1613,54 @@ ACCEPTED_REQUIRED = [
         "    needs: [changes, suite]\n    name: Test gate\n",
     ),
     (
+        "branches naming main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: [main]\n  push:",
+    ),
+    (
+        "branches as a string naming main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: main\n  push:",
+    ),
+    (
+        "branches matching every name",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['*']\n  push:",
+    ),
+    (
+        "branches that negate another branch",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['**', '!dev']\n  push:",
+    ),
+    (
+        "branches with a class",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['ma[i]n']\n  push:",
+    ),
+    (
+        "branches with an optional character",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['mai?n']\n  push:",
+    ),
+    (
+        "branches that negate main and take it back",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['!main', 'main']\n  push:",
+    ),
+    (
+        "branches-ignore leaving main alone",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches-ignore: [dev, 'release/**']\n  push:",
+    ),
+    (
         "on: as a list",
         "lint.yml",
         "on:\n  pull_request:\n  push:\n    branches: [main]\n",
@@ -1566,6 +1696,48 @@ REJECTED_REQUIRED = [
         "filters on paths-ignore",
     ),
     ("no pull_request", "lint.yml", "  pull_request:\n", "", "never starts on a pull"),
+    (
+        "branches without main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: [dev]\n  push:",
+        "leave out main",
+    ),
+    (
+        "branches as a string without main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: dev\n  push:",
+        "leave out main",
+    ),
+    (
+        "branches that negate main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['**', '!main']\n  push:",
+        "leave out main",
+    ),
+    (
+        "branches under a directory",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches: ['release/**']\n  push:",
+        "leave out main",
+    ),
+    (
+        "branches-ignore naming main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches-ignore: [main]\n  push:",
+        "ignore main",
+    ),
+    (
+        "branches-ignore as a glob matching main",
+        "lint.yml",
+        "  pull_request:\n  push:",
+        "  pull_request:\n    branches-ignore: 'ma*'\n  push:",
+        "ignore main",
+    ),
     (
         "on: as a list without pull_request",
         "lint.yml",

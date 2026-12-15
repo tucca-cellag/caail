@@ -55,9 +55,10 @@ changes to match. Neither job has a matrix, which would add its values to the na
 
 `check-ci-paths.py` (assertion 10) reads this table and fails when a listed job is missing or named
 otherwise, has a matrix or an expression in its name, has an `if:` other than `always()`, does not need
-every other job in its workflow (whether or not it has needs of its own), or sits in a workflow that does not start on every pull
-request (no `pull_request` trigger, a `paths` or `paths-ignore` filter on it, or `types:` without opened,
-synchronize and reopened). It also fails when another job anywhere reports the same name, when
+every other job in its workflow (whether or not it has needs of its own), or sits in a workflow that
+does not start on every pull request: no `pull_request` trigger, a `paths` or `paths-ignore` filter on
+it, a `branches` filter that leaves out `main` or a `branches-ignore` that matches it (read with GitHub's
+globs), or `types:` without opened, synchronize and reopened. It also fails when another job anywhere reports the same name, when
 `preflight` does not name the check, and when this table and the jobs whose comment calls their name a
 required check do not name the same jobs. It cannot see branch protection: after a rename, the maintainer
 changes the required check by hand.
