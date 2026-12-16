@@ -96,8 +96,7 @@ lists, not the YAML: see step 4) **whether `test.yml`'s suites and `guards` will
 checks main requires, listed in `reference/ci-paths.md`, run on every PR) and **whether `docs.yml` will
 deploy on merge**, plus the routes worth verifying live (only for pages the branch keeps: a renamed or deleted
 page's old route 404s once it merges). It tells you what to expect in steps 4
-and 6.
-the local gate (above) if you haven't this session.
+and 6. Then re-run the local gate (above) if you haven't this session.
 
 ### 1. Review rounds
 
