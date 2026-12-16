@@ -150,10 +150,10 @@ Summary: One to three sentences describing what it is and, importantly, *how it 
 
 ### The `Datasets/` directory
 
-`Datasets/` is a directory of per-species pages, not a flat file, see [`Datasets/CLAUDE.md`](./Datasets/CLAUDE.md) for the full per-page schema. To add a data resource:
+`Datasets/` is a directory of pages, one per class of animal plus reference and topical pages, not a flat file, see [`Datasets/CLAUDE.md`](./Datasets/CLAUDE.md) for the full per-page schema. To add a data resource:
 
-- **Pick the page.** A species-specific data deposit (e.g. a bovine RNA-seq study) goes on its species page (`Datasets/Cow.md`, `Datasets/Pig.md`, …). Cross-species human pretraining corpora and reference GEMs go on `Datasets/HumanReference.md`; the CHO GEM family on `Datasets/CHOReference.md`; AI/ML benchmark datasets on `Datasets/Benchmarks.md`. If no species page exists for your species, propose a new one (mirror an existing sparse stub like `Datasets/Goat.md`) and add it to the index table in `Datasets/README.md`.
-- **Add a row to the page's "Complete data inventory" table** (`Study` (linked title), data type, tissue, a short description, dataset size, and area of research. If the deposit fits an existing thematic cluster on that page, mention it in the cluster prose too. A sparse stub page (e.g. `Datasets/Goat.md`) has no table yet) its "Complete data inventory" section is a placeholder note; when you add the first deposit, replace that note with a table by copying the column headers from a populated page such as `Datasets/Cow.md`.
+- **Pick the page.** A species-specific data deposit (e.g. a bovine RNA-seq study) goes on its class's page (`Datasets/Mammals.md`, `Datasets/Birds.md`, `Datasets/Fish.md`, …), and the row's Species column names the species. Cross-species human pretraining corpora and reference GEMs go on `Datasets/HumanReference.md`; mouse reference data on `Datasets/MurineReference.md`; the CHO GEM family on `Datasets/CHOReference.md`; AI/ML benchmark datasets on `Datasets/Benchmarks.md`. Any species people eat belongs: one that is new to its class needs no new page, and one whose class has no page is worth proposing.
+- **Add a row to the page's "Complete data inventory" table** (`Study` title, paper and data links, data type, species, tissue, a short description, dataset size, and area of research). If the deposit fits an existing thematic cluster on that page, mention it in the cluster prose too. A page with no dataset yet (`Datasets/Insects.md`) has no table: its "Complete data inventory" section is a placeholder note, and the first deposit replaces that note with a table whose column headers are copied from a populated page such as `Datasets/Fish.md`.
 - **Link the canonical accession**: the NCBI SRA/GEO/PRIDE, Mendeley Data, or Hugging Face landing page. CAAIL tracks public data that is readily available, so a study whose data are shared only on request, promised for a later deposit, withdrawn, or named nowhere does not get a row. An embargoed deposit does: write `unavailable` in the Data column and say in the description what lifts the embargo. A per-sample, per-gene or per-feature results table published in the paper's supplementary files does count, summary-level tables included (differential-expression statistics, cluster means, descriptive statistics): write `supplementary` in the Data column and say in the description which file holds it. A supplement holding only primer or reagent lists, sequencing QC, images or plots does not. A study left without a row because its own data availability statement says its data are available on request goes on the page's **Data on request** list instead, with its DOI and one line in CAAIL's own words saying what that statement says; it is not counted as a dataset.
 
 **Picking between `Datasets/`, `Databases.md`, and `OtherResources.md`.** CAAIL distinguishes between fixed train-on artifacts and living query/lookup resources:
@@ -235,9 +235,12 @@ The matrix has two axes, and they have separate homes. A **research area** is a 
 `ResearchAreas/`; an **AI/ML method** is a row, written up under `Methods/`. A method page goes in
 `Methods/`, never in `ResearchAreas/`.
 
-That is a hard rule with a mechanical reason: `counts.json`'s `researchAreas` figure is derived by counting
-the `*.md` files in `ResearchAreas/`, and the homepage labels that number "Research Areas". A method page
-placed there would silently inflate a public statistic that says it is counting something else.
+That is a hard rule, and the reason is the axis split itself: a page in `ResearchAreas/` takes a
+`research-areas/<name>` route and has to be registered as a research area in the site's page map, so a
+method page there is filed under the wrong axis at its own URL. The homepage's "Research Areas" number
+will not flag it, since that is read from the matrix's own columns rather than from the directory. What
+will is `caail-pages.test.ts`, which asserts that the page map's column group holds exactly one page per
+matrix column.
 
 1. **Create `Methods/<MethodName>.md`** (PascalCase, no spaces, e.g. `BenchmarksEvaluation.md`), naming the
    matrix row it covers. The shape the row pages share is a scope boundary against the rows it is

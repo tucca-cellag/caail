@@ -31,8 +31,13 @@
  *  - curated entries' own deposit links: keys resolve, values are http(s) links to a deposit
  *    rather than a paper or a family accession, the column matches dataset-data-links.json
  *    (checkDataLinks).
+ *  - dataset species: the column matches dataset-species.json (checkSpecies), and agrees with the page the
+ *    dataset sits on and its row's Species cell (checkSpeciesPlace).
  *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
  *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
+ *  - the subject half of the id map: site/db/subject-id-map.json is what the pinned v1 dry run
+ *    gives, and covers every v1 area key, topic and alias the DB holds; and every v1 matrix method
+ *    row is still a method row in Taxonomy.md (subject-id-map.ts, through runDbCheck).
  */
 
 import { readFileSync, existsSync } from 'node:fs';
@@ -40,12 +45,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
-import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
-import { ON_REQUEST_PAGES } from '../parser/datasets.js';
+import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH, DATASET_SPECIES_PATH } from './seed.js';
+import { isSpeciesGroup, loadSpeciesVocabulary, parseSpeciesColumn, SPECIES_GROUPS } from '../parser/species.js';
+import { BENCHMARKS_PAGE, INVENTORY_PAGES, ON_REQUEST_PAGES, REFERENCE_PAGES, SPECIES_PAGES } from '../parser/datasets.js';
 import { strayInventoryTables } from './extract.js';
+import { checkSubjectIdMap, checkV1MethodLabels } from './subject-id-map.js';
 import { buildTaxonomyModel } from '../parser/taxonomy.js';
 import { AREAS } from '../parser/areas.js';
-import { MATRIX_SECTION } from '../parser/types.js';
+import { MATRIX_SECTION, SEARCH_TERM_FORM } from '../parser/types.js';
 import { seriesRecency, EDITION_SORT_RULE } from '../parser/reports.js';
 import type { TaxonomyData } from '../parser/types.js';
 import { bareDoi, cachedZenodoType, doiRelation, DOI_SHAPE, isZenodoDoi, itemDoiRelation } from '../parser/doi-relation.js';
@@ -64,7 +71,7 @@ const MANUAL_DOIS_PATH = join(SITE_ROOT, 'scripts', 'db', 'dois-manual.json');
 const RELATED_DOIS_PATH = join(SITE_ROOT, 'scripts', 'db', 'dois-related.json');
 const SUBSERIES_PATH = join(SITE_ROOT, 'scripts', 'db', 'subseries.json');
 
-export interface CheckResult { label: string; ok: boolean; detail: string; }
+export interface CheckResult { label: string; ok: boolean; detail: string; /** printed beside a passing check, never a failure */ warn?: string; }
 const ok = (label: string, cond: boolean, detail = ''): CheckResult => ({ label, ok: cond, detail });
 
 const PREFIX: Record<string, string> = { paper: 'paper', software: 'sw', database: 'db', dataset: 'ds', report: 'report', topic: 'topic' };
@@ -658,6 +665,174 @@ export function accessionNamedIn(link: string, accession: string): boolean {
     || new RegExp(`(?<==)${escaped}${SEGMENT_END}`, 'i').test(path);
 }
 
+export const SPECIES_LABEL =
+  'dataset species: every dataset-species.json key is a dataset, every value a non-empty list of distinct names, every ' +
+  'dataset on a class page has one, and the stored column on both tables matches the file';
+
+export const SPECIES_VOCABULARY_LABEL = 'dataset species: species.json loads, and the pages its entries name exist';
+
+/**
+ * Guard for the `species` column (tucca-cellag/caail-planning#907), which `seedSpecies` folds onto
+ * dataset_rows and dataset_entries from `scripts/db/dataset-species.json`. Every dataset on a class page, inventory
+ * row or curated entry, records its species: a class page holds several species, so the page does not say which,
+ * and nothing else would. Nothing is required of a dataset on another page, which may be about no animal: an
+ * inventory page that is not a class page joins `INVENTORY_PAGES` and not `SPECIES_PAGES` (`parser/datasets.ts`). Every value is in a key's form (`SEARCH_TERM_FORM`), since the page filter reads it as one.
+ * A name the vocabulary (`parser/species.ts`) does not hold is a warning and never refused here,
+ * since `facts.species` is an open list (tucca-cellag/caail-planning#894): the warning is the prompt to add the
+ * species' entry. A dataset on a class page whose only species lack an entry is refused by `checkSpeciesPlace`,
+ * since no entry places them on that page. A vocabulary that fails to load, or names a page that is not a dataset page, does fail.
+ */
+export function checkSpecies(db: Db, path: string = DATASET_SPECIES_PATH, loadVocabulary: typeof loadSpeciesVocabulary = loadSpeciesVocabulary): CheckResult[] {
+  const problems: string[] = [];
+  const manual = readEntryListFile(path, 'dataset-species.json', problems);
+  const tables = ['dataset_rows', 'dataset_entries'] as const;
+  const stored = new Map<string, { page: string; species: string | null }>();
+  for (const t of tables) {
+    for (const r of db.prepare(`SELECT item_id, page, species FROM ${t}`).all() as { item_id: string; page: string; species: string | null }[]) {
+      stored.set(r.item_id, { page: r.page, species: r.species });
+    }
+  }
+  const expected = new Map<string, string>();
+  // A list refused above is not compared with the column: "run db:reseed-axes" would fold the refused list in.
+  const invalid = new Set<string>();
+  for (const [id, list] of Object.entries(manual)) {
+    // A db:add whose NDJSON export fails leaves its key here (regenerate.ts writes the file first) and its row in the
+    // Markdown, so deleting the key would leave that row with nothing behind it.
+    if (!stored.has(id)) { problems.push(`${id}: not a dataset, so its key in dataset-species.json names nothing: if a db:add of it stopped before writing the NDJSON, run it again; otherwise delete the key, or correct it`); continue; }
+    if (!Array.isArray(list) || list.length === 0 || !list.every((v) => typeof v === 'string')) {
+      problems.push(`${id}: needs a non-empty list of species names`); invalid.add(id); continue;
+    }
+    // A value is written as species.json's keys are, a key or one to come: the filter joins a row's values with
+    // "|" and lowercases the one an address asks for, so a capital or a "|" would make it match nothing or split.
+    const malformed = list.filter((v) => !SEARCH_TERM_FORM.test(v));
+    if (malformed.length > 0) {
+      problems.push(`${id}: ${malformed.map((v) => JSON.stringify(v)).join(', ')} not in a species key's form (lowercase words, spaces or hyphens)`); invalid.add(id); continue;
+    }
+    if (new Set(list).size !== list.length) problems.push(`${id}: lists a name twice`);
+    expected.set(id, JSON.stringify(list));
+  }
+  const known = new Map<string, string[]>();
+  /** Null when the vocabulary did not load: then nothing can be called a name it lacks, and its failure says why. */
+  let names: ReadonlySet<string> | null = null;
+  const vocabulary: string[] = [];
+  try {
+    const v = loadVocabulary();
+    names = new Set(Object.keys(v));
+    const pages = new Set([...INVENTORY_PAGES, ...REFERENCE_PAGES, BENCHMARKS_PAGE]);
+    vocabulary.push(...Object.entries(v).filter(([, e]) => !pages.has(e.page)).map(([k, e]) => `${k}: page "${e.page}" is no dataset page`));
+  } catch (err) {
+    vocabulary.push(err instanceof Error ? err.message : String(err));
+  }
+  for (const [id, r] of stored) {
+    if (invalid.has(id)) continue;
+    const want = expected.get(id) ?? null;
+    // A key gone from the file while the column holds species is what a db:remove leaves when its NDJSON export
+    // fails (regenerate.ts writes the file first), and a reseed would wipe the species the dataset still holds.
+    if (r.species !== want) problems.push(want === null
+      ? `${id}: stored species ${r.species} differ from dataset-species.json (none): if a db:remove of it stopped before writing the NDJSON, run it again, since db:reseed-axes would wipe its species; run db:reseed-axes only if its key was taken out on purpose`
+      : `${id}: stored species ${r.species ?? 'NULL'} differ from dataset-species.json (${want}); run db:reseed-axes`);
+    if (r.species === null && (SPECIES_PAGES.includes(r.page))) problems.push(`${id}: no species recorded, and it is on the class page ${r.page}`);
+    for (const v of expected.has(id) ? (JSON.parse(expected.get(id)!) as string[]) : []) if (names !== null && !names.has(v)) known.set(v, [...(known.get(v) ?? []), id]);
+  }
+  const strangers = [...known].map(([v, ids]) => `${v} (${ids.length} dataset(s))`);
+  return [
+    ok(SPECIES_LABEL, problems.length === 0, `${problems.length} problem(s): ${problems.slice(0, 10).join('; ')}`),
+    { ...ok(SPECIES_VOCABULARY_LABEL, vocabulary.length === 0, vocabulary.slice(0, 5).join('; ')),
+      ...(strangers.length > 0 ? { warn: `no entry in species.json for: ${strangers.join(', ')}; add one so a search can ask for it` } : {}) },
+  ];
+}
+
+export const SPECIES_PLACE_LABEL =
+  'dataset species: every dataset on a class page lists a species of that page, its group first where the page is one, ' +
+  'and a row\'s Species cell names the species its list records';
+
+/** Words that join two names in a Species cell rather than begin a longer one: "cattle and swine" names two animals. */
+const PHRASE_JOINERS: ReadonlySet<string> = new Set(['and', 'or', 'with', 'plus', 'x', 'vs', 'versus']);
+
+/** The scientific names a Species cell holds, as the vocabulary writes them: lowercase, no subgenus. */
+const CELL_BINOMIAL = /\*([A-Z][a-z]+(?: \([A-Z][a-z]+\))? [a-z]+(?: [a-z]+)?)\*/g;
+
+/**
+ * Guard that a class page's two records of a dataset's species agree (tucca-cellag/caail-planning#907): the `species`
+ * list, which the filter, the API and the dashboard read, and what a reader sees, the page the dataset sits on and its
+ * row's Species cell. Both are written by hand beside each other, so nothing else would notice a row filed under another
+ * animal. A dataset may list species of other pages too, when it covers several; it lists at least one the vocabulary
+ * places on its own page, so a species new to `species.json` needs its entry before a dataset can list it alone (beside
+ * one of the page's own it is only warned about, by `checkSpecies`), and the refusal says so. On a
+ * page that is one group (Fish) the list opens with the group, since the dashboard and a filter on the group count by it.
+ * A cell names a species by its scientific name, or by its key or one of its common names as a word ("turkey",
+ * "cattle", "porcine"), as Datasets/CLAUDE.md lets a cell do. The longest name is read first and taken out of the
+ * text, so "mediterranean mussel" is that species and not also the group's "mussel". A name in a cell that the
+ * vocabulary lacks says nothing here: the list is open (tucca-cellag/caail-planning#894), and `checkSpecies` has
+ * already asked for the entry. So a name that ends a longer phrase ("grass carp", "guinea pig", with no entry of
+ * their own) may be such a name, and is read only as far as it can be trusted: it shows the cell names a species the
+ * list holds, never that it names one the list lacks. A joining word before it ("cattle and swine") does not make a
+ * phrase (`PHRASE_JOINERS`).
+ */
+export function checkSpeciesPlace(
+  db: Db, repoRoot: string, loadVocabulary: typeof loadSpeciesVocabulary = loadSpeciesVocabulary,
+): CheckResult[] {
+  const problems: string[] = [];
+  let vocabulary: ReturnType<typeof loadSpeciesVocabulary> = {};
+  try { vocabulary = loadVocabulary(); } catch { return []; } // checkSpecies fails on it, naming why
+  const keyOf = new Map(Object.entries(vocabulary).flatMap(([key, e]) => e.scientific.map((n) => [n, key] as const)));
+  /** Every word a cell may name a species by, longest first, each as a whole-word pattern. */
+  const wordNames = [...new Map(Object.entries(vocabulary).flatMap(([key, e]) => [key, ...e.common].map((n) => [n, key] as const)))]
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([name, key]) => {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return { key, pattern: new RegExp(`(?<![a-z-])${escaped}(?![a-z-])`, 'g') };
+    });
+  const headers = new Map<string, InventoryHeader>();
+  const rows = db.prepare('SELECT item_id, page, species, cells_json FROM dataset_rows').all() as { item_id: string; page: string; species: string | null; cells_json: string }[];
+  const entries = db.prepare('SELECT item_id, page, species FROM dataset_entries').all() as { item_id: string; page: string; species: string | null }[];
+  const listed = (d: { item_id: string; species: string | null }): string[] => {
+    try { return parseSpeciesColumn(d.item_id, d.species); } catch { return []; } // checkSpecies refuses it
+  };
+  const groupOf = new Map(Object.entries(SPECIES_GROUPS).map(([key, page]) => [page, key]));
+  for (const d of [...rows, ...entries].filter((x) => SPECIES_PAGES.includes(x.page))) {
+    const keys = listed(d);
+    if (keys.length === 0) continue; // checkSpecies refuses it
+    const group = groupOf.get(d.page);
+    if (group !== undefined && keys[0] !== group) problems.push(`${d.item_id}: its list opens with ${keys[0]}, and a dataset on ${d.page} opens with ${group}`);
+    else if (!keys.some((k) => Object.hasOwn(vocabulary, k) && vocabulary[k]!.page === d.page)) {
+      const unknown = keys.filter((k) => !Object.hasOwn(vocabulary, k));
+      const advice = unknown.length === 0 ? ''
+        : `; ${unknown.join(', ')} ${unknown.length === 1 ? 'has' : 'have'} no entry in species.json yet: add it, with its page, before a dataset lists only that`;
+      problems.push(`${d.item_id}: lists ${keys.join(', ')}, none of them a species of ${d.page}, where it is${advice}`);
+    }
+  }
+  for (const r of rows.filter((x) => SPECIES_PAGES.includes(x.page))) {
+    if (!headers.has(r.page)) headers.set(r.page, readInventoryHeader(r.page, repoRoot));
+    const h = headers.get(r.page)!;
+    const parsed = parseRowCells(r.cells_json);
+    const columns = 'header' in h && 'cells' in parsed ? labelCells(h.header, parsed.cells) : null;
+    if (!columns) continue; // checkInventoryCells names a row its page's columns do not fit
+    const cell = columns['Species'];
+    if (cell === undefined) { problems.push(`${r.item_id}: ${r.page} has no Species column`); continue; }
+    const binomials = [...cell.matchAll(CELL_BINOMIAL)].map((m) => m[1]!.replace(/ \([^)]*\)/, '').toLowerCase());
+    let words = cell.replace(CELL_BINOMIAL, ' ').toLowerCase();
+    const named = new Set(binomials.map((n) => keyOf.get(n) ?? keyOf.get(n.split(' ').slice(0, 2).join(' '))).filter((k) => k !== undefined));
+    /** Species named only as the end of a longer phrase, which may be a name the vocabulary lacks (see above). */
+    const tails = new Set<string>();
+    for (const { key, pattern } of wordNames) {
+      words = words.replace(pattern, (_name: string, at: number, text: string) => {
+        const before = /(?:^|[^a-z-])([a-z-]+) $/.exec(text.slice(0, at));
+        (before && !PHRASE_JOINERS.has(before[1]!) ? tails : named).add(key);
+        return ' ';
+      });
+    }
+    const own = listed(r).filter((key) => Object.hasOwn(vocabulary, key) && !isSpeciesGroup(key));
+    const unlisted = [...named].filter((k) => !isSpeciesGroup(k) && !own.includes(k));
+    const unnamed = own.filter((k) => !named.has(k) && !tails.has(k));
+    if (unlisted.length > 0) problems.push(`${r.item_id}: its Species cell names ${unlisted.join(', ')}, which its list lacks`);
+    if (unnamed.length > 0) {
+      problems.push(`${r.item_id}: lists ${unnamed.join(', ')}, which its Species cell (${cell}) does not name (a scientific name is read only as *Genus species*)`);
+    }
+  }
+  return [ok(SPECIES_PLACE_LABEL, problems.length === 0, `${problems.length} problem(s): ${problems.slice(0, 10).join('; ')}`)];
+}
+
 /**
  * The skeleton the curated entries' list guards share (`checkAccessions`, `checkDataLinks`), as
  * `seedEntryList` is the one fold behind both. Each key in the file must be a curated dataset entry,
@@ -1056,8 +1231,13 @@ export function checkZenodoTypes(db: Db, typeOf: (key: string) => string | undef
  * An entry that names its deposit only in its description is not compared, which is why its deposits
  * belong in `dataset-accessions.json` or `dataset-data-links.json`.
  *
- * It compares within a page only. A resource that covers several species counts once for each species
- * (tucca-cellag/caail-planning#791), so the same deposit on two species pages is not a twin. Two
+ * It compares an entry and a row on the same page that share a species. A resource that covers several
+ * species counts once for each species (tucca-cellag/caail-planning#791), so the same deposit listed for
+ * two species is not a twin. That used to mean two species pages; a class page holds several species
+ * (tucca-cellag/caail-planning#907), so it now means two records on one page whose `species` lists share
+ * no species. A group key (fish) is left out of the comparison: every record on a group's page opens with
+ * it, so it would make any two fish one animal. Where either side records no species but a group, or none
+ * at all, the page alone decides, as it did before. Two
  * inventory rows on one page that share a deposit are tucca-cellag/caail-planning#715's case, not this
  * one. A row whose cells cannot be read is skipped here, because `checkInventoryCells` already fails
  * it. Each pair is reported once, naming every deposit the two share.
@@ -1118,11 +1298,17 @@ export function checkEntryRowTwins(
     }
     return [...out];
   };
+  /** A record's species, its group left out; none for a column `checkSpecies` refuses, so the page alone decides. */
+  const speciesOf = (id: string, raw: string | null): string[] => {
+    try { return parseSpeciesColumn(id, raw).filter((k) => !isSpeciesGroup(k)); } catch { return []; }
+  };
+  /** Whether two records are about different animals: both record species, and no key is in both. */
+  const otherAnimals = (a: string[], b: string[]): boolean => a.length > 0 && b.length > 0 && !a.some((k) => b.includes(k));
   /** page -> the rows on that page that name a deposit. */
-  const rowsOn = new Map<string, { id: string; deposits: Deposits }[]>();
+  const rowsOn = new Map<string, { id: string; species: string[]; deposits: Deposits }[]>();
   const headers = new Map<string, InventoryHeader>();
-  for (const d of db.prepare('SELECT item_id, page, cells_json FROM dataset_rows ORDER BY page, ordinal, item_id')
-    .all() as { item_id: string; page: string; cells_json: string }[]) {
+  for (const d of db.prepare('SELECT item_id, page, cells_json, species FROM dataset_rows ORDER BY page, ordinal, item_id')
+    .all() as { item_id: string; page: string; cells_json: string; species: string | null }[]) {
     if (!headers.has(d.page)) headers.set(d.page, headerFor(d.page));
     const h = headers.get(d.page)!;
     const parsed = parseRowCells(d.cells_json);
@@ -1134,14 +1320,16 @@ export function checkEntryRowTwins(
     rowsOn.set(d.page, rows);
     rows.push({
       id: d.item_id,
+      species: speciesOf(d.item_id, d.species),
       deposits: deposits(data.doi ? `DOI ${data.doi}` : null, [data.url], data.accession ? [data.accession] : []),
     });
   }
   const problems: string[] = [];
   /** Entry-row pairs that read one Zenodo record two ways, reported apart from twins. */
   const twoWays: string[] = [];
-  for (const e of db.prepare('SELECT item_id, page, url, doi, accessions, data_links FROM dataset_entries ORDER BY page, ordinal, item_id')
-    .all() as { item_id: string; page: string; url: string | null; doi: string | null; accessions: string | null; data_links: string | null }[]) {
+  for (const e of db.prepare('SELECT item_id, page, url, doi, accessions, data_links, species FROM dataset_entries ORDER BY page, ordinal, item_id')
+    .all() as { item_id: string; page: string; url: string | null; doi: string | null; accessions: string | null; data_links: string | null; species: string | null }[]) {
+    const entrySpecies = speciesOf(e.item_id, e.species);
     const doi = bareDoi(e.doi);
     // The entry's own DOI is an item DOI, read as the API serves it (tucca-cellag/caail-planning#760).
     // One whose Zenodo type cannot be read is `checkZenodoTypes`'s to report; here it reads as the
@@ -1166,7 +1354,7 @@ export function checkEntryRowTwins(
         twoWays.push(`${e.item_id} reads ${doi} as a document about it (its Zenodo record's type is ${zenodoType}), ` +
           `while ${row.id} on ${e.page} lists that record as a deposit in its Data cell, so one of them is wrong`);
       }
-      const keys = sharedBy(own, row.deposits);
+      const keys = otherAnimals(entrySpecies, row.species) ? [] : sharedBy(own, row.deposits);
       if (keys.length > 0) {
         problems.push(`${e.item_id} and ${row.id} on ${e.page} both name ${keys.join(' and ')}, so one dataset is listed twice; keep one copy`);
       }
@@ -1383,7 +1571,7 @@ const FM_CLAUSES: ReadonlyArray<readonly [string, RegExp]> = [
  * something about consuming or configuring rather than contributing". They cannot
  * tell an inverted sentence from an upheld one.
  */
-const METHODS_H2 = '## AI/ML methods (rows)';
+const METHODS_H2 = '## Methods (rows)';
 const CONTRIBUTION_SCOPE_MARKER = 'Rows that restate it:';
 const CONTRIBUTION_PRINCIPLE = /records what a paper contributed/i;
 const CONTRIBUTION_CLAUSE =
@@ -1432,7 +1620,7 @@ export function checkTaxonomyAxes(db: Db, repoRoot: string = REPO_ROOT): CheckRe
 
   const methods = (db.prepare('SELECT label FROM methods').all() as { label: string }[]).map((r) => r.label);
   const missingMethods = methods.filter((label) => !taxonomy.axes.method[label]?.trim());
-  out.push(ok('every DB method is defined under "## AI/ML methods (rows)"', missingMethods.length === 0,
+  out.push(ok('every DB method is defined under "## Methods (rows)"', missingMethods.length === 0,
     `missing: [${missingMethods.join(', ')}]`));
 
   const fmRows = methods.filter((label) => label.startsWith(FM_PREFIX));
@@ -1542,13 +1730,13 @@ export function checkRowTagParity(db: Db): CheckResult[] {
 }
 
 /** Run every guard against a DB. Returns all results (ok + failing). */
-export function runChecks(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
+export function runChecks(db: Db, repoRoot: string = REPO_ROOT, speciesFile: string = DATASET_SPECIES_PATH): CheckResult[] {
   return [...checkIntegrity(db), ...checkReachability(db), ...checkColumnDrift(db, repoRoot),
     ...checkTaxonomyAxes(db, repoRoot),
     ...checkTopicTiers(db), ...checkAxisBijection(db, repoRoot),
     ...checkCatalogHeadings(db), ...checkLicenses(db), ...checkManualLicenseKeys(db),
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
-    ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db),
+    ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db), ...checkSpecies(db, speciesFile), ...checkSpeciesPlace(db, repoRoot),
     ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db)];
 }
 
@@ -1572,15 +1760,21 @@ export function checkCorpusStamp(ndjsonDir: string = NDJSON_DIR): CheckResult[] 
     found.actual === null ? stampProblemMessage(found) : `${stampProblemMessage(found)}, then commit the stamp with it.`)];
 }
 
-/** Everything db:check runs: every guard on the DB, then the stamp on the NDJSON it was built from. */
+/**
+ * Everything db:check runs: every guard on the DB, then the stamp on the NDJSON it was built from,
+ * then the subject half of the id map and the v1 method labels. The last two sit here rather than in
+ * `runChecks` for the stamp's reason: `runChecks` also runs inside db:add and db:remove, and against
+ * fixture roots that hold no map.
+ */
 export function runDbCheck(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
-  return [...runChecks(db, repoRoot), ...checkCorpusStamp(ndjsonDirOf(repoRoot))];
+  return [...runChecks(db, repoRoot), ...checkCorpusStamp(ndjsonDirOf(repoRoot)),
+    ...checkSubjectIdMap(db, repoRoot), ...checkV1MethodLabels(db, repoRoot)];
 }
 
 function main(): void {
   console.log('CAAIL DB integrity + drift check');
   const results = runDbCheck(importNdjson());
-  for (const r of results) console.log(`  ${r.ok ? '✓' : '✗'} ${r.label}${r.detail && !r.ok ? `\n      ${r.detail}` : ''}`);
+  for (const r of results) console.log(`  ${r.ok ? '✓' : '✗'} ${r.label}${r.detail && !r.ok ? `\n      ${r.detail}` : ''}${r.warn ? `\n      warning: ${r.warn}` : ''}`);
   const failures = results.filter((r) => !r.ok).length;
   console.log(`\n${failures === 0 ? '✓ all checks passed' : `✗ ${failures} check(s) FAILED`}`);
   if (failures) process.exitCode = 1;

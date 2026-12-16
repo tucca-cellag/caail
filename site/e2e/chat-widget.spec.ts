@@ -469,7 +469,7 @@ for (const vp of VIEWPORTS) {
     if (vp.name === 'desktop') {
       test('the button never covers an interactive element’s centre (#128)', async ({ page }) => {
         const blocked: string[] = [];
-        for (const route of ['./', './software/', './databases/', './papers/explorer/', './datasets/cow/', './contributing/']) {
+        for (const route of ['./', './software/', './databases/', './papers/explorer/', './datasets/mammals/', './contributing/']) {
           await page.goto(route, { waitUntil: 'domcontentloaded' });
           await expect(page.locator('.chat-fab')).toBeVisible({ timeout: 15_000 });
           const hits = await page.evaluate(() => {

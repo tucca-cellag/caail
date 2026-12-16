@@ -6,7 +6,7 @@
  * its public file, so one can land inside a canonical directory. Two parser
  * entry points enumerate those directories: llms-full.ts inlines each match
  * verbatim into the served public/llms-full.txt, and counts.ts derives the
- * homepage species / research-area numbers from them.
+ * homepage species number from them.
  *
  * The fixtures here are built at RUNTIME, deliberately. A committed
  * `*.local.md` fixture would be matched by the very `.gitignore` rule under
@@ -317,16 +317,17 @@ describe('computeCounts — private companions do not inflate the counts', () =>
     cpSync(join(FIXTURE_DIR, 'counts-repo-root-fixture'), root, { recursive: true });
     // A curator follows the publishing rule and drops a companion beside a public page.
     writeFileSync(join(root, 'Datasets', 'Cow.local.md'), 'PRIVATE\n');
-    writeFileSync(join(root, 'ResearchAreas', 'Bioprocess.local.md'), 'PRIVATE\n');
   });
 
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-  it('counts the same species and research areas as without the companions', () => {
+  it('counts the same species as without the companions', () => {
     const result = computeCounts(stubModel, root);
-    // Fixture ground truth (counts.test.ts): Cow.md + Pig.md = 2 species,
-    // Bioprocess.md + MediaOptimization.md = 2 research areas.
+    // Fixture ground truth (counts.test.ts): Cow.md + Pig.md = 2 species.
+    //
+    // Species is the only count left that reads a canonical directory, so it is
+    // the only one a private companion could inflate. `researchAreas` is taken
+    // from the papers model's area list and touches no directory at all.
     expect(result.species).toBe(2);
-    expect(result.researchAreas).toBe(2);
   });
 });

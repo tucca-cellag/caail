@@ -1,12 +1,12 @@
 # CHO Reference (Chinese Hamster Ovary)
 
-The Chinese Hamster Ovary (CHO) cell line is the dominant mammalian host for recombinant-protein biomanufacturing. CHO is not a cellular agriculture species, but it is the closest mature analogue for cell-ag process modeling: its genome-scale metabolic models are the most-developed mammalian-cell GEM ecosystem available, and its biomass parameterization, perfusion-process methodology, and model-reduction techniques translate directly to the cultivated-meat GEMs (porcine, avian, salmonid) catalogued on the per-species pages of this directory. This page collects the CHO reference reconstructions as a biopharma-adjacent substrate.
+The Chinese Hamster Ovary (CHO) cell line is the dominant mammalian host for recombinant-protein biomanufacturing. CHO is not a cellular agriculture species, but it is the closest mature analogue for cell-ag process modeling: its genome-scale metabolic models are the most-developed mammalian-cell GEM ecosystem available, and its biomass parameterization, perfusion-process methodology, and model-reduction techniques translate directly to the cultivated-meat GEMs (porcine, avian, salmonid) catalogued on the class pages of this directory. This page collects the CHO reference reconstructions as a biopharma-adjacent substrate.
 
 ## Genome-scale metabolic models
 
 ### iCHO1766 / iCHO2048 / CHOmpact — Chinese Hamster Ovary (biopharma-adjacent reference)
 
-The CHO cell line is the mammalian biopharma workhorse, and its GEM family is the most-developed mammalian GEM ecosystem available: Hefzi et al.'s iCHO1766 (2016, *Cell Systems*) is the consensus reconstruction; iCHO2048s (Gutierrez et al. 2020, *Nature Communications*) adds the secretory pathway; CHOmpact (2023, *Biotechnology and Bioengineering*) and follow-on Bayesian-flux-estimation pipelines (2025) produce reduced models for digital-twin work. CHO is not itself a cellular agriculture species, but its biomass parameterization, perfusion-process methodology, and reduction techniques translate directly to the cell-ag GEMs on the per-species pages and to those still being built. iCHO1766 is downloadable from [BiGG Models](https://bigg.ucsd.edu/models/iCHOv1), where it is listed as `iCHOv1`, and from [CHOgenome.org](https://chogenome.org), which also carries the cell-line-specific CHO-K1, CHO-S and DG44 models. The iCHO2048s models for individual secreted products (MATLAB `.mat`) and the Python script that builds them are in the authors' GitHub repository ([`LewisLabUCSD/MammalianSecretoryRecon`](https://github.com/LewisLabUCSD/MammalianSecretoryRecon), which has no licence file). CHOmpact's reactions, stoichiometric matrix and biomass composition are Supplementary Tables 1 to 3 of its paper's supplementary workbook ([`10.1002/bit.28459`](https://doi.org/10.1002/bit.28459)), as tables rather than an SBML file.
+The CHO cell line is the mammalian biopharma workhorse, and its GEM family is the most-developed mammalian GEM ecosystem available: Hefzi et al.'s iCHO1766 (2016, *Cell Systems*) is the consensus reconstruction; iCHO2048s (Gutierrez et al. 2020, *Nature Communications*) adds the secretory pathway; CHOmpact (2023, *Biotechnology and Bioengineering*) and follow-on Bayesian-flux-estimation pipelines (2025) produce reduced models for digital-twin work. CHO is not itself a cellular agriculture species, but its biomass parameterization, perfusion-process methodology, and reduction techniques translate directly to the cell-ag GEMs on the class pages and to those still being built. iCHO1766 is downloadable from [BiGG Models](https://bigg.ucsd.edu/models/iCHOv1), where it is listed as `iCHOv1`, and from [CHOgenome.org](https://chogenome.org), which also carries the cell-line-specific CHO-K1, CHO-S and DG44 models. The iCHO2048s models for individual secreted products (MATLAB `.mat`) and the Python script that builds them are in the authors' GitHub repository ([`LewisLabUCSD/MammalianSecretoryRecon`](https://github.com/LewisLabUCSD/MammalianSecretoryRecon), which has no licence file). CHOmpact's reactions, stoichiometric matrix and biomass composition are Supplementary Tables 1 to 3 of its paper's supplementary workbook ([`10.1002/bit.28459`](https://doi.org/10.1002/bit.28459)), as tables rather than an SBML file.
 
 Reference: [Papers.md #85](../Papers.md#85) (Hefzi et al. 2016, *Cell Systems*).
 
@@ -20,7 +20,7 @@ A supervised-learning training table covering CHO-GS(-/-) cell culture in chemic
 
 ## Multi-omics & metabolomics datasets
 
-These CHO datasets pair antibody-producing cell-culture runs with omics readouts: multi-omic time courses and clone-level metabolomic biomarker statistics. They are the measurement layer that constrains and validates the mammalian-cell GEMs above, and the same profiling logic transfers to the cell-ag livestock GEMs (porcine, avian, salmonid) on the per-species pages: which nutrients limit growth, how metabolism reprograms across a run, and which metabolic signatures separate a productive line from an unproductive one.
+These CHO datasets pair antibody-producing cell-culture runs with omics readouts: multi-omic time courses and clone-level metabolomic biomarker statistics. They are the measurement layer that constrains and validates the mammalian-cell GEMs above, and the same profiling logic transfers to the cell-ag livestock GEMs (porcine, avian, salmonid) on the class pages: which nutrients limit growth, how metabolism reprograms across a run, and which metabolic signatures separate a productive line from an unproductive one.
 
 ### CHO multi-omic culture-pH profiling dataset (Lee et al. 2021)
 
@@ -36,7 +36,7 @@ Productivity-biomarker statistics from a metabolomic-dynamics study supporting m
 
 ## Bioprocess characterization datasets
 
-This section holds CHO bioprocess measurements at the resolution constraint-based and kinetic models need: process-mode uptake and secretion rates that parameterize genome-scale models. The cell-ag GEMs on the per-species pages take measurements of the same kind.
+This section holds CHO bioprocess measurements at the resolution constraint-based and kinetic models need: process-mode uptake and secretion rates that parameterize genome-scale models. The cell-ag GEMs on the class pages take measurements of the same kind.
 
 ### CHO process-mode uptake and secretion rates (Venkatarama Reddy et al. 2026)
 
@@ -55,6 +55,6 @@ Studies whose own data availability statement says their data are shared only on
 
 - CHO-focused metabolic-modeling methodology: [Papers.md ref #59](../Papers.md#59) (Antonakoudis & Richelle 2026, data-driven GEM reduction for bioprocess modeling) — a CHO case study whose reduction approach is directly applicable to cell-ag digital twins.
 - Constraint-based modeling tools: [Software.md / Metabolic Modeling & Strain Design](../Software.md#metabolic-modeling--strain-design).
-- Cell-ag livestock GEMs that adapt CHO process methodology: [Pig](./Pig.md), [Chicken](./Chicken.md), [Fish](./Fish.md).
+- Cell-ag livestock GEMs that adapt CHO process methodology: the porcine models on [Mammals](./Mammals.md), the chicken model on [Birds](./Birds.md) and the salmon model on [Fish](./Fish.md).
 - Bioprocess context: [ResearchAreas/Bioprocess.md](../ResearchAreas/Bioprocess.md), [ResearchAreas/MetabolicModeling.md](../ResearchAreas/MetabolicModeling.md).
 - Human reference reconstructions: [HumanReference](./HumanReference.md).

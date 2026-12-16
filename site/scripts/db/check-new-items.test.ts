@@ -36,7 +36,7 @@ const item = (entry: Entry) => {
   const [id, type] = typeof entry === 'string' ? [entry, defaultType(entry)] : entry;
   return JSON.stringify({ id, type, slug: id.split(':')[1] });
 };
-const study = (doi: string) => JSON.stringify({ doi, page: 'Cow', study: 'A study', statement: 'On request.', ordinal: 0 });
+const study = (doi: string) => JSON.stringify({ doi, page: 'Mammals', study: 'A study', statement: 'On request.', ordinal: 0 });
 const keys = (ids: Entry[], dois: string[] = []) => catalogKeys(ids.map(item).join('\n') + '\n', dois.map(study).join('\n') + '\n');
 
 const BASE = keys(['sw:held', 'db:held', 'topic:held'], ['10.1/held']);

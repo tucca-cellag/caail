@@ -13,7 +13,8 @@ import { ghSlug } from '../../../site/src/lib/axis-links.ts';
 import { editionAnchor as siteEditionAnchor } from '../../../site/src/lib/report-groups.ts';
 import { siteSlug } from '../../../site/src/lib/heading-slug.ts';
 import { ON_REQUEST_HEADING } from '../../../site/scripts/parser/datasets.ts';
-import { INVENTORY_ANCHOR, ON_REQUEST_ANCHOR, buildCorpus, clip, corpusDateOf, editionAnchor, type ApiFiles } from './corpus.ts';
+import { speciesFromSearch, speciesOptions } from '../../../site/src/lib/species-filter.ts';
+import { INVENTORY_ANCHOR, ON_REQUEST_ANCHOR, buildCorpus, clip, corpusDateOf, editionAnchor, rowSpecies, speciesLine, type ApiFiles } from './corpus.ts';
 import { onRequestItemId, taxonomySlug, termItemId } from './ids.ts';
 import { LINK_TRAILING } from './links.ts';
 import { buildLookup, entryIdsOf } from './lookup.ts';
@@ -57,6 +58,29 @@ describe('one document per item the API serves', () => {
     for (const item of [...api.catalog.software, ...api.catalog.databases]) expect(byId.has(item.itemId)).toBe(true);
     for (const item of [...api.datasets.entries, ...api.datasets.inventory]) expect(byId.has(item.id)).toBe(true);
     for (const report of api.reports.reports) expect(byId.has(report.id)).toBe(true);
+  });
+
+  // A class page holds several species, so the page's name no longer says which animal a dataset is about.
+  it('says which species a dataset is about, and says nothing where none is recorded', () => {
+    const all = [...api.datasets.entries, ...api.datasets.inventory];
+    const named = all.filter((item) => item.species.length > 0);
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.length).toBeLessThan(all.length);
+    for (const item of named) expect(byId.get(item.id)?.text, item.id).toContain(`\n${speciesLine(item.species, api.datasets.species)}\n`);
+    for (const item of all.filter((i) => i.species.length === 0)) expect(byId.get(item.id)?.text, item.id).not.toMatch(/^Species: /m);
+  });
+
+  // Round 3 of the species review: the line wrote the keys, and a key is never a query word.
+  it('names each species by its block\'s names, not its key, and keeps a value the block has no entry for', () => {
+    const block = { 'murine-model': { scientific: ['mus musculus'], common: ['house mouse', 'mouse'] }, fish: { scientific: [], common: ['fish'] } };
+    expect(speciesLine(['murine-model'], block)).toBe('Species: house mouse, mouse, mus musculus.');
+    expect(speciesLine(['fish', 'murine-model', 'goose'], block)).toBe('Species: fish; house mouse, mouse, mus musculus; goose.');
+    expect(speciesLine(['constructor'], block)).toBe('Species: constructor.');
+    expect(speciesLine([], block)).toBeNull();
+    const mouse = api.datasets.entries.find((e) => e.species.includes('murine-model'));
+    expect(mouse, 'a dataset about mice').toBeDefined();
+    expect(byId.get(mouse!.id)?.text).toMatch(/^Species: .*\bmus musculus\b/m);
+    expect(byId.get(mouse!.id)?.text).not.toContain('murine-model');
   });
 
   // Nothing rebuilds a catalog id from its slug: a served id of any form is kept.
@@ -253,8 +277,42 @@ describe('every link is a site page that names its entry', () => {
     }
     for (const row of api.datasets.inventory) {
       const route = CAAIL_PAGES.idForSourcePath(`Datasets/${row.page}`);
-      expect(byId.get(row.id)?.link).toBe(`${SITE_URL}${route}/?item=${row.id}#${INVENTORY_ANCHOR}`);
+      const species = rowSpecies(row, api.datasets.species);
+      const filter = species === null ? '' : `&species=${encodeURIComponent(species)}`;
+      expect(byId.get(row.id)?.link).toBe(`${SITE_URL}${route}/?item=${row.id}${filter}#${INVENTORY_ANCHOR}`);
     }
+  });
+
+  // Round 9 of the species review: a cited row opened its whole class page, where the old species page held only its
+  // animal's rows. The species its link names is held to the page's own reader, so the page applies it.
+  it('opens a row\'s class page filtered to its species, as the page reads the link', () => {
+    let filtered = 0;
+    for (const row of api.datasets.inventory) {
+      const species = rowSpecies(row, api.datasets.species);
+      if (species === null) continue;
+      filtered += 1;
+      const options = speciesOptions(api.datasets.inventory.filter((r) => r.page === row.page).map((r) => r.species));
+      expect(speciesFromSearch(new URL(byId.get(row.id)!.link).search, options), row.id).toBe(species);
+    }
+    expect(filtered).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['one species of its page', 'Mammals', ['cow'], 'cow'],
+    ['one species of its page, beside one of another page', 'Mammals', ['cow', 'chicken'], 'cow'],
+    ['two species of its page', 'Mammals', ['cow', 'pig'], null],
+    ['only its page\'s group', 'Fish', ['fish'], null],
+    ['its page\'s group and one species', 'Fish', ['fish', 'atlantic salmon'], 'atlantic salmon'],
+    ['a value with no entry', 'Mammals', ['deer'], null],
+  ])('filters a row listing %s', (_label, page, species, expected) => {
+    expect(rowSpecies({ page, species }, api.datasets.species)).toBe(expected);
+  });
+
+  it('writes a species with a space so the link stays whole', () => {
+    const row = { ...api.datasets.inventory.find((r) => r.page === 'Fish')!, species: ['fish', 'atlantic salmon'] };
+    const inventory = api.datasets.inventory.map((r) => (r.id === row.id ? row : r));
+    const built = buildCorpus({ ...api, datasets: { ...api.datasets, inventory } });
+    expect(built.find((entry) => entry.id === row.id)?.link).toContain('&species=atlantic%20salmon#');
   });
 
   it('anchors a taxonomy term as the site anchors it', () => {

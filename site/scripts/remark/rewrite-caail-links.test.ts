@@ -20,13 +20,13 @@ function urls(md: string, sourcePath: string): string[] {
 
 describe('rewriteCaailLinks', () => {
   it('rewrites a link to a rendered page to its site route', () => {
-    expect(urls('[Pig](./Pig.md)', 'Datasets/Cow.md')).toEqual(['/caail/datasets/pig/']);
+    expect(urls('[Birds](./Birds.md)', 'Datasets/Mammals.md')).toEqual(['/caail/datasets/birds/']);
   });
   it('rewrites a ResearchAreas cross-link from a Datasets page', () => {
-    expect(urls('[Bioprocess](../ResearchAreas/Bioprocess.md)', 'Datasets/Cow.md')).toEqual(['/caail/research-areas/bioprocess/']);
+    expect(urls('[Bioprocess](../ResearchAreas/Bioprocess.md)', 'Datasets/Mammals.md')).toEqual(['/caail/research-areas/bioprocess/']);
   });
   it('falls back to GitHub for a deferred target (Software.md) with anchor', () => {
-    expect(urls('[x](../Software.md#causalbench)', 'Datasets/Cow.md'))
+    expect(urls('[x](../Software.md#causalbench)', 'Datasets/Mammals.md'))
       .toEqual(['https://github.com/tucca-cellag/caail/blob/main/Software.md#causalbench']);
   });
   it('falls back to GitHub for a Papers.md reference anchor', () => {
@@ -38,23 +38,23 @@ describe('rewriteCaailLinks', () => {
       .toEqual(['https://github.com/tucca-cellag/caail/blob/main/ResearchAreas/ProteinDesign.md']);
   });
   it('leaves external links untouched', () => {
-    expect(urls('[x](https://example.com/a)', 'Datasets/Cow.md')).toEqual(['https://example.com/a']);
+    expect(urls('[x](https://example.com/a)', 'Datasets/Mammals.md')).toEqual(['https://example.com/a']);
   });
   it('leaves intra-page anchors untouched', () => {
-    expect(urls('[x](#section)', 'Datasets/Cow.md')).toEqual(['#section']);
+    expect(urls('[x](#section)', 'Datasets/Mammals.md')).toEqual(['#section']);
   });
 
   // ── Extra cases ────────────────────────────────────────────────────────────
   it('leaves mailto: links untouched', () => {
-    expect(urls('[mail](mailto:hello@example.com)', 'Datasets/Cow.md'))
+    expect(urls('[mail](mailto:hello@example.com)', 'Datasets/Mammals.md'))
       .toEqual(['mailto:hello@example.com']);
   });
   it('leaves protocol-relative links untouched', () => {
-    expect(urls('[x](//cdn.example.com/a.js)', 'Datasets/Cow.md'))
+    expect(urls('[x](//cdn.example.com/a.js)', 'Datasets/Mammals.md'))
       .toEqual(['//cdn.example.com/a.js']);
   });
   it('rewrites a ./README.md link from inside Datasets/ to the mapped index page', () => {
-    expect(urls('[Index](./README.md)', 'Datasets/Cow.md'))
+    expect(urls('[Index](./README.md)', 'Datasets/Mammals.md'))
       .toEqual(['/caail/datasets/readme/']);
   });
   it('rewrites a directory link (trailing slash) to its README index page', () => {
@@ -63,8 +63,8 @@ describe('rewriteCaailLinks', () => {
       .toEqual(['/caail/datasets/readme/']);
   });
   it('drops a cross-file anchor when the target is a rendered page', () => {
-    expect(urls('[Pig atlases](./Pig.md#featured-atlases)', 'Datasets/Cow.md'))
-      .toEqual(['/caail/datasets/pig/']);
+    expect(urls('[Birds atlases](./Birds.md#featured-atlases)', 'Datasets/Mammals.md'))
+      .toEqual(['/caail/datasets/birds/']);
   });
 
   // ── Dedicated (card / island) routes, tucca-cellag/caail-planning#342 ───────────────────────────

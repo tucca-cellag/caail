@@ -36,4 +36,4 @@ The interesting wrinkle is that "next token" needs a sequence, and a cell is not
 
 - Research areas: [Cellular Engineering](../ResearchAreas/CellEngineering.md), [Sensory Prediction](../ResearchAreas/SensoryPrediction.md), [AI Tooling / Methodology](../ResearchAreas/AITooling.md).
 - Software: [TranscriptFormer](../Software.md#transcriptformer), [tGPT](../Software.md#tgpt), [scGPT](../Software.md#scgpt), [Cell2Sentence](../Software.md#cell2sentence-c2s-scale), [bitter-peptide-design](../Software.md#bitter-peptide-design).
-- Datasets: the per-species pages under [`Datasets/`](../Datasets/) for the livestock data a cross-species model would be transferred to.
+- Datasets: the class pages under [`Datasets/`](../Datasets/) for the livestock data a cross-species model would be transferred to.

@@ -114,10 +114,10 @@ landing, every entry through the reviewer subagents.
 README.md              Landing page + license/contributing pointers
 Papers.md              Peer-reviewed papers (matrix + numbered references)
 Software.md            Software tools (open-source and proprietary) by application area
-Datasets/              Train-on data artifacts, organized into per-species pages
-  README.md            Directory landing page + species index
+Datasets/              Train-on data artifacts, one page per class of animal
+  README.md            Directory landing page + page index
   CLAUDE.md            Per-page schema + curation conventions
-  Cow.md / Pig.md / Chicken.md / Fish.md / ...   Per-species data pages
+  Mammals.md / Birds.md / Fish.md / ...          Class pages (SPECIES_PAGES)
   HumanReference.md / CrossSpecies.md / ...      Reference pages of curated entries (REFERENCE_PAGES)
   Benchmarks.md        AI/ML benchmark & evaluation datasets
 Databases.md           Query/lookup resources (repositories, ontologies, directories)
@@ -131,8 +131,11 @@ Primers/               Two-audience onboarding hubs (canonical md; media embedde
   README.md            Directory landing + index
   CellAg.md            Cellular agriculture, for AI researchers
   AI.md                AI/ML fundamentals, for cell-ag researchers
-ResearchAreas/         Per-area deep-dive pages (the matrix's COLUMN axis). One file per
-                       page; the set drifts, so it is deliberately not enumerated here
+ResearchAreas/         Two populations. The deep-dive pages for the matrix's COLUMN axis,
+                       one file per column, and a short page per research area Taxonomy.md
+                       defines under `## Research areas`, which points at that definition
+                       rather than synthesizing anything. Both sets drift, so neither is
+                       enumerated here; the directory's CLAUDE.md tells them apart
 Methods/               Per-method deep-dive pages (the matrix's ROW axis). Same, plus a
                        CLAUDE.md carrying why a method page must not live in ResearchAreas/
 CONTRIBUTING.md        How to add resources (read before editing)
@@ -214,11 +217,11 @@ Summary: <1–3 sentences describing what it is and how it applies to cell-ag.>
 
 ### The `Datasets/` directory
 
-`Datasets/` is *not* a flat file — it is a directory organized **by species**: one page per cell-ag-relevant species (`Cow.md`, `Pig.md`, `Chicken.md`, `Fish.md`, `Crustacean.md`, `Mollusk.md`, plus sparse extension stubs), the reference pages, whose datasets are curated entries rather than table rows (the list is `REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`), and `Benchmarks.md`. Each per-species page follows a narrative-plus-table schema (editorial intro → featured atlases → GEMs → thematic clusters → complete data-inventory table → curation note → further reading). The directory's own [`Datasets/CLAUDE.md`](./Datasets/CLAUDE.md) is the authoritative description of that schema; [`Datasets/README.md`](./Datasets/README.md) is the landing page and species index.
+`Datasets/` is *not* a flat file — it is a directory organized **by class of animal**: one page per class (`Mammals.md`, `Birds.md`, `Fish.md`, `Crustaceans.md`, `Molluscs.md`, `Insects.md`), each holding every species of its class that people eat, the reference pages, whose datasets are curated entries rather than table rows (the list is `REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`), and `Benchmarks.md`. Each class page follows a narrative-plus-table schema (editorial intro → featured atlases → GEMs → thematic clusters → complete data-inventory table → curation note → further reading). The directory's own [`Datasets/CLAUDE.md`](./Datasets/CLAUDE.md) is the authoritative description of that schema; [`Datasets/README.md`](./Datasets/README.md) is the landing page and page index.
 
 **The Datasets/ / Databases.md / OtherResources.md split.** CAAIL distinguishes train-on artifacts from query/lookup resources from non-cataloguing context. The categorization rules (also in CONTRIBUTING.md):
 
-1. **Train-on artifacts → the `Datasets/` directory** — ML pretraining corpora, perturbation atlases, GEM model files, and per-species sequencing deposits. Within `Datasets/`, route each entry to its species page (`Cow.md`, `Pig.md`, …), to a reference page (`REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`) for cross-species, host-organism and topical reference substrate, or to `Benchmarks.md` for AI/ML benchmark datasets.
+1. **Train-on artifacts → the `Datasets/` directory** — ML pretraining corpora, perturbation atlases, GEM model files, and per-species sequencing deposits. Within `Datasets/`, route each entry to its class's page (`Mammals.md`, `Birds.md`, …), to a reference page (`REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`) for cross-species, host-organism and topical reference substrate, or to `Benchmarks.md` for AI/ML benchmark datasets.
 2. **Query/lookup resources → `Databases.md`** — repositories, ontologies, spectral libraries, structure/compound/pathway databases.
 3. **"Database" in the name or any directory/registry/tracker → `Databases.md`** — even when the content is people, companies, or regulation rather than scientific data.
 4. **Funding → `Funding.md`** — funding organizations and funding opportunities (grant programs, research-portfolio mechanisms).
@@ -239,7 +242,7 @@ All entries cross-link via the established `Companion to [Papers.md ref #N]` con
 These four flat, bulleted prose pages hold the educational and contextual material that doesn't belong in the cataloguing files. They were split out of a single overloaded `OtherResources.md`:
 
 - **`OtherResources.md`** — `## Editorials & Opinion` (journal editorials, news features, and commentary on AI in science / cellular agriculture, e.g. unsigned Nature `d41586-`-prefix items — deliberately distinct from `Papers.md`'s `## Reviews & Perspectives`, which is reserved for signed, substantive review and position papers cited as numbered references) and `## Cell-Ag Ecosystem Initiatives` (non-funding research centers, consortia, and convening efforts).
-- **`ReferenceWorks.md`** — reference textbooks and multi-volume works (the foundational cell-ag textbook; the *Encyclopedia of Meat Sciences* with a curated, DOI-resolvable chapter index). A **canonical-prose** page: the `### [*Encyclopedia of Meat Sciences*, 3rd edition]` H3 anchor (`#encyclopedia-of-meat-sciences-3rd-edition`) is deep-linked from `Datasets/{Cow,Pig,Chicken}.md` and `ResearchAreas/{Bioprocess,Scaffolding,SensoryPrediction}.md` — keep that H3 text verbatim if editing.
+- **`ReferenceWorks.md`** — reference textbooks and multi-volume works (the foundational cell-ag textbook; the *Encyclopedia of Meat Sciences* with a curated, DOI-resolvable chapter index). A **canonical-prose** page: the `### [*Encyclopedia of Meat Sciences*, 3rd edition]` H3 anchor (`#encyclopedia-of-meat-sciences-3rd-edition`) is deep-linked from `Datasets/{Mammals,Birds}.md` and `ResearchAreas/{Bioprocess,Scaffolding,SensoryPrediction}.md` — keep that H3 text verbatim if editing.
 - **`AwesomeLists.md`** — community "awesome lists" / curated bibliographies, as `##` topic groups of `* [owner/repo](github-url) — desc` bullets. **Not** prose-rendered: it's parsed into `awesome-lists.json` and rendered as searchable cards with live GitHub star / last-updated metrics at `/awesome-lists/` (same pattern as Software/Databases — see the site section).
 - **`Funding.md`** (route `/funding/`, title "Funding & Grants") — `## Funding Organizations` and `## Funding Opportunities & Programs`.
 
@@ -256,6 +259,8 @@ Two curated, audience-oriented onboarding hubs — `CellAg.md` ("Cellular Agricu
 ### `ResearchAreas/<Area>.md`
 
 Per-area deep-dive page (optional, supplementary). The matrix column header links to the area's definition in `Taxonomy.md`, not here. These pages are AI-assisted and not a trusted definition source; when you add a new column, define it in `Taxonomy.md` and point the column header there.
+
+**The directory holds a second population, and a file here is not automatically a column's page.** Beside the column deep dives it carries a short page per research area `Taxonomy.md` defines under `## Research areas`, which states that area's scope in a sentence or two and links to the definition. Those are not deep dives and name no column, so they carry their own group in `site/src/content/caail-pages.ts`, and `caail-pages.test.ts` holds each population to its own membership rule. Read [`ResearchAreas/CLAUDE.md`](./ResearchAreas/CLAUDE.md) before adding, auditing or rewriting anything there: a page's shape follows from which population it is in, and treating one as the other is how a pointer page gets rewritten as a deep dive.
 
 ## Curated summaries are compressed — fetch canonical sources for substantive work
 
@@ -360,7 +365,7 @@ The five default roles, each label equal to its name: `needs-triage`, `needs-inf
 
 ### Domain docs
 
-Single-context. `GLOSSARY.md` at the repo root is the glossary, and names concepts only: the scope of any individual row or column lives in `Taxonomy.md`, the trusted definition source, and is never restated. `ResearchAreas/*.md` and `Methods/*.md` are prose deep dives and are explicitly not a definition source.
+Single-context. `GLOSSARY.md` at the repo root is the glossary, and names concepts only: the scope of any individual row or column lives in `Taxonomy.md`, the trusted definition source, and is never restated. `Methods/*.md` and the column pages in `ResearchAreas/*.md` are prose deep dives, and the area pages beside them point at a definition rather than carrying one. None of them is a definition source.
 
 **Architecture decisions are recorded on the planning tracker, not in this repository.** They are decisions rather than library documentation, so they go where decisions go.
 
@@ -387,7 +392,7 @@ non-catalog canonical files (`OtherResources.md`, `ReferenceWorks.md`, `AwesomeL
     id. Conditions, all required: the id is **provably unreproducible** (show the seed's output beside
     the committed id); **every** reference moves with it (`item_topics`, `dois-manual.json`,
     `licenses-manual.json`, `dois-related.json`, `dataset-accessions.json`,
-    `dataset-data-links.json` — `dois-manual.json`, `licenses-manual.json` and `dois-related.json`
+    `dataset-data-links.json`, `dataset-species.json`, `subseries.json` — `dois-manual.json`, `licenses-manual.json` and `dois-related.json`
     key a dataset by its `ds:` id and a catalog entry by its *url*) and `db:check` passes; and the commit says which id changed and why. **Never** do this to a `paper:N`
     id — those are public anchors people bookmark, they are retired rather than reused, and the fix
     for a bad one is a tombstone. Prefer changing the outlier over changing the slug rule: a rule
@@ -475,6 +480,15 @@ non-catalog canonical files (`OtherResources.md`, `ReferenceWorks.md`, `AwesomeL
   that indexes work should not be handing out legal conclusions about it. The reasoning is on
   tucca-cellag/caail-planning#2. Note also that the claim survived its own retraction in two files, so when a claim is
   withdrawn anywhere, grep for every copy of it.)
+- **Species** are a DB-owned axis too (tucca-cellag/caail-planning#907): `dataset_rows` and `dataset_entries` carry a
+  `species` list, folded from the committed `site/scripts/db/dataset-species.json` by `db:reseed-axes`. **A dataset's
+  page is not its species**: a class page holds many, so anything that asks which animal a dataset is about (the page
+  filter, the API, the dashboard's bars, the ask Worker) reads that list. Its values are keys of
+  `site/scripts/db/species.json`, one entry per species or group, holding its page, its NCBI Taxonomy taxa and the names
+  a search uses; it is served as `datasets.json`'s `species` block, and `species.ts` is its loader and rules. The list
+  is open: `db:check` warns on a name the vocabulary lacks and refuses none, but it refuses a list that names
+  no species of the dataset's class page, or disagrees with its row's Species cell (`checkSpeciesPlace`). The old dataset routes the class pages
+  replaced redirect from `DATASET_REDIRECTS` in `site/src/lib/dataset-redirects.ts`.
 - **DOIs & citation counts** are a second DB-owned axis mirroring licenses. `catalog` +
   `dataset_entries` carry nullable `doi` + `doi_source` (`manual` = curator-verified; `auto` reserved).
   Like licenses the DOI is **DB-only** (not in canonical Markdown): `seedDois` (run via `db:reseed-axes`) folds the
@@ -546,13 +560,14 @@ The two skills have opposite lifecycles, which is the thing to hold on to when e
 
 ## Gotchas
 
+- **No duplicated logic (ruled 2026-12-16, no exceptions).** Each piece of knowledge has one authoritative implementation, within this repo and across the CAAIL repos. Across repos, one owner holds the logic and the others call it; a verbatim copy pinned by commit or checksum, with a check that fails on drift, is the same implementation and stays. A test stand-in returns recorded answers only, and a test that needs the behaviour runs against the real component. So before writing logic, find the implementation that already exists and call it. The bullet below is this rule's most expensive special case, a *fact* written beside the system that derives it; the remedies are the same two.
 - **A hand-typed fact next to a machine-derived one is a future defect.** This repo's most expensive recurring bug is not logic, it is a number or a rule that a human wrote down beside the system that already knows it, with nothing checking the two agree. It has bitten at least five times: `#156` (three call sites hardcoding heading depth `3` while the counter knew the benchmarks were H2s, so 17 datasets reached neither the DB nor the endpoint), `#81` (the matrix column list drifting out of this file), the manuscript figures (written against 303/197/64 when the DB said 345/229/74), the `normalizeQuery` parity comment (a byte-for-byte requirement across a trust boundary enforced by prose, with the untrusted copy carrying zero tests; since replaced by a differential test), and the `matrix-classification-audit` README (asserting `Wave 3b 0/29` for three weeks after the data file beside it said 29/29 — read as live, it turned a solved problem back into a feared one and cost a full session's detour). **The fix is always one of two things: derive the value instead of typing it, or add a check that fails when the two disagree.** A comment saying "keep these in sync" documents the risk; it does not mitigate it. When you must snapshot a live number into prose, label it as a snapshot with its date and say which command prints the real one.
 - **Matrix-vs-references drift.** The single most common mistake is adding a reference without updating the matrix (so it's unreachable) or adding a matrix anchor that doesn't resolve. Always do both edits in the same commit.
 - **Renumbering tempts you to "clean up" gaps.** Don't — if a reference is removed, leave the ID retired rather than shifting subsequent IDs. (If absolutely necessary to renumber, do it as a dedicated PR that updates every matrix link in lockstep.)
 - **GitHub-flavored markdown anchor quirks.** GitHub auto-generates heading anchors from header text. The `<a id="N">N</a>` anchors in `Papers.md` are explicit HTML anchors, which work but bypass GitHub's auto-anchor system. Don't rely on header-derived anchors for references; keep using the explicit `<a id>` form.
-- **Matrix axis links.** Every matrix row and column label links to its definition in `Taxonomy.md` (the canonical, CAAIL-specific scope of each method/area — preferred over Wikipedia, which is too generic). When adding a new row or column, add its `Taxonomy.md` definition and point the matrix header there, and add an entry for it in `site/scripts/parser/search-terms.json` (its search vocabulary, served in `api/taxonomy.json`); the build fails while any area or method defined in `Taxonomy.md` lacks one, keyed by its heading text. The `ResearchAreas/*.md` and `Methods/*.md` pages are AI-assisted and not a trusted definition source.
+- **Matrix axis links.** Every matrix row and column label links to its definition in `Taxonomy.md` (the canonical, CAAIL-specific scope of each method/area — preferred over Wikipedia, which is too generic). When adding a new row or column, add its `Taxonomy.md` definition and point the matrix header there, and add an entry for it in `site/scripts/parser/search-terms.json` (its search vocabulary, served in `api/taxonomy.json`); the build fails while any matrix column or row defined in `Taxonomy.md` lacks one, keyed by its heading text. That check reads the axes the parser serves, so an area defined under `## Research areas` needs no entry and gets no failure. The `ResearchAreas/*.md` and `Methods/*.md` pages are AI-assisted and not a trusted definition source.
 - **No version-control or process self-references in content.** Curated entries name *what they were curated from* (a paper, a prior file, a named effort) — never the repo's own history or the curation process. Don't write "surfaced via the May 2026 sync pass #2", "added in pass #N", "introduced in commit X", or dates-of-addition into the rendered content (e.g. a `Datasets/` curation-source note). Git history is the record of *when and how* something landed; the file should read as a clean description of *what* is there, not a changelog. (Same principle as the no-"moved"/"removed" placeholder rule below.)
-- **No "moved" / "removed" / "deprecated" placeholders.** When structurally relocating a page or a section — e.g., moving `ResearchAreas/AIEvaluation.md` to `Methods/BenchmarksEvaluation.md` once it turned out to describe a method row rather than a research area — delete the original cleanly. Don't leave behind a stub like `## X → moved`, `## X (now lives in Y)`, or `<!-- removed: X -->`. The git history is the record of what moved; the file itself should read as if it had always been organized this way. Surface the cross-reference once in the intro paragraph or the "Adjacent research areas" footer instead. A *route* is the exception and is not a placeholder: a published URL outlives its directory, so a moved page gets an `astro.config.mjs` redirect even though the Markdown keeps no trace of the move. The same rule applies to refactors of `Papers.md` reference IDs and `Software.md` / `Datasets/` entries: deletions should be silent in the file (apart from a single cross-link if the new home isn't obvious), not commented out or annotated as "moved."
+- **No "moved" / "removed" / "deprecated" placeholders.** When structurally relocating a page or a section — e.g., moving `ResearchAreas/AIEvaluation.md` to `Methods/BenchmarksEvaluation.md` once it turned out to describe a method row rather than a research area — delete the original cleanly. Don't leave behind a stub like `## X → moved`, `## X (now lives in Y)`, or `<!-- removed: X -->`. The git history is the record of what moved; the file itself should read as if it had always been organized this way. Surface the cross-reference once in the intro paragraph or the "Adjacent research areas" footer instead. A *route* is the exception and is not a placeholder: a published URL outlives its directory, so a moved page gets an `astro.config.mjs` redirect even though the Markdown keeps no trace of the move, or, where links into its sections must survive, an endpoint like the dataset pages' `DATASET_REDIRECTS` (`site/src/lib/dataset-redirects.ts`, whose header says why: Astro's redirect drops the fragment). The same rule applies to refactors of `Papers.md` reference IDs and `Software.md` / `Datasets/` entries: deletions should be silent in the file (apart from a single cross-link if the new home isn't obvious), not commented out or annotated as "moved."
 
 ## License
 

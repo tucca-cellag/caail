@@ -113,9 +113,10 @@ CREATE TABLE catalog (
 -- their own right and which are recorded here only.
 CREATE TABLE dataset_rows (
   item_id    TEXT PRIMARY KEY REFERENCES items(id),
-  page       TEXT NOT NULL,            -- species page ('Cow')
+  page       TEXT NOT NULL,            -- class page ('Mammals')
   cells_json TEXT NOT NULL,            -- inventory-table row cells (ordered), JSON array of markdown strings
   subseries  TEXT,                     -- JSON array of member accessions (bare, uppercase); NULL = not a SuperSeries (tucca-cellag/caail-planning#226)
+  species    TEXT,                     -- JSON array of species values, the species vocabulary's keys (tucca-cellag/caail-planning#907)
   ordinal    INTEGER NOT NULL
 );
 
@@ -131,7 +132,7 @@ CREATE TABLE dataset_entries (
   item_id    TEXT PRIMARY KEY REFERENCES items(id),
   name       TEXT NOT NULL,            -- inline markdown of the H3 link text, or the heading text when unlinked
   url        TEXT,                     -- H3 link target; NULL for unlinked GEM/reference headings
-  page       TEXT NOT NULL,            -- dataset page basename ('Chicken', 'HumanReference')
+  page       TEXT NOT NULL,            -- dataset page basename ('Birds', 'HumanReference')
   section    TEXT NOT NULL,            -- enclosing H2 label ('Featured atlases')
   kind       TEXT NOT NULL CHECK (kind IN ('atlas','gem','other')),
   heading_md TEXT NOT NULL,            -- full H3 heading source after '### '
@@ -143,6 +144,7 @@ CREATE TABLE dataset_entries (
   related_dois   TEXT,                 -- JSON array of sibling version DOIs (bare) summed into the badge; NULL = none (#102)
   accessions     TEXT,                 -- JSON array of the entry's own repository accessions (bare, primary first); NULL = none (tucca-cellag/caail-planning#752)
   data_links     TEXT,                 -- JSON array of the entry's own deposit links (http(s), primary first); NULL = none (tucca-cellag/caail-planning#752)
+  species        TEXT,                 -- JSON array of species values, the species vocabulary's keys (tucca-cellag/caail-planning#907); NULL = none recorded
   ordinal    INTEGER NOT NULL          -- document order across all dataset pages
 );
 
@@ -156,7 +158,7 @@ CREATE TABLE dataset_entries (
 -- before `## Further reading` and afterwards regenerates where it stands.
 CREATE TABLE datasets_on_request (
   doi       TEXT PRIMARY KEY,          -- the paper's bare lowercase DOI
-  page      TEXT NOT NULL,             -- dataset page basename ('Cow', 'CHOReference')
+  page      TEXT NOT NULL,             -- dataset page basename ('Mammals', 'CHOReference')
   study     TEXT NOT NULL,             -- the Study cell: the study as a reader names it, with authors and year
   statement TEXT NOT NULL,             -- what the paper's data availability statement says, in CAAIL's own words, unquoted
   ordinal   INTEGER NOT NULL           -- place in its page's table, counting from 0

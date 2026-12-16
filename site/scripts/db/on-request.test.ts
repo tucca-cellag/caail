@@ -92,8 +92,8 @@ describe('edges: entry counting, stored text, row order, placement, drift and he
   it('never counts the list\'s heading, or a ### under it, as a dataset entry, on Benchmarks or any page', () => {
     expect(isEntryHeading('Benchmarks', 'Data on request', '')).toBe(false);
     expect(isEntryHeading('Benchmarks', 'data on Request', '')).toBe(false);
-    expect(isEntryHeading('Cow', 'A note', 'Data on request')).toBe(false);
-    expect(isEntryHeading('Cow', 'An atlas', 'Featured atlases')).toBe(true);
+    expect(isEntryHeading('Mammals', 'A note', 'Data on request')).toBe(false);
+    expect(isEntryHeading('Mammals', 'An atlas', 'Featured atlases')).toBe(true);
   });
 
   it('keeps a statement as stored through emit and read-back, email addresses, URLs and underscores included', () => {
@@ -131,7 +131,7 @@ describe('edges: entry counting, stored text, row order, placement, drift and he
   });
 
   it('reports the first difference between stored rows and the pages, beyond a count', () => {
-    const stored = [{ page: 'Cow', doi: '10.1/a', study: 'S', statement: 'Ask.' }];
+    const stored = [{ page: 'Mammals', doi: '10.1/a', study: 'S', statement: 'Ask.' }];
     expect(onRequestDrift(stored, stored)).toBeNull();
     expect(onRequestDrift(stored, [{ ...stored[0]!, statement: 'Edited.' }])).toContain('statement differs');
     expect(onRequestDrift(stored, [{ ...stored[0]!, study: 'Edited' }])).toContain('study differs');
@@ -140,47 +140,47 @@ describe('edges: entry counting, stored text, row order, placement, drift and he
   });
 
   it('refuses an on-request DOI that an inventory row names as its paper or a curated entry carries', () => {
-    const inRow = dbWith('Cow', [ROW]);
+    const inRow = dbWith('Mammals', [ROW]);
     inRow.exec('PRAGMA foreign_keys = OFF');
-    // Cow's real header has eight columns: Study | Paper | Data | Type | Tissue | Description | Size | Area of research.
-    inRow.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:held-row','Cow',?,NULL,0)")
-      .run(JSON.stringify(['Held', '[DOI](https://doi.org/10.1000/abc)', 'supplementary', 'x', 'x', 'x', 'x', 'x']));
+    // Mammals' real header has nine columns: Study | Paper | Data | Type | Species | Tissue | Description | Size | Area of research.
+    inRow.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:held-row','Mammals',?,NULL,0)")
+      .run(JSON.stringify(['Held', '[DOI](https://doi.org/10.1000/abc)', 'supplementary', 'x', 'x', 'x', 'x', 'x', 'x']));
     expect(result(inRow).detail).toContain('also the paper of ds:held-row');
-    const inEntry = dbWith('Cow', [ROW]);
+    const inEntry = dbWith('Mammals', [ROW]);
     inEntry.exec('PRAGMA foreign_keys = OFF');
-    inEntry.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal) VALUES('ds:held-entry','E',NULL,'Cow','S','other','E','b','10.1000/abc','manual',0)").run();
+    inEntry.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal) VALUES('ds:held-entry','E',NULL,'Mammals','S','other','E','b','10.1000/abc','manual',0)").run();
     expect(result(inEntry).detail).toContain('also the paper of ds:held-entry');
   });
 
   it('refuses an on-request DOI that a Paper cell links even when a data host registered it', () => {
     // 10.17605 is OSF's registrant, so the row's identity reads it as the item's own DOI, not a paper's.
     const osf = '10.17605/osf.io/abcd';
-    const db = dbWith('Cow', [{ ...ROW, doi: osf }]);
+    const db = dbWith('Mammals', [{ ...ROW, doi: osf }]);
     db.exec('PRAGMA foreign_keys = OFF');
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:osf-row','Cow',?,NULL,0)")
-      .run(JSON.stringify(['Held', `[preprint](https://doi.org/${osf})`, 'supplementary', 'x', 'x', 'x', 'x', 'x']));
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:osf-row','Mammals',?,NULL,0)")
+      .run(JSON.stringify(['Held', `[preprint](https://doi.org/${osf})`, 'supplementary', 'x', 'x', 'x', 'x', 'x', 'x']));
     expect(result(db).detail).toContain('also the paper of ds:osf-row');
   });
 
   it('reads a Paper cell DOI that holds parentheses whole', () => {
     const doi = '10.1016/s0092-8674(20)30001-1';
-    const db = dbWith('Cow', [{ ...ROW, doi }]);
+    const db = dbWith('Mammals', [{ ...ROW, doi }]);
     db.exec('PRAGMA foreign_keys = OFF');
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:paren-row','Cow',?,NULL,0)")
-      .run(JSON.stringify(['Held', `[DOI](https://doi.org/${doi})`, 'supplementary', 'x', 'x', 'x', 'x', 'x']));
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:paren-row','Mammals',?,NULL,0)")
+      .run(JSON.stringify(['Held', `[DOI](https://doi.org/${doi})`, 'supplementary', 'x', 'x', 'x', 'x', 'x', 'x']));
     expect(result(db).detail).toContain('also the paper of ds:paren-row');
   });
 
   it('refuses a DOI its [DOI](…) link could not hold: an angle bracket or an unbalanced parenthesis', () => {
     for (const doi of ['10.1000/a<b>c', '10.1000/a(b', '10.1000/a)b']) {
-      expect(result(dbWith('Cow', [{ ...ROW, doi }])).detail, doi).toContain(`${doi}: cannot sit whole in its [DOI](https://doi.org/…) link`);
+      expect(result(dbWith('Mammals', [{ ...ROW, doi }])).detail, doi).toContain(`${doi}: cannot sit whole in its [DOI](https://doi.org/…) link`);
     }
-    expect(result(dbWith('Cow', [{ ...ROW, doi: '10.1000/a(b)c' }])).ok).toBe(true);
+    expect(result(dbWith('Mammals', [{ ...ROW, doi: '10.1000/a(b)c' }])).ok).toBe(true);
   });
 
   it('refuses a page\'s first row numbered anything but 0', () => {
     const db = openDb();
-    db.prepare('INSERT INTO datasets_on_request(doi,page,study,statement,ordinal) VALUES(?,?,?,?,?)').run('10.1000/a', 'Cow', 'S', 'Ask.', 5);
+    db.prepare('INSERT INTO datasets_on_request(doi,page,study,statement,ordinal) VALUES(?,?,?,?,?)').run('10.1000/a', 'Mammals', 'S', 'Ask.', 5);
     expect(result(db).detail).toContain('10.1000/a: ordinal 5 is out of place');
   });
 });
@@ -234,11 +234,11 @@ describe('one section per page, one page per study', () => {
   it('refuses one study on two pages, naming both, in bootstrap and in the parse check', () => {
     const root = mkdtempSync(join(tmpdir(), 'caail-onreq-two-pages-'));
     mkdirSync(join(root, 'Datasets'));
-    for (const p of ['Cow', 'Pig']) writeFileSync(join(root, 'Datasets', `${p}.md`), `# ${p}\n\n## Data on request\n\n${TABLE}${line('10.1000/a')}`);
-    expect(() => seedOnRequest(openDb(), root)).toThrow(/10\.1000\/a is listed on Cow and Pig/);
+    for (const p of ['Mammals', 'Birds']) writeFileSync(join(root, 'Datasets', `${p}.md`), `# ${p}\n\n## Data on request\n\n${TABLE}${line('10.1000/a')}`);
+    expect(() => seedOnRequest(openDb(), root)).toThrow(/10\.1000\/a is listed on Birds and Mammals/);
     const row = { doi: '10.1000/a', study: 'S', statement: 'Ask.' };
-    expect(onRequestDrift([{ ...row, page: 'Cow' }], [{ ...row, page: 'Cow' }, { ...row, page: 'Pig' }]))
-      .toContain('listed on Cow and on Pig');
+    expect(onRequestDrift([{ ...row, page: 'Mammals' }], [{ ...row, page: 'Mammals' }, { ...row, page: 'Birds' }]))
+      .toContain('listed on Mammals and on Birds');
   });
 
   it('has db:emit own a page that holds nothing but the list, and one whose last row went', () => {
@@ -255,7 +255,7 @@ describe('one section per page, one page per study', () => {
     const dir = mkdtempSync(join(tmpdir(), 'caail-onreq-ndjson-'));
     // '1' (U+0031) sorts before '_' (U+005F) by code unit; a locale collation puts punctuation first.
     const rows = [{ doi: '10.1000/_x', ordinal: 0 }, { doi: '10.1000/1x', ordinal: 0 }]
-      .map((r) => JSON.stringify({ ...r, page: 'Cow', study: 'S', statement: 'Ask.' }));
+      .map((r) => JSON.stringify({ ...r, page: 'Mammals', study: 'S', statement: 'Ask.' }));
     writeFileSync(join(dir, 'datasets_on_request.ndjson'), rows.join('\n') + '\n');
     expect(readOnRequestRows(dir).map((r) => r.doi)).toEqual(['10.1000/1x', '10.1000/_x']);
   });
@@ -291,7 +291,7 @@ describe('extractOnRequest', () => {
       .toEqual([{ study: 'a', doi: '10.1/x', statement: 'Data shared on request.' }]);
     const [quoted] = extractOnRequest(page(`${head}| a | [DOI](https://doi.org/10.1/x) | "Data shared on request." |`))!;
     expect(quoted!.statement).toBe('"Data shared on request."');
-    const r = result(dbWith('Cow', [{ ...ROW, statement: quoted!.statement }]));
+    const r = result(dbWith('Mammals', [{ ...ROW, statement: quoted!.statement }]));
     expect(r.ok).toBe(false);
     expect(r.detail).toContain(`${ROW.doi}: statement holds a quote mark`);
   });
@@ -301,31 +301,31 @@ describe('seedOnRequest and checkOnRequest', () => {
   it('seeds rows from a page\'s section, in page then document order', () => {
     const root = mkdtempSync(join(tmpdir(), 'caail-onreq-root-'));
     mkdirSync(join(root, 'Datasets'));
-    writeFileSync(join(root, 'Datasets', 'Cow.md'),
-      '# Cow\n\n## Data on request\n\n| Study | Paper | Data availability |\n|---|---|---|\n' +
+    writeFileSync(join(root, 'Datasets', 'Mammals.md'),
+      '# Mammals\n\n## Data on request\n\n| Study | Paper | Data availability |\n|---|---|---|\n' +
       '| One | [DOI](https://doi.org/10.1000/one) | Ask. |\n| Two | [DOI](https://doi.org/10.1000/two) | Ask too. |\n');
     const db = openDb();
     expect(seedOnRequest(db, root)).toBe(2);
     expect(db.prepare('SELECT doi,page,study,statement,ordinal FROM datasets_on_request ORDER BY ordinal').all()).toEqual([
-      { doi: '10.1000/one', page: 'Cow', study: 'One', statement: 'Ask.', ordinal: 0 },
-      { doi: '10.1000/two', page: 'Cow', study: 'Two', statement: 'Ask too.', ordinal: 1 },
+      { doi: '10.1000/one', page: 'Mammals', study: 'One', statement: 'Ask.', ordinal: 0 },
+      { doi: '10.1000/two', page: 'Mammals', study: 'Two', statement: 'Ask too.', ordinal: 1 },
     ]);
   });
 
   it('passes a well-formed row', () => {
-    expect(result(dbWith('Cow', [ROW])).ok).toBe(true);
+    expect(result(dbWith('Mammals', [ROW])).ok).toBe(true);
   });
 
   it('refuses a row that is not a bare lowercase DOI, sits on Benchmarks or an unknown page, or would break the table', () => {
     const bad: [string, string, typeof ROW][] = [
-      ['uppercase DOI', 'Cow', { ...ROW, doi: '10.1000/ABC' }],
-      ['not a DOI', 'Cow', { ...ROW, doi: 'https://doi.org/10.1000/abc' }],
+      ['uppercase DOI', 'Mammals', { ...ROW, doi: '10.1000/ABC' }],
+      ['not a DOI', 'Mammals', { ...ROW, doi: 'https://doi.org/10.1000/abc' }],
       ['Benchmarks', 'Benchmarks', ROW],
       ['unknown page', 'Narnia', ROW],
-      ['pipe in statement', 'Cow', { ...ROW, statement: 'a | b' }],
-      ['line break in study', 'Cow', { ...ROW, study: 'a\nb' }],
-      ['trailing space in study', 'Cow', { ...ROW, study: 'A study (Author et al. 2024) ' }],
-      ['empty statement', 'Cow', { ...ROW, statement: '  ' }],
+      ['pipe in statement', 'Mammals', { ...ROW, statement: 'a | b' }],
+      ['line break in study', 'Mammals', { ...ROW, study: 'a\nb' }],
+      ['trailing space in study', 'Mammals', { ...ROW, study: 'A study (Author et al. 2024) ' }],
+      ['empty statement', 'Mammals', { ...ROW, statement: '  ' }],
     ];
     for (const [why, page, row] of bad) {
       const r = result(dbWith(page, [row]));
@@ -336,30 +336,30 @@ describe('seedOnRequest and checkOnRequest', () => {
 
   it('refuses a statement that starts or ends with whitespace, which the page\'s table trims away', () => {
     for (const statement of [' Data shared on request.', 'Data shared on request. ', '\tData shared on request.']) {
-      const r = result(dbWith('Cow', [{ ...ROW, statement }]));
+      const r = result(dbWith('Mammals', [{ ...ROW, statement }]));
       expect(r.ok, JSON.stringify(statement)).toBe(false);
       expect(r.detail, JSON.stringify(statement)).toContain(`${ROW.doi}: statement starts or ends with whitespace`);
     }
-    expect(result(dbWith('Cow', [{ ...ROW, statement: 'Data shared  on request.' }])).ok).toBe(true);
+    expect(result(dbWith('Mammals', [{ ...ROW, statement: 'Data shared  on request.' }])).ok).toBe(true);
   });
 
   it('refuses a row whose page has no Markdown file', () => {
     const empty = mkdtempSync(join(tmpdir(), 'caail-onreq-empty-'));
-    expect(result(dbWith('Cow', [ROW]), empty).detail).toContain('does not exist');
+    expect(result(dbWith('Mammals', [ROW]), empty).detail).toContain('does not exist');
   });
 });
 
 describe('held DOIs, link-safe DOIs and statements that render as stored', () => {
   it('refuses an on-request DOI that a curated entry\'s heading links, when its doi column is empty', () => {
-    const db = dbWith('Cow', [ROW]);
+    const db = dbWith('Mammals', [ROW]);
     db.exec('PRAGMA foreign_keys = OFF');
-    db.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal) VALUES('ds:linked-entry','E','https://doi.org/10.1000/ABC','Cow','S','other','[E](https://doi.org/10.1000/ABC)','b',NULL,NULL,0)").run();
+    db.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal) VALUES('ds:linked-entry','E','https://doi.org/10.1000/ABC','Mammals','S','other','[E](https://doi.org/10.1000/ABC)','b',NULL,NULL,0)").run();
     expect(result(db).detail).toContain('also the paper of ds:linked-entry');
   });
 
   it('refuses a DOI whose [DOI](…) link would resolve to another one: a ?, #, % or backslash', () => {
     for (const doi of ['10.1000/a?b', '10.1000/a#b', '10.1000/a%41', '10.1000/a\\_b']) {
-      const r = result(dbWith('Cow', [{ ...ROW, doi }]));
+      const r = result(dbWith('Mammals', [{ ...ROW, doi }]));
       expect(r.ok, doi).toBe(false);
       expect(r.detail, doi).toContain(`${doi}: cannot sit whole in its [DOI](https://doi.org/…) link`);
     }
@@ -371,14 +371,14 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       'Data \\* on request.', 'Use `code`.', 'R&amp;D data.', 'See [here](https://x.org).', 'See <https://x.org>.',
     ];
     for (const statement of altered) {
-      const r = result(dbWith('Cow', [{ ...ROW, statement }]));
+      const r = result(dbWith('Mammals', [{ ...ROW, statement }]));
       expect(r.ok, statement).toBe(false);
       expect(r.detail, statement).toContain(`${ROW.doi}: statement holds Markdown or HTML`);
     }
   });
 
   it('passes a statement whose bare URL or email address the page links but shows unchanged', () => {
-    expect(result(dbWith('Cow', [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }])).ok).toBe(true);
+    expect(result(dbWith('Mammals', [{ ...ROW, statement: 'Ask a.b@uni.edu or see https://zenodo.org/r/1 and data_v1_final.' }])).ok).toBe(true);
   });
 
   it('refuses a statement holding any quote mark but an apostrophe or prime after a letter or digit, wherever it sits', () => {
@@ -431,7 +431,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       'Data in the ⸌raw⸍ folder.', 'Data held in the author⸍s lab.',
     ];
     for (const statement of wrapped) {
-      const r = result(dbWith('Cow', [{ ...ROW, statement }]));
+      const r = result(dbWith('Mammals', [{ ...ROW, statement }]));
       expect(r.ok, statement).toBe(false);
       expect(r.detail, statement).toContain(
         `${ROW.doi}: statement holds a quote mark, which reads as a quotation; a statement is CAAIL's own ` +
@@ -449,7 +449,7 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       'Data held in the authorsʼ lab.', 'Data from the 2010ʼs cohort shared on request.', // the modifier-letter apostrophe
     ];
     for (const statement of passing) {
-      expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
+      expect(result(dbWith('Mammals', [{ ...ROW, statement }])).ok, statement).toBe(true);
     }
   });
 
@@ -463,33 +463,33 @@ describe('held DOIs, link-safe DOIs and statements that render as stored', () =>
       'Data held in the café\'s lab.', // an apostrophe after a letter carrying a combining accent
     ];
     for (const statement of passing) {
-      expect(result(dbWith('Cow', [{ ...ROW, statement }])).ok, statement).toBe(true);
+      expect(result(dbWith('Mammals', [{ ...ROW, statement }])).ok, statement).toBe(true);
     }
   });
 
   it('refuses a DOI holding an entity reference, which the link destination decodes', () => {
     for (const doi of ['10.1000/a&amp;b', '10.1000/a&#38;b', '10.1000/a&#x26;b']) {
-      const r = result(dbWith('Cow', [{ ...ROW, doi }]));
+      const r = result(dbWith('Mammals', [{ ...ROW, doi }]));
       expect(r.ok, doi).toBe(false);
       expect(r.detail, doi).toContain(`${doi}: cannot sit whole in its [DOI](https://doi.org/…) link`);
     }
-    expect(result(dbWith('Cow', [{ ...ROW, doi: '10.1000/a&b' }])).ok).toBe(true);
+    expect(result(dbWith('Mammals', [{ ...ROW, doi: '10.1000/a&b' }])).ok).toBe(true);
   });
 });
 
 describe('a pipe in the DOI, every holder named, and the page\'s own definitions', () => {
   it('refuses a DOI holding a |, which would split its row of the emitted table', () => {
-    const r = result(dbWith('Cow', [{ ...ROW, doi: '10.1000/a|b' }]));
+    const r = result(dbWith('Mammals', [{ ...ROW, doi: '10.1000/a|b' }]));
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('10.1000/a|b: holds a |, which would split its row of the page\'s table');
   });
 
   it('names every holder of a DOI, not only the last one read', () => {
-    const db = dbWith('Cow', [ROW]);
+    const db = dbWith('Mammals', [ROW]);
     db.exec('PRAGMA foreign_keys = OFF');
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:held-row','Cow',?,NULL,0)")
-      .run(JSON.stringify(['Held', '[DOI](https://doi.org/10.1000/abc)', 'supplementary', 'x', 'x', 'x', 'x', 'x']));
-    db.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal) VALUES('ds:held-entry','E',NULL,'Cow','S','other','E','b','10.1000/abc','manual',0)").run();
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:held-row','Mammals',?,NULL,0)")
+      .run(JSON.stringify(['Held', '[DOI](https://doi.org/10.1000/abc)', 'supplementary', 'x', 'x', 'x', 'x', 'x', 'x']));
+    db.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal) VALUES('ds:held-entry','E',NULL,'Mammals','S','other','E','b','10.1000/abc','manual',0)").run();
     const detail = result(db).detail;
     expect(detail).toContain('ds:held-row');
     expect(detail).toContain('ds:held-entry');
@@ -499,20 +499,20 @@ describe('a pipe in the DOI, every holder named, and the page\'s own definitions
     const rootWith = (page: string): string => {
       const root = mkdtempSync(join(tmpdir(), 'caail-onreq-defs-'));
       mkdirSync(join(root, 'Datasets'));
-      writeFileSync(join(root, 'Datasets', 'Cow.md'), page);
+      writeFileSync(join(root, 'Datasets', 'Mammals.md'), page);
       return root;
     };
-    const defined = rootWith('# Cow\n\nIntro.\n\n[1]: https://x.org/one\n\n[^n]: A note.\n');
+    const defined = rootWith('# Mammals\n\nIntro.\n\n[1]: https://x.org/one\n\n[^n]: A note.\n');
     // GFM resolves a definition nested in a blockquote or a list item document-wide.
-    const nested = rootWith('# Cow\n\n> A quote.\n>\n> [2]: https://x.org/two\n\n- An item.\n\n  [3]: https://x.org/three\n');
+    const nested = rootWith('# Mammals\n\n> A quote.\n>\n> [2]: https://x.org/two\n\n- An item.\n\n  [3]: https://x.org/three\n');
     for (const [statement, root] of [['See [1] on request.', defined], ['Ask the author[^n].', defined],
       ['See [2] on request.', nested], ['See [3] on request.', nested]] as const) {
-      const r = result(dbWith('Cow', [{ ...ROW, statement }]), root);
+      const r = result(dbWith('Mammals', [{ ...ROW, statement }]), root);
       expect(r.ok, statement).toBe(false);
       expect(r.detail, statement).toContain(`${ROW.doi}: statement holds Markdown or HTML`);
     }
-    const bare = rootWith('# Cow\n\nIntro.\n');
-    expect(result(dbWith('Cow', [{ ...ROW, statement: 'See [1] on request.' }]), bare).ok).toBe(true);
+    const bare = rootWith('# Mammals\n\nIntro.\n');
+    expect(result(dbWith('Mammals', [{ ...ROW, statement: 'See [1] on request.' }]), bare).ok).toBe(true);
   });
 });
 
@@ -524,15 +524,15 @@ describe('ordinals number each page\'s list on its own', () => {
   };
 
   it('passes a row added on one page without renumbering another', () => {
-    const db = insert(openDb(), [['10.1000/cow-a', 'Cow', 0], ['10.1000/cow-b', 'Cow', 1], ['10.1000/fish', 'Fish', 0]]);
+    const db = insert(openDb(), [['10.1000/cow-a', 'Mammals', 0], ['10.1000/cow-b', 'Mammals', 1], ['10.1000/fish', 'Fish', 0]]);
     expect(result(db).ok).toBe(true);
   });
 
   it('refuses an ordinal out of place on its own page: a gap, or two rows given one ordinal', () => {
-    const gap = insert(openDb(), [['10.1000/a', 'Cow', 0], ['10.1000/b', 'Cow', 2], ['10.1000/fish', 'Fish', 0]]);
+    const gap = insert(openDb(), [['10.1000/a', 'Mammals', 0], ['10.1000/b', 'Mammals', 2], ['10.1000/fish', 'Fish', 0]]);
     expect(result(gap).detail).toContain('10.1000/b: ordinal 2 is out of place');
     expect(result(gap).detail).not.toContain('10.1000/fish');
-    const tie = insert(openDb(), [['10.1000/a', 'Cow', 0], ['10.1000/b', 'Cow', 0]]);
+    const tie = insert(openDb(), [['10.1000/a', 'Mammals', 0], ['10.1000/b', 'Mammals', 0]]);
     expect(result(tie).detail).toContain('10.1000/b: ordinal 0 is out of place');
   });
 
@@ -541,12 +541,12 @@ describe('ordinals number each page\'s list on its own', () => {
     mkdirSync(join(root, 'Datasets'));
     const table = (dois: string[]) => '# P\n\n## Data on request\n\n| Study | Paper | Data availability |\n|---|---|---|\n' +
       dois.map((d) => `| S | [DOI](https://doi.org/${d}) | Ask. |\n`).join('');
-    writeFileSync(join(root, 'Datasets', 'Cow.md'), table(['10.1000/cow']));
+    writeFileSync(join(root, 'Datasets', 'Birds.md'), table(['10.1000/hen']));
     writeFileSync(join(root, 'Datasets', 'Fish.md'), table(['10.1000/fish-a', '10.1000/fish-b']));
     const db = openDb();
     seedOnRequest(db, root);
     expect(db.prepare('SELECT doi,page,ordinal FROM datasets_on_request ORDER BY page, ordinal').all()).toEqual([
-      { doi: '10.1000/cow', page: 'Cow', ordinal: 0 },
+      { doi: '10.1000/hen', page: 'Birds', ordinal: 0 },
       { doi: '10.1000/fish-a', page: 'Fish', ordinal: 0 },
       { doi: '10.1000/fish-b', page: 'Fish', ordinal: 1 },
     ]);
@@ -554,18 +554,18 @@ describe('ordinals number each page\'s list on its own', () => {
 
   it('serves the rows in ON_REQUEST_PAGES order, then each page\'s own order', () => {
     const dir = mkdtempSync(join(tmpdir(), 'caail-onreq-api-order-'));
-    const rows = [['10.1000/a', 'CHOReference', 0], ['10.1000/b', 'Cow', 0], ['10.1000/c', 'Cow', 1]] as const;
+    const rows = [['10.1000/a', 'CHOReference', 0], ['10.1000/b', 'Mammals', 0], ['10.1000/c', 'Mammals', 1]] as const;
     writeFileSync(join(dir, 'datasets_on_request.ndjson'),
       rows.map(([doi, page, ordinal]) => JSON.stringify({ doi, page, study: 'S', statement: 'Ask.', ordinal })).join('\n') + '\n');
     expect(readOnRequestRows(dir).map((r) => r.doi)).toEqual(['10.1000/b', '10.1000/c', '10.1000/a']);
   });
 
   it('exports the NDJSON grouped by page, so a row added on one page moves no other page\'s lines', () => {
-    const db = insert(openDb(), [['10.1000/cow-a', 'Cow', 0], ['10.1000/fish', 'Fish', 0], ['10.1000/cow-b', 'Cow', 1]]);
+    const db = insert(openDb(), [['10.1000/hen-a', 'Birds', 0], ['10.1000/fish', 'Fish', 0], ['10.1000/hen-b', 'Birds', 1]]);
     const dir = mkdtempSync(join(tmpdir(), 'caail-onreq-export-'));
     exportNdjson(db, dir);
     const lines = readFileSync(join(dir, 'datasets_on_request.ndjson'), 'utf-8').trim().split('\n');
-    expect(lines.map((l) => (JSON.parse(l) as { doi: string }).doi)).toEqual(['10.1000/cow-a', '10.1000/cow-b', '10.1000/fish']);
+    expect(lines.map((l) => (JSON.parse(l) as { doi: string }).doi)).toEqual(['10.1000/hen-a', '10.1000/hen-b', '10.1000/fish']);
   });
 });
 

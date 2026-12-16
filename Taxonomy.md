@@ -1,7 +1,7 @@
 # Matrix taxonomy, what each row and column means
 
-The [`Papers.md`](./Papers.md) matrix pairs an **AI/ML method** (row) with a **cellular-agriculture
-research area** (column). This page is the canonical definition of every row and column: what it
+The [`Papers.md`](./Papers.md) matrix pairs a **computational method** (row), from machine learning
+to mechanistic modeling and bioinformatics, with a **cellular-agriculture research area** (column). This page is the canonical definition of every row and column: what it
 covers, what falls **out of scope**, and (for categories that are easy to confuse) how to tell it
 apart from its neighbours. It serves two audiences: readers orienting themselves in the field, and
 the automated classification audit, which decides a paper's placement **from the paper's own methods
@@ -14,17 +14,24 @@ presence: a row records a paper's contribution, not every technique its methods 
 
 ## Two axes, and how to tell which one you are reading
 
-This file defines three vocabularies, and two of them are *subject* axes over different populations:
+This file defines its vocabularies under four `##` definition sections, two of which define research
+areas. Two of the vocabularies are *subject* axes over different populations, and those two are the
+pair this section tells apart:
 
-- **Research areas** are the matrix's columns. They are a classification instrument: one axis of
-  *AI method x research area*, covering only work that applies a method to a problem.
+- **Research areas** are the problems of the field, and two sections define them side by side.
+  `## Research areas (columns)` defines the **matrix columns**: a classification instrument, one axis
+  of *method x research area*, covering only work that applies a method to a problem.
+  `## Research areas` defines the areas **the library classifies by**, each with its sub-areas, over
+  items of every type. Where one label appears under both, the two are not interchangeable: **a matrix
+  placement is judged against the definition under `## Research areas (columns)`**, and against
+  nothing else.
 - **Subject themes** are the browse taxonomy behind `/topics/`. They tag papers, software, databases,
   datasets and field reports, so they reach databases, datasets, software and field reports that
   never enter the matrix.
 
-The two are **paired but never equated**. Each theme names exactly one research area and each research
-area is named by exactly one theme, a correspondence stored as `topics.area_key` and asserted by
-`db:check`. The assertion runs through that key and never by comparing labels, because the populations
+The column axis and the theme axis are **paired but never equated**. Each theme names exactly one
+matrix column and each matrix column is named by exactly one theme, a correspondence stored as
+`topics.area_key` and asserted by `db:check`. The assertion runs through that key and never by comparing labels, because the populations
 genuinely differ: on every pair the theme is the larger, because it also tags datasets, software,
 databases and field reports that never enter the matrix, and the size of the gap varies widely
 from pair to pair.
@@ -33,7 +40,7 @@ from pair to pair.
 Because the axes are paired, their labels are deliberately shaped differently so that no label appears
 on both:
 
-- a **research area** reads as a *problem* (Media Optimization, Sensory Prediction, Food Safety Prediction);
+- a **matrix column** reads as a *problem* (Media Optimization, Sensory Prediction, Food Safety Prediction);
 - a **subject theme** reads as an *&-joined subject* (Media & Growth Factors, Sensory & Flavor).
 
 The one pair that once shared a label, `Bioprocess & Scale-Up`, is the one pair that produced a bug: a
@@ -136,21 +143,23 @@ Computationally assessing **the safety of the proteins and compounds an alternat
 introduces**: allergenicity and immunogenicity prediction, IgE-epitope mapping, cross-reactivity
 assessment, and toxicity prediction for novel or heterologously-expressed proteins. In scope: trained
 classifiers and learned representations that predict allergenic, immunogenic, or toxic potential from
-sequence, structure, or physicochemical descriptors, including protein-language-model approaches. Out
-of scope: the allergen reference databases such a method is trained or screened against, which are
-catalogued in [`Databases.md`](./Databases.md) rather than placed in the matrix; sensory or spoilage
+sequence, structure, or physicochemical descriptors, including protein-language-model approaches, and
+sequence-similarity screening against a reference set. Out of scope: the allergen reference
+databases such a method is trained or screened against, which are catalogued in [`Databases.md`](./Databases.md) rather than placed in the matrix; sensory or spoilage
 quality, which is a different kind of safety-adjacent question (→ *Sensory Prediction*); and a
 general-purpose predictor presented with no alternative-protein or cell-ag framing
 (→ *AI Tooling / Methodology*).
 
 **A boundary this column needs stated, because titles hide it.** Not every published allergenicity
-predictor applies an AI/ML method, and a tool that applies none has no row to sit on and is therefore
-not matrix-eligible at all, however well it fits this column's subject. Sequence-similarity screening
-against a reference set (a sliding-window identity threshold of the kind the FAO/WHO Codex
-Alimentarius prescribes) and fingerprint comparison by a similarity coefficient are retrieval
-procedures, not trained models. Judge this from the methods section rather than the name: several
-tools in this space are named like classifiers and are not. Where an existing placement is affected,
-raise it for re-audit rather than silently unseating it.
+predictor applies a learning method. Sequence-similarity screening against a reference set (a
+sliding-window identity threshold of the kind the FAO/WHO Codex Alimentarius prescribes) is a
+retrieval procedure, not a trained model, so a tool built on it is placed in this column on the
+*Bioinformatics* row rather than on an ML row. Fingerprint comparison by a similarity coefficient is
+a retrieval procedure too, and no row covers it, so a tool that applies nothing else has no row to
+sit on and is therefore not matrix-eligible at all, however well it fits this column's subject.
+Judge this from the methods section rather than the name: several tools in this space are named
+like classifiers and are not. Where an existing placement is affected, raise it for re-audit rather
+than silently unseating it.
 
 **How to apply the framing test above, because the words are usually absent.** Papers that belong in
 this column rarely say "alternative protein" or "cultivated" anywhere, so a keyword test for the
@@ -173,7 +182,372 @@ described in general form (a biomedical agent, an agent framework, a knowledge-g
 papers. Out of scope: a tool applied to a concrete cell-ag problem, which belongs in that problem's
 column (e.g. an agent used for media design → *Media Optimization*).
 
-## AI/ML methods (rows)
+## Research areas
+
+A research area is a problem of the field. Areas classify items, whatever their type, by the problem
+they bear on. An area is not a method. Nor is it a platform or a species, which are filters. Each
+area below states its scope, what falls outside it and where that work goes instead, and then its
+sub-areas. A sub-area is a distinct problem within its area, one readers look for by name.
+
+**The papers matrix is the view restricted to items that apply a computational method.** Its columns
+are the areas defined under `## Research areas (columns)` above, so a placement is judged against the
+definition under the heading its own axis names. Every count of an area's items names its filter.
+
+**"Not yet applied" is a state, not an area.** General-purpose AI and computational work (agents,
+foundation models, benchmarks, frameworks) with no demonstrated cell-ag problem carries its method rows
+and this state, and no area. Once a paper applies such a tool to a concrete problem, it takes that
+problem's area. Which side an item falls on is decided by what it claims as its contribution: a
+reusable method evaluated as such is general capability, while a model or tool built for one class of
+system is applied, even where the technique transfers.
+
+**Field-wide is decided by subject, not by a count of areas.** A field-wide item is one whose subject
+is the field as a whole rather than one problem in it: an industry report, a roadmap, or a review of
+the whole field or pipeline. It lists every area its text covers. An item about one problem that
+touches several areas is not field-wide, however many areas it lists.
+
+**An item takes every area it bears on, unranked.** Where one piece of work touches several areas, it
+takes the area of what it designs or predicts, plus the area of anything else it serves, and where two
+areas fit equally it takes both. No area ranks above another: an item's areas are one list, in the
+order the areas are given below, and it counts in every one. Designing a growth-factor variant, for
+example, takes both *Host strains & target molecules* and *Cell culture media*.
+
+**Which animal cells count is a functional test, not a list.** A cell type or lineage counts when
+cultivated-food research grows it as the edible product, as a precursor of that product, or to secrete
+it, and an undifferentiated production line counts. Muscle and fat and their stem and precursor cells,
+fibroblasts, hepatocytes, mammary epithelial cells and insect cells are all examples.
+
+**Plant-only work is an admission question, not an area's scope.** New plant-only work with no
+cultivated or fermentation-derived component is not admitted. Plant-only work the library already
+holds stays, with its platform recorded as none. That decides whether an item enters at all; the area
+rules below then decide which areas an admitted item takes, so an admitted item is never kept out of
+an area for being plant-only.
+
+### Cell lines
+
+Establishing, characterizing and engineering animal cells and their states: isolation and
+immortalization, genetic and epigenetic engineering, differentiation and cell-state control, stability
+and senescence, and computational analysis of these cells (single-cell and bulk omics, perturbation and
+gene-regulatory modeling). Work on cell types from another field, such as stem-cell differentiation for
+therapy, is in scope and marked as transferable from another field.
+
+A cell state is what a cell is, becomes, or is doing: its differentiation, lineage, fiber type,
+proliferation, potency and senescence, and a metabolic or stress state too. A response is a cell state,
+but on its own it does not bring an item to this area, and a map of an organ that is not a production
+tissue is placed by what it contributes. A developmental metabolic shift across growth stages in bulk
+muscle is a cell-state finding and belongs here; a response to conditions, such as atrophy and
+restoration across a molt cycle, does not.
+
+Omics of animal tissue is placed by what it contributes. A finding about a cell state belongs here; a
+map or atlas goes to *Species reference resources*, in *Data & tooling infrastructure*; work that is
+both takes both. A stated aim to map a tissue's cell types, build an atlas of them, or give cell-type
+markers is a map claim; a generic closing line offering the data as a resource for further study is
+not.
+
+Out of scope: microbial and fungal production hosts, and protein or sequence design (→ *Host strains &
+target molecules*); what the cells are fed (→ *Cell culture media*); reference atlases and genomes,
+whose contribution is a map to consult (→ *Species reference resources*, in *Data & tooling
+infrastructure*); and the authentication and contamination of a line, as a safety question
+(→ *Safety & regulatory science*).
+
+#### Cell-line engineering
+
+How an animal production line is engineered to carry the phenotype a product needs: the genetic and
+epigenetic edits, the delivery and selection tools, and the constructs and reporters.
+
+#### Cell-line establishment & immortalization
+
+Where a new animal production line comes from and how it is made to keep dividing: tissue and biopsy
+source, primary isolation, spontaneous or genetic immortalization, and the continuous lines that result.
+
+#### Cultivated fat
+
+The cells, lipid programs and measurements that make the fat in a cultivated product: adipogenic
+sources (preadipocytes and fibro-adipogenic progenitors), lipid accumulation and fatty-acid profile,
+and the fat content and distribution the product needs. Only the cell-line side of fat work is placed
+here.
+
+#### Differentiation & cell state
+
+What makes an animal cell become or stay the cell a product needs: its differentiation, lineage, fiber
+type, proliferation, potency or senescence, read with the meaning of a cell state given for this area
+above. How cells differentiate on a scaffold is a finding of this kind. An item that is both a map and
+a cell-state finding takes this sub-area as well as *Species reference resources*.
+
+### Cell culture media
+
+Designing the fluids cells are grown and held in, on either platform: basal formulations, serum-free
+and defined media, growth-factor and supplement selection and dosing, medium cost reduction,
+cryoprotectant and banking solutions, and the cultivation media of microbial and fungal production
+hosts. The optimized object is the medium, whatever is grown in it: the area is drawn by that object
+rather than by process stage or platform, so work that optimizes a human-cell medium and a yeast medium
+in one framework sits here whole. In the field's usage, "feedstock" names the raw carbon and nitrogen
+input, not the formulated medium. A deposited dataset is in scope when its paper used the data to
+choose medium components, even though its samples are cells.
+
+Out of scope: designing a medium protein itself (→ *Host strains & target molecules*, though a protein
+designed for a medium takes this area as well) and producing it at scale (→ *Bioprocess design*);
+reactor operation (→ *Bioprocess design*); and the raw carbon and nitrogen input itself, as a sourcing
+and conversion problem (→ *Host strains & target molecules*).
+
+#### Serum-free & defined media
+
+What goes into a medium that grows animal cells without serum: the basal formulation, defined and
+animal-free replacements for serum, and the amino acids, vitamins, salts, lipids and trace elements a
+cell type needs.
+
+#### Growth factors & recombinant medium proteins (selection and use)
+
+Which growth factors and recombinant medium proteins a culture needs, at what dose and at what cost:
+their selection, concentration, stability and replacement. Designing the protein itself is *Host
+strains & target molecules*.
+
+#### Cryopreservation & banking solutions
+
+The solutions and protocols that freeze, hold and recover a production line: cryoprotectant
+formulation, animal-free and chemically defined freezing media, and the master and working cell banks
+they feed.
+
+#### Sidestream & hydrolysate media
+
+Which food-industry sidestreams and protein hydrolysates can replace a medium's costly components, and
+what they actually contain.
+
+#### Microbial & fungal cultivation media
+
+What goes into the medium a microbial or fungal production host is grown in: defined and complex
+formulations, carbon and nitrogen sources as medium components, mineral supplements and inducers. The
+raw carbon or nitrogen input, treated as a sourcing and conversion problem, is *Host strains & target
+molecules*.
+
+### Bioprocess design
+
+Designing, running and scaling the production process on either platform: bioreactor and seed-train
+design, transport phenomena and CFD, process monitoring, soft sensors and process analytical
+technology, feeding and control strategy, downstream processing, facility design, and techno-economic
+and life-cycle assessment.
+
+Out of scope: the medium recipe (→ *Cell culture media*); the biology of the cells or the host
+(→ *Cell lines*; *Host strains & target molecules*); and contamination as a food-safety outcome
+(→ *Safety & regulatory science*). In-process contamination detection stays here, as monitoring, and
+takes *Safety & regulatory science* as well by its contamination content, never by how the paper
+frames itself.
+
+#### Bioreactor design & scale-up
+
+How the vessel and the route to volume are designed: bioreactor type and geometry, mixing, shear and
+oxygen transfer, the seed train, and scale-up or scale-out to production volume.
+
+#### Process monitoring & control
+
+What is measured in a running process and how it is controlled: in-line and soft sensors and process
+analytical technology, feeding strategy, batch, fed-batch and perfusion operation, and model-based
+control.
+
+#### Techno-economics & life-cycle assessment
+
+What a cell-ag product will cost and what it will emit: capital and operating cost models, cost
+drivers and price-to-parity, and life-cycle inventory and impact assessment.
+
+### Scaffolding
+
+Designing, predicting and measuring the structural matrix that cultured tissue grows on and in:
+scaffold materials and architecture, the mechanical and structural properties of the matrix,
+characterizing a scaffold that has been made, microcarriers and encapsulation, and bioprinting and
+biofabrication. Any edible structural matrix is in scope, whatever the platform, plant, fungal and
+biopolymer matrices included, for fermentation-derived products as well as cultivated and hybrid ones.
+Scaffold work from another field, such as biomedical tissue engineering, is in scope and marked as
+transferable from another field.
+
+A paper that predicts or designs the matrix as a material takes *End products* as well when two things
+hold: what it predicts or optimizes is an eating-quality attribute, meaning a human sensory rating or a
+validated instrumental proxy for one (texture-profile hardness, chewiness, springiness or cohesiveness;
+shear force; instrumental color), and the paper treats that quantity as a property of the finished
+product as eaten rather than as a process-control or material-characterization endpoint.
+
+Out of scope: the eating quality of the finished product as eaten, and measuring a finished product as
+food rather than designing or measuring its matrix as a material (→ *End products*).
+
+#### 3D bioprinting & biofabrication
+
+Which fabrication route builds the structure a cultured tissue needs: extrusion, droplet and
+light-based bioprinting, bioink formulation, electrospinning and other spun-fiber methods, and
+decellularization.
+
+#### Scaffold design & properties
+
+The computational design of a scaffold (its material, geometry and microstructure) and the prediction
+of its structural and mechanical properties. Predicting a plant analog's mechanical texture, such as
+texture-profile hardness or chewiness, from its formulation belongs here, and takes *End products* as
+well when the two-part test in this area's preamble holds.
+
+#### Scaffold characterization
+
+How a scaffold that has been made is measured and checked as a material: its structure, mechanics and
+composition, how far it has been decellularized, how well cells attach to and cover it, and the imaging
+and sensing methods that read these without destroying it. A scaffold here is any edible structural
+matrix the area covers, whether or not cells are grown on it, so mechanical and rheological testing of
+a finished fungal or plant matrix belongs here, and only its eating-quality measurements go to *End
+products*.
+
+Predicting a property from design inputs is *Scaffold design & properties*; running a fabrication
+route, print monitoring included, is *3D bioprinting & biofabrication*; measuring the finished product
+as food is *End products*; and how cells differentiate on a scaffold is a cell-state finding
+(→ *Differentiation & cell state*, in *Cell lines*).
+
+### End products
+
+The finished food and what it is as food: sensory and flavor, texture and eating quality, nutrition,
+product characterization and authentication (including metabolomics and other measurement of the
+product), and hybrid products that combine cultivated or fermentation-derived ingredients with others.
+
+Out of scope: the structural matrix as a material (→ *Scaffolding*, with both areas taken when the
+eating-quality test under *Scaffolding* holds); and the safety of what the product introduces
+(→ *Safety & regulatory science*).
+
+#### Sensory & flavor
+
+What the product will taste and smell like: flavor and aroma compounds, taste prediction, trained-panel
+and consumer sensory assessment, and the volatiles cooking produces.
+
+#### Texture & mouthfeel
+
+How the product behaves in the mouth and under a knife: texture and mechanical measurement, fiber and
+bite, juiciness, and how it changes on cooking.
+
+#### Product characterization & authentication
+
+What is actually in the finished product, and whether its identity can be proved: compositional and
+metabolomic characterization, the measurement methods that do it, spoilage and freshness as quality
+attributes of the product, and species and product authentication.
+
+#### Nutrition
+
+What the product delivers nutritionally: protein quality and digestibility, fatty-acid profile
+including omega-3, micronutrients and bioavailability, and nutritional equivalence to the food it
+replaces.
+
+#### Hybrid products
+
+How cultivated or fermentation-derived ingredients combine with plant and other ingredients into one
+food: the inclusion ratio, which attribute each component carries, and the formulation that results.
+
+### Host strains & target molecules
+
+The fermentation side's organism and product: choosing and engineering microbial and fungal production
+hosts, pathway and strain design for them, and choosing, designing and predicting the function of the
+target molecules (medium proteins, food proteins, and fats and flavor molecules made by fermentation),
+together with the raw feedstocks those hosts consume, as a sourcing and conversion problem. Protein and
+sequence design for any cell-ag product is placed here, and takes the area of the product it serves as
+well. A formulated cultivation medium for a microbial or fungal host is not here (→ *Cell culture
+media*).
+
+Out of scope: animal production cells (→ *Cell lines*); the fermentation process at scale
+(→ *Bioprocess design*); and species and template genome-scale metabolic models held as reference
+resources (→ *Species reference resources*, in *Data & tooling infrastructure*). Applied host-design
+work with such a model belongs here.
+
+#### Target molecule selection & protein design
+
+Which molecule a fermentation host should make, and what sequence will do the job: target selection,
+protein and sequence design, stability and activity prediction, and the food function the protein has
+to carry. A protein-design tool with no demonstrated cell-ag application carries its method rows and
+the not-yet-applied state, not this sub-area.
+
+#### Fermentation hosts & strain design
+
+Which microbial or fungal host should make a target molecule, and how its strain is engineered: chassis
+choice, pathway and metabolic engineering, strain optimization and directed evolution.
+
+### Safety & regulatory science
+
+Computational assessment of whether a cell-ag product and its inputs are safe, and the science
+regulators ask for: allergenicity, immunogenicity and toxicity prediction; microbial contamination and
+sterility; cell-line authentication; feedstock and input contaminants; and regulatory science,
+natural-language processing of regulatory text included.
+
+Out of scope: spoilage and freshness as a quality attribute (→ *End products*); and in-process
+contamination detection as a monitoring method (→ *Bioprocess design*), which takes this area as well
+by its contamination content. Nothing is placed here by how a paper frames itself.
+
+#### Allergenicity & toxicity
+
+Whether a cell-ag product or one of its inputs could provoke an allergic, immune or toxic response:
+allergen and epitope prediction, immunogenicity, and toxicity or hazard assessment of novel proteins,
+residues and process aids.
+
+#### Regulatory approval & novel-food science
+
+What a regulator asks for, and where it is written down: pre-market and novel-food approval frameworks
+by jurisdiction, labeling rules, GRAS and dossier requirements, and the registers and trackers that
+hold them.
+
+#### Contamination & sterility
+
+Whether the process and the product are free of unwanted organisms: microbial, viral and mycoplasma
+contamination, bioburden and endotoxin, sterility assurance and aseptic operation, and the tests that
+detect them. In-process detection presented as a monitoring method is *Bioprocess design*, and takes
+this sub-area as well by its contamination content.
+
+#### Cell-line authentication
+
+Whether the line in the flask is the line it claims to be: identity and species confirmation, marker
+and STR profiling, misidentification and cross-contamination registers, and genetic stability over
+passage.
+
+### Data & tooling infrastructure
+
+The data and tooling that computational work in the field runs on: species reference resources,
+ontologies and standards, field directories and registries, general data resources and tools, and
+production-trait genetics. General-purpose AI methods, agents, foundation models and benchmarks are not
+here: they carry their method rows and the not-yet-applied state. Nor are agent-facing tools, or
+software whose only consumer is a model's training run, such as a training-data loader. Nor is data
+whose only use is as a model's training input, such as a tokenized pretraining corpus; data a reader
+can consult stays here even when it was assembled for AI or predicted by a model.
+
+Out of scope: a resource specific to one area, such as a flavor-compound, allergen or media-component
+database, sits in that area, and this area holds cross-cutting infrastructure. A tissue study whose
+only contribution is a finding about a cell state goes to *Cell lines*, not here. An item that is both
+a map and a cell-state finding takes *Species reference resources* here and *Differentiation & cell
+state* in *Cell lines*.
+
+#### Species reference resources
+
+Where the reference data for the species cellular agriculture grows is held: genomes and annotations,
+expression and single-cell atlases, tissue and regulatory-variant resources, and template genome-scale
+metabolic models.
+
+#### Ontologies & standards
+
+Which shared vocabulary, identifier and reporting standard a dataset should use: ontologies and
+controlled terms, identifier and metadata standards, interchange formats, and assay or reporting
+protocols.
+
+#### Field directories & registries
+
+Who and what is in the field, and where the list is kept: company, facility and investment
+directories, research and funding registries, and the directories of databases themselves.
+
+#### General data resources & tools
+
+Which general-purpose data resource or tool a cell-ag analysis reaches for: sequence, structure,
+chemistry, lipidomics and glycomics databases, spectral libraries, measurement-processing software and
+workflow managers.
+
+#### Production-trait genetics
+
+Which genes, variants and pathways set production traits in the species cellular agriculture grows. A
+trait counts when cell-ag work already treats its breed or genetic differences as an input to growing
+cells: meat, fat and growth traits, and feed efficiency where the finding is in muscle or fat or beside
+one of those. Milk, egg, reproduction, conformation, health, and fiber or hide traits do not count, and
+molting never counts on its own; another class of trait joins only by a curator decision.
+
+This work reports animal traits rather than cell fate, so it sits here rather than in *Cell lines*,
+and a paper applying a trait gene in a cell line goes to *Cell lines*. A trait finding takes this
+sub-area rather than *Species reference resources*, while a resource a reader also consults takes both;
+GTEx-style atlases of genotype and tissue expression stay in *Species reference resources*, and take
+this sub-area as well only where they report trait findings.
+
+## Methods (rows)
 
 **A row records what a paper contributed, not what appears in its methods section.** A paper earns a
 method row by *building or applying* that method as part of its reported result. It does not earn one
@@ -194,6 +568,14 @@ in its definition, or a clause deleted while the row stays named, is caught rath
 a *different* row (a CNN paper goes to *CNN* rather than *Deep Learning*; a data-driven model trained
 on simulation output is not *Hybrid Mechanistic-ML*). Those answer "which row"; this one answers "any
 row at all". Do not merge them.
+
+**The axis holds computational methods, not only AI/ML.** Besides the learning methods, it has rows
+for mechanistic modeling, pathway design, bioinformatics and simulation, and the contribution rule
+above applies to each of them unchanged: a paper earns one by building or applying the method as
+part of its reported result. Widening the axis does not admit the field's domain literature: work
+that reports cell-ag findings without a computational method of its own has no row, and stays
+handed off rather than indexed. Where one of these rows reaches a paper already in the matrix, raise
+it for re-audit rather than silently adding a cell.
 
 ### Bayesian Optimization
 Sequential, surrogate-model-based optimization: a probabilistic model (usually a Gaussian process)
@@ -412,6 +794,66 @@ reporting the one it uses, since the row records a paper's contribution and not 
 The **substrate that agents run on**: agent frameworks, knowledge graphs, tool/communication
 protocols (e.g. MCP), and orchestration ecosystems. The discriminator is that the contribution is
 plumbing/infrastructure, not an agent that itself solves a downstream task.
+
+### Constraint-Based Metabolic Modeling (GEM / FBA)
+Genome-scale metabolic models (GEMs) and the constraint-based methods that run on them:
+reconstruction and curation of a GEM, flux balance analysis and its variants (flux variability,
+parsimonious and dynamic FBA), and flux prediction under stated constraints. In cell-ag: species
+GEMs for cattle, chicken, pig, salmon and CHO cells, used to predict nutrient demand and by-product
+secretion. The row is earned when the paper builds, curates or simulates a constraint-based model
+as part of its result, **not** when it cites a model's prediction as background. **Distinct from**
+*Kinetic / ODE Models*, which integrate rate laws over time rather than constraining steady-state
+fluxes, and from *Pathway Design*, which searches for a route or an intervention: a strain-design
+search run on a GEM takes both rows.
+
+### Kinetic / ODE Models
+Mechanistic models written as rate laws and ordinary differential equations: enzyme and pathway
+kinetics, growth and substrate-consumption models (Monod and its relatives), and signalling or
+gene-regulatory ODEs, fitted to or simulated against time-course data. In cell-ag: growth and
+nutrient-depletion kinetics in culture, and kinetic models exchanged as SBML. The row is earned
+when the paper builds, fits or simulates such a model as part of its result. **Distinct from**
+*Hybrid Mechanistic-ML Models*, where a learned component supplies part of the model: a paper whose
+ODEs carry a network takes that row, and this one as well only where the kinetic model is itself
+part of what it contributes.
+
+### Pathway Design
+Computational search for a metabolic route, or for an intervention that changes one: pathway
+enumeration and retrobiosynthesis, enzyme selection for a heterologous route, and strain-design
+algorithms that choose knockouts, insertions or expression changes. In cell-ag: routes to amino
+acids or growth-factor precursors in host strains, and designs that cut by-product secretion in
+cultured cells. The row is earned when the route or intervention set the search returned is part
+of what the paper reports, decided against a network or route model. **Not** black-box
+optimization of an enzyme cascade's composition with no route or network modelled, which keeps its
+optimizer's row.
+
+### Bioinformatics
+Computational analysis of biological sequences and omics data: sequence search, alignment and
+similarity screening, genome and transcriptome assembly and annotation, variant calling,
+differential-expression and single-cell analysis, and machine learning trained on either.
+**This row is broad by decision:** a paper that applies machine learning to biological sequences or
+omics data takes this row as well as its ML or foundation-model row. The contribution rule still
+applies: an analysis run only to prepare data for a result about something else (read trimming, a
+default alignment) is a step in the pipeline, not a contribution. In cell-ag: transcriptomic
+characterisation of cell lines, sequence-similarity allergen screening, and omics pipelines for
+species with sparse references.
+
+### CFD & Transport Modeling
+Numerical solution of fluid flow and of heat and mass transport: computational fluid dynamics of
+bioreactors and perfusion systems, diffusion-reaction models of oxygen and nutrients in tissue, and
+shear-stress fields around cells. In cell-ag: mixing, oxygen transfer and shear in stirred-tank and
+airlift reactors at scale, and nutrient transport into thick constructs. The row is earned when the
+paper builds or runs such a model as part of its result. **Distinct from** a data-driven surrogate
+trained on CFD output, which takes its learner's row (and *Hybrid Mechanistic-ML Models* only where
+the deployed model keeps the physics).
+
+### Simulation
+Computational models run to explore a system's behaviour that are not constraint-based, kinetic/ODE,
+or CFD and transport models: agent-based and cellular-automaton models of cells and tissues, process
+flowsheet simulation behind techno-economic and life-cycle analysis, discrete-event models of a
+plant, and simulated control environments. In cell-ag: agent-based models of tissue growth, and
+flowsheet models of a cultivated-meat facility. The row is earned when the paper builds or runs a
+simulation as part of its result. **Not** a cost or emissions calculation with no simulated process
+behind it.
 
 ## Subject themes (topic tags)
 

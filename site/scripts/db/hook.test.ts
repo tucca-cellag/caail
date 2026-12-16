@@ -55,7 +55,7 @@ describe('block-generated-edits hook', () => {
     expect(decide({ tool_name: 'Edit', tool_input: { file_path: P('Papers.md'), old_string: 'This document presents', new_string: 'This document collects' } })).toBeNull();
   });
   it('ALLOWS editing dataset narrative (not hooked)', () => {
-    expect(decide({ tool_name: 'Edit', tool_input: { file_path: P('Datasets/Cow.md'), old_string: 'prose', new_string: 'prose2' } })).toBeNull();
+    expect(decide({ tool_name: 'Edit', tool_input: { file_path: P('Datasets/Mammals.md'), old_string: 'prose', new_string: 'prose2' } })).toBeNull();
   });
   it('ALLOWS editing a non-canonical site file', () => {
     expect(decide({ tool_name: 'Write', tool_input: { file_path: P('site/scripts/db/emit.ts'), content: 'x' } })).toBeNull();
@@ -499,10 +499,10 @@ describe('block-generated-edits hook: DB-owned text it does not guard', () => {
   it('ALLOWS an Edit to a field report\'s edition line in FieldReports.md', () => {
     expect(decide({ tool_name: 'Edit', tool_input: { file_path: P('FieldReports.md'), old_string: '*Edition 2023, published 2024.*', new_string: '*Edition 2024, published 2025.*' } })).toBeNull();
   });
-  it('ALLOWS an Edit to an inventory table row in Datasets/Cow.md', () => {
-    expect(decide({ tool_name: 'Edit', tool_input: { file_path: P('Datasets/Cow.md'), old_string: '| GSE1 | muscle |', new_string: '| GSE2 | muscle |' } })).toBeNull();
+  it('ALLOWS an Edit to an inventory table row in Datasets/Mammals.md', () => {
+    expect(decide({ tool_name: 'Edit', tool_input: { file_path: P('Datasets/Mammals.md'), old_string: '| GSE1 | muscle |', new_string: '| GSE2 | muscle |' } })).toBeNull();
   });
-  it('ALLOWS a whole-file Write to Datasets/Cow.md', () => {
-    expect(decide({ tool_name: 'Write', tool_input: { file_path: P('Datasets/Cow.md'), content: '# x' } })).toBeNull();
+  it('ALLOWS a whole-file Write to Datasets/Mammals.md', () => {
+    expect(decide({ tool_name: 'Write', tool_input: { file_path: P('Datasets/Mammals.md'), content: '# x' } })).toBeNull();
   });
 });
