@@ -37,8 +37,7 @@
 
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { importNdjson, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
+import { importNdjson, runsAsMain, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH } from './seed.js';
 import { ON_REQUEST_PAGES } from '../parser/datasets.js';
@@ -1586,4 +1585,4 @@ function main(): void {
   if (failures) process.exitCode = 1;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (runsAsMain(import.meta.url)) main();

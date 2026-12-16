@@ -26,8 +26,7 @@
  * the NDJSON write happens only under the isMain CLI guard.
  */
 
-import { fileURLToPath } from 'node:url';
-import { importNdjson, exportNdjson, exitOnRefusal, NDJSON_DIR, type Db } from './lib.js';
+import { importNdjson, exportNdjson, exitOnRefusal, runsAsMain, NDJSON_DIR, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
 import { seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries } from './seed.js';
 
@@ -93,4 +92,4 @@ function main(): void {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (runsAsMain(import.meta.url)) main();

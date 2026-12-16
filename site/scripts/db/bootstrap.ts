@@ -9,9 +9,8 @@
 
 import { join } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { buildPapersModel } from '../parser/papers.js';
-import { openDb, exportNdjson, exitOnRefusal, REPO_ROOT, NDJSON_DIR, type Db } from './lib.js';
+import { openDb, exportNdjson, exitOnRefusal, runsAsMain, REPO_ROOT, NDJSON_DIR, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
 import { extractCatalogEntries, extractReports } from './extract.js';
 import { seedPapers, seedCatalog, seedReports, seedDatasets, seedOnRequest, seedTopics, seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries } from './seed.js';
@@ -237,4 +236,4 @@ export function main(): void {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (runsAsMain(import.meta.url)) main();
