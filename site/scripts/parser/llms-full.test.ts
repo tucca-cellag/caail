@@ -58,8 +58,8 @@ const SKILL = 'a Claude Code skill, loaded as instructions rather than read as l
  * this list exists to stop. The same goes for every directory key, so keep
  * each one as narrow as the files it describes.
  *
- * "Fails" means any run of this suite. CI runs it only on the paths in
- * `test.yml`'s filter, so a PR adding Markdown outside them (a new top-level
+ * "Fails" means any run of this suite. CI runs it only on the paths `test.yml`
+ * runs its suites on, so a PR adding Markdown outside them (a new top-level
  * directory, say) merges without it and the next PR that does run it goes red.
  */
 const LEFT_OUT: Record<string, string> = {

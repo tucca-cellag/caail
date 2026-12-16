@@ -291,12 +291,11 @@ checkpoint that used to sit between editing and shipping:
   Note `pnpm --dir site build` rewrites tracked files under `site/public/api/` and `site/public/llms.txt`
   (its corpus-date line), so running it can dirty the tree. **Do not reflexively discard that.** Those
   files are real output: if your fix changed anything the parser reads, the new API JSON and `llms.txt` line *are* part
-  of the fix and must be committed with it. Discarding them ships a stale endpoint, and nothing catches that,
-  because `lint-papers.yml`'s API sync guard does not fire on `site/src/**` (bar
-  `site/src/content/site-config.ts`), yet `site/src/lib/**` is imported by the parser, so a fix there can
-  change the served output while leaving the guard silent. The test: re-run `build` from a clean tree at the commit before
-  your fix. Whatever still differs is output your change caused; commit it. Only churn that reproduces
-  identically either way is safe to discard.
+  of the fix and must be committed with it. Discarding them leaves a stale endpoint that CI catches only at
+  step 4, after the push: `lint-papers.yml` runs its API sync guard on every PR, and a fix under
+  `site/src/lib/**` changes the served output as surely as one in the parser, which imports it. The test:
+  re-run `build` from a clean tree at the commit before your fix. Whatever still differs is output your
+  change caused; commit it. Only churn that reproduces identically either way is safe to discard.
 - **Commit the fixes, then re-run `preflight`.** A fix left uncommitted does not ship, and the failure is
   silent in both directions: the tree you reviewed still looks correct, and the PR body truthfully says
   the finding was fixed. `preflight` is the dirty-tree check and it ran at step 0, before these edits

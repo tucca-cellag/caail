@@ -38,6 +38,7 @@ import {
 } from './frozen-api.js';
 import { serializeApiFile, writeAgentApi } from './agent-api.js';
 import { checkFrozenApiTag, runCli, tagRefProblem } from './frozen-api-tag.js';
+import { testWorkflowSuitePaths } from '../ci-suite-paths.js';
 import { parse as parseYaml } from 'yaml';
 import { writeParseOutputs, type ParseOutputDirs } from './generate-data.js';
 import { corpusDateNote } from './llms-corpus-date.js';
@@ -464,20 +465,26 @@ describe('the tag rule lives in one place', () => {
   });
 
   it('runs lint-papers.yml on a change to site/package.json, which defines api:check-frozen', () => {
+    // lint-papers.yml filters on no path, so a change to site/package.json alone starts it on a
+    // pull request and on a push to main. A filter that comes back on either has to list it.
     const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
-      on: Record<'pull_request' | 'push', { paths: string[] }>;
+      on: Record<string, { paths?: string[]; 'paths-ignore'?: string[] } | null>;
     };
     const scripts = (JSON.parse(readFileSync(join(REPO_ROOT, 'site', 'package.json'), 'utf-8')) as { scripts: Record<string, string> }).scripts;
     expect(scripts['api:check-frozen']).toContain('frozen-api-tag.ts');
-    expect(workflow.on.pull_request.paths).toContain('site/package.json');
-    expect(workflow.on.push.paths).toContain('site/package.json');
+    for (const event of ['pull_request', 'push']) {
+      expect(Object.keys(workflow.on), `lint-papers.yml has no ${event} trigger`).toContain(event);
+      const trigger = workflow.on[event];
+      expect(trigger?.['paths-ignore'], `lint-papers.yml's ${event} trigger ignores paths`).toBeUndefined();
+      if (trigger?.paths !== undefined) expect(trigger.paths, `lint-papers.yml's ${event} paths`).toContain('site/package.json');
+    }
   });
 
   it("is not restated in lint-papers.yml, which takes the tag from api:check-frozen --print-tag", () => {
     const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'lint-papers.yml'), 'utf-8')) as {
-      jobs: Record<string, { steps: Array<{ name?: string; run?: string }> }>;
+      jobs: Record<string, { steps?: Array<{ name?: string; run?: string }> } | null>;
     };
-    const steps = Object.values(workflow.jobs).flatMap((j) => j.steps);
+    const steps = Object.values(workflow.jobs).flatMap((j) => j?.steps ?? []);
     const step = steps.find((st) => st.name === 'Frozen v1 API ↔ tag check');
     expect(step?.run, 'the frozen tag step').toBeDefined();
     const run = step!.run!;
@@ -715,12 +722,10 @@ describe('the frozen copy is checked out byte for byte', () => {
     expect(checkedOut(readFileSync(join(REPO_ROOT, '.gitattributes'), 'utf-8'))).toBe(body);
   });
 
-  it("is in test.yml's path filters, so an edit to .gitattributes alone runs these tests", () => {
-    const workflow = parseYaml(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'test.yml'), 'utf-8')) as {
-      on: Record<'pull_request' | 'push', { paths: string[] }>;
-    };
-    expect(workflow.on.pull_request.paths).toContain('.gitattributes');
-    expect(workflow.on.push.paths).toContain('.gitattributes');
+  it("is in test.yml's suite paths, so an edit to .gitattributes alone runs these tests", () => {
+    const lists = testWorkflowSuitePaths(REPO_ROOT);
+    expect(lists.pullRequest, "the changes job's SUITE_PATHS").toContain('.gitattributes');
+    expect(lists.push, 'on.push.paths').toContain('.gitattributes');
   });
 
   it("keeps LF under core.autocrlf=true with this repository's .gitattributes", () => {
