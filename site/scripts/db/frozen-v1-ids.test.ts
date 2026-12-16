@@ -573,7 +573,7 @@ describe('db:check runs the rule', () => {
     expect(existsSync(stampPathFor(paths.ndjsonDir)), 'a refused removal stamped the NDJSON').toBe(false);
 
     const listed = repoFixture({ entries: [retired(tool)] });
-    expect(dbRemove(tool, listed).length).toBeGreaterThan(0);
+    expect(dbRemove(tool, listed).written.length).toBeGreaterThan(0);
     expect(existsSync(stampPathFor(listed.ndjsonDir))).toBe(true);
   });
 });
