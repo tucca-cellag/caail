@@ -52,6 +52,12 @@ every new/changed entry through the read-only reviewer subagents (`caail-citatio
 `caail-claim-reviewer`, `caail-classification-reviewer`) before commit, exactly as the
 Markdown-era workflow did.
 
+**Describe papers in CAAIL's own words.** Every entry body, summary, curated description and
+Data on request statement says what a paper says in CAAIL's own words, and quotes no sentence or
+phrase from it. Two exemptions: a paper's title stays verbatim (in a citation or a Study cell), and
+a paper's own name for its method, model or dataset may appear as a name. A paraphrase says no more
+than the paper does.
+
 ## What lives where
 
 | Content | `items.type` | frozen id | detail table(s) | generated file |
@@ -67,7 +73,7 @@ Markdown-era workflow did.
 
 A `dataset` item is an inventory row **or** a curated entry, never both (they share the `ds:` id
 namespace; `db:check` enforces exactly-one). A curated entry is any `### …` heading outside
-`## Complete data inventory` — the featured atlases + GEMs (species pages) and every reference-page
+`## Complete data inventory` — the featured atlases + GEMs (class pages) and every reference-page
 entry. It carries `section` + `kind` (atlas/gem/other); its `url` is nullable (unlinked GEM headings).
 Entries are topic-tagged, rendered as `.ds-card`s with chips on `/datasets/<page>/`, and appear as
 linkable items in the `/topics/` hub; inventory rows stay count-only.
@@ -76,19 +82,21 @@ linkable items in the `/topics/` hub; inventory rows stay count-only.
 availability statement says the data are available on request, add it to the page's **Data on
 request** list: one line in `site/db/ndjson/datasets_on_request.ndjson` with `doi` (bare, lowercase),
 `page` (any dataset page but `Benchmarks`), `study` (title, then `(Author et al. YEAR)`), `statement`
-(the paper's own words, verbatim, without the quotes the page adds) and `ordinal` (its place in its own
-page's table, counting from 0; renumber only that page's later rows, as `db:bootstrap` would, or
-`db:check` fails), then `db:emit`, `db:check` and `db:verify`. The page renders the statement as
-Markdown while the API serves it as stored, so `db:check` refuses one whose rendered text would differ
-from its words, whatever the syntax (emphasis or a tag, for example; a bare URL, email address or
-`&` is fine), and one stored inside its own quotes. `statementRendersAsStored` and
-`WRAPPED_IN_QUOTES` in `check.ts` are the exact rules. The site also curls quotes and dashes on
-every page, which changes glyphs, not words, and is not checked. A statement whose own words hold
-such syntax is a curator call:
-raise it rather than editing the words. These rows are not items, so `db:add` and `db:remove` do not
-handle them; deleting a line and re-emitting removes the study, and removing a page's last one
-removes its section. Read the statement from the paper itself (verify-citations), never from a
-summary.
+(one short line in CAAIL's own words saying what the paper's statement says, such as "Data shared by
+the corresponding author on reasonable request.", never a quotation of it; the page shows it unquoted)
+and `ordinal` (its place in its own page's table, counting from 0; renumber only that page's later
+rows, as `db:bootstrap` would, or `db:check` fails), then `db:emit`, `db:check` and `db:verify`. The
+page renders the statement as Markdown while the API serves it as stored, so `db:check` refuses one
+whose rendered text would differ from its words, whatever the syntax (emphasis or a tag, for example;
+a bare URL, email address or `&` is fine), one that starts or ends with whitespace, and one that
+holds any quote mark apart from an apostrophe or prime after a letter or digit (`authors'`,
+`article's`, `5' end`, `3′-UTR`). `statementRendersAsStored` and `QUOTATION_MARKS` in `check.ts` are
+the exact rules. The site also
+curls quotes and dashes on every page, which changes glyphs, not words, and is not checked. The
+words are CAAIL's, so write them without such syntax. These rows are not items, so
+`db:add` and `db:remove` do not handle them; deleting a line and re-emitting removes the study, and
+removing a page's last one removes its section. Read the paper's own statement (verify-citations),
+never a summary of it, and then say what it says in CAAIL's words, no more.
 
 **Licenses** are a coarse DB-owned tier axis (permissive/copyleft/restricted/unknown), NOT a table:
 `catalog` + `dataset_entries` carry `license` + `license_source` (`auto`|`manual`). Like topics they
@@ -144,6 +152,17 @@ the families leave out, such as an SRA run or a CNGB project) goes in
 `https://doi.org/` link), folded into `data_links` and served as `dataLinks`. `db:check` refuses there a
 link to a paper's DOI, one naming an accession of those families (list it in `dataset-accessions.json`), and
 one repeating the entry's `doi` or heading link, as well as the same unknown-key, repeat and stale-column cases.
+
+A dataset's **species** is recorded in `site/scripts/db/dataset-species.json` (by `ds:` id, a non-empty list of
+keys of `site/scripts/db/species.json`, a group before the species within it: `["fish", "atlantic salmon"]`), never by
+its page, which is a whole class of animal. Folded into the `species` column of both dataset tables by
+`db:reseed-axes`. Every dataset on a class page, inventory row or curated entry, has one. `db:check` refuses a missing
+one, a column that differs from the file, a list with no species of its own class page (or not opening with the page's
+group), and an inventory row whose Species cell and list disagree; `db:add` takes the list as the descriptor's `species`
+and `db:remove` deletes the key, so neither needs this file edited by hand. `db:check`
+only warns on a name `species.json` lacks, which is the prompt to add its entry (its page, NCBI Taxonomy
+taxa, and the scientific and common names a search uses, read from NCBI rather than from memory). `species.ts` has the
+rules an entry is held to.
 
 Topics are **two-tier**: a fixed 7-**theme** backbone + earned **fine tags** (each `tier='tag'` under
 one `theme_slug`; theme and tag slugs share one namespace, so they must be disjoint). When tagging an
@@ -203,9 +222,12 @@ re-tagging, corrections), use the full procedure below.
    - **Add a tool/database:** insert `items` + `catalog(name,url,grp,body_md,ordinal)`; `name`
      is the inline markdown of the H3 link text, `body_md` the entry body.
    - **Add a curated dataset entry:** insert `items('ds:<slug>','dataset',…)` + `dataset_entries`
-     with `page` (basename, e.g. `Chicken`), `section` (its H2), `kind` (atlas/gem/other),
+     with `page` (basename, e.g. `Birds`), `section` (its H2), `kind` (atlas/gem/other),
      `heading_md` (raw H3 after `### `), `body_md`, and nullable `url`. Its `ds:` slug must not
      collide with any inventory row (`db:check` enforces a `dataset` item is in exactly one table).
+     On a class page it also needs its species: add its key to `site/scripts/db/dataset-species.json`
+     (the species paragraph above says what the list holds), and after `db:export` run
+     `db:reseed-axes` to fold it into the NDJSON, or `db:check` refuses the entry.
    - **Tag topics:** insert `item_topics(item_id, topic_id)` (multi-tag is allowed and
      encouraged); add a new `topics` row + `aliases` if the subject is new.
 3. **Export the DB back to NDJSON** (the tracked source):

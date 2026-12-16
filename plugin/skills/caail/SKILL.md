@@ -35,7 +35,7 @@ https://caail.tufts.edu/api/ if you want to read one in a browser.
 | "Find me papers on X" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/papers-index.json — one compact row per reference across every section. Then fetch `papers.json` for the full records you picked |
 | "Who works with whom, or what cites what?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/network.json: shared-author and citation edges between references, by the ids `papers-index.json` uses |
 | "What software / databases exist for X?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/catalog-index.json — one compact row per tool and database. Then fetch `catalog.json` for the summaries you want |
-| "What data exists for <species>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/datasets.json — `entries` are curated portals and atlases, `inventory` the per-study deposits, `onRequest` studies whose data are shared only on request (not datasets). Filter any by `page` |
+| "What data exists for <species>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/datasets.json — `entries` are curated portals and atlases, `inventory` the per-study deposits, `onRequest` studies whose data are shared only on request (not datasets). Filter `entries` and `inventory` by `species` (a list of species values, such as `cow` or `atlantic salmon`, each a key of its `species` block where it has an entry, which a value may lack; an empty list is none recorded, so read the reference pages' entries too), and `onRequest`, which records none, by `page` (a class of animal, such as `Mammals`) |
 | "What's the latest field / state-of-the-industry report?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/reports.json — recurring institutional surveys (GFI State of the Industry, etc.), one record per edition |
 | "What does CAAIL mean by <method or area>?" | https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/taxonomy.json — read before trusting or disputing a placement |
 
@@ -80,7 +80,8 @@ The matrix rows use short labels: `GNN`, `CNN`, `SVM`, `GAN / VAE`, `Chemometric
 row by string equality. Read the `methods` array in the matrix endpoint, or the definitions in the
 taxonomy endpoint, and map the question onto a label before concluding anything is absent. Reporting
 "not found" because the label differs is a false negative, and it is worse than the absence problem
-below because the caveat never fires.
+below because the caveat never fires. A method the taxonomy defines may have no row in `matrix.json`;
+its absence there means no paper is classified under it, with the same caveat as an empty cell.
 
 ## The one thing to get right
 

@@ -30,12 +30,12 @@ describe('buildDatasetInventory refuses a stray inventory table (tucca-cellag/ca
     const root = mkdtempSync(join(tmpdir(), 'caail-inventory-refdef-'));
     cpSync(join(REPO_ROOT, 'Datasets'), join(root, 'Datasets'), { recursive: true });
     expect(() => buildDatasetInventory(root)).not.toThrow();
-    const page = join(root, 'Datasets', 'Cow.md');
+    const page = join(root, 'Datasets', 'Mammals.md');
     writeFileSync(page, `${readFileSync(page, 'utf-8')}\n[geo]: https://www.ncbi.nlm.nih.gov/geo/\n`);
-    expect(() => buildDatasetInventory(root)).toThrow(/pnpm parse: Datasets\/Cow\.md defines \[geo\]:/);
+    expect(() => buildDatasetInventory(root)).toThrow(/pnpm parse: Datasets\/Mammals\.md defines \[geo\]:/);
     // A GFM footnote leaves the same gap.
-    writeFileSync(page, `${readFileSync(join(REPO_ROOT, 'Datasets', 'Cow.md'), 'utf-8')}\n[^1]: Reads counted after QC.\n`);
-    expect(() => buildDatasetInventory(root)).toThrow(/pnpm parse: Datasets\/Cow\.md defines \[\^1\]:/);
+    writeFileSync(page, `${readFileSync(join(REPO_ROOT, 'Datasets', 'Mammals.md'), 'utf-8')}\n[^1]: Reads counted after QC.\n`);
+    expect(() => buildDatasetInventory(root)).toThrow(/pnpm parse: Datasets\/Mammals\.md defines \[\^1\]:/);
   });
 });
 
@@ -157,7 +157,7 @@ describe('rowLinks (tucca-cellag/caail-planning#759)', () => {
   });
 
   it("serves only http(s) links: a repo-relative link is CAAIL's own page, not a URL the row writes out", () => {
-    expect(rowLinks(['[Cow](./Cow.md) and [x](mailto:a@b.org) and [GEO](https://www.ncbi.nlm.nih.gov/geo/)'])).toEqual([
+    expect(rowLinks(['[Mammals](./Mammals.md) and [x](mailto:a@b.org) and [GEO](https://www.ncbi.nlm.nih.gov/geo/)'])).toEqual([
       'https://www.ncbi.nlm.nih.gov/geo/',
     ]);
   });
@@ -170,12 +170,12 @@ describe('a parenthesised DOI through the inventory build (tucca-cellag/caail-pl
     cpSync(join(REPO_ROOT, 'site', 'db', 'ndjson'), ndjson, { recursive: true });
     const rowsPath = join(ndjson, 'dataset_rows.ndjson');
     const lines = readFileSync(rowsPath, 'utf-8').split('\n').filter(Boolean);
-    // A Cow row, its Paper cell located by the page's own header; it becomes a parenthesised DOI.
-    const read = readInventoryHeader('Cow', REPO_ROOT);
+    // A row of Mammals, its Paper cell located by the page's own header; it becomes a parenthesised DOI.
+    const read = readInventoryHeader('Mammals', REPO_ROOT);
     if ('problem' in read) throw new Error(read.problem);
     const paper = read.header.indexOf('Paper');
     expect(paper).toBeGreaterThanOrEqual(0);
-    const at = lines.findIndex((l) => (JSON.parse(l) as { page: string }).page === 'Cow');
+    const at = lines.findIndex((l) => (JSON.parse(l) as { page: string }).page === 'Mammals');
     expect(at).toBeGreaterThanOrEqual(0);
     const row = JSON.parse(lines[at]!) as { item_id: string; cells_json: string };
     const cells = JSON.parse(row.cells_json) as string[];
@@ -279,7 +279,7 @@ describe('buildDatasetInventory — real corpus', () => {
    */
   it('finds a bovine bulk RNA-seq differentiation timecourse', () => {
     const hits = inventory.filter((r) =>
-      r.page === 'Cow' &&
+      r.species.includes('cow') &&
       /^rna-seq/i.test(r.columns.Type ?? '') &&
       /0\/24\/48\/72\/96/.test(r.columns.Description ?? ''));
     expect(hits.length).toBeGreaterThan(0);

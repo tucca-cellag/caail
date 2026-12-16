@@ -2,9 +2,12 @@ import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { metrics, stubSpeciesCount } from './data';
 import { neverIdle } from './hydration';
+import { SITE_BASE } from '../src/content/site-config';
 
 const seriousOnly = (results: { violations: { impact?: string | null }[] }) =>
   results.violations.filter((v) => ['serious', 'critical'].includes(v.impact ?? ''));
+/** A label as a pattern that matches only itself: a bar's label is a name, and may hold a `(` or a `.`. */
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ---------------------------------------------------------------------------
 // M6 — By the Numbers (server-rendered dashboard)
@@ -18,9 +21,9 @@ test('by-the-numbers renders coverage, species bars, and momentum (no JS needed)
   // also appears in the sidebar nav)
   await expect(page.locator('.md-label').filter({ hasText: 'Fish' })).toBeVisible();
 
-  // One bar per species, and the stub marking matches metrics.json. Asserting a
-  // stub row *exists* would be wrong: every species page now has deposits, so
-  // there are legitimately zero stubs and the recruitment signal lists nothing.
+  // One bar per species or group, and the stub marking matches metrics.json, which
+  // decides whether there are any: asserting a stub row exists, or that none does,
+  // would pin a count the data moves.
   // `.md-row` is shared with the coverage sections, so scope to the species one.
   const speciesBars = page
     .locator('.md-sec')
@@ -28,6 +31,28 @@ test('by-the-numbers renders coverage, species bars, and momentum (no JS needed)
     .locator('.md-bars');
   await expect(speciesBars.locator('.md-row')).toHaveCount(metrics.species.length);
   await expect(speciesBars.locator('.md-row.stub')).toHaveCount(stubSpeciesCount);
+  // Each bar opens its own animal's datasets: a class page filtered to it, or a group's whole page. The query is
+  // encoded as a URL query is (round 8 of the review: "atlantic salmon" is `?species=atlantic+salmon`), and the label
+  // is matched as text, not as a pattern.
+  for (const s of metrics.species) {
+    const link = speciesBars.locator('.md-label').filter({ hasText: new RegExp(`^${escapeRe(s.label)}$`) });
+    const query = s.group || s.isStub ? '' : `?${new URLSearchParams({ species: s.species })}`;
+    await expect(link).toHaveAttribute('href', `${SITE_BASE}/datasets/${s.page.toLowerCase()}/${query}`);
+  }
+  // A bar's number is what its link shows (round 2 of the species review): the seven-meat row names turkey and
+  // sits on Mammals, and once made Turkey say one more than Birds?species=turkey listed.
+  const turkey = metrics.species.find((s) => s.species === 'turkey')!;
+  await speciesBars.locator('.md-label').filter({ hasText: /^Turkey$/ }).click();
+  await page.waitForURL(/\/datasets\/birds\/\?species=turkey$/);
+  const view = page.locator('.caail-tableview[data-ready]', { has: page.locator('.caail-sp') });
+  await expect(view.locator('tbody tr').filter({ visible: true })).toHaveCount(turkey.inventoryRows);
+  await page.goBack();
+  // The stubs are named in the prose, as words: a list run into the next word reads as a typo.
+  const stubs = metrics.species.filter((s) => s.isStub).map((s) => s.label);
+  if (stubs.length > 0) {
+    await expect(page.locator('.md-sec', { has: page.getByRole('heading', { name: /Datasets by species/i }) }).locator('.md-sub'))
+      .toContainText(`${stubs.length} of them ${stubs.length === 1 ? 'has' : 'have'} no deposit yet (${stubs.join(', ')})`);
+  }
 });
 
 /**

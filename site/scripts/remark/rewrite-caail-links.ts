@@ -22,7 +22,7 @@ import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
  *   (`#section`) links are left untouched.
  *
  * `options.sourcePath` is the canonical file's repo-relative path,
- * e.g. "Datasets/Cow.md".
+ * e.g. "Datasets/Mammals.md".
  */
 export function rewriteCaailLinks(options: { base: string; sourcePath: string }) {
   const base = options.base.replace(/\/$/, '');

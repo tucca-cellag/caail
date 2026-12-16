@@ -1,0 +1,651 @@
+{
+ "datasets": {
+  "ds:a-hydrophilic-interaction": [
+   "sheep"
+  ],
+  "ds:application-of-proteomics": [
+   "cow"
+  ],
+  "ds:aqua-faang": [
+   "fish",
+   "atlantic salmon",
+   "common carp",
+   "european seabass",
+   "gilthead seabream",
+   "rainbow trout",
+   "turbot"
+  ],
+  "ds:association-analysis-of": [
+   "pig"
+  ],
+  "ds:authentication-of-nine": [
+   "chicken",
+   "turkey",
+   "duck",
+   "goose"
+  ],
+  "ds:bovreg": [
+   "cow"
+  ],
+  "ds:cattle-cell-atlas-cattleca": [
+   "cow"
+  ],
+  "ds:cattlegtex": [
+   "cow"
+  ],
+  "ds:cell-type-diversity": [
+   "mollusk",
+   "yesso scallop"
+  ],
+  "ds:changes-in-glycolytic": [
+   "cow"
+  ],
+  "ds:chickengtex-portal": [
+   "chicken"
+  ],
+  "ds:cho-antibody-producer-multi-omic-dataset-gopalakrishnan-et-al-2024": [
+   "cho"
+  ],
+  "ds:cho-clone-selection-productivity-biomarkers-barberi-et-al-2025": [
+   "cho"
+  ],
+  "ds:cho-gs-media-component-critical-quality-attributes-gangwar-et-al-2024": [
+   "cho"
+  ],
+  "ds:cho-multi-omic-culture-ph-profiling-dataset-lee-et-al-2021": [
+   "cho"
+  ],
+  "ds:cho-process-mode-uptake-and-secretion-rates-venkatarama-reddy-et-al-2026": [
+   "cho"
+  ],
+  "ds:comparative-chromatin-accessibility-in-cattle-pig-and-mouse": [
+   "cow",
+   "pig",
+   "murine-model"
+  ],
+  "ds:comparative-proteomic-profiling": [
+   "pig"
+  ],
+  "ds:comparative-transcriptome-analysis": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:comparative-transcriptomic-characterization": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:continuous-fish-muscle": [
+   "fish",
+   "atlantic mackerel"
+  ],
+  "ds:cost-effective-production-of": [
+   "pig"
+  ],
+  "ds:cra003275": [
+   "pig"
+  ],
+  "ds:cra006598": [
+   "chicken"
+  ],
+  "ds:cra006626": [
+   "cow"
+  ],
+  "ds:cra011059": [
+   "pig"
+  ],
+  "ds:cra011788": [
+   "pig"
+  ],
+  "ds:cra019589": [
+   "sheep"
+  ],
+  "ds:cra022393": [
+   "crustacean",
+   "giant freshwater prawn"
+  ],
+  "ds:cra030323": [
+   "crustacean",
+   "kuruma prawn"
+  ],
+  "ds:cra037446": [
+   "duck"
+  ],
+  "ds:dark-cutting-beef-mitochondrial": [
+   "cow"
+  ],
+  "ds:dataset-of-the": [
+   "chicken"
+  ],
+  "ds:deep-rna-sequencing": [
+   "fish",
+   "rainbow trout"
+  ],
+  "ds:distinct-muscle-stem": [
+   "fish",
+   "rainbow trout"
+  ],
+  "ds:electronic-nose-dataset": [
+   "cow"
+  ],
+  "ds:electronic-nose-homogeneous": [
+   "cow"
+  ],
+  "ds:fr-agencode-multi-species-farm-animal-regulatory-atlas": [
+   "cow",
+   "goat",
+   "chicken",
+   "pig"
+  ],
+  "ds:gene-expression-of": [
+   "cow"
+  ],
+  "ds:gene-switch": [
+   "chicken"
+  ],
+  "ds:gene-switch-2": [
+   "pig"
+  ],
+  "ds:genecorpus-104m": [
+   "human"
+  ],
+  "ds:genecorpus-30m": [
+   "human"
+  ],
+  "ds:genome-scale-metabolic-network": [
+   "fish",
+   "zebrafish"
+  ],
+  "ds:gse114452": [
+   "chicken"
+  ],
+  "ds:gse152947": [
+   "duck"
+  ],
+  "ds:gse158430": [
+   "cow"
+  ],
+  "ds:gse158430-2": [
+   "pig"
+  ],
+  "ds:gse158430-3": [
+   "pig"
+  ],
+  "ds:gse161967": [
+   "cow"
+  ],
+  "ds:gse169291": [
+   "chicken"
+  ],
+  "ds:gse173196": [
+   "cow"
+  ],
+  "ds:gse173198": [
+   "cow"
+  ],
+  "ds:gse173199": [
+   "cow"
+  ],
+  "ds:gse173477": [
+   "cow"
+  ],
+  "ds:gse179821": [
+   "cow"
+  ],
+  "ds:gse180840": [
+   "pig"
+  ],
+  "ds:gse182909": [
+   "cow"
+  ],
+  "ds:gse18389": [
+   "fish",
+   "atlantic salmon"
+  ],
+  "ds:gse184128": [
+   "cow"
+  ],
+  "ds:gse186730": [
+   "cow"
+  ],
+  "ds:gse189296": [
+   "cow"
+  ],
+  "ds:gse205347": [
+   "cow"
+  ],
+  "ds:gse206911": [
+   "pig"
+  ],
+  "ds:gse206913": [
+   "pig"
+  ],
+  "ds:gse206914": [
+   "pig"
+  ],
+  "ds:gse211428": [
+   "cow"
+  ],
+  "ds:gse223433": [
+   "pig"
+  ],
+  "ds:gse223922": [
+   "fish",
+   "zebrafish"
+  ],
+  "ds:gse240556": [
+   "cow"
+  ],
+  "ds:gse241619": [
+   "chicken"
+  ],
+  "ds:gse247753": [
+   "pig"
+  ],
+  "ds:gse252828": [
+   "fish",
+   "atlantic salmon"
+  ],
+  "ds:gse253395": [
+   "cow"
+  ],
+  "ds:gse262675": [
+   "cow"
+  ],
+  "ds:gse262757": [
+   "cow"
+  ],
+  "ds:gse262758": [
+   "cow"
+  ],
+  "ds:gse271977": [
+   "pig"
+  ],
+  "ds:gse289644": [
+   "cow"
+  ],
+  "ds:gse290556": [
+   "cow"
+  ],
+  "ds:gse305686": [
+   "cow"
+  ],
+  "ds:gse306674": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:gse330550": [
+   "cow"
+  ],
+  "ds:gse86441": [
+   "pig"
+  ],
+  "ds:gse90058": [
+   "fish",
+   "rainbow trout"
+  ],
+  "ds:gse97173": [
+   "fish",
+   "mandarin fish"
+  ],
+  "ds:human-and-mouse-white-adipose-tissue-single-cell-atlas-emont-et-al-2022": [
+   "human",
+   "murine-model"
+  ],
+  "ds:human-skeletal-muscle-single-cell-atlas-de-micheli-et-al-2020": [
+   "human"
+  ],
+  "ds:icho1766-icho2048-chompact-chinese-hamster-ovary-biopharma-adjacent-reference": [
+   "cho"
+  ],
+  "ds:identification-of-eriocheir": [
+   "crustacean",
+   "chinese mitten crab"
+  ],
+  "ds:identification-of-myogenic": [
+   "fish",
+   "atlantic cutlassfish"
+  ],
+  "ds:ies1300-gallus-gallus-chicken": [
+   "chicken"
+  ],
+  "ds:integrated-multi-omics-reveals": [
+   "cow"
+  ],
+  "ds:issus3744-sus-scrofa-porcine": [
+   "pig"
+  ],
+  "ds:lipidomic-and-transcriptomic": [
+   "pig"
+  ],
+  "ds:meatscan-an-image": [
+   "cow"
+  ],
+  "ds:metabolic-profile-of": [
+   "fish",
+   "rainbow trout"
+  ],
+  "ds:metabolomics-of-meat": [
+   "cow"
+  ],
+  "ds:metabolomics-profiling-to": [
+   "cow"
+  ],
+  "ds:mouse-genecorpus-20m": [
+   "murine-model"
+  ],
+  "ds:oxidative-stress-and": [
+   "chicken"
+  ],
+  "ds:parse-biosciences-10m-pbmc-atlas": [
+   "human"
+  ],
+  "ds:pcpigmnet2025-sus-scrofa-porcine": [
+   "pig"
+  ],
+  "ds:perturb-sapiens": [
+   "human"
+  ],
+  "ds:pigbiobank": [
+   "pig"
+  ],
+  "ds:piggtex-portal": [
+   "pig"
+  ],
+  "ds:preliminary-study-on": [
+   "cow"
+  ],
+  "ds:prjca049754": [
+   "goat"
+  ],
+  "ds:prjca054990": [
+   "cow"
+  ],
+  "ds:prjeb41485": [
+   "pig"
+  ],
+  "ds:prjeb41939": [
+   "cow"
+  ],
+  "ds:prjeb55656": [
+   "chicken"
+  ],
+  "ds:prjeb74031": [
+   "mollusk",
+   "pacific oyster"
+  ],
+  "ds:prjeb7712": [
+   "fish",
+   "coho salmon"
+  ],
+  "ds:prjna1001505": [
+   "sheep"
+  ],
+  "ds:prjna1017808": [
+   "chicken"
+  ],
+  "ds:prjna1056565": [
+   "cow"
+  ],
+  "ds:prjna1121101": [
+   "fish",
+   "yangtze sturgeon"
+  ],
+  "ds:prjna1124228": [
+   "fish",
+   "large yellow croaker"
+  ],
+  "ds:prjna1187280": [
+   "mollusk",
+   "bay scallop"
+  ],
+  "ds:prjna1196520": [
+   "turkey"
+  ],
+  "ds:prjna1244049": [
+   "mollusk",
+   "pacific oyster"
+  ],
+  "ds:prjna1254901": [
+   "duck"
+  ],
+  "ds:prjna1280141": [
+   "turkey"
+  ],
+  "ds:prjna1302321": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:prjna1307069": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:prjna1331774": [
+   "chicken"
+  ],
+  "ds:prjna389966": [
+   "crustacean",
+   "green mud crab"
+  ],
+  "ds:prjna508885": [
+   "mollusk",
+   "queen scallop"
+  ],
+  "ds:prjna527944": [
+   "pig"
+  ],
+  "ds:prjna527944-2": [
+   "pig"
+  ],
+  "ds:prjna563347": [
+   "chicken"
+  ],
+  "ds:prjna564810": [
+   "fish",
+   "zebrafish"
+  ],
+  "ds:prjna577772": [
+   "crustacean",
+   "australian red claw crayfish"
+  ],
+  "ds:prjna597497": [
+   "pig"
+  ],
+  "ds:prjna661185": [
+   "fish",
+   "korean rockfish"
+  ],
+  "ds:prjna664224": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:prjna695322": [
+   "mollusk",
+   "giant triton snail"
+  ],
+  "ds:prjna706530": [
+   "fish",
+   "atlantic salmon"
+  ],
+  "ds:prjna726590": [
+   "duck"
+  ],
+  "ds:prjna729271": [
+   "chicken"
+  ],
+  "ds:prjna737102": [
+   "crustacean",
+   "chinese mitten crab"
+  ],
+  "ds:prjna780617": [
+   "crustacean",
+   "australian red claw crayfish"
+  ],
+  "ds:prjna790762": [
+   "cow"
+  ],
+  "ds:prjna820138": [
+   "pig"
+  ],
+  "ds:prjna822005": [
+   "mollusk",
+   "yesso scallop"
+  ],
+  "ds:prjna842679": [
+   "turkey"
+  ],
+  "ds:prjna843454": [
+   "fish"
+  ],
+  "ds:prjna848289": [
+   "fish",
+   "phoenix barb"
+  ],
+  "ds:prjna906172": [
+   "mollusk",
+   "pacific oyster"
+  ],
+  "ds:prjna940501": [
+   "fish",
+   "zebrafish"
+  ],
+  "ds:prjna970983": [
+   "fish",
+   "atlantic salmon"
+  ],
+  "ds:prjna983861": [
+   "mollusk",
+   "pacific oyster"
+  ],
+  "ds:prjna987844": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:proteomic-and-metabolomic": [
+   "sheep"
+  ],
+  "ds:proteomic-characterization-of": [
+   "fish",
+   "gilthead seabream"
+  ],
+  "ds:proteomic-insights-into": [
+   "fish",
+   "barramundi perch"
+  ],
+  "ds:proteomic-investigation-of": [
+   "sheep"
+  ],
+  "ds:proteomics-analysis-to": [
+   "sheep"
+  ],
+  "ds:pxd005166": [
+   "mollusk",
+   "yesso scallop"
+  ],
+  "ds:pxd017535": [
+   "cow"
+  ],
+  "ds:pxd026377": [
+   "fish",
+   "rohu"
+  ],
+  "ds:rapid-lc-msms-method": [
+   "cow",
+   "pig",
+   "sheep",
+   "deer",
+   "chicken",
+   "duck",
+   "turkey"
+  ],
+  "ds:recon3d-human1-hmr-homo-sapiens-template-upstream-reference": [
+   "human"
+  ],
+  "ds:rna-seq-analysis-of": [
+   "fish",
+   "fine flounder"
+  ],
+  "ds:salarecon-salmo-salar-atlantic-salmon": [
+   "fish",
+   "atlantic salmon"
+  ],
+  "ds:sasp-atlas": [
+   "human"
+  ],
+  "ds:serum-and-muscle": [
+   "chicken"
+  ],
+  "ds:sheepgtex-portal": [
+   "sheep"
+  ],
+  "ds:shotgun-proteomics-for": [
+   "cow"
+  ],
+  "ds:simple-and-effective": [
+   "cow"
+  ],
+  "ds:single-cell-transcriptomic-atlas": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:snrna-seq-and-spatial": [
+   "pig"
+  ],
+  "ds:srp009061": [
+   "mollusk"
+  ],
+  "ds:srp033481": [
+   "mollusk",
+   "mediterranean mussel"
+  ],
+  "ds:srp056408": [
+   "crustacean",
+   "oriental river prawn"
+  ],
+  "ds:srp066398": [
+   "pig"
+  ],
+  "ds:srp074282": [
+   "fish",
+   "prenant schizothoracin"
+  ],
+  "ds:srp095377": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:srp128934": [
+   "crustacean",
+   "pacific white shrimp"
+  ],
+  "ds:srp180031": [
+   "pig"
+  ],
+  "ds:srp304278": [
+   "crustacean",
+   "kuruma prawn"
+  ],
+  "ds:srp321375": [
+   "fish",
+   "orange-spotted grouper"
+  ],
+  "ds:srp374834": [
+   "chicken"
+  ],
+  "ds:srp531789": [
+   "goat"
+  ],
+  "ds:substantial-downregulation-of": [
+   "fish",
+   "atlantic cod"
+  ],
+  "ds:tecator-nir-meat": [
+   "pig"
+  ],
+  "ds:tmt-based-quantitative-proteomic": [
+   "pig"
+  ],
+  "ds:whole-transcriptome-analysis": [
+   "crustacean",
+   "pacific white shrimp"
+  ]
+ }
+}

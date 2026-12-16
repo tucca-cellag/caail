@@ -4,8 +4,8 @@
  * Signals, all derived at build time (no committed history, no workflow):
  *   - library:  the counts.json values (single source of truth via computeCounts)
  *   - matrix:   Papers.md matrix coverage + per-area / per-method paper counts
- *   - species:  per-species `## Complete data inventory` row counts (the
- *               "where help is wanted" recruitment signal; stubs → 0 rows)
+ *   - species:  inventory rows per species, or per group where a page has one
+ *               (the "where help is wanted" recruitment signal; stubs → 0 rows)
  *   - datasets: the catalogued-dataset total + breakdown by source-page shape
  *               (via datasets.ts; total === counts.datasets)
  *   - topics:   the subject axis rolled up (themes/tags/assignments + per-theme items)
@@ -28,21 +28,20 @@ import { fileURLToPath } from 'node:url';
 import { AREAS } from './areas.js';
 import { computeCounts } from './counts.js';
 import { lastAdditionDate, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS } from './recent.js';
-import {
-  SPECIES_PAGES,
-  inventoryRowCount,
-  computeDatasetBreakdown,
-} from './datasets.js';
+import { computeDatasetBreakdown } from './datasets.js';
+import { speciesBars } from './species.js';
 import { topicAssignmentStats } from './topics.js';
 import { LICENSE_TIERS } from '../../src/lib/licenses.js';
 import { CITATION_BANDS, BAND_META, citationBand } from '../../src/lib/citation-bands.js';
 import {
   MetricsSchema,
   type Catalog,
+  type DatasetInventory,
   type DatasetsData,
   type Metrics,
   type MetricsSpecies,
   type PapersData,
+  type SpeciesVocabulary,
   type TopicsData,
 } from './types.js';
 
@@ -89,14 +88,22 @@ function buildMatrix(model: PapersData) {
 // ---------------------------------------------------------------------------
 
 /**
- * Per-species inventory signal for the recruitment chart. Delegates the row
- * count to `datasets.inventoryRowCount` (the shared inventory-table counter);
- * a stub page (placeholder note, no table) or a missing page yields
- * `{ 0, true }`.
+ * The recruitment chart: one bar per species, or per group where a class page has one
+ * (`speciesBars`), counting the inventory rows on the bar's own class page whose `species` names it.
+ * The species is read from that field and never from the page, since one page holds several species.
+ * The page is required too, because each bar links to its page filtered to it (`speciesHref`): a row
+ * about several animals is on one page (the seven-meat row, which names turkey, is on Mammals), so
+ * counting it under every species it names would give a bar a number its link does not show. A value
+ * no row on its page names is a stub.
  */
-export function speciesInventory(repoRoot: string, species: string): MetricsSpecies {
-  const inventoryRows = inventoryRowCount(repoRoot, species);
-  return { species, inventoryRows, isStub: inventoryRows === 0 };
+export function speciesInventory(
+  vocabulary: SpeciesVocabulary,
+  rows: readonly { page: string; species: readonly string[] }[],
+): MetricsSpecies[] {
+  return speciesBars(vocabulary).map((bar) => {
+    const inventoryRows = rows.filter((r) => r.page === bar.page && r.species.includes(bar.species)).length;
+    return { ...bar, inventoryRows, isStub: inventoryRows === 0 };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -310,6 +317,8 @@ export interface MetricsInputs {
   catalog: Catalog;
   topics: TopicsData;
   datasets: DatasetsData;
+  inventory: DatasetInventory;
+  species: SpeciesVocabulary;
 }
 
 /**
@@ -329,14 +338,14 @@ export function buildMetricsModel(
   repoRoot: string = DEFAULT_REPO_ROOT,
   now: string = new Date().toISOString(),
 ): Metrics {
-  const { papers, catalog, topics, datasets } = inputs;
+  const { papers, catalog, topics, datasets, inventory, species } = inputs;
   const { total, speciesRows, curatedEntries, referenceEntries, benchmarkEntries } =
     computeDatasetBreakdown(repoRoot);
 
   const metrics: Metrics = {
     library: computeCounts(papers, repoRoot),
     matrix: buildMatrix(papers),
-    species: SPECIES_PAGES.map((s) => speciesInventory(repoRoot, s)),
+    species: speciesInventory(species, inventory.inventory),
     datasets: { total, speciesRows, curatedEntries, referenceEntries, benchmarkEntries },
     topics: buildTopics(topics),
     licenses: buildLicenses(catalog, datasets, topics),

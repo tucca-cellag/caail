@@ -13,9 +13,9 @@
  * This command instead materializes the committed NDJSON as-is and re-runs the axis
  * seeders (idempotent UPDATEs keyed by url / ds: id), then exports. The diff is confined
  * to `license` / `doi` (and their `_source`), `related_dois` on catalog + dataset_entries,
- * `accessions` and `data_links` on dataset_entries, and `subseries` on dataset_rows — topics,
+ * `accessions` and `data_links` on dataset_entries, `subseries` on dataset_rows, and `species` on both — topics,
  * ordinals, and all Markdown are untouched. This is the fold step for the license, DOI,
- * subseries and entry-deposit curation workflow (see the `caail-db-authoring` skill).
+ * subseries, species and entry-deposit curation workflow (see the `caail-db-authoring` skill).
  *
  * Keep this list in step with `reseedAxes` below. It has already gone stale once: the
  * subseries axis was added to the clear-and-reseed while three separate comments and the
@@ -26,10 +26,9 @@
  * the NDJSON write happens only under the isMain CLI guard.
  */
 
-import { fileURLToPath } from 'node:url';
-import { importNdjson, exportNdjson, exitOnRefusal, NDJSON_DIR, type Db } from './lib.js';
+import { importNdjson, exportNdjson, exitOnRefusal, runsAsMain, NDJSON_DIR, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
-import { seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries } from './seed.js';
+import { seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries, seedSpecies } from './seed.js';
 
 export interface ReseedSummary {
   licenses: { auto: number; manual: number };
@@ -38,6 +37,7 @@ export interface ReseedSummary {
   accessions: { rows: number };
   dataLinks: { rows: number };
   subseries: { rows: number };
+  species: { rows: number };
 }
 
 /**
@@ -45,7 +45,7 @@ export interface ReseedSummary {
  *
  * Clears the side-axis columns first, THEN re-seeds. This makes a reseed a pure
  * function of the current committed inputs (`licenses-manual.json` + `license-cache.json`
- * + `dois-manual.json` + `dois-related.json` + `dataset-accessions.json` + `dataset-data-links.json` + `subseries.json`), so removing a manual
+ * + `dois-manual.json` + `dois-related.json` + `dataset-accessions.json` + `dataset-data-links.json` + `subseries.json` + `dataset-species.json`), so removing a manual
  * override reconciles — the underlying seeders only UPDATE keys still present, so without the clear a
  * retracted value would persist stale (the DB here is already populated, unlike the
  * fresh rows `db:bootstrap` seeds onto). Every license/DOI is reproducible from those
@@ -55,8 +55,8 @@ export interface ReseedSummary {
 export function reseedAxes(db: Db): ReseedSummary {
   db.exec(
     'UPDATE catalog SET license=NULL, license_source=NULL, doi=NULL, doi_source=NULL, related_dois=NULL;' +
-      'UPDATE dataset_entries SET license=NULL, license_source=NULL, doi=NULL, doi_source=NULL, related_dois=NULL, accessions=NULL, data_links=NULL;' +
-      'UPDATE dataset_rows SET subseries=NULL;',
+      'UPDATE dataset_entries SET license=NULL, license_source=NULL, doi=NULL, doi_source=NULL, related_dois=NULL, accessions=NULL, data_links=NULL, species=NULL;' +
+      'UPDATE dataset_rows SET subseries=NULL, species=NULL;',
   );
   const licenses = seedLicenses(db);
   const dois = seedDois(db);
@@ -64,23 +64,24 @@ export function reseedAxes(db: Db): ReseedSummary {
   const accessions = seedAccessions(db);
   const dataLinks = seedDataLinks(db);
   const subseries = seedSubseries(db);
-  return { licenses, dois, relatedDois, accessions, dataLinks, subseries };
+  const species = seedSpecies(db);
+  return { licenses, dois, relatedDois, accessions, dataLinks, subseries, species };
 }
 
 function main(): void {
   const db = importNdjson(NDJSON_DIR);
-  const { licenses, dois, relatedDois, accessions, dataLinks, subseries } = reseedAxes(db);
+  const { licenses, dois, relatedDois, accessions, dataLinks, subseries, species } = reseedAxes(db);
   exportNdjson(db, NDJSON_DIR);
   db.close();
   console.log(
     `db:reseed-axes — folded side axes into NDJSON: ` +
       `licenses ${licenses.manual} manual + ${licenses.auto} auto (GitHub SPDX); ` +
       `dois ${dois.manual} manual; related-doi sets ${relatedDois.rows}; ` +
-      `entry accession sets ${accessions.rows}; entry data-link sets ${dataLinks.rows}; subseries sets ${subseries.rows}.`,
+      `entry accession sets ${accessions.rows}; entry data-link sets ${dataLinks.rows}; subseries sets ${subseries.rows}; dataset species sets ${species.rows}.`,
   );
   console.log(
     `  Only the side-axis columns change (license, doi, related_dois on catalog + ` +
-      `dataset_entries; accessions and data_links on dataset_entries; subseries on dataset_rows); topics + ordinals are left intact. ` +
+      `dataset_entries; accessions and data_links on dataset_entries; subseries on dataset_rows; species on both); topics + ordinals are left intact. ` +
       `Review the diff, run pnpm --dir site parse, and commit the NDJSON with its input file(s), the corpus ` +
         `stamp and what parse changed under site/public/.`,
   );
@@ -93,4 +94,4 @@ function main(): void {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (runsAsMain(import.meta.url)) main();

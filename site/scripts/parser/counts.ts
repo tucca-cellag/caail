@@ -7,7 +7,7 @@
  *   - databases     H3 headings in Databases.md
  *   - species       published *.md files in Datasets/ (also excluding README.md)
  *   - datasets      every catalogued dataset across Datasets/ (via datasets.ts)
- *   - researchAreas published *.md files in ResearchAreas/
+ *   - researchAreas the matrix's own research areas, from the model's area list
  *   - talks         video/playlist items across all sections of Talks.md
  *
  * "Published" is `src/lib/canonical-files.ts`'s predicate: not CLAUDE.md, not
@@ -110,8 +110,12 @@ export function computeCounts(
   // headline count and the dashboard breakdown can never drift.
   const datasets = computeDatasetBreakdown(repoRoot).total;
 
-  // --- researchAreas: published *.md files in ResearchAreas/ ---
-  const researchAreas = countMdFiles(join(repoRoot, 'ResearchAreas'), []);
+  // --- researchAreas: the matrix's own area list ---
+  // Read off the model the parser has already built, not off a listing of
+  // `ResearchAreas/`. That directory also holds pages that are not matrix
+  // columns, so counting files there reports a different population from the
+  // one the homepage labels "Research Areas".
+  const researchAreas = model.areas.length;
 
   // --- talks: video/playlist items across all sections of Talks.md ---
   // Built from the same talks.ts model that produces talks.json, so this count
