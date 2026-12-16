@@ -410,7 +410,7 @@ non-catalog canonical files (`OtherResources.md`, `ReferenceWorks.md`, `AwesomeL
   The **`caail-db-authoring`** skill owns this workflow; use it whenever adding/editing a paper, tool,
   database, or dataset row.
 - **The corpus date is a stamp, not git history:** `site/db/corpus-stamp.json`, committed with the
-  NDJSON it hashes, and refused by `pnpm parse` and `db:check` once stale. When it is refreshed, and
+  NDJSON and id map it hashes, and refused by `pnpm parse` and `db:check` once stale. When it is refreshed, and
   what to do after a merge or a revert: the `caail-db-authoring` skill; why: `corpus-stamp.ts`.
 - **The agent API's shape is stamped too** (`site/scripts/parser/api-schema-stamp.json`), and `pnpm
   parse` refuses a stale stamp; `schema-stamp.ts`'s header says what to run and why.

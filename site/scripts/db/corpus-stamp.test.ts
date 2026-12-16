@@ -1,6 +1,6 @@
 /**
- * corpus-stamp.test.ts: the corpus stamp dates the NDJSON it hashes, refuses to date any other,
- * survives the git operations that moved the old commit-derived date, and is refused in CI when a
+ * corpus-stamp.test.ts: the corpus stamp dates the NDJSON and id map it hashes, refuses to date any
+ * other, survives the git operations that moved the old commit-derived date, and is refused in CI when a
  * change dates the corpus earlier than the tree it lands on (tucca-cellag/caail-planning#655).
  *
  * The git cases run against small synthetic repositories, never a clone of CAAIL, with git's
@@ -11,20 +11,23 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import {
+  describeStamp,
   hashNdjson,
   inspectStamp,
   ndjsonDirOf,
   readStampedDate,
   STAMP_COMMAND,
+  STAMPED_BESIDE,
   STAMPED_FILES,
   stampAfterWriting,
   stampCorpus,
   stampPathFor,
 } from './corpus-stamp.js';
+import { ID_MAP_FILE, ID_MAP_PATH, idMapPathOf } from './id-map.js';
 import { checkStampOrder, latestStampDate, stampOrderProblem } from './check-stamp-order.js';
 import { NDJSON_DIR, RefusalError, REPO_ROOT, TABLES_PK } from './lib.js';
 import { parseStampArgs } from './stamp.js';
@@ -96,6 +99,160 @@ describe('hashNdjson', () => {
     };
     // Decoded as UTF-8, 0xFF and 0xFE both become U+FFFD.
     expect(withByte(0xff)).not.toBe(withByte(0xfe));
+  });
+});
+
+describe('the id map beside the NDJSON', () => {
+  const base = { [A]: '{"id":1}\n', [B]: '{"id":2}\n' };
+  /** Two made-up entries, as the id map lists them. */
+  const E1 = {
+    kind: 'retired', v1Id: 'sw:fixture-gone', doi: null, url: null, title: 'Fixture tool', reason: 'Made-up reason.', date: '2026-01-15',
+  };
+  const E2 = {
+    kind: 'renamed', v1Id: 'ds:fixture-old', doi: null, url: null, title: 'Fixture dataset', reason: 'Made-up reason.',
+    date: '2026-01-15', successor: 'ds:fixture-new',
+  };
+  /** A map listing both, written as a curator would, indented. */
+  const MAP = `${JSON.stringify({ entries: [E1, E2] }, null, 2)}\n`;
+
+  /** The hash of `base` with the map holding `text`, or with no map when `text` is null. */
+  const withMap = (text: string | null): string => {
+    const root = repo(base);
+    if (text !== null) writeFileSync(idMapPathOf(root), text);
+    return hashNdjson(ndjsonDirOf(root));
+  };
+
+  it('is the one file beside the NDJSON the stamp also hashes, at the path the id map is read from', () => {
+    expect([...STAMPED_BESIDE]).toEqual([ID_MAP_FILE]);
+    expect(join(dirname(NDJSON_DIR), ID_MAP_FILE)).toBe(ID_MAP_PATH);
+  });
+
+  it('moves the hash when a map listing entries is added, and not while there is none or the file is empty', () => {
+    // No map, or an empty file, leaves the hash as it was, so no stamp made before is re-dated.
+    expect(withMap(null)).toBe(hashOf(base));
+    expect(withMap('')).toBe(hashOf(base));
+    expect(withMap(MAP)).not.toBe(hashOf(base));
+  });
+
+  it('leaves the hash alone when the map is re-indented, its keys reordered or its line endings changed', () => {
+    const h = withMap(MAP);
+    expect(withMap(JSON.stringify({ entries: [E1, E2] })), 'written on one line').toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1, E2] }, null, '\t')), 'indented with tabs').toBe(h);
+    const keysReversed = (e: object) => Object.fromEntries(Object.entries(e).reverse());
+    expect(withMap(JSON.stringify({ entries: [E1, E2].map(keysReversed) }, null, 2)), 'keys reversed').toBe(h);
+    expect(withMap(MAP.replaceAll('\n', '\r\n')), 'CRLF').toBe(h);
+  });
+
+  it('leaves the hash alone when entries whose v1Ids differ are listed in another order', () => {
+    expect(withMap(`${JSON.stringify({ entries: [E2, E1] }, null, 2)}\n`)).toBe(withMap(MAP));
+  });
+
+  // The served file is the test of what the hash may ignore: parse serves entries sorted by v1Id
+  // with ties in file order, and a retired entry's successor as null whether written or not.
+  it('hashes a successor written as null as one left out, since both are served as null', () => {
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, successor: null }, E2] }))).toBe(withMap(MAP));
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, successor: 'sw:fixture-held' }, E2] })), 'a successor that is there').not.toBe(withMap(MAP));
+  });
+
+  it('moves the hash when two entries with one v1Id change places, since the served file changes', () => {
+    const twin = { ...E1, title: 'Fixture tool, listed twice' };
+    expect(withMap(JSON.stringify({ entries: [E1, twin, E2] }))).not.toBe(withMap(JSON.stringify({ entries: [twin, E1, E2] })));
+    // Entries with no v1Id are never served, so where they sit does not matter.
+    const noId = { title: 'Fixture entry with no v1Id' };
+    expect(withMap(JSON.stringify({ entries: [noId, E1, E2] }))).toBe(withMap(JSON.stringify({ entries: [E1, E2, noId] })));
+  });
+
+  it('hashes a map that lists no entry as no map at all', () => {
+    for (const empty of ['{"entries":[]}', '{"entries":[]}\n', '{\r\n  "entries": [ ]\r\n}\r\n']) {
+      expect(withMap(empty), JSON.stringify(empty)).toBe(hashOf(base));
+    }
+  });
+
+  it('moves the hash when an entry changes in any field, or one is added, dropped or repeated', () => {
+    const h = withMap(MAP);
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, reason: 'Another made-up reason.' }, E2] })), 'a reason').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [{ ...E1, doi: '10.0000/fixture' }, E2] })), 'a DOI').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1, { ...E2, successor: 'ds:fixture-newer' }] })), 'a successor').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1] })), 'an entry dropped').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [E1, E2, E2] })), 'an entry repeated').not.toBe(h);
+    // A key beside the list is hashed too, though the reader refuses it.
+    expect(withMap(JSON.stringify({ entries: [E1, E2], extra: 1 })), 'a key beside the list').not.toBe(h);
+    expect(withMap(JSON.stringify({ entries: [], extra: 1 })), 'a key beside an empty list').not.toBe(hashOf(base));
+  });
+
+  it('hashes a file that is not JSON by its bytes, folding CRLF, so it moves the hash and db:check reports it', () => {
+    const cut = '{"entries":[\n';
+    expect(withMap(cut)).not.toBe(hashOf(base));
+    expect(withMap(`${cut},`)).not.toBe(withMap(cut));
+    expect(withMap(cut.replace('\n', '\r\n'))).toBe(withMap(cut));
+    // Whitespace alone is not JSON either, so it is not read as an empty map.
+    expect(withMap(' \n')).not.toBe(hashOf(base));
+    // A byte-order mark makes the file one the reader cannot parse, so it is not read as the map without one.
+    expect(withMap(`\uFEFF${MAP}`)).not.toBe(withMap(MAP));
+  });
+
+  it('reads a map that is not valid UTF-8 by its bytes, so two different invalid bytes do not hash alike', () => {
+    const withByte = (b: number) => {
+      const root = repo(base);
+      const text = Buffer.from(JSON.stringify({ entries: [{ ...E1, title: 'X' }] }));
+      const at = text.indexOf('"X"') + 1;
+      writeFileSync(idMapPathOf(root), Buffer.concat([text.subarray(0, at), Buffer.from([b]), text.subarray(at + 1)]));
+      return hashNdjson(ndjsonDirOf(root));
+    };
+    // Decoded as UTF-8 with replacement, 0xFF and 0xFE both become U+FFFD.
+    expect(withByte(0xff)).not.toBe(withByte(0xfe));
+  });
+
+  it('hashes the map apart from a table holding the same bytes', () => {
+    // Written in the form the map is hashed in: keys sorted, no space, no line ending.
+    const canonical = '{"entries":[{"v1Id":"sw:fixture-gone"}]}';
+    const root = repo({ [A]: base[A] });
+    writeFileSync(idMapPathOf(root), canonical);
+    expect(hashNdjson(ndjsonDirOf(root)), 'the map is hashed').not.toBe(hashOf({ [A]: base[A] }));
+    expect(hashNdjson(ndjsonDirOf(root))).not.toBe(hashOf({ [A]: base[A], [B]: canonical }));
+  });
+
+  it('refuses a stamp once only the map changes, naming the map, and a re-stamp dates the change', () => {
+    const root = repo({ [A]: '{"id":1}\n' });
+    const dir = ndjsonDirOf(root);
+    stampCorpus(dir, day('2026-11-14'));
+    writeFileSync(idMapPathOf(root), MAP);
+
+    expect(inspectStamp(dir).problem, 'a change to the map alone left the stamp matching').not.toBeNull();
+    expect(inspectStamp(dir).problem).toMatch(/the NDJSON or the id map beside it changed after it was stamped/);
+    expect(() => readStampedDate(dir)).toThrow(new RegExp(`id map beside it changed after it was stamped.*${STAMP_COMMAND}`));
+    expect(stampCorpus(dir, day('2026-11-19'))).toMatchObject({ changed: true, stamp: { date: '2026-11-19' } });
+    expect(readStampedDate(dir)).toBe('2026-11-19');
+  });
+
+  it('says what it stamped, and what to stamp, in words true when only the map changed', () => {
+    const root = repo({ [A]: '{"id":1}\n' });
+    const dir = ndjsonDirOf(root);
+    stampCorpus(dir, day('2026-11-14'));
+    writeFileSync(idMapPathOf(root), MAP);
+    expect(() => readStampedDate(dir)).toThrow(
+      `Run ${STAMP_COMMAND} to stamp the NDJSON and any id map beside it as they stand.`,
+    );
+    const line = describeStamp(stampCorpus(dir, day('2026-11-19')));
+    expect(line).toMatch(new RegExp(`^stamped the NDJSON and any id map beside it: ${stampPathFor(dir)} now dates them 2026-11-19 \\(`));
+    expect(describeStamp(stampCorpus(dir, day('2026-11-20')))).toBe(
+      'the corpus stamp already matches the NDJSON and any id map beside it (dated 2026-11-19); left unchanged',
+    );
+  });
+
+  it('reports a map it cannot read by its path, rather than hashing it as empty', () => {
+    const root = repo(base);
+    mkdirSync(idMapPathOf(root));
+    expect(() => hashNdjson(ndjsonDirOf(root))).toThrow(idMapPathOf(root));
+    expect(inspectStamp(ndjsonDirOf(root))).toMatchObject({ actual: null, stamp: null });
+    // The problem may not blame the NDJSON alone when the map is what could not be read.
+    expect(inspectStamp(ndjsonDirOf(root)).problem).toMatch(/or the id map beside it could not be read/);
+  });
+
+  it('names no id map when the NDJSON cannot be read and there is none', () => {
+    const missing = join(repo({}), 'site', 'db', 'nowhere');
+    expect(inspectStamp(missing).problem).toMatch(/^the NDJSON in .* could not be read \(ENOENT/);
+    expect(inspectStamp(missing).problem).not.toMatch(/id map/);
   });
 });
 
@@ -260,12 +417,13 @@ describe('stampOrderProblem', () => {
     expect(stampOrderProblem(at('2026-11-15'), at('2026-11-10', 'b'.repeat(64)), days('2026-11-10'))).toBeNull();
   });
 
-  it('refuses the same NDJSON as the base under another date, naming the restore, except to repair a future base', () => {
+  it('refuses the same NDJSON and id map as the base under another date, naming the restore, except to repair a future base', () => {
     // A branch edited the corpus and put it back; the re-stamp after the restore dated it today.
     const problem = stampOrderProblem(at('2026-11-14'), at('2026-11-20'), days('2026-11-14'));
-    expect(problem).toMatch(/unchanged from the tree this lands on, whose stamp is dated 2026-11-14, but this stamp is dated 2026-11-20/);
+    // "any id map beside it", as the stamp's other messages say: a checkout may hold no id map.
+    expect(problem).toMatch(/^the NDJSON and any id map beside it are unchanged from the tree this lands on, whose stamp is dated 2026-11-14, but this stamp is dated 2026-11-20/);
     expect(problem).toContain('git checkout origin/main -- site/db/corpus-stamp.json');
-    // The repair of a future-dated base re-dates the same NDJSON, and is let through.
+    // The repair of a future-dated base re-dates the same NDJSON and id map, and is let through.
     expect(stampOrderProblem(at('2027-03-01'), at(TODAY), days('2026-12-20'))).toBeNull();
   });
 

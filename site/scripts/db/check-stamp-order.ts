@@ -9,8 +9,8 @@
  * `lint-papers.yml` passes it). A HEAD stamp identical to `<base>`'s passes whatever it says, since
  * the change did not bring it in. Otherwise it is refused when it is:
  *
- *   - for the same NDJSON as `<base>`'s (the same hash) under another date, which is what a branch
- *     that edits the corpus and then puts it back gets from the re-stamp after the restore: the same
+ *   - for the same NDJSON and any id map as `<base>`'s (the same hash) under another date, which is
+ *     what a branch that edits the corpus and then puts it back gets from the re-stamp after the restore: the same
  *     corpus keeps its stamp, so the remedy is to restore `<base>`'s (the repair of a future-dated
  *     base, in the last rule, is the one exception);
  *   - dated more than a day after the day the check runs, which only a clock running ahead or a
@@ -36,7 +36,7 @@
  * reverts carries that day, since its date is not earlier than `<base>`'s. That date describes
  * exactly the version then served, which the published note allows ("can differ from the day that
  * version went live"), and the db-authoring skill says to re-date every revert regardless (or,
- * where it leaves the NDJSON identical to the base's, to restore the base's stamp).
+ * where it leaves the NDJSON and any id map identical to the base's, to restore the base's stamp).
  * Catching it would need the stamp history and a day for the change itself, and every source for
  * that day gives a pull request and the push after it different verdicts under some way of
  * merging: the clock moves between the two runs, a rebase merge rewrites the committer date, and a
@@ -103,8 +103,8 @@ export function stampOrderProblem(base: CorpusStamp | null, head: CorpusStamp, d
   const repairsFutureBase = base !== null && base.date > days.baseDay && head.date >= days.baseDay;
   if (base !== null && head.sha256 === base.sha256 && !repairsFutureBase) {
     return (
-      `the NDJSON is unchanged from the tree this lands on, whose stamp is dated ${base.date}, but this stamp is ` +
-      `dated ${head.date}. A corpus edited and then put back is the same corpus, so it keeps that stamp: restore it ` +
+      `the NDJSON and any id map beside it are unchanged from the tree this lands on, whose stamp is dated ${base.date}, ` +
+      `but this stamp is dated ${head.date}. A corpus edited and then put back is the same corpus, so it keeps that stamp: restore it ` +
       `(for a pull request, git checkout origin/main -- ${STAMP_PATH}), run pnpm --dir site parse, and commit both`
     );
   }

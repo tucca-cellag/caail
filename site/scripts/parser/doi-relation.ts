@@ -35,14 +35,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { doiKey } from './citations.js';
+import { DOI_SHAPE } from './doi-shape.js';
 import type { DoiRelation } from './types.js';
 
-/**
- * The shape of a bare DOI: `10.`, a registrant (dotted subdivisions allowed, as in
- * `10.1000.1`), `/`, a suffix. The parser and db:check share it. `src/lib/report-compose.ts`
- * still keeps an older regex of its own, tracked in tucca-cellag/caail-planning#173.
- */
-export const DOI_SHAPE = /^10\.\d{4,9}(?:\.\d+)*\/\S+$/;
+/** The shape of a bare DOI, defined in doi-shape.ts, which imports nothing, and passed on from here. */
+export { DOI_SHAPE };
 
 /** Data-host DOI registrants → the host, for the reader of this file. */
 export const DATA_REPOSITORY_REGISTRANTS: ReadonlyMap<string, string> = new Map([

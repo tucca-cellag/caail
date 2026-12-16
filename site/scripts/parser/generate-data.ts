@@ -45,6 +45,7 @@ import { stampLlmsTxt, writeStampedLlmsTxt } from './llms-corpus-date.js';
 import { readStampedSchemaVersion } from './schema-stamp.js';
 import { buildAgentApi, writeAgentApi, publishSkillDoc, readCorpusDate } from './agent-api.js';
 import { describeFrozenApi, verifyFrozenApi, type FrozenApiResult } from './frozen-api.js';
+import { ID_MAP_PATH, readIdMap } from '../db/id-map.js';
 import {
   PapersDataSchema,
   CountsSchema,
@@ -155,12 +156,17 @@ export function loadCitationCache(
  * @param schemaVersion  The agent API's schema version (tucca-cellag/caail-planning#153). The CLI
  *   reads it before writing anything, so a stale schema stamp refuses the parse before any output
  *   changes; left out, `buildAgentApi` reads it, after the site data is written.
+ * @param idMapPath  The id map served as the agent API's id-map.json. Defaults to this checkout's
+ *   `site/db/id-map.json`. The served file carries `corpusDate`, and the corpus stamp behind that
+ *   date hashes this checkout's map, so a caller passing another map must pass a date stamped over
+ *   it, and only tests do.
  */
 export function generateData(
   corpusDate: string,
   outDir: string = DEFAULT_OUT_DIR,
   apiDir: string = DEFAULT_API_DIR,
   schemaVersion?: number,
+  idMapPath: string = ID_MAP_PATH,
 ): {
   counts: Counts;
   papersRefs: number;
@@ -191,6 +197,10 @@ export function generateData(
   // unlisted file fails parse naming it, with every output untouched. Absent passes silently.
   // Nothing below writes into v1/: writeAgentApi refuses any name that is not a bare file name.
   const frozenApi = verifyFrozenApi(apiDir);
+  // The id map, served as id-map.json. Read before any write, like the frozen copy above: readIdMap
+  // throws, naming the file and every problem, on a map it cannot use whole, so a bad map fails
+  // parse with every output untouched and no part of it is published. Absent is no entries.
+  const idMap = readIdMap(idMapPath);
   // Reconcile the caail-contribute skill against the issue forms it composes URLs for. Emits
   // nothing: the skill ships as Markdown and the templates ship as YAML, so there is no artifact
   // to write, only an agreement to enforce. Checked at build time rather than only in the test
@@ -564,6 +574,7 @@ export function generateData(
     topics,
     taxonomy: apiTaxonomy,
     reports,
+    idMap,
     corpusDate,
     schemaVersion: apiSchemaVersion,
   });

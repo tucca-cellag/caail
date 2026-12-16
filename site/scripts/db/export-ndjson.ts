@@ -1,6 +1,6 @@
 /**
- * export-ndjson.ts: dump the (edited) SQLite file back to committed NDJSON, and stamp it
- * (corpus-stamp.ts). Run after editing site/caail.db so the git-tracked source reflects the
+ * export-ndjson.ts: dump the (edited) SQLite file back to committed NDJSON, and stamp it and the
+ * id map (corpus-stamp.ts). Run after editing site/caail.db so the git-tracked source reflects the
  * change. Commit the NDJSON diff and the stamp together with the `db:emit` Markdown diff.
  *
  *   NODE_OPTIONS='--experimental-sqlite --no-warnings' pnpm --dir site db:export

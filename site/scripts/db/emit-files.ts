@@ -78,9 +78,9 @@ export function isDbOwnedDatasetPage(db: Db, src: string, page: string): boolean
 }
 
 /**
- * The CLI also stamps the NDJSON (corpus-stamp.ts) after the emit, since db:emit is the last step
- * of every edit flow, a hand edit to the NDJSON included. `emitAll` itself does not: tests call it
- * on fixtures, and the stamp is about the NDJSON, not the Markdown.
+ * The CLI also stamps the NDJSON and id map (corpus-stamp.ts) after the emit, since db:emit is the
+ * last step of every edit flow, a hand edit to the NDJSON included. `emitAll` itself does not:
+ * tests call it on fixtures, and the stamp is about the NDJSON and id map, not the Markdown.
  */
 function main(): void {
   const written = emitAll(importNdjson());

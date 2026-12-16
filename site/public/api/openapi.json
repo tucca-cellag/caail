@@ -3,9 +3,9 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "CAAIL agent API",
-    "version": "1.5",
+    "version": "1.6",
     "summary": "Static JSON endpoints describing the Cellular Agriculture AI Library.",
-    "description": "Static JSON files, served by GET, with nothing to install or authenticate. Generated from the same schemas that validate the payloads, in the same build step that writes them. The paths below are absolute on the site's origin, https://caail.tufts.edu. The same files are mirrored per-filename at https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/, which some clients can reach when that origin is not allow-listed. Resolve that mirror by filename; do not join the paths below onto it. The version above is `<apiVersion>.<schemaVersion>`, two whole numbers as served in index.json, not a decimal: apiVersion changes only at a redesign of the whole API, and schemaVersion counts changes to the paths and components below, and to the OpenAPI version and JSON Schema dialect above (index.json's `versionNote` says exactly what it covers), so record it to tell a change of shape from a change of content. `x-corpus-date`, and each file's `corpusDate`, dates CAAIL's catalog records (the papers, software, databases, datasets and field reports, the studies whose data are shared only on request, and the topics and matrix axes they are filed under), not other served data, such as citation counts or the taxonomy definitions. Before schema version 1 (November 2026), `info.version` carried the corpus date; `x-corpus-date` carries it now.",
+    "description": "Static JSON files, served by GET, with nothing to install or authenticate. Generated from the same schemas that validate the payloads, in the same build step that writes them. The paths below are absolute on the site's origin, https://caail.tufts.edu. The same files are mirrored per-filename at https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/, which some clients can reach when that origin is not allow-listed. Resolve that mirror by filename; do not join the paths below onto it. The version above is `<apiVersion>.<schemaVersion>`, two whole numbers as served in index.json, not a decimal: apiVersion changes only at a redesign of the whole API, and schemaVersion counts changes to the paths and components below, and to the OpenAPI version and JSON Schema dialect above (index.json's `versionNote` says exactly what it covers), so record it to tell a change of shape from a change of content. `x-corpus-date`, and each file's `corpusDate`, dates CAAIL's catalog records (the papers, software, databases, datasets and field reports, the studies whose data are shared only on request, and the topics and matrix axes they are filed under) and the id map of the version 1 ids that no longer name a current item. It does not date other served data, such as citation counts or the taxonomy definitions. Before schema version 1 (November 2026), `info.version` carried the corpus date; `x-corpus-date` carries it now.",
     "license": {
       "name": "MIT (CAAIL curation). Linked third-party resources keep their own licenses.",
       "identifier": "MIT"
@@ -215,6 +215,25 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Taxonomy"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/id-map.json": {
+      "get": {
+        "operationId": "getIdMap",
+        "summary": "Version 1 item ids recorded as no longer naming a current item",
+        "description": "Entries under `items`, sorted by `v1Id` in character-code order, each recording an item id that version 1 of this API served and that no longer names a current item; an id missing from the map is not evidence about what became of it. `kind` says what happened to the id: `retired`, the item left CAAIL and nothing replaces it; `renamed`, the same item is now held under the id in `successor`; `duplicate`, the id was a second one for an item CAAIL holds under `successor`. `successor` is null on a retired entry. `crossType` is present, set to true, only where the successor is an item of another type. `doi`, `url` and `title` are the item's own, so it can be recognised if it turns up again; `reason` says briefly why the id changed, and `date` is the day it changed.",
+        "responses": {
+          "200": {
+            "description": "Version 1 item ids recorded as no longer naming a current item; an id missing from the map is not evidence about what became of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdMap"
                 }
               }
             }
@@ -1052,6 +1071,30 @@
           "axes",
           "searchTerms",
           "corpusDate"
+        ],
+        "additionalProperties": false
+      },
+      "IdMap": {
+        "type": "object",
+        "properties": {
+          "corpusDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          "itemsNote": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IdMapItem"
+            }
+          }
+        },
+        "required": [
+          "corpusDate",
+          "itemsNote",
+          "items"
         ],
         "additionalProperties": false
       },
@@ -2395,6 +2438,154 @@
           "largestComponent"
         ],
         "additionalProperties": false
+      },
+      "IdMapItem": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "retired"
+              },
+              "v1Id": {
+                "type": "string",
+                "pattern": "^(?:paper:[1-9]\\d*|(?:sw|db|ds|report):[a-z0-9]+(?:-[a-z0-9]+)*)$"
+              },
+              "doi": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "allOf": [
+                      {
+                        "pattern": "^10\\.\\d{4,9}(?:\\.\\d+)*\\/\\S+$"
+                      },
+                      {
+                        "pattern": "^[^A-Z]*$"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^\\S(?:.*\\S)?$"
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "^\\S(?:.*\\S)?$"
+              },
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "successor": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "kind",
+              "v1Id",
+              "doi",
+              "url",
+              "title",
+              "reason",
+              "date",
+              "successor"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "renamed",
+                  "duplicate"
+                ]
+              },
+              "v1Id": {
+                "type": "string",
+                "pattern": "^(?:paper:[1-9]\\d*|(?:sw|db|ds|report):[a-z0-9]+(?:-[a-z0-9]+)*)$"
+              },
+              "doi": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "allOf": [
+                      {
+                        "pattern": "^10\\.\\d{4,9}(?:\\.\\d+)*\\/\\S+$"
+                      },
+                      {
+                        "pattern": "^[^A-Z]*$"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^\\S(?:.*\\S)?$"
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "^\\S(?:.*\\S)?$"
+              },
+              "date": {
+                "type": "string",
+                "format": "date",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+              },
+              "successor": {
+                "type": "string",
+                "pattern": "^(?:paper|sw|db|ds|report):"
+              },
+              "crossType": {
+                "type": "boolean",
+                "const": true
+              }
+            },
+            "required": [
+              "kind",
+              "v1Id",
+              "doi",
+              "url",
+              "title",
+              "reason",
+              "date",
+              "successor"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     }
   }

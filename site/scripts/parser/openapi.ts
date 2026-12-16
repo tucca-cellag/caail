@@ -26,6 +26,7 @@ import { z } from 'zod';
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
+import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION, ID_MAP_RESPONSE, ID_MAP_SUMMARY } from './id-map-api.js';
 import { SPECIES_GROUPS } from './species.js';
 
 import {
@@ -33,6 +34,8 @@ import {
   ApiCatalogIndexSchema,
   ApiCatalogSchema,
   ApiDatasetsSchema,
+  ApiIdMapItemSchema,
+  ApiIdMapSchema,
   ApiManifestSchema,
   ApiMatrixCellSchema,
   ApiMatrixSchema,
@@ -103,6 +106,8 @@ export interface ApiEndpointSpec {
   schema: z.ZodType;
   summary: string;
   description: string;
+  /** The 200 response's description, where it says more than `summary`, which it is otherwise. */
+  responseDescription?: string;
 }
 
 /** The key of the field-report list in a topics.json index entry, read from the shared type list. */
@@ -301,6 +306,14 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'collection run (the `contract` says when it changes). An empty area list is deliberate: term ' +
       'matching never assigns that area, and a curator assigns it to work found through method terms.',
   },
+  {
+    file: ID_MAP_API_FILE,
+    id: 'IdMap',
+    schema: ApiIdMapSchema,
+    summary: ID_MAP_SUMMARY,
+    description: ID_MAP_DESCRIPTION,
+    responseDescription: ID_MAP_RESPONSE,
+  },
 ];
 
 /**
@@ -414,6 +427,7 @@ const SHARED_SCHEMAS: ReadonlyArray<readonly [string, z.ZodType]> = [
   ['SharedAuthorEdge', GraphEdgeSchema],
   ['CitationEdge', CitationEdgeSchema],
   ['GraphModeStats', GraphModeStatsSchema],
+  ['IdMapItem', ApiIdMapItemSchema],
 ];
 
 /**
@@ -466,7 +480,7 @@ export function buildOpenApiDocument(corpusDate: string, schemaVersion: number):
         description: e.description,
         responses: {
           '200': {
-            description: e.summary,
+            description: e.responseDescription ?? e.summary,
             content: {
               'application/json': { schema: { $ref: `#/components/schemas/${e.id}` } },
             },
@@ -504,8 +518,10 @@ export function buildOpenApiDocument(corpusDate: string, schemaVersion: number):
         'changes to the paths and components below, and to the OpenAPI version and JSON Schema ' +
         'dialect above (index.json\'s `versionNote` says exactly ' +
         'what it covers), so record it to tell a change of shape from a change of content. ' +
-        `\`x-corpus-date\`, and each file's \`corpusDate\`, dates ${CORPUS_DATE_COVERS}, ` +
-        `not ${CORPUS_DATE_EXCLUDES}. ` +
+        // The exclusion is a sentence of its own: the covered words end on "a current item", and
+        // a trailing ", not ..." would read as more of what those ids no longer name.
+        `\`x-corpus-date\`, and each file's \`corpusDate\`, dates ${CORPUS_DATE_COVERS}. ` +
+        `It does not date ${CORPUS_DATE_EXCLUDES}. ` +
         // A one-time pointer for consumers written before schema version 1, when info.version
         // carried the date: nothing else can tell them the field changed meaning.
         'Before schema version 1 (November 2026), `info.version` carried the corpus date; ' +

@@ -2,7 +2,7 @@
  * remove-item.ts (db:remove) — remove one item by its frozen id. Rebuilds the DB
  * from committed NDJSON, deletes the item and its dependent rows (a paper's id is
  * retired, never reused), runs the integrity guards, and — only if clean — writes
- * the updated NDJSON + canonical Markdown and stamps the NDJSON. Commit them together.
+ * the updated NDJSON + canonical Markdown and stamps the NDJSON and id map. Commit them together.
  *
  *   NODE_OPTIONS='--experimental-sqlite --no-warnings' pnpm --dir site db:remove <id>
  *   e.g.  pnpm --dir site db:remove sw:oldtool
@@ -32,11 +32,11 @@ function main(): void {
   } catch (err) {
     exitOnRefusal(err);
   }
-  console.log(`Removed ${id}. Regenerated ${result.written.length} canonical files + NDJSON, and stamped it.`);
+  console.log(`Removed ${id}. Regenerated ${result.written.length} canonical files + NDJSON, and stamped it and any id map.`);
   for (const w of result.warnings) console.log(`warning: ${w}`);
   console.log(
     'Review the diff, run pnpm --dir site parse, then commit the Markdown, the NDJSON, ' +
-      'site/db/corpus-stamp.json, site/scripts/db/dataset-species.json for a dataset, and what parse changed ' +
+      'site/db/corpus-stamp.json, site/db/id-map.json if it changed, site/scripts/db/dataset-species.json for a dataset, and what parse changed ' +
       'under site/public/ together.',
   );
 }

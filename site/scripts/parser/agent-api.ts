@@ -43,6 +43,8 @@ import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE, type TopicIndexKey } from '../
 import { isUnderBase, RETIRED_BASES, SITE_BASE, SITE_URL } from '../../src/content/site-config.ts';
 import { CATALOG_SOURCES } from './catalog.js';
 import { ndjsonDirOf, readStampedDate } from '../db/corpus-stamp.js';
+import { readIdMap, type IdMapEntry } from '../db/id-map.js';
+import { buildIdMapApi, ID_MAP_API_FILE, ID_MAP_USE } from './id-map-api.js';
 import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
 import { HAS_SCHEME, repoRelativePath, resolveCaailHref } from '../remark/rewrite-caail-links.ts';
 import { htmlLinkAttrs, markdownLinkTargets, scanHtml, type LinkTarget } from './link-targets.js';
@@ -86,8 +88,8 @@ export const STATUS = 'beta' as const;
 
 /**
  * What each of the manifest's three version signals dates (tucca-cellag/caail-planning#153). The
- * corpus date is narrowed to what it is stamped from, the NDJSON, in the shared words of
- * corpus-date-format.ts: other served data changes without moving it and gets its own signal case
+ * corpus date is narrowed to what it is stamped from, the NDJSON and the id map, in the shared
+ * words of corpus-date-format.ts: other served data changes without moving it and gets its own signal case
  * by case, as `searchTerms.sha256` does for the vocabulary. The schema version's coverage is said
  * here and only here, the OpenAPI description pointing at it: what `schemaHashOf` hashes, the
  * endpoint prose included, and the class of thing a consumer could mistake for shape that it
@@ -95,7 +97,9 @@ export const STATUS = 'beta' as const;
  * is content, not shape, so rewording this moves no version.
  */
 export const VERSION_NOTE =
-  `corpusDate dates ${CORPUS_DATE_COVERS}, not ${CORPUS_DATE_EXCLUDES}. ` +
+  // The exclusion is a sentence of its own: the covered words end on "a current item", and a
+  // trailing ", not ..." would read as more of what those ids no longer name.
+  `corpusDate dates ${CORPUS_DATE_COVERS}. It does not date ${CORPUS_DATE_EXCLUDES}. ` +
   'apiVersion changes only at a redesign of the whole API. schemaVersion counts changes to the ' +
   "shape of these files, everything openapi.json's paths and components describe (with the OpenAPI " +
   'version and JSON Schema dialect they are read under), the endpoint ' +
@@ -506,6 +510,14 @@ export interface AgentApiInputs {
    * different-people exclusions, and would still pass every check downstream.
    */
   graph: Graph;
+  /**
+   * The id map's entries (`site/db/id-map.json`), served as id-map.json. Defaults to `readIdMap()`
+   * of this checkout, which reads an absent file as no entries and throws on a map with any
+   * problem. generate-data reads it before writing anything and passes it in. The file is dated
+   * `corpusDate`, and the corpus stamp behind that date hashes this checkout's map, so a caller
+   * passing another map must pass a date stamped over it, and only tests do.
+   */
+  idMap?: readonly IdMapEntry[];
   /** ISO date stamped onto every response. Defaults to `readCorpusDate()`. */
   corpusDate?: string;
   /**
@@ -517,8 +529,8 @@ export interface AgentApiInputs {
 }
 
 /**
- * The corpus date: the day the newest change to the catalog records was stamped, read from
- * `site/db/corpus-stamp.json` (corpus-stamp.ts, tucca-cellag/caail-planning#655), not the
+ * The corpus date: the day the newest change to the catalog records or the id map was stamped,
+ * read from `site/db/corpus-stamp.json` (corpus-stamp.ts, tucca-cellag/caail-planning#655), not the
  * date this build ran.
  *
  * Using `new Date()` here would be both less true and actively broken: the emitted files
@@ -526,12 +538,12 @@ export interface AgentApiInputs {
  * later day would produce a one-line diff and fail the guard for no reason. It used to be
  * the committer date of the last commit touching the NDJSON, which made each catalog commit
  * its own input (a parse before the commit read the previous one's date) and let a rebase
- * move it. The stamp is committed with the NDJSON it dates, so a parse before the commit
- * already reads the new date, and only a re-stamp moves it: after a change to the NDJSON,
- * or a deliberate `db:stamp --redate` after a revert.
+ * move it. The stamp is committed with the NDJSON and id map it dates, so a parse before the
+ * commit already reads the new date, and only a re-stamp moves it: after a change to the NDJSON
+ * or the id map, or a deliberate `db:stamp --redate` after a revert.
  *
- * Throws when the stamp is missing, malformed or no longer matches the NDJSON, naming the
- * command that stamps it, so no output can carry a date belonging to another corpus. That is
+ * Throws when the stamp is missing, malformed or no longer matches the NDJSON and id map, naming
+ * the command that stamps it, so no output can carry a date belonging to another corpus. That is
  * deliberate even where it bites hardest: `pnpm build` runs the parse, so a stale stamp that
  * got past `lint-papers.yml`'s `db:check` onto main fails the Pages deploy until it is
  * re-stamped, rather than publishing a wrong date. It reads no git history, so a shallow
@@ -1067,6 +1079,7 @@ export function buildManifest(
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },
       { path: 'topics.json', use: TOPICS_MANIFEST_USE },
       { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat lookup of every area and method (no themes: look one up under `axes.theme`); a method with no cells has no row in matrix.json. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too), `fieldCore` for terms that name cellular agriculture itself, and `subAreas` and `whitespace`, the placement spec\'s own words for its sub-areas and whitespace records, each keyed by the spec\'s key with its `terms` and its `parent`, one of the spec\'s own area keys and not a label in `areas`, and `labelOnly`, the methods whose lists only label a passage; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
+      { path: ID_MAP_API_FILE, use: ID_MAP_USE },
       { path: OPENAPI_FILE, use: 'OpenAPI 3.1 description of every endpoint above, generated from the schemas that validate them. Read this instead of guessing a key.' },
     ],
     repositoryActivity: REPOSITORY_ACTIVITY,
@@ -1143,6 +1156,7 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
       },
     },
     { name: 'taxonomy.json', body: { ...(inputs.taxonomy as object), corpusDate } },
+    { name: ID_MAP_API_FILE, body: buildIdMapApi(inputs.idMap ?? readIdMap(), corpusDate) },
   ];
 
   // Every body is checked against its published schema BEFORE anything is written, so a

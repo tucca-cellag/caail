@@ -37,8 +37,10 @@
  *    id map can list it (checkV1IdShape).
  *  - the id map: every entry of site/db/id-map.json fits its schema and agrees with the
  *    others and with the DB; an absent file passes (checkIdMap, rules in id-map.ts).
- *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
- *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
+ *  - the frozen v1 API: every item id site/public/api/v1/ serves is a live item or a v1Id in
+ *    the id map, read by v1's shape; no copy passes (checkFrozenV1Ids, reader in frozen-v1-ids.ts).
+ *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON and
+ *    any id map on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
  *  - the subject half of the id map: site/db/subject-id-map.json is what the pinned v1 dry run
  *    gives, and covers every v1 area key, topic and alias the DB holds; and every v1 matrix method
  *    row is still a method row in Taxonomy.md (subject-id-map.ts, through runDbCheck).
@@ -49,6 +51,7 @@ import { join } from 'node:path';
 import { importNdjson, runsAsMain, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
 import { ID_MAP_CHECKS, ID_MAP_PATH, idMapPathOf, idMapProblems, loadIdMap, V1_ID } from './id-map.js';
+import { FROZEN_V1_IDS_LABEL, frozenV1DirOf, readFrozenV1ItemIds, unresolvedV1Ids } from './frozen-v1-ids.js';
 import { itemIdOf, itemTypeOf } from './item-ids.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH, DATASET_SPECIES_PATH } from './seed.js';
 import { isSpeciesGroup, loadSpeciesVocabulary, parseSpeciesColumn, SPECIES_GROUPS } from '../parser/species.js';
@@ -1749,6 +1752,54 @@ export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
       `${found[rule].length} problem(s): ${found[rule].slice(0, 10).join('; ')}`));
 }
 
+/**
+ * The frozen copy of the v1 agent API under `repoRoot` (`site/public/api/v1/`, frozen-v1-ids.ts):
+ * every item id it serves resolves, as a live item in this DB's registry or as a v1Id of any kind
+ * in the id map under the same root, and the copy reads by v1's shape. One result. Passes with
+ * nothing to check when there is no copy. It is in `runChecks`, so once the copy exists db:remove
+ * refuses to remove an item it serves until the id map lists it, and db:add and db:check run it
+ * too. Before then nothing here checks that an item leaving is in the map (frozen-v1-ids.ts says
+ * what records those).
+ *
+ * An id map that cannot be read at all (`fileProblem`) lists nothing the rule can see, so when an
+ * id is not live the rule says so once, naming the map's problem, rather than naming every such id
+ * as unrecorded: each may be in the map already. With every id live the map is not needed and the
+ * rule passes; `checkIdMap` reports the map in its own right. Otherwise it names the first 10
+ * unresolved ids, as `checkIdMap` names its problems, and counts the rest; it names and counts
+ * the copy's shape problems the same way.
+ */
+export function checkFrozenV1Ids(db: Db, repoRoot: string = REPO_ROOT): CheckResult[] {
+  const read = readFrozenV1ItemIds(frozenV1DirOf(repoRoot));
+  if (read.status === 'absent') return [ok(FROZEN_V1_IDS_LABEL, true)];
+  const liveIds = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
+  const map = loadIdMap(idMapPathOf(repoRoot));
+  const listed = new Set(map.refs.map((r) => r.v1Id));
+  const unresolved = unresolvedV1Ids(read, liveIds, listed);
+  const parts: string[] = [];
+  if (read.problems.length) {
+    const rest = read.problems.length - 10;
+    parts.push(
+      `${read.problems.length} problem(s) reading it by v1's shape, so its ids cannot all be read: ` +
+        `${read.problems.slice(0, 10).join('; ')}${rest > 0 ? `, and ${rest} more` : ''}`,
+    );
+  }
+  if (unresolved.length && map.fileProblem !== null) {
+    parts.push(
+      `${unresolved.length} id(s) are not live items, and site/db/id-map.json cannot be read to look them up ` +
+        `(${map.fileProblem}). Fix the file; db:check then names any id it does not list`,
+    );
+  } else if (unresolved.length) {
+    const named = unresolved.slice(0, 10).map(({ id, where }) =>
+      `${id} (${where[0]}${where.length > 1 ? ` and ${where.length - 1} other field(s)` : ''})`);
+    const rest = unresolved.length - named.length;
+    parts.push(
+      `${unresolved.length} id(s) resolve neither as a live item nor as a v1Id in site/db/id-map.json: ` +
+        `${named.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}. Record each there as retired, renamed or a duplicate, or restore the item`,
+    );
+  }
+  return [ok(FROZEN_V1_IDS_LABEL, parts.length === 0, parts.join('. '))];
+}
+
 export const V1_ID_SHAPE_LABEL =
   'items: while v1 is served, every live id but a topic\'s has the shape of a v1 id (V1_ID), so the id map can list it when it leaves or moves';
 
@@ -1776,15 +1827,15 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT, speciesFile: str
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
     ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db), ...checkSpecies(db, speciesFile), ...checkSpeciesPlace(db, repoRoot),
     ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db), ...checkV1IdShape(db),
-    ...checkIdMap(db, idMapPathOf(repoRoot))];
+    ...checkIdMap(db, idMapPathOf(repoRoot)), ...checkFrozenV1Ids(db, repoRoot)];
 }
 
-export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON it dates`;
+export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON and any id map beside it, which it dates`;
 
 /**
  * The corpus stamp (corpus-stamp.ts, tucca-cellag/caail-planning#655): it parses and its hash
- * matches the NDJSON in `ndjsonDir`, so the date every API file and llms.txt carry belongs to
- * this corpus. A merge of two corpus changes conflicts on the stamp, and either side of that
+ * matches the NDJSON in `ndjsonDir` and the id map beside it, so the date every API file and
+ * llms.txt carry belongs to this corpus. A merge of two corpus changes conflicts on the stamp, and either side of that
  * conflict usually fails here until a re-stamp. Not always: when one side's NDJSON contains the
  * other's, that side's stamp still matches and passes, and so does a stamp a revert or cherry-pick
  * restores. A date those leave going backwards is caught by `db:check-stamp-order` in CI, not here.
@@ -1796,7 +1847,7 @@ export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash 
 export function checkCorpusStamp(ndjsonDir: string = NDJSON_DIR): CheckResult[] {
   const found = inspectStamp(ndjsonDir);
   return [ok(CORPUS_STAMP_LABEL, found.problem === null,
-    found.actual === null ? stampProblemMessage(found) : `${stampProblemMessage(found)}, then commit the stamp with it.`)];
+    found.actual === null ? stampProblemMessage(found) : `${stampProblemMessage(found)}, then commit the stamp with them.`)];
 }
 
 /**

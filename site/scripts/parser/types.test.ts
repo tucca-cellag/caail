@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { PapersDataSchema, CountsSchema } from './types';
 
 // ---------------------------------------------------------------------------
@@ -300,5 +303,43 @@ describe('CountsSchema — invalid payloads are rejected', () => {
 
   it('rejects when a count is a string', () => {
     expect(CountsSchema.safeParse({ ...validCounts, talks: '25' }).success).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// What loading types.ts loads
+// ---------------------------------------------------------------------------
+
+describe('types.ts at run time', () => {
+  it('loads no node: built-in, since site pages import it as well as the parser', async () => {
+    // Bundled as tsx runs it (esbuild drops what is imported only as a type), with every node:
+    // module and package left external, so the metafile names each node: module a project module
+    // it takes in would load. A bare built-in name (`fs`) does not resolve on the neutral platform,
+    // so it fails the build. esbuild is not a dependency of site/, so it is reached through tsx,
+    // as frozen-api.test.ts does.
+    const site = fileURLToPath(new URL('../../', import.meta.url));
+    const fromSite = createRequire(`${site}package.json`);
+    const esbuild = createRequire(realpathSync(fromSite.resolve('tsx/package.json')))('esbuild') as {
+      build(options: Record<string, unknown>): Promise<{
+        metafile: { inputs: Record<string, { imports: Array<{ path: string; external?: boolean }> }> };
+      }>;
+    };
+    const built = await esbuild.build({
+      entryPoints: [fileURLToPath(new URL('./types.ts', import.meta.url))],
+      absWorkingDir: site,
+      bundle: true,
+      write: false,
+      metafile: true,
+      format: 'esm',
+      platform: 'neutral',
+      packages: 'external',
+      external: ['node:*'],
+      logLevel: 'silent',
+    });
+    const inputs = Object.entries(built.metafile.inputs);
+    expect(inputs.some(([file]) => file.endsWith('scripts/parser/types.ts')), 'the bundle took in types.ts').toBe(true);
+    const builtins = inputs.flatMap(([file, { imports }]) =>
+      imports.filter((i) => i.path.startsWith('node:')).map((i) => `${file} imports ${i.path}`));
+    expect(builtins).toEqual([]);
   });
 });

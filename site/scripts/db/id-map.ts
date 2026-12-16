@@ -14,16 +14,20 @@
  * ## Why the file sits outside `site/db/ndjson/`
  *
  * The NDJSON directory is one file per DB table, and each of those files is imported by
- * `importNdjson`, exported by `db:export` and hashed into the corpus stamp. This file is none of
- * those: it describes ids the DB no longer holds, so it has no table, and a JSON file in that
- * directory would be read by no import and rewritten by no export. It sits beside the directory,
- * where `schema.sql` and `corpus-stamp.json` already describe the corpus without being part of it.
+ * `importNdjson`, exported by `db:export` and hashed into the corpus stamp. This file is neither
+ * imported nor exported: it describes ids the DB no longer holds, so it has no table, and a JSON
+ * file in that directory would be read by no import and rewritten by no export. It sits beside the
+ * directory, where `schema.sql` and `corpus-stamp.json` already describe the corpus without being
+ * part of it. The corpus stamp hashes it too when it exists (`STAMPED_BESIDE` in corpus-stamp.ts),
+ * since the agent API serves it as id-map.json with the corpus date (parser/id-map-api.ts), so a
+ * change to what it lists alone needs a re-stamp (`db:stamp`) before `pnpm parse` will run.
  *
  * ## What is checked where
  *
  * `IdMapEntrySchema` checks each entry on its own. `idMapProblems` checks the entries against each
  * other and against what the DB holds; `db:check` runs both through `checkIdMap` in check.ts, one
- * result per rule in `ID_MAP_CHECKS`.
+ * result per rule in `ID_MAP_CHECKS`. `db:check` also refuses an item id the frozen v1 API serves
+ * that is neither live nor a v1Id here (`checkFrozenV1Ids`, frozen-v1-ids.ts).
  *
  * ## Why a list
  *
@@ -41,43 +45,25 @@ import { fileURLToPath } from 'node:url';
 import { z, type ZodError } from 'zod';
 
 import { DOI_SHAPE } from '../parser/doi-relation.js';
-import { ITEM_PREFIX, isItemId, itemTypeOf } from './item-ids.js';
+import { ID_MAP_FILE, ID_MAP_KINDS, MOVED_KINDS, ONE_LINE } from './id-map-kinds.js';
+import { ITEM_PREFIX, isItemId, itemTypeOf, SLUGGED_PREFIXES, SUCCESSOR_PREFIXES, V1_ID } from './item-ids.js';
 import { RefusalError } from './lib.js';
+
+export { ID_MAP_FILE, ID_MAP_KINDS, V1_ID };
 
 /** Where the id map of the checkout at `repoRoot` lives, so a fixture root's map stays in the fixture. */
 export function idMapPathOf(repoRoot: string): string {
-  return join(repoRoot, 'site', 'db', 'id-map.json');
+  return join(repoRoot, 'site', 'db', ID_MAP_FILE);
 }
 
 /** Absolute path to this checkout's id map, stable regardless of cwd. */
 export const ID_MAP_PATH: string = idMapPathOf(fileURLToPath(new URL('../../../', import.meta.url)));
 
-/** The kinds whose item lives on under another id, so whose entry names a successor. */
-const MOVED_KINDS = ['renamed', 'duplicate'] as const;
-
-/** The kinds an entry can be. */
-export const ID_MAP_KINDS = ['retired', ...MOVED_KINDS] as const;
-
-/** The prefixes of items with a slug a consumer may bookmark: every one but papers (numbered) and topics. */
-const SLUGGED_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
-  .filter(([type]) => type !== 'paper' && type !== 'topic')
-  .map(([, prefix]) => prefix);
-
-/**
- * An id as v1 served it: the paper prefix and a ref id with no leading zero, or one of
- * `SLUGGED_PREFIXES` and a slug of lowercase letters and digits joined by single hyphens, which
- * is every form `slugify` mints. Topics are not items a consumer bookmarks, so a topic id is not
- * one. Built from `ITEM_PREFIX`, whose prefixes are lowercase letters, so none needs escaping.
- */
-export const V1_ID = new RegExp(
-  `^(?:${ITEM_PREFIX.paper}:[1-9]\\d*|(?:${SLUGGED_PREFIXES.join('|')}):[a-z0-9]+(?:-[a-z0-9]+)*)$`,
-);
+// V1_ID, the shape of an id v1 served, is defined in item-ids.ts beside the prefixes it is built
+// from, so the served id map's schema (parser/types.ts) can read it without loading this module.
 
 const slugged = SLUGGED_PREFIXES.map((p) => `${p}:`);
 const V1_ID_FORMS = `${ITEM_PREFIX.paper}:N, or ${slugged.slice(0, -1).join(', ')} or ${slugged.at(-1)} and a lowercase slug`;
-
-/** Non-empty, one line, no space at either end. */
-const ONE_LINE = /^\S(?:.*\S)?$/;
 
 const v1Id = z.string({ error: `needs an id (${V1_ID_FORMS})` })
   .regex(V1_ID, { error: `is not an id v1 served (${V1_ID_FORMS})` });
@@ -103,11 +89,9 @@ const RetiredEntry = z.strictObject({
     .optional(),
 });
 
-/** The prefixes a successor may carry: every item type's but a topic's, since a topic holds no item. */
-const SUCCESSOR_PREFIXES: readonly string[] = Object.entries(ITEM_PREFIX)
-  .filter(([type]) => type !== 'topic')
-  .map(([, prefix]) => `${prefix}:`);
-const SUCCESSOR_FORMS = `one of ${SUCCESSOR_PREFIXES.join(', ')} and a slug`;
+// The prefixes a successor may carry are SUCCESSOR_PREFIXES in item-ids.ts, the list the served id
+// map's schema (parser/types.ts) builds its successor pattern from.
+const SUCCESSOR_FORMS = `one of ${SUCCESSOR_PREFIXES.map((p) => `${p}:`).join(', ')} and a slug`;
 
 const MovedEntry = z.strictObject({
   kind: z.enum(MOVED_KINDS),
