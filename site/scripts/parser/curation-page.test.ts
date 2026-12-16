@@ -303,6 +303,37 @@ describe('curation page: the local-corpus snapshot', () => {
   });
 });
 
+describe('curation page: the fallback window size', () => {
+  const EXTRACTOR_REL = '.claude/skills/matrix-classification-audit/extract_matrix_corpus.py';
+
+  /** Every window size the text states, as numbers. */
+  const statedSizes = (text: string) =>
+    [...text.matchAll(/([\d,]+)-character window/g)].map((m) => Number(m[1].replace(/,/g, '')));
+
+  /** The stated sizes that are not `window`. */
+  const staleSizes = (text: string, window: number) => statedSizes(text).filter((n) => n !== window);
+
+  it('rejects a size that differs from the constant', () => {
+    expect(staleSizes('a 12,000-character window, then a 13,000-character window', 12000)).toEqual([
+      13000,
+    ]);
+  });
+
+  it('states METHODS_WINDOW wherever the page gives the size', () => {
+    const window = num(
+      readFileSync(join(REPO_ROOT, EXTRACTOR_REL), 'utf-8'),
+      /^METHODS_WINDOW = (\d+)/m,
+      'METHODS_WINDOW',
+    );
+    // An exact count, so a reworded sentence cannot drop out of the comparison unnoticed.
+    expect(statedSizes(page), 'a statement of the window size was removed or reworded').toHaveLength(2);
+    expect(
+      staleSizes(page, window),
+      `curation.mdx states a window size that is not METHODS_WINDOW (${window})`,
+    ).toEqual([]);
+  });
+});
+
 describe('ref 51: the page-count figure that exists in five places', () => {
   // The figure is stated on the public page and in four files in the extraction skill, and
   // until this check nothing compared them. It was 34 in all five for weeks, silently, which
@@ -366,7 +397,7 @@ describe('ref 51: the page-count figure that exists in five places', () => {
     // here — which is the mitigation CLAUDE.md explicitly says is not one ("a comment saying
     // keep these in sync documents the risk; it does not mitigate it"). This is the check.
     // It is deliberately narrow: the script may print counts at runtime and may discuss the
-    // 12,000-character window, but must not transcribe a corpus count into a comment.
+    // size of the fallback window, but must not transcribe a corpus count into a comment.
     const script = readFileSync(
       join(REPO_ROOT, '.claude/skills/matrix-classification-audit/audit_sections.py'),
       'utf-8',
