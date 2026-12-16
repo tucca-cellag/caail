@@ -20,7 +20,7 @@ async function expectTheme(page: Page, scheme: 'light' | 'dark') {
 }
 
 const DARK_CASES = [
-  { route: './datasets/cow/', within: '.caail-tv-toggle', what: 'the Table/Cards toggle' },
+  { route: './datasets/mammals/', within: '.caail-tv-toggle', what: 'the Table/Cards toggle' },
   { route: './papers/network/', within: '.ng-seg', what: "the network's edge-mode toggle" },
   { route: './by-the-numbers/', within: '.md-grid', what: 'the subject grids' },
 ];

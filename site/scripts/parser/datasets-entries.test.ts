@@ -28,7 +28,7 @@ describe('buildDatasetsModel', () => {
     const gtex = model.entries.find((e) => e.name === 'ChickenGTEx-Portal');
     expect(gtex).toBeDefined();
     expect(gtex!.url).toBe('https://chicken.farmgtex.org/');
-    expect(gtex!.page).toBe('Chicken');
+    expect(gtex!.page).toBe('Birds');
     expect(gtex!.topics.length).toBeGreaterThan(0);
   });
 

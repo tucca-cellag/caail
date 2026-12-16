@@ -541,6 +541,28 @@ function seedEntryList(db: Db, path: string, column: 'accessions' | 'data_links'
   return { rows };
 }
 
+/** The committed file each dataset's species are read from. */
+export const DATASET_SPECIES_PATH = join(SITE_ROOT, 'scripts', 'db', 'dataset-species.json');
+
+/**
+ * Seed `species` onto dataset_rows and dataset_entries from the committed `scripts/db/dataset-species.json`:
+ * the species values a dataset concerns, as keys of the species vocabulary (`parser/species.ts`), by `ds:` id,
+ * a group before the species within it (tucca-cellag/caail-planning#907). Stored as a JSON string; a key listing
+ * none is left NULL, which `checkSpecies` refuses for a row. DB-only, like the other side axes, so no Markdown
+ * round trip carries it: folded by `db:reseed-axes` and `db:bootstrap`, validated by `checkSpecies`.
+ */
+export function seedSpecies(db: Db, path: string = DATASET_SPECIES_PATH): { rows: number } {
+  const manual = readJson<{ datasets: Record<string, string[]> }>(path, { datasets: {} });
+  let rows = 0;
+  for (const table of ['dataset_rows', 'dataset_entries']) {
+    const set = db.prepare(`UPDATE ${table} SET species=? WHERE item_id=?`);
+    for (const [id, list] of Object.entries(manual.datasets ?? {})) {
+      if (Array.isArray(list) && list.length > 0 && set.run(JSON.stringify(list), id).changes) rows++;
+    }
+  }
+  return { rows };
+}
+
 interface ManualSubseries { datasets: Record<string, string[]> }
 
 /**

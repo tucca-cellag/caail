@@ -25,5 +25,5 @@ The cross-species claim is what makes this row worth separating for cellular agr
 
 - Research area: [Cellular Engineering](../ResearchAreas/CellEngineering.md), which covers the wider single-cell foundation-model wave this row sits inside.
 - Software: [`Software.md`](../Software.md#uce) for UCE, and the [AI Agents & Foundation Models](../Software.md#ai-agents--foundation-models) section for the surrounding tooling.
-- Datasets: [`Datasets/HumanReference.md`](../Datasets/HumanReference.md) for the human pretraining corpora that cross-species models adapt from, and the per-species pages under [`Datasets/`](../Datasets/) for the livestock data such a model would be transferred to.
+- Datasets: [`Datasets/HumanReference.md`](../Datasets/HumanReference.md) for the human pretraining corpora that cross-species models adapt from, and the class pages under [`Datasets/`](../Datasets/) for the livestock data such a model would be transferred to.
 - Field overview: [`AIAgentsFoundationModels.md`](../AIAgentsFoundationModels.md).

@@ -1,5 +1,5 @@
 {
-  "contract": "Terms are lowercase ASCII words joined by single spaces or hyphens, stored in singular form. Irregular plurals are not derived, so any that matter (media, mycelia) are listed as their own terms, as are closed and hyphenated spellings of one word (pretrained, pre-trained). To match: NFKC-normalize the text, remove default-ignorable characters such as soft hyphens and zero-width spaces, fold case, fold every Unicode dash to a hyphen, treat a hyphen and any run of whitespace as the same, and match whole words, allowing each word its regular plural: +s, +es, y to ies, is to es, ix to ices. Terms produce labels, not counts: a passage labels an area or method once, however many of its terms match, and there is no longest-match rule. A term may appear under several areas or methods, and a match labels every one. An area with an empty list is never assigned by term matching: its work is found through method terms alone, and a curator assigns the area. methodGeneric marks text as applying some AI method; a generic term that is also in a method's list labels that method too. fieldCore holds terms that name cellular agriculture itself. A term labels nothing by being in fieldCore; the other lists label whatever their terms match, as usual. A passage qualifies, meaning a search should collect it, when it matches a fieldCore term, or an area term together with a method or methodGeneric term. A passage that matches method or methodGeneric terms alone does not qualify but is a candidate for a curator, which is how an area with an empty list gets its work; any other passage is neither. Matching never decides what CAAIL indexes: a curator does. sha256 identifies this vocabulary, this contract included: it changes whenever the contents of any list, a label or this contract change, and never for order alone, so record it with each collection run and compare it only for equality.",
+  "contract": "Terms are lowercase ASCII words joined by single spaces or hyphens, stored in singular form. Irregular plurals are not derived, so any that matter (media, mycelia) are listed as their own terms, as are closed and hyphenated spellings of one word (pretrained, pre-trained). To match: NFKC-normalize the text, remove default-ignorable characters such as soft hyphens and zero-width spaces, fold case, fold every Unicode dash to a hyphen, treat a hyphen and any run of whitespace as the same, and match whole words, allowing each word its regular plural: +s, +es, y to ies, is to es, ix to ices. Terms produce labels, not counts: a passage labels an area or method once, however many of its terms match, and there is no longest-match rule. A term may appear under several areas or methods, and a match labels every one. An area with an empty list is never assigned by term matching: its work is found through method terms alone, and a curator assigns the area. methodGeneric marks text as applying some AI method; a generic term that is also in a method's list labels that method too. fieldCore holds terms that name cellular agriculture itself. A term labels nothing by being in fieldCore; the other lists label whatever their terms match, as usual. A passage qualifies, meaning a search should collect it, when it matches a fieldCore term, or an area term together with a method or methodGeneric term. Sub-area and whitespace lists count as area lists in this rule, and each labels its own record. The lists of the methods named in labelOnly only label: whether a passage qualifies or is a candidate is decided as if they were empty. A passage that matches method or methodGeneric terms alone does not qualify but is a candidate for a curator, which is how an area with an empty list gets its work; any other passage is neither. subAreas and whitespace hold the placement spec's own words for its sub-areas and whitespace records, copied from the spec at a pinned commit rather than curated here: each record is keyed by the spec's key and names the spec research area it belongs to, and between them the two blocks cover every sub-area and whitespace record the spec defines, and no other. A record's parent names one of the spec's research areas, a different key space from areas's labels. Matching never decides what CAAIL indexes: a curator does. sha256 identifies this vocabulary, this contract included: it changes whenever the contents of any list, a label or this contract change, and never for order alone, so record it with each collection run and compare it only for equality.",
   "areas": {
     "Media Optimization": [
       "culture medium",
@@ -529,6 +529,90 @@
       "mcp server",
       "agent framework",
       "agent platform"
+    ],
+    "Constraint-Based Metabolic Modeling (GEM / FBA)": [
+      "genome-scale metabolic model",
+      "genome-scale metabolic modeling",
+      "genome-scale metabolic modelling",
+      "genome-scale model",
+      "genome-scale modeling",
+      "genome-scale modelling",
+      "flux balance analysis",
+      "constraint-based model",
+      "constraint-based modeling",
+      "constraint-based modelling",
+      "flux variability analysis",
+      "metabolic reconstruction",
+      "genome-scale reconstruction",
+      "dynamic flux balance analysis",
+      "cobrapy"
+    ],
+    "Kinetic / ODE Models": [
+      "kinetic model",
+      "kinetic modeling",
+      "kinetic modelling",
+      "ordinary differential equation",
+      "ode model",
+      "ode modeling",
+      "ode modelling",
+      "rate law",
+      "michaelis-menten",
+      "monod",
+      "enzyme kinetic",
+      "reaction kinetic"
+    ],
+    "Pathway Design": [
+      "pathway design",
+      "pathway enumeration",
+      "retrosynthesis",
+      "retrobiosynthesis",
+      "strain design",
+      "optknock",
+      "heterologous pathway",
+      "pathway prediction",
+      "knockout prediction"
+    ],
+    "Bioinformatics": [
+      "bioinformatic",
+      "sequence analysis",
+      "sequence alignment",
+      "blastp",
+      "blastn",
+      "blast search",
+      "homology search",
+      "genome assembly",
+      "genome annotation",
+      "transcriptome assembly",
+      "variant calling",
+      "rna-seq analysis",
+      "single-cell analysis",
+      "phylogenetic analysis"
+    ],
+    "CFD & Transport Modeling": [
+      "computational fluid dynamics",
+      "cfd",
+      "fluid dynamics simulation",
+      "mass transport",
+      "oxygen transport",
+      "diffusion-reaction",
+      "reaction-diffusion",
+      "finite volume",
+      "openfoam"
+    ],
+    "Simulation": [
+      "agent-based model",
+      "agent-based modeling",
+      "agent-based modelling",
+      "agent-based simulation",
+      "cellular automaton",
+      "cellular automata",
+      "process simulation",
+      "flowsheet",
+      "discrete-event simulation",
+      "physicell",
+      "compucell3d",
+      "biosteam",
+      "superpro designer"
     ]
   },
   "methodGeneric": [
@@ -558,5 +642,13 @@
     "cultivated seafood",
     "cultivated fat",
     "lab-grown meat"
+  ],
+  "labelOnly": [
+    "Constraint-Based Metabolic Modeling (GEM / FBA)",
+    "Kinetic / ODE Models",
+    "Pathway Design",
+    "Bioinformatics",
+    "CFD & Transport Modeling",
+    "Simulation"
   ]
 }

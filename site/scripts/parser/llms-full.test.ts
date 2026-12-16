@@ -58,8 +58,8 @@ const SKILL = 'a Claude Code skill, loaded as instructions rather than read as l
  * this list exists to stop. The same goes for every directory key, so keep
  * each one as narrow as the files it describes.
  *
- * "Fails" means any run of this suite. CI runs it only on the paths in
- * `test.yml`'s filter, so a PR adding Markdown outside them (a new top-level
+ * "Fails" means any run of this suite. CI runs it only on the paths `test.yml`
+ * runs its suites on, so a PR adding Markdown outside them (a new top-level
  * directory, say) merges without it and the next PR that does run it goes red.
  */
 const LEFT_OUT: Record<string, string> = {
@@ -80,6 +80,7 @@ const LEFT_OUT: Record<string, string> = {
   'site/scripts/parser/taxonomy.fixture.md': 'a parser test fixture',
   'site/scripts/parser/taxonomy.collision.fixture.md': 'a parser test fixture',
   'site/scripts/parser/taxonomy.unknown-axis.fixture.md': 'a parser test fixture',
+  'site/scripts/parser/taxonomy.unserved.fixture.md': 'a parser test fixture',
   'site/src/assets/tucca/README.md': "notes on the website's TUCCA logo files",
   [`${SITE_DOCS}/about.mdx`]:
     "a guide to the website's navigation; README.md, which the full text carries, describes the library itself",
@@ -224,8 +225,8 @@ describe('llmsFullSources', () => {
     }
   });
 
-  it('includes per-species dataset and research-area pages', () => {
-    expect(sources()).toContain('Datasets/Cow.md');
+  it('includes dataset and research-area pages', () => {
+    expect(sources()).toContain('Datasets/Mammals.md');
     expect(sources()).toContain('ResearchAreas/Bioprocess.md');
   });
 
@@ -315,9 +316,9 @@ describe('llmsFullSection', () => {
   });
 
   it('resolves each link from its own page as the site resolves it, leaving the rest as written', () => {
-    expect(section('README.md', 'See [the matrix](./Papers.md) and [Pig data](./Datasets/Pig.md) here.\n'))
-      .toContain('See [the matrix](https://caail.tufts.edu/papers/explorer/) and [Pig data](https://caail.tufts.edu/datasets/pig/) here.');
-    expect(section('Datasets/Pig.md', '[Papers.md #193](../Papers.md#193)\n'))
+    expect(section('README.md', 'See [the matrix](./Papers.md) and [Birds data](./Datasets/Birds.md) here.\n'))
+      .toContain('See [the matrix](https://caail.tufts.edu/papers/explorer/) and [Birds data](https://caail.tufts.edu/datasets/birds/) here.');
+    expect(section('Datasets/Birds.md', '[Papers.md #193](../Papers.md#193)\n'))
       .toContain('[Papers.md #193](https://github.com/tucca-cellag/caail/blob/main/Papers.md#193)');
   });
 
@@ -343,7 +344,7 @@ describe('llmsFullSection', () => {
 
   it('refuses a link with no path, rather than serving its directory, in a page under a subdirectory', () => {
     for (const target of ['#', '?plain=1']) {
-      expect(() => section('Datasets/Pig.md', `[x](${target})\n`), target).toThrow(`llms-full: Datasets/Pig.md: link target "${target}"`);
+      expect(() => section('Datasets/Birds.md', `[x](${target})\n`), target).toThrow(`llms-full: Datasets/Birds.md: link target "${target}"`);
     }
   });
 

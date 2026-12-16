@@ -30,7 +30,6 @@
  */
 
 import { writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
 
 import {
   AUTHOR_CACHE_PATH,
@@ -42,6 +41,7 @@ import {
 } from './authors.js';
 import { doiKey } from './citations.js';
 import { buildPapersModel } from './papers.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 const CROSSREF_WORKS = 'https://api.crossref.org/works';
 const DATACITE_DOIS = 'https://api.datacite.org/dois';
@@ -261,7 +261,7 @@ export function serializeAuthorCache(cache: AuthorCache): string {
 // CLI entrypoint, guarded so importing this module is side-effect-free
 // ---------------------------------------------------------------------------
 
-const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+const isMain = runsAsMain(import.meta.url);
 
 if (isMain) {
   (async () => {

@@ -18,7 +18,7 @@ function dbWithRow(id = 'ds:gse173199'): Db {
   db.exec('PRAGMA foreign_keys = OFF');
   db.prepare("INSERT INTO items(id,type,slug) VALUES(?,'dataset',?)").run(id, id.slice(3));
   db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,ordinal) VALUES(?,?,?,0)')
-    .run(id, 'Cow', '["a"]');
+    .run(id, 'Mammals', '["a"]');
   return db;
 }
 

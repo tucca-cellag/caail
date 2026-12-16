@@ -3,13 +3,15 @@
  *
  * Every "By the Numbers" bar label is a link, and each axis has a different natural
  * destination: a research area has a deep-dive page, a method has a Taxonomy
- * definition, a theme/tier/band has a filtered hub view, a species has a dataset page.
+ * definition, a theme/tier/band has a filtered hub view, a species has its class's dataset page.
  * Centralised here so the dashboard, the Papers Explorer, and the hubs can't drift
  * apart on a route or a query-param name.
  *
  * Under a subpath base BASE_URL has no trailing slash inside islands ("/docs"), so it
  * is normalised once here — a bare template join would otherwise yield "/docstaxonomy/".
  */
+
+import { SPECIES_PARAM } from './species-filter';
 
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 
@@ -69,9 +71,14 @@ export const researchAreaHref = (key: string, label: string): string => {
   return slug ? `${BASE}/research-areas/${slug}/` : taxonomyHref(label);
 };
 
-/** A species page from its `SPECIES_PAGES` name ("Cow" → /datasets/cow/). */
-export const speciesHref = (species: string): string =>
-  `${BASE}/datasets/${species.toLowerCase()}/`;
+/**
+ * A species' datasets: its class page, filtered to it (cow → /datasets/mammals/?species=cow). A
+ * group is the whole of its page (fish → /datasets/fish/), so it needs no filter, and so is a stub's
+ * link: a species with no row has no filter option, and the page would ignore the filter and show
+ * every row as though they were its.
+ */
+export const speciesHref = (s: { species: string; page: string; group: boolean; isStub?: boolean }): string =>
+  `${BASE}/datasets/${s.page.toLowerCase()}/${s.group || s.isStub ? '' : `?${new URLSearchParams({ [SPECIES_PARAM]: s.species })}`}`;
 
 /** Filtered hub views. Param names must match the hubs' own readers. */
 export const topicHref = (slug: string): string => `${BASE}/topics/?t=${slug}`;

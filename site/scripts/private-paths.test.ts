@@ -21,9 +21,9 @@
  * `git add -A --dry-run` prints the real one. It is recorded because the
  * number is the argument, not because it is stable.
  *
- * `.gitignore` is in `test.yml`'s paths filter, so this runs on exactly the
- * edit most likely to break it. Before that filter existed, a PR touching only
- * `.gitignore` triggered no workflow at all.
+ * `.gitignore` is in the paths `test.yml` runs its suites on, so this runs on
+ * exactly the edit most likely to break it. Before it was, a PR touching only
+ * `.gitignore` ran no test at all.
  *
  * WHY THE `docs/` SUBPATHS ARE HERE when `docs/` no longer exists at all.
  * Which ones is `PRIVATE_TREES`'s business, not this paragraph's; an earlier

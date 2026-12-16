@@ -11,9 +11,11 @@
  *
  * ## Why definitions are keyed by axis and not by heading text alone
  *
- * Taxonomy.md defines three *separate* vocabularies under three H2 sections:
- * research areas (matrix columns), AI/ML methods (matrix rows), and subject
- * themes (topic tags). Sharing a label across two of them is legal here, and
+ * Taxonomy.md carries four H2 definition sections. Three of them are the
+ * *separate* vocabularies this parser serves: research areas (matrix columns),
+ * methods (matrix rows), and subject themes (topic tags). The fourth,
+ * `## Research areas`, is read and deliberately skipped (`UNSERVED_SECTIONS`
+ * below). Sharing a label across two of the served three is legal here, and
  * this keying is what makes it safe.
  *
  * The clash that motivated this — a `Bioprocess & Scale-Up` column beside a
@@ -61,7 +63,11 @@ export const TAXONOMY_MD_PATH: string = fileURLToPath(
   new URL('../../../Taxonomy.md', import.meta.url),
 );
 
-/** The three vocabularies Taxonomy.md defines. */
+/**
+ * The three vocabularies this parser serves. Taxonomy.md carries a fourth
+ * definition section, read and skipped rather than assigned an axis; see
+ * UNSERVED_SECTIONS below.
+ */
 export type TaxonomyAxis = 'area' | 'method' | 'theme';
 
 /**
@@ -74,9 +80,67 @@ export type TaxonomyAxis = 'area' | 'method' | 'theme';
  */
 const AXIS_BY_SECTION: ReadonlyMap<string, TaxonomyAxis> = new Map([
   ['Research areas (columns)', 'area'],
-  ['AI/ML methods (rows)', 'method'],
+  ['Methods (rows)', 'method'],
   ['Subject themes (topic tags)', 'theme'],
 ]);
+
+/**
+ * Taxonomy.md's H2 sections whose definitions are read but not served yet. The
+ * one place this parser names them.
+ *
+ * `## Research areas` defines the research areas, each a `###` with its
+ * sub-areas as `####` beneath it, that are to replace the matrix columns. Until
+ * the catalog data moves onto them, the columns stay as they are: the matrix,
+ * `taxonomy.json` and `db:check` all go on reading `## Research areas (columns)`
+ * and `## Subject themes (topic tags)`, so this section is accepted and skipped.
+ * Filing it under an axis now would change what `taxonomy.json` serves before
+ * any item carries one of those areas, and would refuse the file outright, since
+ * a label both sections define (`Scaffolding`) would read as defined twice.
+ *
+ * Exact-match, like AXIS_BY_SECTION, so a near miss carrying definitions still
+ * throws. The change that serves these areas moves the name out of this set and
+ * into AXIS_BY_SECTION.
+ */
+export const RESEARCH_AREAS_SECTION = 'Research areas';
+
+const UNSERVED_SECTIONS: ReadonlySet<string> = new Set([RESEARCH_AREAS_SECTION]);
+
+/**
+ * The `###` headings under one `##` section, each with its `####` headings, in
+ * document order. Headings only: no prose, so this says what a section
+ * CONTAINS rather than what it defines.
+ *
+ * It exists because `buildTaxonomyModel` skips an UNSERVED_SECTIONS group
+ * whole, so nothing else here can answer what `## Research areas` holds, and
+ * two checks need to: that every page filed under the `areas` group is titled
+ * with an area this file defines, and that the section's shape still matches
+ * the placement spec's vocabulary. Both would otherwise keep their own copy of
+ * the heading list, which is the drift they exist to catch.
+ *
+ * @throws If the file has no `##` section of that name, rather than returning
+ *         an empty list a caller would read as "nothing is defined there".
+ */
+export function headingsUnder(
+  section: string,
+  taxonomyPath: string = TAXONOMY_MD_PATH,
+): Array<{ heading: string; subHeadings: string[] }> {
+  const root = parseMarkdown(readFileSync(taxonomyPath, 'utf-8'));
+  const group = sectionsAfter(root, 2).find((g) => g.heading === section);
+  if (group === undefined) {
+    throw new Error(
+      `taxonomy: ${taxonomyPath} has no "## ${section}" section. ` +
+        `An empty answer here would read as a section that defines nothing.`,
+    );
+  }
+  return sectionsAfter({ type: 'root', children: group.nodes } as Root, 3).map(
+    ({ heading, nodes }) => ({
+      heading,
+      subHeadings: sectionsAfter({ type: 'root', children: nodes } as Root, 4).map(
+        (s) => s.heading,
+      ),
+    }),
+  );
+}
 
 /** Flatten a heading's prose paragraphs to one clean plain-text line. */
 function flattenDefinition(nodes: readonly { type: string }[]): string {
@@ -95,13 +159,14 @@ function flattenDefinition(nodes: readonly { type: string }[]): string {
  *
  * Each `## Group` is one axis (see AXIS_BY_SECTION) and each `### Heading`
  * beneath it is one definition in that axis, valued at the heading's prose
- * flattened to plain text.
+ * flattened to plain text. A group UNSERVED_SECTIONS names is skipped whole.
  *
  * @param taxonomyPath  Path to Taxonomy.md (defaults to the repo-root file).
  * @returns             A schema-validated TaxonomyData object.
  * @throws              If a heading is defined twice within one axis, if an
  *                      area and a method share a label, or if definitions
- *                      appear under an H2 that AXIS_BY_SECTION does not map.
+ *                      appear under an H2 that neither AXIS_BY_SECTION maps
+ *                      nor UNSERVED_SECTIONS names.
  */
 export function buildTaxonomyModel(
   taxonomyPath: string = TAXONOMY_MD_PATH,
@@ -133,6 +198,9 @@ export function buildTaxonomyModel(
 
     const axis = AXIS_BY_SECTION.get(group.heading);
     if (axis === undefined) {
+      // Known, and deliberately not served: see UNSERVED_SECTIONS. Matched
+      // exactly, so a near miss still falls through to the throw below.
+      if (UNSERVED_SECTIONS.has(group.heading)) continue;
       // An H2 with no definitions under it is just prose, and fine. One that
       // carries definitions has no axis to file them under, and guessing is
       // how the original collision would come back.
@@ -140,7 +208,8 @@ export function buildTaxonomyModel(
       throw new Error(
         `taxonomy: "## ${group.heading}" carries ${defined.length} "###" ` +
           `definition(s) but is not a known axis. Taxonomy.md defines three ` +
-          `vocabularies: ${[...AXIS_BY_SECTION.keys()].map((k) => `"${k}"`).join(', ')}. ` +
+          `vocabularies: ${[...AXIS_BY_SECTION.keys()].map((k) => `"${k}"`).join(', ')}, ` +
+          `and reads ${[...UNSERVED_SECTIONS].map((k) => `"${k}"`).join(', ')} without serving it. ` +
           `Add the new section to AXIS_BY_SECTION in ${'scripts/parser/taxonomy.ts'} ` +
           `and decide which vocabulary it defines.`,
       );
@@ -167,7 +236,7 @@ export function buildTaxonomyModel(
   for (const [label, text] of Object.entries(axes.method)) {
     if (definitions[label] !== undefined) {
       throw new Error(
-        `taxonomy: "${label}" is both a research area and an AI/ML method. ` +
+        `taxonomy: "${label}" is both a research area and a method. ` +
           `The two share the flat matrix lookup, so a shared label makes it ` +
           `ambiguous. Rename one, or split the lookup by axis at every caller.`,
       );

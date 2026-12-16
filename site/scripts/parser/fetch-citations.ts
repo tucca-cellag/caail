@@ -75,7 +75,7 @@
  */
 
 import { writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { buildPapersModel } from './papers.js';
 import {
@@ -85,6 +85,7 @@ import {
   type CitationCache,
   type CitationCacheWork,
 } from './citations.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 /**
  * Read the `doi` column from a committed NDJSON table (catalog / dataset_entries), so
@@ -1004,7 +1005,7 @@ function corpusDois(): Array<string | null | undefined> {
 // CLI entrypoint — guarded so importing this module is side-effect-free
 // ---------------------------------------------------------------------------
 
-const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+const isMain = runsAsMain(import.meta.url);
 
 if (isMain) {
   runFetchCitations({

@@ -16,6 +16,7 @@ import { DatasetsDataSchema, type DatasetsData, type DatasetEntry } from './type
 import { topicsByItemId } from './topics.js';
 import { licenseInfo } from './licenses.js';
 import { citationInfo, loadCitedByCounts, parseRelatedDois } from './citation-counts.js';
+import { parseSpeciesColumn } from './species.js';
 
 const NDJSON_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'db', 'ndjson');
 
@@ -24,7 +25,7 @@ interface EntryRow {
   section: string; kind: 'atlas' | 'gem' | 'other'; heading_md: string; body_md: string;
   license: string | null; license_source: 'auto' | 'manual' | null;
   doi: string | null; doi_source: 'auto' | 'manual' | null; related_dois: string | null;
-  accessions?: string | null; data_links?: string | null; ordinal: number;
+  accessions?: string | null; data_links?: string | null; species?: string | null; ordinal: number;
 }
 
 /**
@@ -104,6 +105,7 @@ export function buildDatasetsModel(): DatasetsData {
       ...citationInfo(r.doi, r.doi_source, counts, parseRelatedDois(r.related_dois)),
       accessions: parseAccessions(r.item_id, r.accessions),
       dataLinks: parseDataLinks(r.item_id, r.data_links),
+      species: parseSpeciesColumn(r.item_id, r.species),
     };
   });
 

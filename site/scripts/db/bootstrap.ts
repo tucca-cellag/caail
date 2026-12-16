@@ -9,13 +9,12 @@
 
 import { join } from 'node:path';
 import { readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { buildPapersModel } from '../parser/papers.js';
-import { openDb, exportNdjson, exitOnRefusal, RefusalError, REPO_ROOT, NDJSON_DIR, type Db } from './lib.js';
+import { openDb, exportNdjson, exitOnRefusal, RefusalError, runsAsMain, REPO_ROOT, NDJSON_DIR, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
 import { extractCatalogEntries, extractReports } from './extract.js';
 import { reservedRefs, stillLiveProblem, type IdMapRef } from './id-map.js';
-import { seedPapers, seedCatalog, seedReports, seedDatasets, seedOnRequest, seedTopics, seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries } from './seed.js';
+import { seedPapers, seedCatalog, seedReports, seedDatasets, seedOnRequest, seedTopics, seedLicenses, seedDois, seedRelatedDois, seedAccessions, seedDataLinks, seedSubseries, seedSpecies } from './seed.js';
 
 /**
  * Refuse when the v1Id of any of `refs`, the id map's entries (`reservedRefs`), is still an id in
@@ -244,6 +243,7 @@ export function main(): void {
   const accessionSummary = seedAccessions(db);
   const dataLinkSummary = seedDataLinks(db);
   const subseriesSummary = seedSubseries(db);
+  const speciesSummary = seedSpecies(db);
 
   const counts = exportNdjson(db, NDJSON_DIR);
 
@@ -269,6 +269,7 @@ export function main(): void {
   console.log(`  accessions    ${accessionSummary.rows} curated-entry accession sets (tucca-cellag/caail-planning#752)`);
   console.log(`  data links    ${dataLinkSummary.rows} curated-entry data-link sets (tucca-cellag/caail-planning#752)`);
   console.log(`  subseries     ${subseriesSummary.rows} SuperSeries member sets (tucca-cellag/caail-planning#226)`);
+  console.log(`  species       ${speciesSummary.rows} dataset species sets (tucca-cellag/caail-planning#907)`);
   console.log(`  -> NDJSON written to ${NDJSON_DIR}`);
   try {
     console.log(`  ${describeStamp(stampAfterWriting(NDJSON_DIR, 'db:bootstrap wrote the NDJSON'))}`);
@@ -279,4 +280,4 @@ export function main(): void {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (runsAsMain(import.meta.url)) main();

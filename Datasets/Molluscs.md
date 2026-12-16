@@ -1,4 +1,4 @@
-# Mollusk
+# Molluscs
 
 Cultivated mollusk meat — mussels, scallops, oysters, and snails — is an early-stage cell-ag category. This page collects the fixed data artifacts relevant to cultivating mollusk cells: transcriptomic and proteomic deposits spanning muscle tissue analysis, adductor-muscle differentiation, toxin response, and molecular-resource development across bivalves and gastropods. No GTEx-style atlas or genome-scale metabolic model exists for any mollusk yet; the data here is individual study deposits.
 

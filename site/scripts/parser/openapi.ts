@@ -27,6 +27,7 @@ import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION, ID_MAP_RESPONSE, ID_MAP_SUMMARY } from './id-map-api.js';
+import { SPECIES_GROUPS } from './species.js';
 
 import {
   ApiCatalogIndexRowSchema,
@@ -215,11 +216,11 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
     file: 'datasets.json',
     id: 'Datasets',
     schema: ApiDatasetsSchema,
-    summary: 'Curated dataset entries and per-species inventory',
+    summary: 'Curated dataset entries and the per-study data inventory',
     description:
       'Two arrays of datasets, and one of studies that are not. `entries` are the curated portals, atlases and GEMs. `inventory` are the ' +
       'per-study deposits — accession, assay type, tissue, size — keyed by the source page\'s ' +
-      'own column labels, since the tables differ per page. Filter either by `page`. Use ' +
+      'own column labels, since the tables differ per page. Use ' +
       '`inventory` for "what could I combine my own run with". Each `columns` value is the ' +
       'cell\'s Markdown. A link the page writes relative is served absolute: one to another ' +
       'CAAIL page points at that page on the CAAIL site or at its Markdown on GitHub, and one ' +
@@ -233,7 +234,14 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'exists, and null where it is recorded here only. ' +
       'The third array, `onRequest`, lists studies whose own data availability statement says their data are ' +
       'shared only on request: not datasets, so they carry no id and are not in the manifest\'s ' +
-      '`datasetsTotal`, listed so the work stays findable.',
+      '`datasetsTotal`, listed so the work stays findable. They record no species: their `page` is a whole class of ' +
+      'animal or a reference page, so read the study\'s title for which animal it concerns. ' +
+      'Every entry and row carries `species`, a list of species values. The `species` block has an entry for most ' +
+      'values, holding the page it belongs to, its NCBI Taxonomy taxa, and the scientific and common names a search for it uses; ' +
+      'a value may have no entry yet, and then only the value itself names it. ' +
+      'Filter datasets by `species` (an empty list is none recorded, not no animal), not by `page`, which is a whole class of animal ("Mammals"), a reference page or a ' +
+      `topical one. Take query words from its names, never from a key. A group value (${Object.keys(SPECIES_GROUPS).join(', ')}) ` +
+      'stands for a group a record names and may hold several taxa.',
   },
   {
     file: 'reports.json',
@@ -282,12 +290,18 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
       'Definitions are keyed by vocabulary under `axes` (`area`, `method`, `theme`) because the ' +
       'three are separate and may share a label: "Bioprocess & Scale-Up" is both a matrix column ' +
       'and a subject theme, and only the column text carries in-scope/out-of-scope criteria. ' +
-      '`definitions` is the flat matrix lookup and holds areas + methods ONLY — the eight theme ' +
+      '`definitions` is the flat lookup of every area and method, and a method with no cells has no row ' +
+      'in matrix.json. It holds areas + methods ONLY: the eight theme ' +
       'labels it used to carry now live under `axes.theme`, so resolve a theme there. ' +
       '`searchTerms` holds the curated search vocabulary: `areas` and `methods` keyed by the ' +
       'same labels as `axes`, `methodGeneric` for text that applies some AI method (a generic term ' +
       'also listed under a method labels that method too), `fieldCore` for terms that name ' +
-      'cellular agriculture itself, a `contract` saying how to match the terms and how the lists ' +
+      'cellular agriculture itself, `subAreas` and `whitespace` holding the placement spec\'s own ' +
+      'words for its sub-areas and whitespace records (each keyed by the spec\'s key, with its ' +
+      '`terms` and its `parent`, one of the spec\'s own area keys and not a label in `areas`, ' +
+      'copied from the spec at a pinned commit, and always ' +
+      'served together), `labelOnly` naming the methods whose lists only label a passage, ' +
+      'a `contract` saying how to match the terms and how the lists ' +
       'compose into a match, and `sha256`, which identifies the vocabulary for recording with each ' +
       'collection run (the `contract` says when it changes). An empty area list is deliberate: term ' +
       'matching never assigns that area, and a curator assigns it to work found through method terms.',

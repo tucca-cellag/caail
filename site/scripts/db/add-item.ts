@@ -16,7 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { exitOnRefusal, importNdjson, RefusalError, runsAsMain } from './lib.js';
 import { addItem, type ItemAdd } from './mutate.js';
-import { checkAndRegenerate, type RegeneratePaths } from './regenerate.js';
+import { checkAndRegenerate, type Regenerated, type RegeneratePaths } from './regenerate.js';
 
 /**
  * New items are paused until CAAIL v2. Every item db:add can create is new, since `addItem`
@@ -47,21 +47,22 @@ export function assertAddsOpen(): void {
 }
 
 /**
- * Add one item and regenerate. Returns the frozen id it assigned and the canonical files
- * it wrote. Throws, writing nothing, while new items are paused and when a guard fails.
+ * Add one item and regenerate. Returns the frozen id it assigned, the canonical files it wrote
+ * and the passing checks' warnings. Throws, writing nothing, while new items are paused and when
+ * a guard fails.
  */
-export function dbAdd(spec: ItemAdd, paths: RegeneratePaths = {}): { id: string; written: string[] } {
+export function dbAdd(spec: ItemAdd, paths: RegeneratePaths = {}): { id: string } & Regenerated {
   assertAddsOpen();
 
   const db = importNdjson(paths.ndjsonDir);
   // The same root the checks below read, so the new id keeps clear of that root's id map.
   const id = addItem(db, spec, paths.root);
-  const written = checkAndRegenerate(db, `db:add: integrity check failed after adding ${id}`, paths);
-  return { id, written };
+  const species = spec.type === 'dataset' ? { id, species: spec.species } : undefined;
+  return { id, ...checkAndRegenerate(db, `db:add: integrity check failed after adding ${id}`, paths, species) };
 }
 
 function main(): void {
-  let result: { id: string; written: string[] };
+  let result: { id: string } & Regenerated;
   try {
     assertAddsOpen();
     const file = process.argv[2];
@@ -71,9 +72,11 @@ function main(): void {
     exitOnRefusal(err);
   }
   console.log(`Added ${result.id}. Regenerated ${result.written.length} canonical files + NDJSON, and stamped it and any id map.`);
+  for (const w of result.warnings) console.log(`warning: ${w}`);
   console.log(
     'Review the diff, run pnpm --dir site parse, then commit the Markdown, the NDJSON, ' +
-      'site/db/corpus-stamp.json and what parse changed under site/public/ together.',
+      'site/db/corpus-stamp.json, site/scripts/db/dataset-species.json for a dataset, and what parse changed ' +
+      'under site/public/ together.',
   );
 }
 

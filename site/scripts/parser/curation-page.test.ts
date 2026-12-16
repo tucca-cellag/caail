@@ -41,10 +41,22 @@ import { curatorCoverage, LEAD_ASK, LEAD_CV_ASK, LEAD_GUARANTEE } from '../../sr
 import { SITE_URL } from '../../src/content/site-config.ts';
 import { MATRIX_SECTION, PLACEMENT_NOTE, SCOPE_NOTE } from './agent-api.js';
 import { buildLlmsFullText, splitFrontmatter } from './llms-full.js';
+import { testWorkflowSuitePaths } from '../ci-suite-paths.js';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const PAGE_REL = 'site/src/content/docs/curation.mdx';
 const README_REL = '.claude/skills/matrix-classification-audit/README.md';
+const EXTRACTOR_REL = '.claude/skills/matrix-classification-audit/extract_matrix_corpus.py';
+// The files the ref-51 and window-size guards read, each pinned in test.yml's two path filters.
+// Not every file this suite reads: the comment guard also reads audit_sections.py, which no
+// workflow's path filter names.
+const SOURCES = [
+  PAGE_REL,
+  README_REL,
+  '.claude/skills/matrix-classification-audit/docling_sections.py',
+  '.claude/skills/matrix-classification-audit/docling_sections.test.py',
+  EXTRACTOR_REL,
+];
 
 const page = readFileSync(join(REPO_ROOT, PAGE_REL), 'utf-8');
 const skillReadme = readFileSync(join(REPO_ROOT, README_REL), 'utf-8');
@@ -303,6 +315,87 @@ describe('curation page: the local-corpus snapshot', () => {
   });
 });
 
+describe('curation page: the fallback window size', () => {
+  /** Every window size the text states, as numbers. */
+  const statedSizes = (text: string) =>
+    [...text.matchAll(/([\d,]+)-character window/g)].map((m) => Number(m[1].replace(/,/g, '')));
+
+  /** The stated sizes that are not `window`. */
+  const staleSizes = (text: string, window: number) => statedSizes(text).filter((n) => n !== window);
+
+  /**
+   * Lines of `text` that type the window's size, as digits with or without the comma, and are
+   * not accounted for: the constant's own definition, a statement on the page (held by the
+   * page test below), or a listed record of a dated measurement. It matches the number rather
+   * than a phrasing, so it cannot see a size spelled out, written "12k", or already stale.
+   */
+  const unlisted = (rel: string, text: string, window: number) => {
+    const grouped = String(window).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const size = new RegExp(`(?<![\\d,])(?:${window}|${grouped})(?!,?\\d)`);
+    return text.split('\n').filter((line) => {
+      if (rel === EXTRACTOR_REL && /^METHODS_WINDOW = /.test(line)) return false;
+      if ((RECORDS[rel] ?? []).some((fragment) => line.includes(fragment))) return false;
+      return size.test(rel === PAGE_REL ? line.replace(/[\d,]+-character window/g, '') : line);
+    });
+  };
+
+  // Lines that record a measurement taken at the size of the day, under a dated heading. Each
+  // is named by words from its line that carry no figure.
+  const RECORDS: Record<string, string[]> = {
+    [README_REL]: ['-char window** |', 'land at *exactly*', 'exceed the old'],
+  };
+
+  const methodsWindow = () =>
+    num(
+      readFileSync(join(REPO_ROOT, EXTRACTOR_REL), 'utf-8'),
+      /^METHODS_WINDOW = (\d+)/m,
+      'METHODS_WINDOW',
+    );
+
+  it('flags the size in any wording, and not a longer number or a listed record', () => {
+    const flagged = [
+      'the old fixed 12,000-character window',
+      'stops at the 12,000th character',
+      'if len(text) > 12000:',
+      'a cap of 12,000, then more',
+    ];
+    for (const line of flagged) expect(unlisted('x.py', line, 12000), line).toEqual([line]);
+    expect(unlisted('x.py', '112,000 rows, 12,000,000 bytes, 120000', 12000)).toEqual([]);
+    expect(unlisted(README_REL, 'of which 9 exceed the old 12,000-character window.', 12000)).toEqual([]);
+  });
+
+  it('lists only records that are each on exactly one line', () => {
+    for (const [rel, fragments] of Object.entries(RECORDS)) {
+      const text = readFileSync(join(REPO_ROOT, rel), 'utf-8');
+      for (const f of fragments) expect(text.split(f), `${rel}: "${f}"`).toHaveLength(2);
+    }
+  });
+
+  it('finds no unlisted copy of the size in the files this suite reads figures from', () => {
+    const window = methodsWindow();
+    const found = SOURCES.flatMap((rel) =>
+      unlisted(rel, readFileSync(join(REPO_ROOT, rel), 'utf-8'), window).map((l) => `${rel}: ${l}`),
+    );
+    expect(found, `name METHODS_WINDOW instead of typing ${window}, or list a dated record`).toEqual([]);
+  });
+
+  it('rejects a size that differs from the constant', () => {
+    expect(staleSizes('a 12,000-character window, then a 13,000-character window', 12000)).toEqual([
+      13000,
+    ]);
+  });
+
+  it("gives the value of METHODS_WINDOW wherever the page states the window's size", () => {
+    const window = methodsWindow();
+    // An exact count, so a reworded sentence cannot drop out of the comparison unnoticed.
+    expect(statedSizes(page), 'a statement of the window size was removed or reworded').toHaveLength(2);
+    expect(
+      staleSizes(page, window),
+      `curation.mdx states a window size that is not METHODS_WINDOW (${window})`,
+    ).toEqual([]);
+  });
+});
+
 describe('ref 51: the page-count figure that exists in five places', () => {
   // The figure is stated on the public page and in four files in the extraction skill, and
   // until this check nothing compared them. It was 34 in all five for weeks, silently, which
@@ -320,41 +413,32 @@ describe('ref 51: the page-count figure that exists in five places', () => {
   // NO FIGURES IN THESE COMMENTS, DELIBERATELY. This file is not in its own SOURCES list, so a
   // number written here is a sixth copy that the guard below cannot see — which is precisely
   // the failure the guard is named for, committed inside the guard.
-  const SOURCES = [
-    PAGE_REL,
-    README_REL,
-    '.claude/skills/matrix-classification-audit/docling_sections.py',
-    '.claude/skills/matrix-classification-audit/docling_sections.test.py',
-    '.claude/skills/matrix-classification-audit/extract_matrix_corpus.py',
-  ];
-
   it('every source it reads is reachable from CI', () => {
-    // The list above is duplicated into test.yml's two `paths:` blocks, and until this the
-    // only thing keeping them equal was a comment saying to keep them equal — in a repo whose
+    // The list above is duplicated into test.yml's two lists of suite paths, and until this
+    // the only thing keeping them equal was a comment saying to keep them equal, in a repo whose
     // stated remedy for a fact typed twice is to derive it or check it. It has already been
     // wrong in both directions in this branch alone: first the whole subtree (a full site
     // build per Python edit), then README.md only, which left three of these unreachable while
     // commit 84ef88d touched exactly those three. Add a sixth SOURCES entry without touching
     // test.yml and this fails instead of the guard going quietly unreachable.
-    // PER BLOCK, not over the whole file. test.yml carries two `paths:` filters —
-    // on.pull_request and on.push — and the first version of this check grepped every
-    // single-token list item in the file and compared against the union. A source added to
-    // pull_request only would have passed while a push to main touching it ran no test:
-    // precisely the one-directional gap the comment above recounts having made twice already,
-    // reproduced inside the guard written to stop it.
-    const workflow = readFileSync(join(REPO_ROOT, '.github/workflows/test.yml'), 'utf-8');
-    const blocks = [...workflow.matchAll(/^(\s*)paths:\s*$\n((?:\1\s+[-#].*\n|\s*\n)*)/gm)].map(
-      (m) => [...m[2].matchAll(/^\s*-\s+(\S+)\s*$/gm)].map((e) => e[1]),
-    );
-    expect(blocks, 'test.yml no longer has the two paths blocks this reads').toHaveLength(2);
-
-    for (const [i, filters] of blocks.entries()) {
+    // PER LIST, not over the union. test.yml carries two: on.push.paths, which GitHub matches
+    // on a push to main, and the changes job's SUITE_PATHS, which decides whether a pull
+    // request runs the suites. The first version of this check grepped every single-token list
+    // item in the file and compared against the union. A source added to one list only would
+    // have passed while a change touching it on the other side ran no test: precisely the
+    // one-directional gap the comment above recounts having made twice already, reproduced
+    // inside the guard written to stop it.
+    const lists = testWorkflowSuitePaths(REPO_ROOT);
+    for (const [name, filters] of [
+      ['on.push.paths', lists.push],
+      ["the changes job's SUITE_PATHS", lists.pullRequest],
+    ] as const) {
       for (const src of SOURCES) {
         if (src === PAGE_REL) continue; // covered by the blanket `site/**`
         expect(
           filters,
-          `${src} is read by this test but matches no path filter in test.yml paths block ` +
-            `${i + 1} of 2, so the guard cannot run on the edit most likely to break it`,
+          `${src} is read by this test but is not in test.yml's ${name}, so the guard cannot ` +
+            'run on the edit most likely to break it',
         ).toContain(src);
       }
     }
@@ -366,7 +450,7 @@ describe('ref 51: the page-count figure that exists in five places', () => {
     // here — which is the mitigation CLAUDE.md explicitly says is not one ("a comment saying
     // keep these in sync documents the risk; it does not mitigate it"). This is the check.
     // It is deliberately narrow: the script may print counts at runtime and may discuss the
-    // 12,000-character window, but must not transcribe a corpus count into a comment.
+    // size of the fallback window, but must not transcribe a corpus count into a comment.
     const script = readFileSync(
       join(REPO_ROOT, '.claude/skills/matrix-classification-audit/audit_sections.py'),
       'utf-8',

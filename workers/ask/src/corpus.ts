@@ -50,6 +50,7 @@ interface DatasetEntry {
   topics: TopicRef[];
   doi: string | null;
   accessions: string[];
+  species: string[];
 }
 
 interface InventoryRow {
@@ -64,6 +65,7 @@ interface InventoryRow {
   paperDoi: string | null;
   subseries: { accession: string }[];
   topics: TopicRef[];
+  species: string[];
 }
 
 interface OnRequestStudy {
@@ -71,6 +73,16 @@ interface OnRequestStudy {
   study: string;
   paperDoi: string | null;
   statement: string;
+}
+
+/**
+ * One entry of datasets.json's `species` block: the names a search for that species uses, and the class
+ * page it is on. A group (fish) has no scientific name.
+ */
+interface SpeciesNames {
+  page: string;
+  scientific: string[];
+  common: string[];
 }
 
 interface Report {
@@ -91,7 +103,13 @@ export interface ApiFiles {
     cells: { method: string; area: string; refIds: number[] }[];
     references: PaperRef[];
   };
-  datasets: { corpusDate: string; entries: DatasetEntry[]; inventory: InventoryRow[]; onRequest: OnRequestStudy[] };
+  datasets: {
+    corpusDate: string;
+    entries: DatasetEntry[];
+    inventory: InventoryRow[];
+    onRequest: OnRequestStudy[];
+    species: Record<string, SpeciesNames>;
+  };
   taxonomy: {
     corpusDate: string;
     definitions: Record<string, string>;
@@ -203,8 +221,21 @@ function sitePage(path: string): string {
  * names the entry, which is what lets a question record say which entry an
  * answer cited; the page ignores it and opens at `fragment`, if one is given.
  */
-function itemOnPage(path: string, itemId: string, fragment = ''): string {
-  return sitePage(`${path}?item=${encodeItem(itemId)}${fragment ? `#${fragment}` : ''}`);
+function itemOnPage(path: string, itemId: string, fragment = '', species: string | null = null): string {
+  const filter = species === null ? '' : `&species=${encodeURIComponent(species)}`;
+  return sitePage(`${path}?item=${encodeItem(itemId)}${filter}${fragment ? `#${fragment}` : ''}`);
+}
+
+/**
+ * The species an inventory row's link opens its class page filtered to (`species` is the page's own
+ * parameter, `SPECIES_PARAM` in site/src/lib/species-filter.ts), as the dashboard's bars and the old
+ * species routes do, so a cited row is found among its own animal's rows rather than the whole class.
+ * That is the one species of the row's own page that it lists. A row listing several, or none, or only
+ * the page's group (which has no scientific name, and is every row of its page) opens the page whole.
+ */
+export function rowSpecies(row: { page: string; species: string[] }, block: Record<string, SpeciesNames>): string | null {
+  const own = row.species.filter((key) => Object.hasOwn(block, key) && block[key]!.page === row.page && block[key]!.scientific.length > 0);
+  return own.length === 1 ? own[0]! : null;
 }
 
 /** Characters an item value keeps as written: unreserved ones, and `:` and `/`, which a query may hold. */
@@ -240,6 +271,20 @@ function plain(markdown: string): string {
     .replace(/[`*]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * The species a dataset is about, by the names its `species` block gives each: common names, then
+ * scientific. The page is a whole class, so the page's name alone would not say which of its animals
+ * a dataset is about. A value is a key, never a query word (`murine-model`, `cho`), so it is written
+ * only for a value with no entry in the block yet. Values are separated by semicolons, names by commas.
+ */
+export function speciesLine(species: string[], block: Record<string, SpeciesNames>): string | null {
+  const names = (value: string): string => {
+    const entry = Object.hasOwn(block, value) ? block[value] : undefined;
+    return entry ? [...entry.common, ...entry.scientific].join(', ') : value;
+  };
+  return species.length ? `Species: ${species.map(names).join('; ')}.` : null;
 }
 
 /** How a dataset page writes an empty table cell: a lone dash (U+2014). */
@@ -372,6 +417,7 @@ function datasetEntries(datasets: ApiFiles['datasets']): CorpusEntry[] {
     text: lines(
       entry.name,
       `Dataset (${ENTRY_KIND_LABEL[entry.kind] ?? entry.kind}) on the ${entry.page} datasets page${entry.section ? `, under "${entry.section}"` : ''}.`,
+      speciesLine(entry.species, datasets.species),
       topicsLine(entry.topics),
       entry.accessions.length > 0 && `Accessions: ${entry.accessions.join(', ')}.`,
       entry.doi && `DOI: ${entry.doi}`,
@@ -392,10 +438,11 @@ function datasetEntries(datasets: ApiFiles['datasets']): CorpusEntry[] {
       id: row.id,
       kind: 'dataset' as const,
       name: row.name,
-      link: itemOnPage(datasetsPage(row.page), row.id, INVENTORY_ANCHOR),
+      link: itemOnPage(datasetsPage(row.page), row.id, INVENTORY_ANCHOR, rowSpecies(row, datasets.species)),
       text: lines(
         row.name,
         `Dataset (a row of the data inventory) on the ${row.page} datasets page.`,
+        speciesLine(row.species, datasets.species),
         dataLine(row),
         row.subseries.length > 0 && `SubSeries deposits: ${row.subseries.map((member) => member.accession).join(', ')}.`,
         facts,
@@ -417,7 +464,7 @@ function datasetEntries(datasets: ApiFiles['datasets']): CorpusEntry[] {
       text: lines(
         study.study,
         `Study on the ${study.page} datasets page whose data are shared only on request. CAAIL lists the study and holds none of its data.`,
-        `Data availability statement: ${plain(study.statement)}`,
+        `Data availability (CAAIL's summary): ${plain(study.statement)}`,
         `Paper DOI: ${study.paperDoi}`,
       ),
     };
@@ -428,7 +475,7 @@ function datasetEntries(datasets: ApiFiles['datasets']): CorpusEntry[] {
 
 function termEntries(taxonomy: ApiFiles['taxonomy']): CorpusEntry[] {
   return Object.entries(taxonomy.definitions).map(([label, definition]) => {
-    const axis = label in taxonomy.axes.area ? 'research area (a column of the papers matrix)' : 'method (a row of the papers matrix)';
+    const axis = label in taxonomy.axes.area ? 'research area (a column of the papers matrix)' : 'method (a row of CAAIL\'s method axis)';
     return {
       id: termItemId(label),
       kind: 'term' as const,
