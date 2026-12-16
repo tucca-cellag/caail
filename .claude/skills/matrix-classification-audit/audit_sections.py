@@ -33,6 +33,9 @@ from docling_sections import end_reason_is_current, find_methods_span  # noqa: E
 # "section" is a boundary bug, and preferring it would be worse than the
 # ft-cache fallback it displaces.
 MIN_SECTION_CHARS = 400
+# A frozen baseline, not METHODS_WINDOW: the size of the window the Docling
+# ingest replaced, which the README's dated snapshot was printed against.
+REPLACED_WINDOW = 12000
 
 
 def main():
@@ -128,10 +131,8 @@ def main():
         sizes = sorted(r["chars"] for r in usable)
         print(f"\nusable sections (>= {MIN_SECTION_CHARS} chars): {len(usable)}")
         print(f'  median {sizes[len(sizes) // 2]:,}   min {sizes[0]:,}   max {sizes[-1]:,}')
-        # A frozen baseline, not METHODS_WINDOW: the size of the window the
-        # Docling ingest replaced, which the README records a count against.
-        print(f"  larger than the old 12,000-char window: "
-              f"{sum(1 for s in sizes if s > 12000)}")
+        print(f"  larger than the old {REPLACED_WINDOW:,}-char window: "
+              f"{sum(1 for s in sizes if s > REPLACED_WINDOW)}")
     if short:
         print(f"\nlocated but under {MIN_SECTION_CHARS} chars (boundary suspects): {len(short)}")
         for r in short:

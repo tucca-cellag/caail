@@ -46,7 +46,9 @@ const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const PAGE_REL = 'site/src/content/docs/curation.mdx';
 const README_REL = '.claude/skills/matrix-classification-audit/README.md';
 const EXTRACTOR_REL = '.claude/skills/matrix-classification-audit/extract_matrix_corpus.py';
-// Every file this suite holds to a figure. test.yml's two path filters must list each one.
+// The files the ref-51 and window-size guards read, each pinned in test.yml's two path filters.
+// Not every file this suite reads: the comment guard also reads audit_sections.py, which no
+// workflow's path filter names.
 const SOURCES = [
   PAGE_REL,
   README_REL,
@@ -321,15 +323,26 @@ describe('curation page: the fallback window size', () => {
   const staleSizes = (text: string, window: number) => statedSizes(text).filter((n) => n !== window);
 
   /**
-   * Sizes typed as a claim about the window in use: "a fixed N-character window" and
-   * "the Nth character". Records of the replaced window ("the old ...") are not claims.
+   * Lines of `text` that type the window's size, as digits with or without the comma, and are
+   * not accounted for: the constant's own definition, a statement on the page (held by the
+   * page test below), or a listed record of a dated measurement. It matches the number rather
+   * than a phrasing, so it cannot see a size spelled out, written "12k", or already stale.
    */
-  const liveSizes = (text: string) =>
-    [
-      ...text
-        .replace(/\s+/g, ' ')
-        .matchAll(/\bfixed ([\d,]+)-char(?:acter)? window|\b([\d,]+)th character/g),
-    ].map((m) => Number((m[1] ?? m[2]).replace(/,/g, '')));
+  const unlisted = (rel: string, text: string, window: number) => {
+    const grouped = String(window).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const size = new RegExp(`(?<![\\d,])(?:${window}|${grouped})(?!,?\\d)`);
+    return text.split('\n').filter((line) => {
+      if (rel === EXTRACTOR_REL && /^METHODS_WINDOW = /.test(line)) return false;
+      if ((RECORDS[rel] ?? []).some((fragment) => line.includes(fragment))) return false;
+      return size.test(rel === PAGE_REL ? line.replace(/[\d,]+-character window/g, '') : line);
+    });
+  };
+
+  // Lines that record a measurement taken at the size of the day, under a dated heading. Each
+  // is named by words from its line that carry no figure.
+  const RECORDS: Record<string, string[]> = {
+    [README_REL]: ['-char window** |', 'land at *exactly*', 'exceed the old'],
+  };
 
   const methodsWindow = () =>
     num(
@@ -338,21 +351,31 @@ describe('curation page: the fallback window size', () => {
       'METHODS_WINDOW',
     );
 
-  it('reads a typed live size, wrapped or not, and leaves a record of the old one', () => {
-    expect(
-      liveSizes('takes a fixed 13,000-character\nwindow, up to the 14,000th character'),
-    ).toEqual([13000, 14000]);
-    expect(liveSizes('a fixed 9,000-char window; the old 12,000-character window')).toEqual([9000]);
+  it('flags the size in any wording, and not a longer number or a listed record', () => {
+    const flagged = [
+      'the old fixed 12,000-character window',
+      'stops at the 12,000th character',
+      'if len(text) > 12000:',
+      'a cap of 12,000, then more',
+    ];
+    for (const line of flagged) expect(unlisted('x.py', line, 12000), line).toEqual([line]);
+    expect(unlisted('x.py', '112,000 rows, 12,000,000 bytes, 120000', 12000)).toEqual([]);
+    expect(unlisted(README_REL, 'of which 9 exceed the old 12,000-character window.', 12000)).toEqual([]);
   });
 
-  it('has no source file typing a live size other than METHODS_WINDOW', () => {
+  it('lists only records that are each on exactly one line', () => {
+    for (const [rel, fragments] of Object.entries(RECORDS)) {
+      const text = readFileSync(join(REPO_ROOT, rel), 'utf-8');
+      for (const f of fragments) expect(text.split(f), `${rel}: "${f}"`).toHaveLength(2);
+    }
+  });
+
+  it('finds no unlisted copy of the size in the files this suite reads figures from', () => {
     const window = methodsWindow();
-    const stale = SOURCES.flatMap((rel) =>
-      liveSizes(readFileSync(join(REPO_ROOT, rel), 'utf-8'))
-        .filter((n) => n !== window)
-        .map((n) => `${rel}: ${n}`),
+    const found = SOURCES.flatMap((rel) =>
+      unlisted(rel, readFileSync(join(REPO_ROOT, rel), 'utf-8'), window).map((l) => `${rel}: ${l}`),
     );
-    expect(stale, `a source types a window size that is not METHODS_WINDOW (${window})`).toEqual([]);
+    expect(found, `name METHODS_WINDOW instead of typing ${window}, or list a dated record`).toEqual([]);
   });
 
   it('rejects a size that differs from the constant', () => {
