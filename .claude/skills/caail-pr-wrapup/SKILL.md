@@ -27,7 +27,7 @@ a change to one of them has to be swept for rather than fixed where it was found
 (`tucca-cellag/caail-planning#252`).
 
 **Nothing in step 1 is put to the maintainer round by round.** Each round is recorded on the work's
-planning ticket as it finishes, with its wall time, and once the batch's risky PRs have been reviewed the
+planning ticket as it finishes, with how long it took, and once the batch's risky PRs have been reviewed the
 maintainer gets one findings list for the whole batch. A risky PR whose rounds could not finish is
 **held**: it does not merge until the maintainer has answered that list. All of this is prose in a phase
 with no mechanism, so it is worth exactly the reading of it; `reference/ship-pr-reference.md`'s note that
@@ -111,7 +111,7 @@ undocumented:
 - **One round, and a second only if that round's fixes changed code**, covering only those fix commits.
   There is no minimum round count, and a PR unresolved after three rounds goes to the maintainer.
 - **No question goes to the maintainer per round.** A finding counts only once it has been reproduced in a
-  fresh worktree. Each round's findings and wall time go on the planning ticket as it finishes, the
+  fresh worktree. Each round's findings and duration go on the planning ticket as it finishes, the
   maintainer gets one findings list per batch, and a held PR waits for the answer. Severity is shown on
   that list and never decides anything.
 

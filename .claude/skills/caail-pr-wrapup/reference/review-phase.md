@@ -65,7 +65,8 @@ repo, and a claim about its internals rots silently and is believed anyway.
 ## What each round has to do
 
 - **Take the start time first.** Run `date -u` and `git rev-parse HEAD` immediately before the review
-  command. Both go in the round's record: the time is its start, the commit is what it reviewed.
+  command. The commit goes in the round's record as what it reviewed; the time is for working out the
+  round's duration at the end and **does not go in the record itself** (see "Recording each round").
 - **Round 1 over the whole branch diff.** Name the range explicitly, and put the level **first**:
   `/code-review high origin/main...HEAD`. The level is read from the first argument only, so
   `/code-review origin/main...HEAD` silently reuses whatever level was last typed in any session, and the
@@ -83,8 +84,8 @@ repo, and a claim about its internals rots silently and is believed anyway.
   What the review tool does with such a range is its business, and this file predicts nothing about it;
   the answer is to commit first rather than to find out. The defects the fixes *introduced* are the one
   thing the next round exists to find, and an uncommitted fix keeps them out of its reach.
-- **Record the round** on the planning ticket as it finishes, with `date -u` again as its end time (see
-  "Recording each round").
+- **Record the round** on the planning ticket as it finishes, with `date -u` again to close its
+  duration (see "Recording each round").
 - **A second round runs only if the first round's fixes changed code, and it covers only those fix
   commits.** Name that range explicitly too, from the commit round 1 reviewed to the branch head:
   `/code-review high <reviewed-commit>...HEAD`. Its subject is the defects the *fixes* introduced, which
@@ -191,8 +192,11 @@ The record holds:
 
 - the round's number, the range it covered (the whole branch diff for round 1, the previous round's fix
   commits after that), and the commit it reviewed;
-- its **wall time**, start and end, each from `date -u`: the start taken immediately before the review
-  command, the end once the round's findings have dispositions and its fixes are committed;
+- **how long it took**, as a duration and not as two clock times: `date -u` before the review command
+  and again once the findings have dispositions and the fixes are committed, with the difference going
+  in the record. **No hand-typed clock time goes on a comment**, which is the rule of 2026-12-15 and is
+  why this asks for a duration; GitHub stamps the comment itself, and the commit the round reviewed is
+  already above, so a clock reading adds nothing a reader can use;
 - every finding, with its severity, whether it is diff-caused or pre-existing, how it was verified (what
   ran, failing at which commit and passing at which) or that it was not reproduced, and its disposition,
   proposed where the maintainer has yet to answer.
@@ -208,7 +212,7 @@ batch**, assembled from the round records. For each risky PR it gives:
 
 - the rounds run, with the range each covered, and whether its rounds were done or held, with the reason
   for a hold;
-- each round's wall time, start and end;
+- how long each round took, as a duration;
 - every finding with its severity, how it was verified, and its disposition: fixed in a named commit,
   ticketed, declined with a reason, or outstanding with the disposition proposed for it. A finding that
   was not reproduced is listed with what was run.
