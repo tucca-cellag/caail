@@ -76,6 +76,12 @@ export const OPENAPI_FILE = 'openapi.json';
  */
 export const PATH_PREFIX = `${SITE_BASE}/api/`;
 
+/**
+ * The raw GitHub mirror of these files on main, which `info.description` names. Exported so the
+ * frozen copy of an earlier version (frozen-api.ts) can point the same sentence at its tag.
+ */
+export const RAW_MIRROR_BASE = 'https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/';
+
 /** The dialect OpenAPI 3.1 uses, and the one `z.toJSONSchema` emits. */
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
@@ -488,7 +494,7 @@ export function buildOpenApiDocument(corpusDate: string, schemaVersion: number):
         // also at <mirror>" without this invites joining the two into a 404.
         `The paths below are absolute on the site's origin, ${SITE_ORIGIN}. ` +
         'The same files are mirrored per-filename at ' +
-        'https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/, which ' +
+        `${RAW_MIRROR_BASE}, which ` +
         'some clients can reach when that origin is not allow-listed. Resolve that mirror by ' +
         'filename; do not join the paths below onto it. ' +
         // What each version signal dates, said where a consumer of the shape reads first.
