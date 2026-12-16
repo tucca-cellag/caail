@@ -44,6 +44,19 @@ export const SUBJECT_FAMILIES = ['area', 'topic', 'alias'] as const;
 export type SubjectFamily = (typeof SUBJECT_FAMILIES)[number];
 
 /**
+ * What became of a v1 id, in the order the generator reports them. Exported so the report, the
+ * note and the tests count the same kinds rather than each naming them again: this list was three
+ * copies, and the generator's own per-kind breakdown was one of them.
+ *
+ * It is still typed here rather than derived from the union below, and nothing checks the two
+ * agree, so a FOURTH kind has to be added in both places. Until it is, the breakdown leaves that
+ * kind out while the family total counts it, and the report contradicts itself. Deriving it needs
+ * the union to be discriminated on `kind`, which is a change to the served contract's validator.
+ */
+export const SUBJECT_KINDS = ['id', 'list', 'split'] as const;
+export type SubjectKind = (typeof SUBJECT_KINDS)[number];
+
+/**
  * The places a v1 id's items went that are not one spec key, each with what it means. The dry run
  * names them by these tokens; a token not here is refused wherever the dry run is read, so none is
  * ever served unexplained.

@@ -12,6 +12,7 @@ import {
   OTHER_TARGET_TOKENS,
   OTHER_TARGETS,
   SUBJECT_FAMILIES,
+  SUBJECT_KINDS,
   SUBJECTS_NOTE,
   SubjectEntrySchema,
   type SubjectEntry,
@@ -86,11 +87,11 @@ describe('the note', () => {
   });
   it('names every family and every kind', () => {
     for (const f of SUBJECT_FAMILIES) expect(SUBJECTS_NOTE).toContain(`\`${f}\``);
-    for (const k of ['id', 'list', 'split']) expect(SUBJECTS_NOTE).toContain(`\`${k}\``);
+    for (const k of SUBJECT_KINDS) expect(SUBJECTS_NOTE).toContain(`\`${k}\``);
   });
   it('names only fields an entry holds, its families, kinds and other targets, and the catalog field an alias is', () => {
     const fields = new Set(ENTRIES.flatMap((e) => Object.keys(e)));
-    const allowed = new Set([...fields, ...SUBJECT_FAMILIES, 'id', 'list', 'split', ...OTHER_TARGET_TOKENS, 'group']);
+    const allowed = new Set([...fields, ...SUBJECT_FAMILIES, ...SUBJECT_KINDS, ...OTHER_TARGET_TOKENS, 'group']);
     const named = [...SUBJECTS_NOTE.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
     expect(named.filter((w) => !allowed.has(w))).toEqual([]);
     for (const f of fields) expect(named).toContain(f);

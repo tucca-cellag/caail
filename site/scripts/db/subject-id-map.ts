@@ -50,6 +50,7 @@ import { loadV1DryRun, type V1DryRun, type V1DryRunRow } from '../parser/placeme
 import {
   compareSubjectEntries,
   SUBJECT_FAMILIES,
+  SUBJECT_KINDS,
   SubjectEntrySchema,
   type SubjectEntry,
   type SubjectMapping,
@@ -178,7 +179,8 @@ export function readSubjectIdMap(path: string): { text: string; entries: Subject
   const parsed = SubjectIdMapFileSchema.safeParse(data);
   if (!parsed.success) {
     const issues = parsed.error.issues.slice(0, SHOWN).map((i) => `${i.path.join('.') || 'the file'}: ${i.message}`);
-    return { problem: `${path} does not hold { entries: [...] } of valid entries: ${issues.join('; ')}` };
+    const more = parsed.error.issues.length - issues.length;
+    return { problem: `${path} does not hold { entries: [...] } of valid entries: ${issues.join('; ')}${more > 0 ? `, and ${more} more` : ''}` };
   }
   return { text, entries: parsed.data.entries };
 }
@@ -260,14 +262,20 @@ export function checkSubjectIdMap(db: Db, repoRoot: string = REPO_ROOT): CheckRe
   } catch (err) {
     dryProblem = (err as Error).message;
   }
-  const result = (label: string, problems: string[]): CheckResult =>
-    ({ label, ok: problems.length === 0, detail: problems.length === 0 ? '' : `${problems.join('; ')}. ${REGENERATE}` });
+  const result = (label: string, problems: string[], remedy = REGENERATE): CheckResult =>
+    ({ label, ok: problems.length === 0, detail: problems.length === 0 ? '' : [problems.join('; '), remedy].filter(Boolean).join('. ') });
+  // A dry run that will not load carries its own remedy and REGENERATE is the wrong one: main()
+  // calls the same loader and throws the same error, so regenerating cannot mend a pin mismatch.
+  const dryRunUnreadable = !('problem' in map) && dryRun === undefined;
   const derivation = 'problem' in map ? [map.problem]
     : dryRun === undefined ? [dryProblem]
       : subjectMapDerivationProblems(map, dryRun);
   const coverage = 'problem' in map ? [map.problem]
     : subjectMapCoverageProblems(map.entries, readDbSubjectPopulation(db), DB_SOURCE);
-  return [result(SUBJECT_MAP_DERIVED_LABEL, derivation), result(subjectMapCoverageLabel(DB_SOURCE), coverage)];
+  return [
+    result(SUBJECT_MAP_DERIVED_LABEL, derivation, dryRunUnreadable ? '' : REGENERATE),
+    result(subjectMapCoverageLabel(DB_SOURCE), coverage),
+  ];
 }
 
 /** The matrix method rows v1 served, as the DB holds them today. */
@@ -307,7 +315,7 @@ export function checkV1MethodLabels(db: Db, repoRoot: string = REPO_ROOT): Check
 function tally(entries: readonly SubjectEntry[]): string {
   return SUBJECT_FAMILIES.map((f) => {
     const of = entries.filter((e) => e.family === f);
-    const kinds = ['id', 'list', 'split'].map((k) => `${of.filter((e) => e.kind === k).length} ${k}`).join(', ');
+    const kinds = SUBJECT_KINDS.map((k) => `${of.filter((e) => e.kind === k).length} ${k}`).join(', ');
     return `${of.length} ${f} (${kinds})`;
   }).join('; ');
 }
