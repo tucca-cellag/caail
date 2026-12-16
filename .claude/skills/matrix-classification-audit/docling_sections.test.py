@@ -101,7 +101,7 @@ CASES = [
     # introduction and the conclusion. Deliberately over-inclusive: it collects
     # sections 2 through 6 rather than pretending to a precision the document
     # does not support. The consumer is classification grounding, which wants
-    # the substantive body; a 12,000-char slice from 10% in gave it far less.
+    # the substantive body; a fixed-window slice from 10% in gave it far less.
     ("162", "2. SciAtlas",              "7. Conclusion", "positional"),
 ]
 
