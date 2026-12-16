@@ -1,12 +1,13 @@
 {
-  "sha": "e1e4a52661bed33fd42de6f8ec6ebcdf2a5343ca",
-  "spec_version": "0.25.0",
-  "vendored_at": "2026-12-01",
+  "sha": "0aa06600c498e2c49dc50cc00edf665d5920490a",
+  "spec_version": "0.28.0",
+  "vendored_at": "2026-12-15",
   "source": {
     "path": "spec/placement/rules.json",
-    "sha256": "d409d0daa992fa79a3797ec2b840412a044545b6957a5afa5f91bf9be71cda6c"
+    "sha256": "83c37b9646f220bbe4cfe124380f186b2d4ad52257e8ecc5e4186b687631b36d"
   },
   "files": {
-    "vocabulary.json": "85bc30de1715a874c10b1d63712ea62c464405b759218135f8f22b5cc785ef28"
+    "vocabulary.json": "85bc30de1715a874c10b1d63712ea62c464405b759218135f8f22b5cc785ef28",
+    "v1-dry-run.json": "b78632307e1153465f90d10bd3be62b3cfdbfc4b5cb3a8bc7ac7475f5a9d44d9"
   }
 }
