@@ -27,6 +27,7 @@ import {
   v1MethodLabelsLabel,
 } from './subject-id-map';
 import { V1_DRY_RUN_FILE, VOCABULARY_FILE } from '../parser/placement-spec';
+import { SUBJECT_KINDS } from '../parser/subject-id-map-api';
 import type { SubjectEntry } from '../parser/subject-id-map-api';
 
 const db = importNdjson();
@@ -147,10 +148,36 @@ describe('the subject id map rules', () => {
     const { derived } = run(root({ dry: (d) => { d.topics![target.v1Id]!.v2_keys = [vocab.areas[0]]; } }));
     expect(derived.detail).toContain(`the dry run maps these otherwise: topic "${target.v1Id}"`);
   });
-  it('refuse a dry run edited after it was pinned', () => {
+  it('refuse a dry run edited after it was pinned, without telling anyone to regenerate', () => {
     const target = firstOf((e) => e.family === 'topic');
     const { derived } = run(root({ dry: (d) => { d.topics![target.v1Id]!.split = !d.topics![target.v1Id]!.split; }, repin: false }));
     expect(derived.detail).toContain('no longer matches its pin');
+    // The remedy the other cases name cannot work here: main() calls the same loader and throws
+    // the same error, so regenerating cannot mend a pin. Asserted as an absence because that is
+    // the half a revert would take out quietly: the positive direction is covered above.
+    expect(derived.detail).not.toContain(SUBJECT_ID_MAP_COMMAND);
+    expect(derived.detail).toContain('spec:vendor');
+  });
+  it('refuse a map it cannot read AND a dry run off its pin, naming both and neither remedy', () => {
+    const target = firstOf((e) => e.family === 'topic');
+    const { derived } = run(root({
+      map: null,
+      dry: (d) => { d.topics![target.v1Id]!.split = !d.topics![target.v1Id]!.split; },
+      repin: false,
+    }));
+    // Both problems, because fixing either alone leaves the check red, and an earlier form of the
+    // suppression reported only the map and then named the command that cannot run.
+    expect(derived.detail).toContain('cannot be read');
+    expect(derived.detail).toContain('no longer matches its pin');
+    expect(derived.detail).not.toContain(SUBJECT_ID_MAP_COMMAND);
+  });
+  it('accounts for every committed entry in the kinds the generator reports', () => {
+    // What holds SUBJECT_KINDS to the schema, since no CI step type-checks these scripts. It
+    // fires once a kind the list lacks reaches the data, which is the moment the generator's
+    // per-kind breakdown would start disagreeing with its own family totals. A kind added to the
+    // schema and not yet used by any entry still passes here, deliberately: nothing is lying yet.
+    for (const e of entries) expect(SUBJECT_KINDS).toContain(e.kind);
+    expect(entries.length).toBeGreaterThan(0);
   });
 });
 

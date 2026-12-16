@@ -260,15 +260,20 @@ export function checkSubjectIdMap(db: Db, repoRoot: string = REPO_ROOT): CheckRe
   try {
     dryRun = loadV1DryRun(placementSpecDirOf(repoRoot));
   } catch (err) {
-    dryProblem = (err as Error).message;
+    // `|| ` covers a throw that is not an Error and an Error with an empty message: with the
+    // remedy now suppressible, an empty problem would fail the check and say nothing at all.
+    dryProblem = (err as Error).message || 'the pinned dry run could not be loaded';
   }
   const result = (label: string, problems: string[], remedy = REGENERATE): CheckResult =>
     ({ label, ok: problems.length === 0, detail: problems.length === 0 ? '' : [problems.join('; '), remedy].filter(Boolean).join('. ') });
   // A dry run that will not load carries its own remedy and REGENERATE is the wrong one: main()
   // calls the same loader and throws the same error, so regenerating cannot mend a pin mismatch.
-  const dryRunUnreadable = !('problem' in map) && dryRun === undefined;
-  const derivation = 'problem' in map ? [map.problem]
-    : dryRun === undefined ? [dryProblem]
+  // Gated on the dry run alone: a map that will not read AND a dry run that will not load is the
+  // case where regenerating is most obviously useless, and an earlier form of this condition
+  // excluded exactly that one by also requiring the map to be readable.
+  const dryRunUnreadable = dryRun === undefined;
+  const derivation = 'problem' in map ? [map.problem, ...(dryRunUnreadable ? [dryProblem] : [])]
+    : dryRunUnreadable ? [dryProblem]
       : subjectMapDerivationProblems(map, dryRun);
   const coverage = 'problem' in map ? [map.problem]
     : subjectMapCoverageProblems(map.entries, readDbSubjectPopulation(db), DB_SOURCE);

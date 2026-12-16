@@ -48,10 +48,16 @@ export type SubjectFamily = (typeof SUBJECT_FAMILIES)[number];
  * note and the tests count the same kinds rather than each naming them again: this list was three
  * copies, and the generator's own per-kind breakdown was one of them.
  *
- * It is still typed here rather than derived from the union below, and nothing checks the two
- * agree, so a FOURTH kind has to be added in both places. Until it is, the breakdown leaves that
- * kind out while the family total counts it, and the report contradicts itself. Deriving it needs
- * the union to be discriminated on `kind`, which is a change to the served contract's validator.
+ * It is typed here rather than derived, so a FOURTH kind has to be added in both this list and
+ * `SubjectMapping` below, which is the union every kind reaches `tally` through (`mappingOf`
+ * returns it). Diverge them and the breakdown leaves that kind out while the family total counts
+ * it, so the generator's report contradicts itself.
+ *
+ * What holds them together is a test over the committed map, not a type: no CI step type-checks
+ * these scripts (there is no `astro check` or `tsc` in any workflow), so a compile-time assertion
+ * between the two would fire in an editor and nowhere else. `subject-id-map-check.test.ts` asserts
+ * instead that every entry in the committed map has a kind this list names, which fails in CI at
+ * the moment a fourth kind reaches the data and the report would start lying.
  */
 export const SUBJECT_KINDS = ['id', 'list', 'split'] as const;
 export type SubjectKind = (typeof SUBJECT_KINDS)[number];
