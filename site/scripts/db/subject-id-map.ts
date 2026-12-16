@@ -271,15 +271,23 @@ export function checkSubjectIdMap(db: Db, repoRoot: string = REPO_ROOT): CheckRe
   // Gated on the dry run alone: a map that will not read AND a dry run that will not load is the
   // case where regenerating is most obviously useless, and an earlier form of this condition
   // excluded exactly that one by also requiring the map to be readable.
+  // The ternary below tests `dryRun === undefined` directly rather than through this alias:
+  // TypeScript narrows through an aliased condition only when it guards a const, a readonly
+  // property or an un-modified parameter, and `dryRun` is a let assigned inside the try, so the
+  // alias would leave `V1DryRun | undefined` reaching a parameter that wants a V1DryRun. Nothing
+  // here would catch that: `typescript` is not a dependency of this project.
   const dryRunUnreadable = dryRun === undefined;
   const derivation = 'problem' in map ? [map.problem, ...(dryRunUnreadable ? [dryProblem] : [])]
-    : dryRunUnreadable ? [dryProblem]
+    : dryRun === undefined ? [dryProblem]
       : subjectMapDerivationProblems(map, dryRun);
   const coverage = 'problem' in map ? [map.problem]
     : subjectMapCoverageProblems(map.entries, readDbSubjectPopulation(db), DB_SOURCE);
+  // Both rules take the suppression: a map that will not read fails the coverage rule too, and
+  // telling that reader to regenerate is as useless there as in the derivation rule.
+  const remedy = dryRunUnreadable ? '' : REGENERATE;
   return [
-    result(SUBJECT_MAP_DERIVED_LABEL, derivation, dryRunUnreadable ? '' : REGENERATE),
-    result(subjectMapCoverageLabel(DB_SOURCE), coverage),
+    result(SUBJECT_MAP_DERIVED_LABEL, derivation, remedy),
+    result(subjectMapCoverageLabel(DB_SOURCE), coverage, remedy),
   ];
 }
 

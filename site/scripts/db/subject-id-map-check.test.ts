@@ -27,7 +27,6 @@ import {
   v1MethodLabelsLabel,
 } from './subject-id-map';
 import { V1_DRY_RUN_FILE, VOCABULARY_FILE } from '../parser/placement-spec';
-import { SUBJECT_KINDS } from '../parser/subject-id-map-api';
 import type { SubjectEntry } from '../parser/subject-id-map-api';
 
 const db = importNdjson();
@@ -160,7 +159,7 @@ describe('the subject id map rules', () => {
   });
   it('refuse a map it cannot read AND a dry run off its pin, naming both and neither remedy', () => {
     const target = firstOf((e) => e.family === 'topic');
-    const { derived } = run(root({
+    const { derived, covered } = run(root({
       map: null,
       dry: (d) => { d.topics![target.v1Id]!.split = !d.topics![target.v1Id]!.split; },
       repin: false,
@@ -170,14 +169,9 @@ describe('the subject id map rules', () => {
     expect(derived.detail).toContain('cannot be read');
     expect(derived.detail).toContain('no longer matches its pin');
     expect(derived.detail).not.toContain(SUBJECT_ID_MAP_COMMAND);
-  });
-  it('accounts for every committed entry in the kinds the generator reports', () => {
-    // What holds SUBJECT_KINDS to the schema, since no CI step type-checks these scripts. It
-    // fires once a kind the list lacks reaches the data, which is the moment the generator's
-    // per-kind breakdown would start disagreeing with its own family totals. A kind added to the
-    // schema and not yet used by any entry still passes here, deliberately: nothing is lying yet.
-    for (const e of entries) expect(SUBJECT_KINDS).toContain(e.kind);
-    expect(entries.length).toBeGreaterThan(0);
+    // The coverage rule fails on the same unreadable map, so it must drop the remedy too: the
+    // generator it names dies on the pin before it reaches anything it could mend.
+    expect(covered.detail).not.toContain(SUBJECT_ID_MAP_COMMAND);
   });
 });
 

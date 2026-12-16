@@ -13,6 +13,7 @@ import {
   OTHER_TARGETS,
   SUBJECT_FAMILIES,
   SUBJECT_KINDS,
+  SubjectEntrySchema,
   SUBJECTS_NOTE,
   SubjectEntrySchema,
   type SubjectEntry,
@@ -78,6 +79,19 @@ describe('the served subject half', () => {
     const given = structuredClone(ENTRIES);
     buildSubjectMapApi(given);
     expect(given).toEqual(ENTRIES);
+  });
+});
+
+describe('SUBJECT_KINDS', () => {
+  it('names exactly the kinds the entry schema accepts, both directions', () => {
+    // Read back out of the union rather than typed again here. zod 4 exposes every member
+    // through `.options` and each member's discriminant through `.shape.kind.value`, the three
+    // wrapped by `.refine(...)` included, so all six are readable.
+    const fromSchema = SubjectEntrySchema.options.map((o) => o.shape.kind.value);
+    // Fail closed: were zod's shape to move, `fromSchema` would read empty and an equality
+    // assertion alone would pass vacuously against an empty list.
+    expect(fromSchema.length).toBe(6);
+    expect([...new Set(fromSchema)].sort()).toEqual([...SUBJECT_KINDS].sort());
   });
 });
 

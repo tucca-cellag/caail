@@ -53,11 +53,11 @@ export type SubjectFamily = (typeof SUBJECT_FAMILIES)[number];
  * returns it). Diverge them and the breakdown leaves that kind out while the family total counts
  * it, so the generator's report contradicts itself.
  *
- * What holds them together is a test over the committed map, not a type: no CI step type-checks
- * these scripts (there is no `astro check` or `tsc` in any workflow), so a compile-time assertion
- * between the two would fire in an editor and nowhere else. `subject-id-map-check.test.ts` asserts
- * instead that every entry in the committed map has a kind this list names, which fails in CI at
- * the moment a fourth kind reaches the data and the report would start lying.
+ * What holds them together is a test, not a type: `typescript` is not a dependency of this
+ * project and no workflow type-checks these scripts, so a compile-time assertion between the two
+ * would fire in an editor and nowhere else. `subject-id-map-api.test.ts` reads the kinds back out
+ * of the union below and compares the two as sets, so either half gaining a kind the other lacks
+ * fails in CI at once, rather than once a fourth kind reaches the data.
  */
 export const SUBJECT_KINDS = ['id', 'list', 'split'] as const;
 export type SubjectKind = (typeof SUBJECT_KINDS)[number];
