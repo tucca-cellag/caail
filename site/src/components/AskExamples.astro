@@ -66,7 +66,7 @@ import catalog from '../../public/api/catalog.json';
 import {
   acc,
   col,
-  isCowRow,
+  cowRowMatcher,
   isSerumFreeComparison,
   notSuperSeries,
   type InventoryRow,
@@ -106,6 +106,7 @@ if (!mediaBo) throw new Error('AskExamples: Bayesian Optimization × media cell 
    the card is that the inventory is deeper than a browsing reader would guess. The row type and
    the column helpers are in `../lib/ask-examples`, beside the serum-free matcher, which
    `ask-examples.test.ts` runs. */
+const isCowRow = cowRowMatcher(datasetsApi.species as Record<string, { page: string } | undefined>);
 const cowInventory = (datasetsApi.inventory as InventoryRow[]).filter(isCowRow);
 const cowCurated = datasetsApi.entries.filter(isCowRow);
 const cowTotal = cowInventory.length + cowCurated.length;
@@ -131,7 +132,7 @@ const cowTotal = cowInventory.length + cowCurated.length;
 const only = (rows: InventoryRow[], what: string): InventoryRow => {
   if (rows.length !== 1) {
     throw new Error(
-      `AskExamples card 1: expected exactly one ${what} in the Cow inventory, found ` +
+      `AskExamples card 1: expected exactly one ${what} in the cow inventory, found ` +
         `${rows.length}${rows.length ? ` (${rows.map(acc).join(', ')})` : ''}. A .find() here ` +
         `would have silently taken the first.`,
     );
@@ -164,7 +165,7 @@ const cowSingleNucleus = only(
   'single-nucleus deposit on the same grid',
 );
 /* The SuperSeries both subseries belong to, taken from the inventory's structured `subseries` field:
-   exactly one Cow row must list both subseries, so the tail names a parent the inventory records. */
+   exactly one cow row must list both subseries, so the tail names a parent the inventory records. */
 type SeriesRow = InventoryRow & { subseries?: { accession: string }[] };
 const cowParents = (datasetsApi.inventory as SeriesRow[]).filter((r) => {
   const subs = new Set((r.subseries ?? []).map((s) => s.accession));
@@ -172,7 +173,7 @@ const cowParents = (datasetsApi.inventory as SeriesRow[]).filter((r) => {
 });
 if (cowParents.length !== 1) {
   throw new Error(
-    `AskExamples card 1: ${cowParents.length} Cow rows list both ${acc(cowBulkTimecourse)} and ` +
+    `AskExamples card 1: ${cowParents.length} cow rows list both ${acc(cowBulkTimecourse)} and ` +
       `${acc(cowSerumFreeComparison)} as subseries; the tail needs exactly one SuperSeries to name.`,
   );
 }
@@ -195,7 +196,7 @@ if (
     'AskExamples card 1: the "Regulatory-element annotation" row says the bovine FAANG ' +
       'epigenome atlas\'s processed data are open on Zenodo and its new reads\' accession IDs ' +
       'are withheld, but ' +
-      (cowFaangRows.length === 0 ? 'its row is gone from the Cow inventory.'
+      (cowFaangRows.length === 0 ? 'its row is gone from the cow inventory.'
         : cowFaangRows.length > 1 ? `${cowFaangRows.length} rows now match it, so the card cannot tell which.`
         : 'its row no longer says so.'),
   );

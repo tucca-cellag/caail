@@ -6,9 +6,14 @@
  * Titles for ResearchAreas pages use the matrix column labels from Papers.md,
  * and titles for Methods pages the matrix row labels: the two directories are
  * the two matrix axes, one deep-dive page each.
+ *
+ * `ResearchAreas/` also holds a short page for six of the eight research areas
+ * defined in Taxonomy.md under `## Research areas`, each titled with the area's
+ * own heading there; Bioprocess design and Scaffolding have none. Those name no
+ * matrix column, so they carry `group: 'areas'`.
  */
 
-export type PageGroup = 'research-areas' | 'methods' | 'datasets' | 'top';
+export type PageGroup = 'research-areas' | 'areas' | 'methods' | 'datasets' | 'top';
 
 /**
  * ONE CONSTRAINT ON THE PROSE IN THIS FILE, and it is not obvious from here.
@@ -125,6 +130,70 @@ const PAGES: Record<string, PageMeta> = {
     order: 7,
     description:
       'Predicting the allergenicity, immunogenicity, and toxicity of the novel proteins cultivated meat and precision fermentation introduce: sequence-based classifiers, IgE-epitope mapping, and regulatory screening.',
+  },
+  // The research areas Taxonomy.md defines under `## Research areas`. Six of the
+  // eight have a page of their own here; Bioprocess design and Scaffolding have
+  // none, and the similarly named files in that directory are the column pages
+  // registered above, which are a different thing.
+  //
+  // They are not matrix columns, so they carry their own group rather than the
+  // column one. The Matrix Axes dropdown and the sidebar group both advertise the
+  // column deep dives, and a short page that points at a definition does not
+  // belong in either list.
+  //
+  // The consequence is worth stating, because it is the thing most likely to be
+  // read as a bug later: NOTHING ON THE SITE LINKS TO THEM. They keep their
+  // routes, they are in the sitemap, and search indexes them like any other
+  // rendered page, and that is the whole of how a reader reaches one. Measured
+  // on a build, a page's own HTML and the sitemap are the only two artifacts
+  // that name it, where a column page's route is named across the nav.
+  'research-areas/celllines': {
+    title: 'Cell lines',
+    sidebarLabel: 'Cell lines',
+    group: 'areas',
+    order: 9,
+    description:
+      'Establishing, characterizing and engineering the animal cells cellular agriculture grows: immortalization, genetic engineering, differentiation and cell state, and cultivated fat.',
+  },
+  'research-areas/media': {
+    title: 'Cell culture media',
+    sidebarLabel: 'Cell culture media',
+    group: 'areas',
+    order: 10,
+    description:
+      'Designing the media cells are grown and held in: serum-free and defined media, growth factors and recombinant medium proteins, cryopreservation solutions, sidestream media, and microbial cultivation media.',
+  },
+  'research-areas/endproducts': {
+    title: 'End products',
+    sidebarLabel: 'End products',
+    group: 'areas',
+    order: 11,
+    description:
+      'The finished food and what it is as food: sensory and flavor, texture and mouthfeel, nutrition, product characterization and authentication, and hybrid products.',
+  },
+  'research-areas/hoststrains': {
+    title: 'Host strains & target molecules',
+    sidebarLabel: 'Host strains & target molecules',
+    group: 'areas',
+    order: 12,
+    description:
+      'The fermentation side of cellular agriculture: choosing and engineering microbial and fungal production hosts, and selecting and designing the target molecules they make.',
+  },
+  'research-areas/safety': {
+    title: 'Safety & regulatory science',
+    sidebarLabel: 'Safety & regulatory science',
+    group: 'areas',
+    order: 13,
+    description:
+      'Whether a cell-ag product and its inputs are safe, and the science regulators ask for: allergenicity and toxicity, contamination and sterility, cell-line authentication, and novel-food approval.',
+  },
+  'research-areas/datatooling': {
+    title: 'Data & tooling infrastructure',
+    sidebarLabel: 'Data & tooling infrastructure',
+    group: 'areas',
+    order: 14,
+    description:
+      'The data and tooling computational cell-ag work runs on: species reference resources, ontologies and standards, field directories and registries, general data resources, and production-trait genetics.',
   },
 
   // ── Methods ────────────────────────────────────────────────────────────────
@@ -361,95 +430,63 @@ const PAGES: Record<string, PageMeta> = {
     group: 'datasets',
     order: 0,
     description:
-      'Train-on data artifacts for cellular-agriculture AI, organized by species: sequencing deposits, perturbation atlases, and genome-scale models.',
+      'Train-on data artifacts for cellular-agriculture AI, one page per class of animal: sequencing deposits, perturbation atlases, and genome-scale models.',
   },
-  // Species pages — titles match H1 in each file (markdown emphasis stripped)
-  'datasets/cow': {
-    title: 'Cow / Bos taurus',
-    sidebarLabel: 'Cow',
+  // Class pages — titles match H1 in each file (markdown emphasis stripped)
+  'datasets/mammals': {
+    title: 'Mammals',
+    sidebarLabel: 'Mammals',
     group: 'datasets',
     order: 1,
     description:
-      'Cultivated-beef datasets: bovine satellite cells, cell-line and tissue atlases, and transcriptomic and epigenomic deposits.',
+      'Cultivated-meat datasets for cattle, pig, sheep and goat: satellite cells, multi-tissue atlases, meat-quality omics and Sus scrofa genome-scale models.',
   },
-  'datasets/pig': {
-    title: 'Pig / Sus scrofa',
-    sidebarLabel: 'Pig',
+  'datasets/birds': {
+    title: 'Birds',
+    sidebarLabel: 'Birds',
     group: 'datasets',
     order: 2,
     description:
-      'Cultivated-pork datasets: porcine myogenesis and adipogenesis deposits, multi-tissue atlases, and a Sus scrofa genome-scale model.',
-  },
-  'datasets/chicken': {
-    title: 'Chicken / Gallus gallus',
-    sidebarLabel: 'Chicken',
-    group: 'datasets',
-    order: 3,
-    description:
-      'Cultivated-chicken datasets: gallus fibroblast and myoblast deposits, functional-genomics atlases, and a chicken genome-scale model.',
+      'Cultivated-meat datasets for chicken, duck and turkey: fibroblast and myoblast deposits, multi-tissue atlases and a chicken genome-scale model.',
   },
   'datasets/fish': {
     title: 'Fish',
     sidebarLabel: 'Fish',
     group: 'datasets',
-    order: 4,
+    order: 3,
     description:
       'Cultivated-seafood datasets for fish: salmonid and teleost sequencing deposits and the AQUA-FAANG functional-genomics atlas.',
   },
-  'datasets/crustacean': {
-    title: 'Crustacean',
-    sidebarLabel: 'Crustacean',
+  'datasets/crustaceans': {
+    title: 'Crustaceans',
+    sidebarLabel: 'Crustaceans',
     group: 'datasets',
-    order: 5,
+    order: 4,
     description:
       'Cultivated-seafood datasets for crustaceans: shrimp, crab, and crayfish muscle and growth sequencing deposits.',
   },
-  'datasets/mollusk': {
-    title: 'Mollusk',
-    sidebarLabel: 'Mollusk',
+  'datasets/molluscs': {
+    title: 'Molluscs',
+    sidebarLabel: 'Molluscs',
     group: 'datasets',
-    order: 6,
+    order: 5,
     description:
       'Cultivated-seafood datasets for mollusks: mussel, scallop, and snail muscle and tissue sequencing deposits.',
   },
-  'datasets/sheep': {
-    title: 'Sheep / Ovis aries',
-    sidebarLabel: 'Sheep',
+  'datasets/insects': {
+    title: 'Insects',
+    sidebarLabel: 'Insects',
     group: 'datasets',
-    order: 7,
+    order: 6,
     description:
-      'Cultivated-lamb datasets: ovine meat-quality proteomics and metabolomics and a multi-tissue regulatory atlas.',
-  },
-  'datasets/goat': {
-    title: 'Goat / Capra hircus',
-    sidebarLabel: 'Goat',
-    group: 'datasets',
-    order: 8,
-    description:
-      'Cultivated-goat datasets: an early-stage species page; contributions welcome.',
-  },
-  'datasets/duck': {
-    title: 'Duck / Anas platyrhynchos',
-    sidebarLabel: 'Duck',
-    group: 'datasets',
-    order: 9,
-    description:
-      'Cultivated-duck datasets: embryonic breast-muscle transcriptomics and m6A profiling, single-cell myogenesis, and follicle multi-omics.',
-  },
-  'datasets/turkey': {
-    title: 'Turkey / Meleagris gallopavo',
-    sidebarLabel: 'Turkey',
-    group: 'datasets',
-    order: 10,
-    description:
-      'Cultivated-turkey datasets: an early-stage species page; contributions welcome.',
+      'Insect-cell datasets for cellular agriculture: an early-stage page; contributions welcome.',
   },
   // Cross-species & reference pages
   'datasets/crossspecies': {
     title: 'Cross-species reference substrate',
     sidebarLabel: 'Cross-species',
     group: 'datasets',
-    order: 11,
+    order: 7,
     description:
       'Cross-species reference substrate for cell-ag AI: multi-species training tables and engineering datasets spanning taxa.',
   },
@@ -457,15 +494,23 @@ const PAGES: Record<string, PageMeta> = {
     title: 'Human Reference (Homo sapiens)',
     sidebarLabel: 'Human Reference',
     group: 'datasets',
-    order: 12,
+    order: 8,
     description:
       'Human reference data for cellular-agriculture AI: single-cell pretraining corpora, a secretome proteomics atlas and human genome-scale metabolic models.',
+  },
+  'datasets/murinereference': {
+    title: 'Murine Reference (Mus musculus)',
+    sidebarLabel: 'Murine Reference',
+    group: 'datasets',
+    order: 9,
+    description:
+      'Mouse reference data for cellular-agriculture AI: single-cell pretraining corpora used as a model and a source for cross-species transfer.',
   },
   'datasets/choreference': {
     title: 'CHO Reference (Chinese Hamster Ovary)',
     sidebarLabel: 'CHO Reference',
     group: 'datasets',
-    order: 13,
+    order: 10,
     description:
       'CHO (Chinese Hamster Ovary) reference data: the biopharma cell-line GEM family and reference substrate for cell-ag metabolic modeling.',
   },
@@ -473,7 +518,7 @@ const PAGES: Record<string, PageMeta> = {
     title: 'Microbial Host Reference',
     sidebarLabel: 'Microbial Hosts',
     group: 'datasets',
-    order: 14,
+    order: 11,
     description:
       'Microbial-host reference data for precision-fermentation cellular agriculture: genome-scale metabolic models of yeast and Pichia production hosts.',
   },
@@ -481,7 +526,7 @@ const PAGES: Record<string, PageMeta> = {
     title: 'Benchmark & Evaluation Datasets',
     sidebarLabel: 'Benchmarks',
     group: 'datasets',
-    order: 15,
+    order: 12,
     description:
       'AI/ML benchmark and evaluation datasets relevant to cellular agriculture: bundled eval suites for bioinformatics and protein models.',
   },
@@ -489,7 +534,7 @@ const PAGES: Record<string, PageMeta> = {
     title: 'Food Safety & Allergenicity',
     sidebarLabel: 'Food Safety',
     group: 'datasets',
-    order: 16,
+    order: 13,
     description:
       'Food-safety datasets for cellular agriculture: labeled allergen sequence and IgE-epitope corpora for training and benchmarking allergenicity predictors.',
   },
@@ -497,7 +542,7 @@ const PAGES: Record<string, PageMeta> = {
     title: 'Sustainability & Techno-Economics',
     sidebarLabel: 'Sustainability',
     group: 'datasets',
-    order: 17,
+    order: 14,
     description:
       'Sustainability datasets for cellular agriculture: downloadable cultivated-meat life-cycle inventory data behind the field’s techno-economic and environmental models.',
   },
@@ -589,7 +634,7 @@ export const CAAIL_PAGES = {
    *
    * Examples:
    *   'ResearchAreas/Bioprocess'  →  'research-areas/bioprocess'
-   *   'Datasets/Cow'              →  'datasets/cow'
+   *   'Datasets/Mammals'          →  'datasets/mammals'
    *   'CONTRIBUTING'              →  'contributing'
    */
   idForSourcePath(p: string): string {

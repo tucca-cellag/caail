@@ -12,12 +12,12 @@ import { importNdjson, openDb, REPO_ROOT, type Db } from './lib.js';
 import { extractDatasetEntries } from './extract.js';
 import { seedPapers, seedDatasets } from './seed.js';
 
-const CHICKEN = join(REPO_ROOT, 'Datasets', 'Chicken.md');
+const BIRDS = join(REPO_ROOT, 'Datasets', 'Birds.md');
 const HUMAN = join(REPO_ROOT, 'Datasets', 'HumanReference.md');
 
 describe('extractDatasetEntries', () => {
   it('captures a featured atlas (linked, url present) and a GEM (unlinked, url null)', () => {
-    const entries = extractDatasetEntries(CHICKEN);
+    const entries = extractDatasetEntries(BIRDS);
     const atlas = entries.find((e) => e.name === 'ChickenGTEx-Portal');
     expect(atlas).toBeDefined();
     expect(atlas!.url).toBe('https://chicken.farmgtex.org/');
@@ -32,7 +32,7 @@ describe('extractDatasetEntries', () => {
   });
 
   it('never captures a `## Complete data inventory` row as an entry', () => {
-    const entries = extractDatasetEntries(CHICKEN);
+    const entries = extractDatasetEntries(BIRDS);
     expect(entries.every((e) => e.section !== 'Complete data inventory')).toBe(true);
   });
 
@@ -99,7 +99,7 @@ describe('seedDatasets (rows + entries share the ds: namespace)', () => {
     expect(rows + entries).toBe(datasetItems);
   });
 
-  it("numbers CrossSpecies' entries after the species pages and before HumanReference, as the committed NDJSON does", () => {
+  it("numbers CrossSpecies' entries after the class pages and before HumanReference, as the committed NDJSON does", () => {
     const range = (d: Db, pages: readonly string[]) => d.prepare(
       `SELECT MIN(ordinal) AS lo, MAX(ordinal) AS hi FROM dataset_entries WHERE page IN (${pages.map(() => '?').join(',')})`,
     ).get(...pages) as { lo: number; hi: number };

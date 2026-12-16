@@ -289,12 +289,26 @@ a.site-title {
 .caail-tableview > table { margin-inline: auto; }
 .caail-tableview:not([data-ready]) > .caail-cards { display: none; }
 
-.caail-tv-bar { display: flex; justify-content: flex-end; margin-bottom: 0.5rem; }
+.caail-tv-bar { display: flex; justify-content: flex-end; align-items: center; margin-bottom: 0.5rem; }
 .caail-tv-toggle { display: none; border: 1px solid var(--caail-border); border-radius: 8px; overflow: hidden; }
 .caail-tv-toggle button { font: inherit; font-size: 0.72rem; font-weight: 600; margin: 0; padding: 0.3rem 0.75rem; background: var(--caail-bg); color: var(--caail-muted); border: 0; cursor: pointer; text-align: center; }
 .caail-tv-toggle button + button { border-inline-start: 1px solid var(--caail-border); }
 /* `--caail-bg`, not #fff: the fill turns light in dark mode (see CommunityBand's .cta). */
 .caail-tv-toggle button[aria-pressed='true'] { background: var(--caail-primary); color: var(--caail-bg); }
+
+/* The species filter on a class page's inventory. It sits left of the toggle, and stays on a phone,
+   where the toggle goes. Its rows are hidden by attribute: the cards are grid items, so the author
+   `display` a card might gain would otherwise beat `hidden`. The even-row tint counts every row, shown
+   or not, so a filtered table drops it rather than striping unevenly. */
+.caail-sp { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.75rem; margin-inline-end: auto; }
+/* Starlight's prose flow would push the toggle, now a second child, below the filter. */
+.caail-tv-bar > *, .caail-sp > *, .caail-sp-label > * { margin-top: 0; }
+.caail-sp-label { display: flex; align-items: center; gap: 0.5rem; font-size: 0.78rem; font-weight: 600; color: var(--caail-ink); }
+.caail-sp-select { font: inherit; font-weight: 400; padding: 0.3rem 0.5rem; max-width: 100%; color: var(--caail-ink); background: var(--caail-bg); border: 1px solid var(--caail-control-edge); border-radius: 8px; }
+.caail-sp-select:focus-visible { outline: 2px solid var(--caail-link); outline-offset: 2px; }
+.caail-sp-status { font-size: 0.75rem; color: var(--caail-muted); }
+.sl-markdown-content .caail-tableview :is(tr, .caail-card)[hidden] { display: none; }
+.caail-tableview:has(tr[hidden]) tbody tr:nth-child(even):not(:hover) td { background: transparent; }
 
 .caail-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0.8rem; }
 /* The cards are built inside `.sl-markdown-content`, where Starlight's prose flow
@@ -318,7 +332,7 @@ a.site-title {
   .caail-tableview[data-view='cards'] > table { display: none; }
 }
 @media (max-width: 49.99rem) {
-  .caail-tv-bar { display: none; }
+  .caail-tv-bar:not(:has(.caail-sp)) { display: none; }
   .caail-tableview[data-ready] > table { display: none; }
   .caail-tableview[data-ready] > .caail-cards { display: grid; }
 }

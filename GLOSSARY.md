@@ -17,19 +17,22 @@ can resolve them, and whether an always-loaded public file should carry them is 
 argument that belongs on the tracker rather than here. A glossary that states a decided end-state as present fact tells a
 reader the work is already done.
 
-**Every count below is a snapshot taken 2026-08-20, except where a line carries its own later date.** Their source is `site/db/ndjson/`, with one exception: the number of pages in `ResearchAreas/` is a filesystem count that no NDJSON file carries, so a disagreement about that one is settled against the directory rather than the DB. Not by a bare `ls`, which returns nine: the figure counts PUBLISHED pages, and `isPublishedMarkdown` drops `CLAUDE.md` and any `*.local.md` beside them. `areas.ndjson`,
+**Every count below is a snapshot taken 2026-08-20, except where a line carries its own later date.** Their source is `site/db/ndjson/`. `areas.ndjson`,
 `topics.ndjson`, `item_topics.ndjson` and `matrix_cells.ndjson` are the source of truth: where a
 number here disagrees with them, they are right and this file is stale. **No one command prints
 all of these.** `pnpm --dir site db:check` prints the theme assertions, including that there are
 exactly eight; `pnpm --dir site parse` prints the headline totals but not the 230 matrix-eligible
-subset, nor any theme or `area_key` count. Read `parse`'s output carefully: its `researchAreas`
-figure counts files in `ResearchAreas/` and is **not** the number of research areas as defined
-below, which is the matrix columns in `areas.ndjson`. Both are 8 as of 2026-08-25, and that is the
-bijection holding rather than the two being the same measurement. They can diverge, and
-**only one direction is guarded**: `db:check` fails if a column has no page, and says nothing
-about an extra page that names no column. A ninth non-column file in `ResearchAreas/` passes
-`db:check`; what catches it is `counts.test.ts`'s literal and `caail-pages.test.ts`. Read the
-four files rather than either figure.
+subset, nor any theme or `area_key` count. Its `researchAreas` figure is the number of research
+areas as defined below, the matrix columns in `areas.ndjson`, read off the parsed matrix rather
+than counted out of a directory.
+
+The page set in `ResearchAreas/` is a **separate population** and is not that figure. Every matrix
+column has a page there, and `db:check` fails if one does not, but **only that direction is
+guarded**: it says nothing about an extra page naming no column, and the directory also carries a
+page for six of the eight research areas `Taxonomy.md` defines under `## Research areas`, Bioprocess
+design and Scaffolding having none. What requires every
+file there to be registered is `caail-pages.test.ts`. For a count, read the four NDJSON files named
+above rather than the directory.
 
 ## Language
 
@@ -45,12 +48,14 @@ A row of the matrix: a family of AI/ML techniques.
 _Avoid_: technique, model class, algorithm, approach
 
 **Research area**:
-A column of the matrix. Usually the cellular-agriculture problem a paper's method is
+Two senses, each defined under its own `##` heading in `Taxonomy.md`. The matrix's **columns**
+(`## Research areas (columns)`), usually the cellular-agriculture problem a paper's method is
 demonstrated on, with `AI Tooling / Methodology` as the deliberate exception: it holds
-general methods, agents and tools not yet tied to an applied cell-ag result. Read each
-column's actual boundary from `Taxonomy.md` rather than from this sentence. Distinct from a
-subject theme, which spans research areas and tags papers, software, databases, datasets and
-field reports.
+general methods, agents and tools not yet tied to an applied cell-ag result. And the areas **the
+library classifies by** (`## Research areas`), which carry sub-areas and reach items of every
+type. A matrix placement is judged against the column definition. Read either boundary from
+`Taxonomy.md` rather than from this sentence. Distinct from a subject theme, which spans the
+matrix columns and tags papers, software, databases, datasets and field reports.
 _Avoid as a synonym_: domain, sector, field, application area. The last of those is banned only
 in this sense: it is the live name for the `Software.md` and `Databases.md` groupings, so keep
 using it there.
@@ -111,15 +116,16 @@ label still has to match exactly at seed time even though nothing downstream rea
 must reproduce the committed themes on label *and* key — because a stale label there re-mints a
 theme under its old name with a valid key, which the first assertion alone would not catch.
 
-**The join is total.** Each of the eight themes reaches one of the eight research areas, and each
-research area has exactly one `ResearchAreas/` deep-dive page hanging off it rather than off the
+**The join is total.** Each of the eight themes reaches one of the eight matrix columns, and each
+matrix column has exactly one `ResearchAreas/` deep-dive page hanging off it rather than off the
 theme (`RESEARCH_AREA_SLUG`). The bijection is the live state rather than a target, and
 `db:check`'s `checkAxisBijection` is what holds it there.
 
 **Deep-dive page**:
-A hand-authored prose overview of one axis member: `ResearchAreas/<Area>.md` for a research
-area, `Methods/<Method>.md` for a method. Editorial, AI-assisted, and not a definition
-source.
+A hand-authored prose overview of one axis member: `ResearchAreas/<Column>.md` for a matrix
+column, `Methods/<Method>.md` for a method. Editorial, AI-assisted, and not a definition
+source. `ResearchAreas/` also holds the short area pages, which point at a definition rather
+than synthesising anything and are not deep dives.
 _Avoid_: area page, docs page
 
 ### Naming convention

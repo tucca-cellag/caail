@@ -35,6 +35,7 @@ import { buildTopicsModel, unresolvedTopicItems, catalogJoinKey } from './topics
 import { buildDatasetsModel } from './datasets-entries.js';
 import { buildReportsModel } from './reports.js';
 import { buildDatasetInventory } from './dataset-inventory.js';
+import { loadSpeciesVocabulary } from './species.js';
 import { buildOnRequestStudies, onRequestDrift, readOnRequestRows } from './datasets-on-request.js';
 import { readPagesOnRequest } from '../db/extract.js';
 import { REPO_ROOT } from '../db/lib.js';
@@ -274,7 +275,8 @@ export function generateData(
   // Metrics runs LAST of the model builders: its topic / license / citation panels are
   // rolled up from the catalog, topic and dataset-entry models above, so that a
   // dashboard figure and the hub it links to are literally the same object.
-  const metrics = buildMetricsModel({ papers: model, catalog, topics, datasets });
+  const speciesVocabulary = loadSpeciesVocabulary();
+  const metrics = buildMetricsModel({ papers: model, catalog, topics, datasets, inventory, species: speciesVocabulary });
 
   // Belt-and-suspenders: re-validate all before writing.
   PapersDataSchema.parse(model);
@@ -383,7 +385,7 @@ export function generateData(
         `definition under their own axis: ` +
         `${missingDefs.map(([l, a]) => `"${l}" (${a})`).join(', ')}. Add a ` +
         `"### <label>" heading under "## Research areas (columns)" for a column, ` +
-        `or "## AI/ML methods (rows)" for a row; the heading text must match the ` +
+        `or "## Methods (rows)" for a row; the heading text must match the ` +
         `matrix label exactly. A heading with the same text under a different H2 ` +
         `does not satisfy this — it belongs to a different vocabulary.`,
     );
@@ -506,8 +508,8 @@ export function generateData(
   // PapersExplorer imports this file and mounts client:load, so every byte here
   // ships in the explorer's JS bundle. It reads `taxonomy.definitions` and
   // nothing else, and `definitions` is by construction `axes.area ∪ axes.method`
-  // — so emitting `axes` too would ship a verbatim second copy of all 32 matrix
-  // definitions plus 8 theme blurbs the component never reads, roughly doubling
+  // — so emitting `axes` too would ship a verbatim second copy of every area and
+  // method definition plus the theme blurbs the component never reads, roughly doubling
   // the file. The axis split is for consumers that must disambiguate an axis;
   // the only one that does is the agent API, which gets the full model below.
   writeFileSync(
@@ -557,6 +559,7 @@ export function generateData(
     datasets,
     inventory,
     onRequest,
+    species: speciesVocabulary,
     topics,
     taxonomy: apiTaxonomy,
     reports,

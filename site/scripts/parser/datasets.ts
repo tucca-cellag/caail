@@ -4,7 +4,7 @@
  * "Datasets" is not one uniform shape in the corpus, so each page contributes
  * its natural, deterministic unit:
  *
- *   - inventory pages (the 10 species pages): data rows in the
+ *   - inventory pages (the species pages, one per class): data rows in the
  *     page's `## Complete data inventory` GFM table.
  *   - reference pages (HumanReference, CHOReference, CrossSpecies, ...): one `###` heading per
  *     curated dataset entry. The `## Further reading` footers use bullet lists
@@ -31,10 +31,15 @@ import { parseFile, sectionsAfter } from './markdown.js';
 /** parser/ → scripts/ → site/ → repo root. */
 const DEFAULT_REPO_ROOT: string = fileURLToPath(new URL('../../../', import.meta.url));
 
-/** Cell-ag species pages (also the per-species recruitment chart in metrics). */
+/**
+ * The species pages: one per class of animal people eat, each holding every species of its class
+ * (tucca-cellag/caail-planning#907). Which species a dataset is about is its `species` list, never
+ * its page. The order is the one `db:bootstrap` mints ids in, and Birds comes before Mammals because
+ * the GENE-SWitCH entry on each has the same name: the first listed takes `ds:gene-switch` and the
+ * second `ds:gene-switch-2`, and those ids are committed that way round.
+ */
 export const SPECIES_PAGES: readonly string[] = [
-  'Chicken', 'Cow', 'Crustacean', 'Duck', 'Fish',
-  'Goat', 'Mollusk', 'Pig', 'Sheep', 'Turkey',
+  'Birds', 'Crustaceans', 'Fish', 'Insects', 'Mammals', 'Molluscs',
 ];
 
 /**
@@ -52,11 +57,20 @@ export const INVENTORY_PAGES: readonly string[] = [...SPECIES_PAGES];
  * HumanReference.
  */
 export const REFERENCE_PAGES: readonly string[] = [
-  'CrossSpecies', 'HumanReference', 'CHOReference', 'MicrobialHostReference', 'FoodSafety', 'Sustainability',
+  'CrossSpecies', 'HumanReference', 'MurineReference', 'CHOReference', 'MicrobialHostReference', 'FoodSafety', 'Sustainability',
 ];
 
 /** The benchmarks page, whose datasets are counted as `##` (H2) entries. */
 export const BENCHMARKS_PAGE = 'Benchmarks';
+
+/**
+ * The pages a reader is shown as topical rather than reference pages: data that is about a subject, not an
+ * organism. A grouping for readers only, which the counting above does not use: the Benchmarks page is
+ * counted apart and the other two among REFERENCE_PAGES. The Datasets index (`Datasets/README.md`, its
+ * "Topical pages" table) and the header's Datasets menu both show it, and `datasets.test.ts` holds the
+ * index's three tables to these lists.
+ */
+export const TOPICAL_PAGES: readonly string[] = [BENCHMARKS_PAGE, 'FoodSafety', 'Sustainability'];
 
 /**
  * Pages that may carry a `## Data on request` list (tucca-cellag/caail-planning#750): every
@@ -79,7 +93,8 @@ const FURTHER_READING_HEADING = 'Further reading';
 export const isFurtherReadingHeading = (text: string): boolean =>
   text.trim().toLowerCase() === FURTHER_READING_HEADING.toLowerCase();
 
-const INVENTORY_HEADING = 'Complete data inventory';
+/** The heading of a page's inventory table. */
+export const INVENTORY_HEADING = 'Complete data inventory';
 
 /**
  * H2 labels that introduce narrative rather than a dataset. Only consulted on a page
@@ -248,7 +263,7 @@ export function computeDatasetBreakdown(
   for (const page of INVENTORY_PAGES) {
     perPage.push({ page, kind: 'inventory', count: inventoryRowCount(repoRoot, page) });
     // The featured atlases and GEMs above each inventory table are catalogued datasets in
-    // their own right — distinct resources, not summaries of the rows below them (Cow's
+    // their own right — distinct resources, not summaries of the rows below them (cattle's
     // rows are per-study deposits; its entries are atlas portals such as CattleGTEx). They
     // were counted by neither the library total nor the endpoint's own tally until #156.
     perPage.push({ page, kind: 'curated', count: curatedEntryCount(repoRoot, page) });

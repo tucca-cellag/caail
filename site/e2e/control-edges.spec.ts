@@ -64,6 +64,7 @@ const CONTROLS = [
   { route: './papers/explorer/', selectors: ['.px-search', '.px-select'] },
   { route: './papers/network/', selectors: ['.ng-select'] },
   { route: './papers/reviews/', selectors: ['.rs-search'] },
+  { route: './datasets/mammals/', selectors: ['.caail-sp-select'] },
 ];
 
 for (const scheme of ['light', 'dark'] as const) {

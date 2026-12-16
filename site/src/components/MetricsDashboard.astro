@@ -37,10 +37,11 @@ const methodMax = Math.max(1, ...topMethods.map((m) => m.papers));
 const speciesSorted = [...species].sort((a, b) => b.inventoryRows - a.inventoryRows);
 const speciesMax = Math.max(1, ...speciesSorted.map((s) => s.inventoryRows));
 const stubCount = species.filter((s) => s.isStub).length;
-// When there are no stubs, recruitment points at the thinnest pages instead of a
-// non-existent "0 pages are still a stub". speciesSorted is descending, so the tail is thinnest.
+// When there are no stubs, recruitment points at the thinnest bars instead of a
+// non-existent "0 have no deposit yet". speciesSorted is descending, so the tail is thinnest.
 const thinnest = speciesSorted.slice(-3).reverse();
-const thinnestLabel = thinnest.map((s) => s.species).join(', ');
+const thinnestLabel = thinnest.map((s) => s.label).join(', ');
+const stubLabel = speciesSorted.filter((s) => s.isStub).map((s) => s.label).join(', ');
 
 const themesSorted = [...topics.perTheme].sort((a, b) => b.items - a.items);
 const themeMax = Math.max(1, ...themesSorted.map((t) => t.items));
@@ -190,17 +191,17 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
     <h2 class="md-h caail-display">Datasets by species: where help is wanted</h2>
     <p class="md-sub">
       <strong>{datasets.total} catalogued datasets</strong> across {library.species} pages:
-      {' '}{datasets.speciesRows} per-species inventory rows, {datasets.curatedEntries} curated
+      {' '}{datasets.speciesRows} inventory rows on the class pages, {datasets.curatedEntries} curated
       entries on those same pages (such as atlases and metabolic models),
       {datasets.referenceEntries} on the reference pages,
       {' '}{datasets.benchmarkEntries} benchmark datasets.{' '}
       {stubCount > 0 ? (
-        <Fragment>The per-species deposit counts below show where the field (and this library)
-        is still thin: {stubCount} species {stubCount === 1 ? 'page is' : 'pages are'} still a
-        stub (0 deposits), the clearest place to contribute. See{' '}
+        <Fragment>The deposit counts below, by species or by group, show where the field (and this
+        library) is still thin: {stubCount} of them {stubCount === 1 ? 'has' : 'have'} no deposit
+        yet ({stubLabel}), the clearest place to contribute. See{' '}
         <a href={`${base}/contributing/`}>Contributing</a> to add one.</Fragment>
       ) : (
-        <Fragment>Every species page now has at least one catalogued deposit. The counts below
+        <Fragment>Every species and group below has at least one catalogued deposit. The counts
         show where coverage is thinnest ({thinnestLabel} carry the fewest), the best place to
         deepen the library. See <a href={`${base}/contributing/`}>Contributing</a> to add a
         deposit.</Fragment>
@@ -209,7 +210,7 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
     <div class="md-bars">
       {speciesSorted.map((s) => (
         <div class={`md-row${s.isStub ? ' stub' : ''}`}>
-          <a class="md-label" href={speciesHref(s.species)}>{s.species}</a>
+          <a class="md-label" href={speciesHref(s)}>{s.label}</a>
           <span class="md-track"><span class="md-fill species" style={`width:${s.isStub ? 100 : pct(s.inventoryRows, speciesMax)}%`} /></span>
           <span class="md-val">{s.isStub ? 'help wanted' : s.inventoryRows}</span>
         </div>

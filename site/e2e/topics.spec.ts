@@ -1,9 +1,25 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { topics } from './data';
 
 test('topic hub index lists the 8 themes', async ({ page }) => {
   await page.goto('./topics/');
   await expect(page.locator('[data-theme-card]')).toHaveCount(8);
+});
+
+// Round 8 of the species review: the line counting a topic's inventory rows linked to /datasets/, which is no page (the
+// Datasets index is /datasets/readme/), so a reader who followed it reached a 404. The theme is found from the data,
+// not pinned: the first whose view shows the line.
+test('a topic view\'s line about its inventory rows links to a page that exists', async ({ page }) => {
+  const line = page.locator('.th-datasets');
+  for (const theme of topics.themes.filter((t) => t.counts.dataset > 0)) {
+    await page.goto(`./topics/?t=${theme.slug}`);
+    await expect(page.locator('.th-title')).toBeVisible();
+    if ((await line.count()) > 0) break;
+  }
+  await expect(line, 'no theme shows the inventory-rows line, so nothing here is checked').toHaveCount(1);
+  const href = (await line.locator('a').getAttribute('href'))!;
+  expect((await page.request.get(new URL(href, page.url()).href)).status(), href).toBe(200);
 });
 
 test('a theme view shows grouped items and sub-tag nav', async ({ page }) => {

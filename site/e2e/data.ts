@@ -41,7 +41,7 @@ type SubjectRow = {
   total: number; cells: { key: string; count: number }[];
 };
 type Metrics = {
-  species: { species: string; inventoryRows: number; isStub: boolean }[];
+  species: { species: string; label: string; page: string; group: boolean; inventoryRows: number; isStub: boolean }[];
   topics: { themes: number; tags: number; perTheme: { slug: string; label: string; items: number }[] };
   licenses: { total: number; tiers: { tier: string; count: number; pct: number }[]; bySubject: SubjectRow[] };
   citations: {
@@ -89,7 +89,7 @@ export function unreachedSectionCounts(): Map<string, number> {
   return m;
 }
 
-/** Species pages with zero catalogued deposits — the "where help is wanted" signal. */
+/** Dashboard bars (a species, or a class page's group) with zero catalogued deposits — the "where help is wanted" signal. */
 export const stubSpeciesCount = metrics.species.filter((s) => s.isStub).length;
 
 /**

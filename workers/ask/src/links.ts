@@ -14,9 +14,12 @@
  * early. The corpus build refuses a link with any other character (corpus.ts,
  * LINK_SAFE), and the answer reader takes a URL as a run of these and nothing
  * else (model.ts), so any other character, typographic punctuation included,
- * ends it.
+ * ends it. `&` is one of them because an inventory row's link names its species
+ * beside its item (`?item=ds:x&species=cow`), so its class page opens filtered
+ * to that animal; a link with another parameter before its item is then read
+ * whole too, and counted.
  */
-export const LINK_CHARS = 'A-Za-z0-9.:/?#=_~%-';
+export const LINK_CHARS = 'A-Za-z0-9.:/?#=_~%&-';
 
 /**
  * What can follow a link in an answer without being part of it: sentence
@@ -35,7 +38,7 @@ export const LINK_TRAILING: ReadonlySet<string> = new Set('.,;:!?*_');
  *     does not count, but its page does, since the right item on another page
  *     lands the reader on a page that ignores it;
  *   - any other link is its page and its anchor: the origin, the decoded path
- *     without a trailing slash, and the decoded fragment.
+ *     without a trailing slash, and the decoded fragment up to any `&`.
  * The origin is kept, so a look-alike host never names an entry. The URL parser
  * lowercases the scheme and host. Null for a link that does not parse or decode.
  */
@@ -46,7 +49,9 @@ export function linkKey(link: string): string | null {
     const path = decoded.endsWith('/') ? decoded.slice(0, -1) : decoded;
     const item = url.searchParams.get('item');
     if (item !== null) return JSON.stringify([url.origin, path, 'item', item]);
-    return JSON.stringify([url.origin, path, decodeURIComponent(url.hash)]);
+    // An anchor ends at an `&`: no CAAIL anchor holds one, and as a link character (LINK_CHARS) it is otherwise kept
+    // from whatever follows a bare link, an HTML entity or prose (`#scgpt&nbsp;`), so the link would name no entry.
+    return JSON.stringify([url.origin, path, decodeURIComponent(url.hash).split('&')[0]]);
   } catch {
     return null;
   }

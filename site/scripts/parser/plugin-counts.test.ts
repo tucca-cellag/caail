@@ -42,7 +42,8 @@ describe('plugin.json description counts', () => {
     expect(count(/(\d+) databases/), 'databases').toBe(index.counts.databases);
     expect(count(/(\d+) datasets/), 'datasets').toBe(index.counts.datasetsTotal);
     const pages = new Set([...datasets.inventory, ...datasets.entries].map((r) => r.page));
-    expect(count(/across (\d+) dataset pages/), 'dataset pages').toBe(pages.size);
+    // The pages that hold a dataset, which the description says, not every dataset page (the site counts an empty one too).
+    expect(count(/on the (\d+) dataset pages that hold any/), 'dataset pages').toBe(pages.size);
   });
 });
 

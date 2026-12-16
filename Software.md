@@ -120,7 +120,7 @@ Summary: Project PISCES (Process Integration & Synthesis using Chemical Engineer
 
 ## Metabolic Modeling & Strain Design
 
-This section catalogs the open-source tooling for constraint-based and kinetic metabolic modeling: the computational stack used to build genome-scale metabolic models (GEMs), simulate flux distributions, design strain knockouts, and reason about cell physiology. These tools are the foundation for media-formulation optimization, bioprocess scale-up, and cell-line metabolic engineering in cellular agriculture. For cell-ag-specific GEMs (iES1300, pcPigMNet2025, etc.), see the per-species pages in the [`Datasets/`](./Datasets/) directory. For canonical model repositories (BiGG Models, BioModels) and pathway / metabolome databases, see [Databases.md / Pathways, Metabolism & Metabolic Models](./Databases.md#pathways-metabolism--metabolic-models).
+This section catalogs the open-source tooling for constraint-based and kinetic metabolic modeling: the computational stack used to build genome-scale metabolic models (GEMs), simulate flux distributions, design strain knockouts, and reason about cell physiology. These tools are the foundation for media-formulation optimization, bioprocess scale-up, and cell-line metabolic engineering in cellular agriculture. For cell-ag-specific GEMs (iES1300, pcPigMNet2025, etc.), see the class pages in the [`Datasets/`](./Datasets/) directory. For canonical model repositories (BiGG Models, BioModels) and pathway / metabolome databases, see [Databases.md / Pathways, Metabolism & Metabolic Models](./Databases.md#pathways-metabolism--metabolic-models).
 
 ### [COBRApy](https://github.com/opencobra/cobrapy)
 
@@ -565,7 +565,7 @@ A PyTorch `IterableDataset` for efficient deep-learning training on single-cell 
 
 ### [TranscriptFormer](https://virtualcellmodels.cziscience.com/model/transcriptformer)
 
-A family of generative foundation models for single-cell transcriptomics from the Chan Zuckerberg Initiative, trained on up to 112 million cells spanning 1.53 billion years of evolution across 12 species (Pearce et al. 2026, *Science*; see [Papers.md ref #92](./Papers.md#92)). Provides state-of-the-art performance on cell-type classification and supports cross-species reasoning over transcriptomic data. Its coverage of cell-ag species varies, per the model's [README](https://github.com/czi-ai/transcriptformer). Chicken, with zebrafish, is among the TF-Metazoa model's training species. Pig is supported only as an out-of-distribution species with pre-generated protein embeddings. Species without embeddings, such as cattle or salmon, need them generated first (see the per-species pages in [`Datasets/`](./Datasets/) for the cell-ag-relevant data substrate). Distributed via CZI's Virtual Cells Platform with versioned releases.
+A family of generative foundation models for single-cell transcriptomics from the Chan Zuckerberg Initiative, trained on up to 112 million cells spanning 1.53 billion years of evolution across 12 species (Pearce et al. 2026, *Science*; see [Papers.md ref #92](./Papers.md#92)). Provides state-of-the-art performance on cell-type classification and supports cross-species reasoning over transcriptomic data. Its coverage of cell-ag species varies, per the model's [README](https://github.com/czi-ai/transcriptformer). Chicken, with zebrafish, is among the TF-Metazoa model's training species. Pig is supported only as an out-of-distribution species with pre-generated protein embeddings. Species without embeddings, such as cattle or salmon, need them generated first (see the class pages in [`Datasets/`](./Datasets/) for the cell-ag-relevant data substrate). Distributed via CZI's Virtual Cells Platform with versioned releases.
 
 Quickstart docs: <https://virtualcellmodels.cziscience.com/quickstart/transcriptformer-quickstart>. Announcement: <https://chanzuckerberg.com/blog/transcriptformer-model-overview/>.
 
@@ -643,7 +643,7 @@ Open standards and schema languages for representing biological models, data, an
 
 ### [SBML (Systems Biology Markup Language)](https://sbml.org/)
 
-Summary: The de-facto XML-based standard for representing computational models of biological processes: metabolic networks, signaling pathways, gene-regulatory networks, and kinetic models. SBML is the interchange format for every genome-scale metabolic model catalogued in the per-species pages of the [`Datasets/`](./Datasets/) directory and the lingua franca of the constraint-based and kinetic modeling tools in [Metabolic Modeling & Strain Design](#metabolic-modeling--strain-design). Maintained by the SBML community with libSBML bindings across all major languages.
+Summary: The de-facto XML-based standard for representing computational models of biological processes: metabolic networks, signaling pathways, gene-regulatory networks, and kinetic models. SBML is the interchange format for every genome-scale metabolic model catalogued in the class pages of the [`Datasets/`](./Datasets/) directory and the lingua franca of the constraint-based and kinetic modeling tools in [Metabolic Modeling & Strain Design](#metabolic-modeling--strain-design). Maintained by the SBML community with libSBML bindings across all major languages.
 
 ### [LinkML (Linked data Modeling Language)](https://linkml.io/)
 
