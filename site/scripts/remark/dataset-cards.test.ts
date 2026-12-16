@@ -59,7 +59,7 @@ A curated GEM.
 | GSE1 | x |
 `;
 
-function run(md: string, sourcePath: string, entries: DatasetCardEntry[], page = 'Chicken') {
+function run(md: string, sourcePath: string, entries: DatasetCardEntry[], page = 'Birds') {
   const tree = unified().use(remarkParse).parse(md) as Root;
   datasetCards({ sourcePath, entriesByPage: new Map([[page, entries]]) })(tree);
   return (tree.children as any[]);
@@ -112,13 +112,13 @@ describe('datasetCards on an H2-entry page (Benchmarks)', () => {
 
 describe('datasetCards', () => {
   it('wraps a featured atlas H3 in a kind-tagged card with the ds- anchor id', () => {
-    const h = html(run(MD, 'Datasets/Chicken.md', [ATLAS, GEM]));
+    const h = html(run(MD, 'Datasets/Birds.md', [ATLAS, GEM]));
     expect(h).toContain('<article class="ds-card ds-card--atlas" id="ds-chickengtex-portal">');
     expect(h).toContain('</article>');
   });
 
   it('injects topic chips matching the TopicChips markup (class, data-theme, hub href)', () => {
-    const h = html(run(MD, 'Datasets/Chicken.md', [ATLAS, GEM]));
+    const h = html(run(MD, 'Datasets/Birds.md', [ATLAS, GEM]));
     const chips = h.find((v) => v.includes('topic-chips'));
     expect(chips).toBeDefined();
     expect(chips).toContain('class="topic-chips not-content"');
@@ -127,7 +127,7 @@ describe('datasetCards', () => {
   });
 
   it('keeps the H3 heading node between the card open and close', () => {
-    const kids = run(MD, 'Datasets/Chicken.md', [ATLAS, GEM]);
+    const kids = run(MD, 'Datasets/Birds.md', [ATLAS, GEM]);
     const openIdx = kids.findIndex((n) => n.type === 'html' && n.value.includes('id="ds-chickengtex-portal"'));
     const headingIdx = kids.findIndex((n) => n.type === 'heading' && n.depth === 3);
     const closeIdx = kids.findIndex((n) => n.type === 'html' && n.value === '</article>');
@@ -138,13 +138,13 @@ describe('datasetCards', () => {
   });
 
   it('emits no chip <ul> for an entry with no topics', () => {
-    const kids = run('## Genome-scale metabolic models\n\n### iES1300 — *Gallus gallus* (chicken)\n\nA GEM.\n', 'Datasets/Chicken.md', [GEM]);
+    const kids = run('## Genome-scale metabolic models\n\n### iES1300 — *Gallus gallus* (chicken)\n\nA GEM.\n', 'Datasets/Birds.md', [GEM]);
     expect(html(kids).some((v) => v.includes('topic-chips'))).toBe(false);
     expect(html(kids)).toContain('<article class="ds-card ds-card--gem" id="ds-ies1300">');
   });
 
   it('never wraps content under `## Complete data inventory`', () => {
-    const kids = run(MD, 'Datasets/Chicken.md', [ATLAS, GEM]);
+    const kids = run(MD, 'Datasets/Birds.md', [ATLAS, GEM]);
     // exactly two cards were opened (atlas + GEM) — the inventory section has no H3
     expect(html(kids).filter((v) => v.startsWith('<article')).length).toBe(2);
     // no card opens after the inventory H2 heading
@@ -190,7 +190,7 @@ Parse body.
   });
 
   it('emits a corner license badge (linked to the hub) when the entry has a license', () => {
-    const h = html(run(MD, 'Datasets/Chicken.md', [ATLAS, GEM]));
+    const h = html(run(MD, 'Datasets/Birds.md', [ATLAS, GEM]));
     const badge = h.find((v) => v.includes('lic-badge'));
     expect(badge).toBeDefined();
     expect(badge).toContain('lic-badge--permissive');
@@ -200,7 +200,7 @@ Parse body.
   });
 
   it('emits no badge for an entry with no license (GEM = unknown)', () => {
-    const kids = run('## Genome-scale metabolic models\n\n### iES1300 — *Gallus gallus*\n\nA GEM.\n', 'Datasets/Chicken.md', [GEM]);
+    const kids = run('## Genome-scale metabolic models\n\n### iES1300 — *Gallus gallus*\n\nA GEM.\n', 'Datasets/Birds.md', [GEM]);
     expect(html(kids).some((v) => v.includes('lic-badge'))).toBe(false);
   });
 
@@ -210,7 +210,7 @@ Parse body.
   });
 
   it('is a no-op when the page has no curated entries', () => {
-    const kids = run(MD, 'Datasets/Cow.md', [ATLAS, GEM], 'Chicken'); // entries keyed on Chicken, page=Cow
+    const kids = run(MD, 'Datasets/Mammals.md', [ATLAS, GEM], 'Birds'); // entries keyed on Birds, page=Mammals
     expect(html(kids).length).toBe(0);
   });
 
@@ -218,33 +218,33 @@ Parse body.
     // Regression: a positional join must not wrap content under the wrong card on a count
     // mismatch (e.g. a stale datasets.json). MD has two non-inventory H3s; pass only one
     // entry → the transform must be a no-op for the page, not miscorrelate.
-    const kids = run(MD, 'Datasets/Chicken.md', [ATLAS]); // 2 H3s, 1 entry
+    const kids = run(MD, 'Datasets/Birds.md', [ATLAS]); // 2 H3s, 1 entry
     expect(html(kids).length).toBe(0);
   });
 });
 
 describe('report link (the raw-HTML twin of ReportLink.tsx)', () => {
   it('carries the entry’s frozen ds: id to the report page', () => {
-    const out = html(run(MD, 'Datasets/Chicken.md', [ATLAS, GEM])).join('');
+    const out = html(run(MD, 'Datasets/Birds.md', [ATLAS, GEM])).join('');
     expect(out).toContain(`href="${SITE_BASE}/report/?item=ds%3Achickengtex-portal"`);
     expect(out).toContain(`href="${SITE_BASE}/report/?item=ds%3Aies1300"`);
   });
 
   it('flattens the markdown in a name before it becomes an accessible name', () => {
     // An aria-label is spoken, not rendered, so emphasis markers would be read aloud.
-    const out = html(run(MD, 'Datasets/Chicken.md', [ATLAS, GEM])).join('');
+    const out = html(run(MD, 'Datasets/Birds.md', [ATLAS, GEM])).join('');
     expect(out).toContain('aria-label="Report an issue with iES1300 — Gallus gallus (chicken)"');
     expect(out).not.toContain('*Gallus gallus*');
   });
 
   it('stays out of the search index, being chrome rather than content', () => {
-    const out = html(run(MD, 'Datasets/Chicken.md', [ATLAS, GEM])).join('');
+    const out = html(run(MD, 'Datasets/Birds.md', [ATLAS, GEM])).join('');
     expect(out.match(/data-pagefind-ignore/g)).toHaveLength(2);
   });
 
   it('renders nothing for an id that fails the grammar, matching the component', () => {
     const bad = { ...ATLAS, id: 'not-an-id' };
-    const out = html(run(MD, 'Datasets/Chicken.md', [bad, GEM])).join('');
+    const out = html(run(MD, 'Datasets/Birds.md', [bad, GEM])).join('');
     expect(out).not.toContain('report/?item=not-an-id');
     // The other entry is unaffected — one malformed id does not cost the page its links.
     expect(out).toContain(`href="${SITE_BASE}/report/?item=ds%3Aies1300"`);

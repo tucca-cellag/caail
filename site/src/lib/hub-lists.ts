@@ -159,7 +159,7 @@ export type TopicNode = {
 
 // Unified, clickable content items. Curated dataset ENTRIES (atlases/GEMs/reference)
 // are linkable — an external home if it has one, else its in-page card anchor on the
-// species page. Dataset INVENTORY rows have no site JSON and stay count-only (below).
+// class or reference page. Dataset INVENTORY rows have no site JSON and stay count-only (below).
 // Field reports always link to their own card on /field-reports/, never straight to the
 // publisher: the card badges the edition current or superseded and links forward to the
 // current one, and recommending a superseded edition is the mistake that page exists to

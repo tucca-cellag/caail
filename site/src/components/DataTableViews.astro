@@ -13,11 +13,34 @@
  * stylesheet has to make the same judgement about the same table when it
  * decides whether the page drops Starlight's prose cap. The two used to
  * disagree — see that file.
+ *
+ * A class page's data inventory also gets a species filter (tucca-cellag/caail-planning#907):
+ * its rows carry their recorded species (`inventory-species.ts`), and choosing one hides the
+ * other rows and their cards. `?species=` in the address sets it on load, and choosing one
+ * writes it back, so a filtered view is a link. What the options are and how the address is
+ * read is src/lib/species-filter.ts.
+ *
+ * It also sends a link into a curated entry that moved to another dataset page, whose old page
+ * still exists (`MOVED_ENTRIES` in src/lib/dataset-redirects.ts), on to the entry's page now:
+ * at load, when the fragment changes on the page (an in-page link, or one typed into the address
+ * bar), and when the back-forward cache restores the page, which runs no script again.
  */
 ---
 
 <script>
   import { MIN_DATA_TABLE_BODY_ROWS, MIN_DATA_TABLE_COLUMNS } from '../lib/table-layout';
+  import {
+    parseSpecies, searchWithSpecies, showsSpecies, SPECIES_ATTRIBUTE, speciesFromSearch, speciesOptions,
+  } from '../lib/species-filter';
+  import { movedEntryTarget } from '../lib/dataset-redirects';
+
+  const followMovedEntry = () => {
+    const moved = movedEntryTarget(window.location, import.meta.env.BASE_URL.replace(/\/$/, ''));
+    if (moved) window.location.replace(moved);
+  };
+  followMovedEntry();
+  window.addEventListener('hashchange', followMovedEntry);
+  window.addEventListener('pageshow', (event) => { if (event.persisted) followMovedEntry(); });
 
   const KEY = 'caail-tableview';
   const getPref = () => {
@@ -29,6 +52,51 @@
     if (!source) return;
     source.childNodes.forEach((n) => parent.appendChild(n.cloneNode(true)));
   };
+
+  /** The species control of an inventory table, or null where its rows give nothing to choose between. */
+  function buildSpeciesFilter(bodyRows: HTMLTableRowElement[], cards: HTMLElement[]) {
+    const rows = bodyRows.map((tr) => parseSpecies(tr.getAttribute(SPECIES_ATTRIBUTE)));
+    const options = speciesOptions(rows);
+    if (options.length === 0) return null;
+
+    const box = document.createElement('div');
+    box.className = 'caail-sp';
+    const label = document.createElement('label');
+    label.className = 'caail-sp-label';
+    const select = document.createElement('select');
+    select.className = 'caail-sp-select';
+    for (const o of [{ value: '', label: 'All species', count: rows.length }, ...options]) {
+      const option = document.createElement('option');
+      option.value = o.value;
+      option.textContent = `${o.label} (${o.count})`;
+      select.appendChild(option);
+    }
+    label.append('Species', select);
+    const status = document.createElement('p');
+    status.className = 'caail-sp-status';
+    status.setAttribute('role', 'status');
+    box.append(label, status);
+
+    const apply = (chosen: string) => {
+      let shown = 0;
+      rows.forEach((row, i) => {
+        const on = showsSpecies(row, chosen);
+        bodyRows[i]!.hidden = !on;
+        cards[i]!.hidden = !on;
+        if (on) shown += 1;
+      });
+      // The filter covers the inventory table and its cards, not the curated entries above it, so it says so.
+      status.textContent = chosen ? `Showing ${shown} of ${rows.length} inventory rows` : '';
+    };
+    select.addEventListener('change', () => {
+      apply(select.value);
+      const { pathname, search, hash } = window.location;
+      history.replaceState(history.state, '', `${pathname}${searchWithSpecies(search, select.value)}${hash}`);
+    });
+    select.value = speciesFromSearch(window.location.search, options);
+    apply(select.value);
+    return box;
+  }
 
   function buildToggle(view: string) {
     const bar = document.createElement('div');
@@ -95,9 +163,13 @@
       wrap.className = 'caail-tableview';
       wrap.setAttribute('data-view', view);
       table.parentNode?.insertBefore(wrap, table);
-      wrap.appendChild(buildToggle(view));
+      const cards = buildCards(heads, bodyRows);
+      const bar = buildToggle(view);
+      const filter = buildSpeciesFilter(bodyRows, [...cards.children] as HTMLElement[]);
+      if (filter) bar.prepend(filter);
+      wrap.appendChild(bar);
       wrap.appendChild(table); // move the table inside the wrapper
-      wrap.appendChild(buildCards(heads, bodyRows));
+      wrap.appendChild(cards);
       wrap.setAttribute('data-ready', '');
     });
   }

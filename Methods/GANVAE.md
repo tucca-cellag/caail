@@ -37,4 +37,4 @@ The pairing is worth noting for a cell-line engineering programme: one model com
 ## Further reading
 
 - Research areas: [Cellular Engineering](../ResearchAreas/CellEngineering.md), [Scaffolding](../ResearchAreas/Scaffolding.md), [Sensory Prediction](../ResearchAreas/SensoryPrediction.md), [AI Tooling / Methodology](../ResearchAreas/AITooling.md).
-- Datasets: the per-species pages under [`Datasets/`](../Datasets/), and [`Datasets/HumanReference.md`](../Datasets/HumanReference.md) for the human bulk and single-cell compendia these models are trained on.
+- Datasets: the class pages under [`Datasets/`](../Datasets/), and [`Datasets/HumanReference.md`](../Datasets/HumanReference.md) for the human bulk and single-cell compendia these models are trained on.

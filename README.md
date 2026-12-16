@@ -18,7 +18,7 @@ We organize and host links to public resources across key areas of research:
 
 * [Papers & Preprints](./Papers.md): Core research literature focusing on computational biology, modeling, and machine learning applied to cell culture, bioprocessing, and tissue engineering.
 * [Software & Code](./Software.md): Links to software tools (open-source and proprietary), code repositories, and specialized algorithms used for media optimization, bioreactor modeling, and image analysis.
-* [Datasets](./Datasets/): corpora, atlases, sequencing deposits and model files you would train or benchmark a model *on*, on per-species pages (cow, pig, chicken, fish and more) plus cross-species reference and AI/ML benchmark pages.
+* [Datasets](./Datasets/): corpora, atlases, sequencing deposits and model files you would train or benchmark a model *on*, on one page per class of animal (mammals, birds, fish, crustaceans, molluscs and insects) plus cross-species reference and AI/ML benchmark pages.
 * [Databases](./Databases.md): Living, queryable resources (repositories, ontologies, spectral libraries, and structure / compound / pathway databases) that you query for reference, annotation, or lookup. Also catalogues GFI's alternative-protein ecosystem directories.
 * [Reference Works](./ReferenceWorks.md): a cell-ag textbook and the *Encyclopedia of Meat Sciences*, with a DOI-resolvable chapter index.
 * [Awesome Lists](./AwesomeLists.md): Community-maintained "awesome lists" and curated bibliographies for the AI, single-cell, and bioinformatics literature cell-ag work draws on (rendered with GitHub metrics on the site).

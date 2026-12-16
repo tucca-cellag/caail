@@ -38,4 +38,4 @@ What the row is *for* is the more useful framing. These models are chosen when t
 ## Further reading
 
 - Research areas: [Cellular Engineering](../ResearchAreas/CellEngineering.md), [Bioprocess & Scale-Up](../ResearchAreas/Bioprocess.md), [Scaffolding](../ResearchAreas/Scaffolding.md), [Sensory Prediction](../ResearchAreas/SensoryPrediction.md).
-- Datasets: [`Datasets/CrossSpecies.md`](../Datasets/CrossSpecies.md) for the meat-analog texture table, [`Datasets/Benchmarks.md`](../Datasets/Benchmarks.md) for the umami-peptide benchmark sets, and [`Datasets/Pig.md`](../Datasets/Pig.md) for porcine data resources.
+- Datasets: [`Datasets/CrossSpecies.md`](../Datasets/CrossSpecies.md) for the meat-analog texture table, [`Datasets/Benchmarks.md`](../Datasets/Benchmarks.md) for the umami-peptide benchmark sets, and [`Datasets/Mammals.md`](../Datasets/Mammals.md) for porcine data resources.

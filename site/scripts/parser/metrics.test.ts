@@ -2,7 +2,7 @@
  * metrics.test.ts — tests for the "By the Numbers" metrics builder.
  *
  * Suites:
- *   A. speciesInventory: inventory-table row counting + stub detection (fixtures).
+ *   A. speciesInventory: inventory rows per species or group + stub detection.
  *   B. Integration: buildMetricsModel over the real corpus — matrix coverage
  *      math, library === computeCounts, species shape, momentum present.
  *   C. The three cross-cutting axes (topics / licenses / citations) agree with the
@@ -10,49 +10,59 @@
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { buildMetricsModel, speciesInventory } from './metrics.js';
 import { buildPapersModel } from './papers.js';
 import { buildCatalogModel } from './catalog.js';
 import { buildTopicsModel } from './topics.js';
 import { buildDatasetsModel } from './datasets-entries.js';
+import { buildDatasetInventory } from './dataset-inventory.js';
+import { loadSpeciesVocabulary } from './species.js';
 import { computeCounts } from './counts.js';
 import { AREAS } from './areas.js';
 import { MetricsSchema } from './types.js';
 import { LICENSE_TIERS } from '../../src/lib/licenses.js';
 import { CITATION_BANDS, citationBand } from '../../src/lib/citation-bands.js';
-
-const FIXTURE_ROOT = join(
-  fileURLToPath(import.meta.url),
-  '..',
-  'fixtures',
-  'datasets-metrics',
-);
+import { speciesHref } from '../../src/lib/axis-links.js';
+import { showsSpecies, speciesFromSearch, speciesOptions } from '../../src/lib/species-filter.js';
 
 // ---------------------------------------------------------------------------
-// A. speciesInventory (fixtures)
+// A. speciesInventory
 // ---------------------------------------------------------------------------
 
 describe('speciesInventory', () => {
-  it('counts the inventory table rows on a dense page (excludes header)', () => {
-    const cow = speciesInventory(FIXTURE_ROOT, 'Cow');
-    expect(cow.inventoryRows).toBe(3);
-    expect(cow.isStub).toBe(false);
-    expect(cow.species).toBe('Cow');
+  const entry = (page: string, scientific: string[]) => ({ page, taxa: [{ id: 1, name: 'X' }], scientific, common: ['x'] });
+  const vocabulary = {
+    cow: entry('Mammals', ['bos taurus']), pig: entry('Mammals', ['sus scrofa']), goat: entry('Mammals', ['capra hircus']),
+    fish: entry('Fish', []), zebrafish: entry('Fish', ['danio rerio']), insect: entry('Insects', []),
+    'murine-model': entry('MurineReference', ['mus musculus']),
+  };
+  const rows = [
+    { page: 'Mammals', species: ['cow'] }, { page: 'Mammals', species: ['cow', 'pig'] },
+    { page: 'Fish', species: ['fish', 'zebrafish'] }, { page: 'Fish', species: ['fish'] },
+    { page: 'MurineReference', species: ['murine-model'] },
+    // about a fish and a cow, and on Fish: the cow bar links to Mammals, which does not show it
+    { page: 'Fish', species: ['fish', 'zebrafish', 'cow'] },
+  ];
+  const bars = speciesInventory(vocabulary, rows);
+
+  it('counts the rows on its own page whose species names it', () => {
+    expect(bars.find((b) => b.species === 'cow')).toEqual({ species: 'cow', label: 'Cow', page: 'Mammals', group: false, inventoryRows: 2, isStub: false });
+    expect(bars.find((b) => b.species === 'pig')!.inventoryRows).toBe(1);
   });
 
-  it('treats a placeholder-note stub (no table) as 0 rows / isStub', () => {
-    const sheep = speciesInventory(FIXTURE_ROOT, 'Sheep');
-    expect(sheep.inventoryRows).toBe(0);
-    expect(sheep.isStub).toBe(true);
+  it('gives a page with a group one bar, named after the page, and none for its species', () => {
+    expect(bars.find((b) => b.species === 'fish')).toEqual({ species: 'fish', label: 'Fish', page: 'Fish', group: true, inventoryRows: 3, isStub: false });
+    expect(bars.some((b) => b.species === 'zebrafish')).toBe(false);
   });
 
-  it('treats a missing page as a stub', () => {
-    const missing = speciesInventory(FIXTURE_ROOT, 'Nonexistent');
-    expect(missing.inventoryRows).toBe(0);
-    expect(missing.isStub).toBe(true);
+  it('marks a species or group no row names as a stub', () => {
+    expect(bars.filter((b) => b.isStub).map((b) => b.species).sort()).toEqual(['goat', 'insect']);
+    expect(bars.find((b) => b.species === 'insect')!.inventoryRows).toBe(0);
+  });
+
+  it('has no bar for a species of a reference page', () => {
+    expect(bars.map((b) => b.species)).toEqual(['fish', 'insect', 'cow', 'pig', 'goat']);
   });
 });
 
@@ -73,7 +83,7 @@ describe('buildMetricsModel — real corpus', () => {
     topics = buildTopicsModel();
     datasets = buildDatasetsModel();
     metrics = buildMetricsModel(
-      { papers: model, catalog, topics, datasets },
+      { papers: model, catalog, topics, datasets, inventory: buildDatasetInventory(), species: loadSpeciesVocabulary() },
       undefined,
       '2026-06-01T00:00:00.000Z',
     );
@@ -100,13 +110,43 @@ describe('buildMetricsModel — real corpus', () => {
     }
   });
 
-  it('reports all 10 species, each now carrying inventory rows', () => {
-    expect(metrics.species).toHaveLength(10);
-    const stubs = metrics.species.filter((s) => s.isStub).map((s) => s.species);
-    expect(stubs).toEqual([]);
-    // dense species carry rows
-    const pig = metrics.species.find((s) => s.species === 'Pig')!;
-    expect(pig.inventoryRows).toBeGreaterThan(0);
+  it('reports each land animal and each group, and only insects without a row', () => {
+    expect(metrics.species.map((s) => s.label).sort()).toEqual(
+      ['Chicken', 'Cow', 'Crustaceans', 'Duck', 'Fish', 'Goat', 'Insects', 'Molluscs', 'Pig', 'Sheep', 'Turkey'],
+    );
+    expect(metrics.species.filter((s) => s.isStub).map((s) => s.species)).toEqual(['insect']);
+  });
+
+  it('counts every inventory row under a bar of its own page, and one about several of its animals under each', () => {
+    const barsOn = (page: string) => new Set(metrics.species.filter((s) => s.page === page).map((s) => s.species));
+    const rows = buildDatasetInventory().inventory;
+    expect(rows.filter((r) => !r.species.some((k) => barsOn(r.page).has(k))).map((r) => r.id)).toEqual([]);
+    const want = rows.reduce((n, r) => n + r.species.filter((k) => barsOn(r.page).has(k)).length, 0);
+    expect(metrics.species.reduce((n, s) => n + s.inventoryRows, 0)).toBe(want);
+    expect(want).toBeGreaterThan(rows.length);
+  });
+
+  // Each bar links to its class page filtered to it, so its number has to be the count that link shows.
+  // The link and the filter are read from the code that builds them (speciesHref, species-filter.ts), not
+  // restated. The seven-meat row names turkey and sits on Mammals: counted on every page it named, Turkey's
+  // bar said one more than Birds?species=turkey showed.
+  it('gives each bar the number of rows its link shows', () => {
+    const rows = buildDatasetInventory().inventory;
+    expect(metrics.species.some((s) => !s.isStub)).toBe(true);
+    for (const bar of metrics.species.filter((s) => !s.isStub)) {
+      const link = new URL(speciesHref(bar), 'https://example.org');
+      expect(link.pathname, bar.species).toBe(`/datasets/${bar.page.toLowerCase()}/`);
+      const onPage = rows.filter((r) => r.page === bar.page).map((r) => r.species);
+      const chosen = speciesFromSearch(link.search, speciesOptions(onPage));
+      expect(onPage.filter((r) => showsSpecies(r, chosen)).length, bar.species).toBe(bar.inventoryRows);
+    }
+  });
+
+  // Round 4 of the species review: a stub's filter matches no option, so the page showed every row under its name.
+  it('links a stub to its page with no filter', () => {
+    for (const bar of metrics.species.filter((s) => s.isStub)) expect(new URL(speciesHref(bar), 'https://example.org').search, bar.species).toBe('');
+    expect(speciesHref({ species: 'goat', page: 'Mammals', group: false, isStub: true })).toBe('/datasets/mammals/');
+    expect(speciesHref({ species: 'goat', page: 'Mammals', group: false, isStub: false })).toBe('/datasets/mammals/?species=goat');
   });
 
   it('datasets breakdown parts sum to total and match library.datasets', () => {

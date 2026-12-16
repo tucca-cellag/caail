@@ -961,7 +961,7 @@ test('an Explorer reference links with its paper: id, from the cell panel', asyn
 });
 
 test('a curated dataset card links with its ds: id', async ({ page }) => {
-  await page.goto('./datasets/chicken/');
+  await page.goto('./datasets/birds/');
   const link = page.locator('.ds-card .report-link').first();
   await expect(link).toBeVisible();
   const href = await link.getAttribute('href');

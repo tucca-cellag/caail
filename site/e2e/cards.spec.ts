@@ -14,7 +14,7 @@ import { test, expect } from '@playwright/test';
 test.use({ viewport: { width: 1600, height: 900 } });
 
 test('cards in the grid are not offset by Starlight prose flow margins', async ({ page }) => {
-  await page.goto('./datasets/chicken/');
+  await page.goto('./datasets/birds/');
 
   const view = page.locator('.caail-tableview[data-ready]').first();
   await view.waitFor();

@@ -12,6 +12,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import datasetsApi from '../../public/api/datasets.json';
 import matrix from '../../public/api/matrix.json';
 import topicsApi from '../../public/api/topics.json';
 
@@ -44,6 +45,14 @@ describe('homepage worked-queries data assumptions', () => {
    * The band contrasts a populated cell against an empty one, so scaffolding has to supply
    * both. An area that filled up completely would break the comparison, not just thin it.
    */
+  // Round 18 of tucca-cellag/caail-planning#907's review: card 1 counts bovine datasets on the cow's own class page,
+  // read from the species block by the key "cow".
+  it('the species block still keys cattle as "cow", on a class page that holds them', () => {
+    const cow = (datasetsApi.species as Record<string, { page: string } | undefined>).cow;
+    expect(cow?.page, 'AskExamples card 1 reads species.cow.page').toBeTruthy();
+    expect(datasetsApi.inventory.some((r) => r.page === cow!.page && r.species.includes('cow'))).toBe(true);
+  });
+
   it('scaffolding still has an empty cell to contrast against', () => {
     const empty = matrix.cells.filter((c) => c.area === 'scaffolding' && c.emptyInCorpus);
     expect(empty.length, 'scaffolding has no empty cell left to contrast against').toBeGreaterThan(0);

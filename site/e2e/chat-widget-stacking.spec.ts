@@ -26,7 +26,7 @@ const ROUTES = [
   './papers/explorer/',
   './software/',
   './databases/',
-  './datasets/cow/',
+  './datasets/mammals/',
   './research-areas/bioprocess/',
   './contributing/',
 ];

@@ -23,9 +23,16 @@ const FIXTURE_DIR = join(fileURLToPath(import.meta.url), '..', 'fixtures');
 // ---------------------------------------------------------------------------
 
 describe('computeCounts — talks counting (fixture)', () => {
-  // Build a minimal stub PapersData — we only care about talks/species/researchAreas here.
+  // Build a minimal stub PapersData: we only care about talks, species and the
+  // area list here. The three areas are what `researchAreas` is now read from,
+  // and are deliberately a different number from the fixture directory's page
+  // count (see the case below).
   const stubModel: PapersData = {
-    areas: [],
+    areas: [
+      { key: 'media', label: 'Media Optimization' },
+      { key: 'bioprocess', label: 'Bioprocess & Scale-Up' },
+      { key: 'scaffolding', label: 'Scaffolding' },
+    ],
     methods: [],
     cells: [],
     references: Array.from({ length: 3 }, (_, i) => ({
@@ -66,20 +73,26 @@ describe('computeCounts — talks counting (fixture)', () => {
     expect(CountsSchema.safeParse(result).success).toBe(true);
   });
 
-  it('excludes CLAUDE.md and README.md from species and researchAreas counts', () => {
+  it('excludes CLAUDE.md and README.md from the species count', () => {
     const result = computeCounts(stubModel, fixtureRepoRoot);
 
     // Datasets/ contains: Cow.md, Pig.md (real pages), README.md (excluded),
     // CLAUDE.md (excluded) → species = 2.
     expect(result.species).toBe(2);
 
-    // ResearchAreas/ contains: Bioprocess.md, MediaOptimization.md (real pages),
-    // CLAUDE.md (excluded) → researchAreas = 2.
-    expect(result.researchAreas).toBe(2);
-
     // Cow.md/Pig.md are empty stubs and there are no reference/benchmark pages
     // in this fixture → no catalogued datasets.
     expect(result.datasets).toBe(0);
+  });
+
+  it('takes researchAreas from the model, not from the ResearchAreas/ directory', () => {
+    const result = computeCounts(stubModel, fixtureRepoRoot);
+
+    // The fixture directory holds two published pages (Bioprocess.md and
+    // MediaOptimization.md, with CLAUDE.md excluded) while the stub model
+    // carries three areas. A 3 can therefore only have come from the model,
+    // which is what makes this case discriminating rather than decorative.
+    expect(result.researchAreas).toBe(3);
   });
 });
 
@@ -100,20 +113,21 @@ describe('computeCounts — real corpus (ground-truth contract)', () => {
       papers: 348,
       software: 143,
       databases: 150,
-      species: 17,
+      species: 14,
       datasets: 217,
-      // 8: derived from the `ResearchAreas/` file count and labelled "Research
-      // Areas" on the homepage. It went 8 -> 7 when `AIEvaluation.md` moved to
-      // `Methods/` (it described the *Benchmarks & Evaluation Frameworks* method
-      // row, not an area), and 7 -> 8 again when the Metabolic Modeling and
-      // Food Safety Prediction columns landed — MetabolicModeling.md already
-      // existed, so only FoodSafetyPrediction.md is new. It now equals the matrix column
-      // count, but that equality is coincidental-and-tested rather than enforced:
-      // `db:check` asserts every column HAS a page, never that this directory holds only
-      // column pages, so a non-column page here would keep that guard green while making
-      // this number 9 against 8 columns. This literal and `caail-pages.test.ts` are what
-      // catch that. A method page left in this directory would still inflate a number
-      // labelled as something else.
+      // 8: the matrix's own research areas, read off `model.areas` (the area
+      // list the parser has already built from the matrix header) and labelled
+      // "Research Areas" on the homepage. The matrix's columns are what that
+      // label means, so the number and the label now count one population.
+      //
+      // Nothing here reads the `ResearchAreas/` directory, so a page sitting
+      // there that names no column cannot move this number. Drift between that
+      // directory and the page map is caught by the page-map contract in
+      // `site/src/content/caail-pages.test.ts`, which fails on both an
+      // unregistered page and an entry whose file is gone.
+      //
+      // Still a ground-truth contract: it is meant to fail when a column is
+      // added or retired, so update it deliberately with the reason.
       researchAreas: 8,
       talks: 14,
     });

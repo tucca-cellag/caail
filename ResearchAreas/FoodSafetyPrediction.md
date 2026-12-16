@@ -16,9 +16,9 @@ Two further papers survey the area rather than applying a method to it, and so l
 
 ## Not every allergenicity tool is a matrix entry
 
-The gap between the column and the catalogue is mostly not a coverage gap. It follows from what the matrix is for.
+Part of the gap between the column and the catalogue follows from what the matrix is for.
 
-The matrix pairs an **AI/ML method** with a research area, so a tool that applies no such method has no row to sit on, however squarely it addresses food safety. A large share of the established allergenicity toolchain is exactly that: sequence-similarity screening against a reference allergen set, of the kind Codex Alimentarius prescribes (a sliding window compared at an identity threshold), or fingerprint comparison by a similarity coefficient. Those are retrieval procedures rather than trained models. They are real, widely used, and regulator-facing, and they are catalogued as tools and databases rather than as matrix placements.
+The matrix pairs a **computational method** with a research area, and a large share of the established allergenicity toolchain is not a trained model: sequence-similarity screening against a reference allergen set, of the kind Codex Alimentarius prescribes (a sliding window compared at an identity threshold), or fingerprint comparison by a similarity coefficient. Those are retrieval procedures. They are real, widely used, and regulator-facing. A paper that contributes a sequence-similarity screen is placed in this column on the *Bioinformatics* row rather than on a machine-learning row. No row covers fingerprint comparison, so a tool that applies nothing else has no row to sit on and is catalogued as a tool, and the reference sets these procedures screen against are catalogued as databases rather than as matrix placements.
 
 This distinction is invisible from a tool's name, several of which read like classifiers and are not, so it has to be judged from the methods section.
 
