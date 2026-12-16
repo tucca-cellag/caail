@@ -792,7 +792,7 @@ describe('db:add\'s minter keeps clear of every v1Id in the id map under its roo
     const db = importNdjson(paths.ndjsonDir);
     free(db, 'sw:foo', 'sw:foo-2');
     expect(addItem(db, foo(db), paths.root)).toBe('sw:foo-2');
-    expect(checkAndRegenerate(db, 'adding Foo', paths).length).toBeGreaterThan(0);
+    expect(checkAndRegenerate(db, 'adding Foo', paths).written.length).toBeGreaterThan(0);
   });
 
   it('keeps clear of the v1Id of an entry that breaks the schema too', () => {
@@ -805,8 +805,10 @@ describe('db:add\'s minter keeps clear of every v1Id in the id map under its roo
     const paths = fixtureRoot({ entries: [{ ...RETIRED, v1Id: 'ds:fixture-row-alpha' }] });
     const db = importNdjson(paths.ndjsonDir);
     free(db, 'ds:fixture-row-alpha', 'ds:fixture-row-alpha-2');
-    const page = (db.prepare('SELECT page FROM dataset_rows LIMIT 1').get() as { page: string }).page;
-    expect(addItem(db, { type: 'dataset', page, cells: ['Fixture row alpha'] }, paths.root)).toBe('ds:fixture-row-alpha-2');
+    // Page and species come from the same row, so they agree whichever row comes first.
+    const row = db.prepare('SELECT page, species FROM dataset_rows LIMIT 1').get() as { page: string; species: string };
+    const species = JSON.parse(row.species) as string[];
+    expect(addItem(db, { type: 'dataset', page: row.page, cells: ['Fixture row alpha'], species }, paths.root)).toBe('ds:fixture-row-alpha-2');
   });
 
   it('still mints sw:foo when the root it is given holds no id map', () => {
