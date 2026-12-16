@@ -215,13 +215,24 @@ describe('taxonomyHref over the canonical Taxonomy.md', () => {
   });
 
   it('records that collision accurately, so the exception cannot go stale unnoticed', () => {
-    // Every fact the record rests on, read back out of the file. If the
-    // sub-area is renamed the collision disappears and the assertion above
-    // fails, which is the intended direction; this case says which half moved.
+    // The record's own two labels, compared with each other rather than with the
+    // file: this one catches the record being mis-edited against itself, and is
+    // invariant to anything in Taxonomy.md.
     expect(ghSlug(ACCEPTED_THEME_COLLISION.theme)).toBe(ghSlug(ACCEPTED_THEME_COLLISION.takenBy));
+
+    // Then the facts read back out of the file. If the sub-area is renamed the
+    // collision disappears and the assertion above fails, which is the intended
+    // direction; this case says which half moved.
     expect(slugOwners(src).get(ghSlug(ACCEPTED_THEME_COLLISION.theme))).toBe(AREAS_SECTION);
     expect(src.split(`#### ${ACCEPTED_THEME_COLLISION.takenBy}\n`).length - 1).toBe(1);
     expect(themeLabels).toContain(ACCEPTED_THEME_COLLISION.theme);
+
+    // And where the theme's own anchor went, which the header above and the
+    // record both state as `-1` and nothing held. A THIRD heading slugging the
+    // same way moves it to `-2`: measured by injecting one on disk, where every
+    // other case here stayed green and `db:check` passed, so both written copies
+    // of the `-1` went quietly wrong. This is the assertion that fails instead.
+    expect(slugOwners(src).get(`${ghSlug(ACCEPTED_THEME_COLLISION.theme)}-1`)).toBe(THEMES_SECTION);
   });
 
   it('catches a second theme collision, which the exception does not excuse', () => {
