@@ -56,6 +56,8 @@ export interface DatasetAdd {
   type: 'dataset';
   page: string;
   cells: string[];
+  /** the species it is about, keys of species.json, a group first (`["fish", "atlantic salmon"]`) */
+  species: string[];
   topics?: string[];
 }
 export type ItemAdd = PaperAdd | CatalogAdd | DatasetAdd;
@@ -177,13 +179,16 @@ function addItemImpl(db: Db, spec: ItemAdd, reserved: ReadonlySet<string>): stri
   if (!spec.cells?.length) {
     throw new RefusalError('addItem: a dataset row needs at least one cell (the inventory-table row values).');
   }
+  if (!Array.isArray(spec.species) || spec.species.length === 0) {
+    throw new RefusalError('addItem: a dataset row needs a `species` list, keys of site/scripts/db/species.json with a group first (["fish", "atlantic salmon"]).');
+  }
   const joined = spec.cells.join(' ');
   const acc = joined.match(ACCESSION)?.[0];
   const seedText = acc ?? spec.cells[0].replace(/[[\]`*]/g, '').split(/\s+/).slice(0, 3).join('-');
   const id = nextFreeId(db, frozenSlug(seedText, 'ds'), reserved);
   insItem.run(id, 'dataset', id.slice(3));
-  db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,ordinal) VALUES(?,?,?,?)')
-    .run(id, spec.page, JSON.stringify(spec.cells), nextInt(db, 'SELECT MAX(ordinal) m FROM dataset_rows'));
+  db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,species,ordinal) VALUES(?,?,?,?,?)')
+    .run(id, spec.page, JSON.stringify(spec.cells), JSON.stringify(spec.species), nextInt(db, 'SELECT MAX(ordinal) m FROM dataset_rows'));
   tagTopics(db, id, spec.topics);
   return id;
 }

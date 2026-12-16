@@ -14,7 +14,7 @@
 #   ship-pr.sh preflight                 # read-only: branch/tree/auth + CI prediction + route hints
 #   ship-pr.sh push                      # push the current branch to origin
 #   ship-pr.sh open-pr <title> <body-file>
-#   ship-pr.sh watch-checks <pr>         # blocks on PR checks; 0 if none/clean, non-zero if a check fails
+#   ship-pr.sh watch-checks <pr>         # watches the head commit's newest runs; 0 only if they pass and every required check passed on that commit
 #   ship-pr.sh merge <pr>               # merge + delete remote branch; local branch kept; prints SHA
 #   ship-pr.sh watch-deploy <merge-sha> # finds + watches the docs.yml run for that SHA; 0 if no deploy fires
 #   ship-pr.sh watch-run <run-id>       # watches one Actions run by id; non-zero if the run fails
@@ -42,26 +42,54 @@ note() { printf '  %s\n' "$*"; }
 gh_watch() { gh "$@" --interval 60; }
 readonly -f gh_watch
 
+# How long watch-checks waits, once, for a new PR's runs to register: one watch
+# interval. check-ci-paths.py runs watch-checks against a stub and fails if it
+# waits under its WATCH_FLOOR_SECONDS, or more than once.
+readonly REGISTER_WAIT_SECONDS=60
+
+# The checks main requires, by name. The table in reference/ci-paths.md is the
+# one list of them: check-ci-paths.py fails unless this holds exactly its names,
+# and on a copy of one anywhere else in this script. preflight names them from
+# here, and watch-checks reads each one on the PR's head commit.
+readonly -a REQUIRED_CHECKS=("Catalog lint" "Test gate")
+
 current_branch() { git rev-parse --abbrev-ref HEAD; }
 
 # Changed paths on this branch vs the default branch (merge-base diff).
+# --no-renames lists both sides of a rename, as test.yml's changes job does, so
+# a file moved out of a suite path predicts the suites it will run.
 changed_paths() {
   git fetch -q origin "$DEFAULT_BRANCH"
-  git diff --name-only "origin/${DEFAULT_BRANCH}...HEAD"
+  git diff --name-only --no-renames "origin/${DEFAULT_BRANCH}...HEAD"
+}
+
+# The changed paths the head still has, for route hints only. --diff-filter=d
+# drops deletions, and with --no-renames a renamed or moved file's old path is a
+# deletion, so a page that will 404 once the branch merges is not suggested.
+# Run after changed_paths, whose fetch it relies on.
+present_paths() {
+  git diff --name-only --no-renames --diff-filter=d "origin/${DEFAULT_BRANCH}...HEAD"
 }
 
 # --- CI path filters -------------------------------------------------------
 #
-# Each list below mirrors one workflow's `paths:` filter, written in GitHub
-# Actions' own notation so the two can be compared MECHANICALLY instead of by
-# eye. `check-ci-paths.py` asserts they match, and runs in `guards.yml`, so
-# editing a workflow without editing this file fails CI.
+# Each list below mirrors one workflow's paths list, written in GitHub Actions'
+# own notation so the two can be compared MECHANICALLY instead of by eye. For
+# docs.yml and guards.yml that is the `paths:` filter. test.yml starts on every
+# pull request, and its changes job decides whether the suites run by matching
+# the change against `SUITE_PATHS`, the same patterns as its push filter, so
+# TEST_PATHS predicts the suites, not whether the workflow starts.
+# `check-ci-paths.py` asserts they match, and runs in `guards.yml`, so editing a
+# workflow without editing this file fails CI.
 #
 # **Each variable is named for its workflow file** (`<stem uppercased, - to _>`
-# plus `_PATHS`, so `lint-papers.yml` -> `LINT_PAPERS_PATHS`). That naming is
-# load-bearing rather than cosmetic: the check DERIVES which variable to expect
-# by globbing `.github/workflows/`, so a new paths-bearing workflow with no
-# matching variable here fails CI instead of leaving preflight blind to it.
+# plus `_PATHS`, so `docs.yml` -> `DOCS_PATHS`). That naming is load-bearing
+# rather than cosmetic: the check DERIVES which variable to expect by globbing
+# `.github/workflows/`, so a new paths-bearing workflow with no matching
+# variable here fails CI instead of leaving preflight blind to it. A workflow
+# with no list starts on every change and has no variable here: lint-papers.yml
+# is one, and preflight says so. The check fails on a variable or wrapper whose
+# workflow carries no list, so one cannot outlive its workflow's filter.
 #
 # That check exists because this duplication drifted three times while carrying
 # a comment warning that it drifts. Two of those drifts made preflight predict
@@ -82,10 +110,9 @@ changed_paths() {
 # `Taxonomy.md` and `Primers/**` were silently missing. The check also refuses
 # any pattern outside those three forms, since `path_matches` would silently
 # match nothing rather than erroring.
-LINT_PAPERS_PATHS='Papers.md Software.md Databases.md FieldReports.md OtherResources.md Taxonomy.md Datasets/** CONTRIBUTING.md CLAUDE.md site/scripts/parser/** site/scripts/db/** site/db/** site/src/content/site-config.ts site/src/lib/licenses.ts site/src/lib/citation-bands.ts site/scripts/dedicated-links.ts site/scripts/remark/rewrite-caail-links.ts site/src/content/caail-pages.ts site/src/content/dedicated-routes.ts site/src/lib/heading-slug.ts site/public/api/** site/public/setup.md site/public/llms.txt plugin/skills/** skills/** .claude/skills/matrix-classification-audit/** .claude/skills/zotero-collection-scope/** .claude/skills/papers-dataset-audit/** plugin-contribute/** .github/ISSUE_TEMPLATE/** .github/workflows/lint-papers.yml site/package.json'
 TEST_PATHS='site/** workers/** *.md LICENSE ResearchAreas/** Datasets/** Primers/** Methods/** .claude/hooks/** .claude/settings.json .claude/skills/matrix-classification-audit/README.md .claude/skills/matrix-classification-audit/docling_sections.py .claude/skills/matrix-classification-audit/docling_sections.test.py .claude/skills/matrix-classification-audit/extract_matrix_corpus.py .claude/skills/caail-db-authoring/SKILL.md .claude/skills/zotero-to-caail-sync/SKILL.md .github/workflows/lint-papers.yml .github/workflows/test.yml CITATION.cff .github/ISSUE_TEMPLATE/** plugin-contribute/** plugin/** .claude-plugin/** .gitignore .worktreeinclude .gitattributes .env.example'
 DOCS_PATHS='site/** *.md ResearchAreas/** Datasets/** Primers/** Methods/** .github/ISSUE_TEMPLATE/**'
-GUARDS_PATHS='.claude/hooks/** .claude/scripts/lib/** .claude/settings.json .claude/skills/caail-pr-wrapup/** .github/workflows/**'
+GUARDS_PATHS='.claude/hooks/** .claude/scripts/lib/** .claude/settings.json .claude/skills/caail-pr-wrapup/** .github/workflows/** CLAUDE.md site/CLAUDE.md'
 
 # Does $1 (a repo-relative path) match $2 (one GitHub Actions paths pattern)?
 path_matches() {
@@ -119,10 +146,9 @@ matches_any() {
 # can assert that each discovered workflow has BOTH a pattern list and a wrapper
 # that preflight actually calls. A variable with no wrapper, or a wrapper with no
 # call site, leaves preflight blind while every set comparison still passes.
-matches_lint_papers() { matches_any "$1" "$LINT_PAPERS_PATHS"; }
-matches_test()        { matches_any "$1" "$TEST_PATHS"; }
-matches_docs()        { matches_any "$1" "$DOCS_PATHS"; }
-matches_guards()      { matches_any "$1" "$GUARDS_PATHS"; }
+matches_test() { matches_any "$1" "$TEST_PATHS"; }
+matches_docs() { matches_any "$1" "$DOCS_PATHS"; }
+matches_guards() { matches_any "$1" "$GUARDS_PATHS"; }
 
 # Best-effort: map a changed canonical file to the site route to spot-check.
 route_for() {
@@ -188,22 +214,38 @@ cmd_preflight() {
   note "working tree clean ✓"
   note "gh authenticated ✓"
 
-  local paths lint=no tests=no deploy=no guards=no; local routes=()
+  local paths tests=no deploy=no guards=no
+  local routes=()
   paths="$(changed_paths)"
+  local present
+  present="$(present_paths)"
   [ -n "$paths" ] || die "no changes vs origin/$DEFAULT_BRANCH — nothing to ship."
-  printf '\nChanged paths (%s):\n' "$(echo "$paths" | wc -l | tr -d ' ')"
+  # The list keeps both sides of a rename, which the suite prediction reads and
+  # which is part of the diff's shape, so its count is of paths, not of files
+  # changed. The header says so, so the count is not read as a file count.
+  printf '\nChanged paths (%s; a renamed file is listed at its old and its new path):\n' \
+    "$(echo "$paths" | wc -l | tr -d ' ')"
   while IFS= read -r p; do
     note "$p"
-    matches_lint_papers "$p" && lint=yes
     matches_test "$p" && tests=yes
     matches_docs "$p" && deploy=yes
     matches_guards "$p" && guards=yes
-    if r="$(route_for "$p" 2>/dev/null)"; then routes+=("$r"); fi
+    case $'\n'"$present"$'\n' in
+      *$'\n'"$p"$'\n'*)
+        if r="$(route_for "$p" 2>/dev/null)"; then routes+=("$r"); fi
+        ;;
+    esac
   done <<< "$paths"
 
   printf '\nCI prediction:\n'
-  note "lint-papers will run on the PR:   $lint"
-  note "test (vitest + e2e) on the PR:    $tests"
+  # The required checks, named from REQUIRED_CHECKS. Each one's workflow starts
+  # on every PR (check-ci-paths.py's assertion 10 holds that).
+  local check
+  for check in "${REQUIRED_CHECKS[@]}"; do
+    note "$(printf '%-34s%s' "$check (required) on PR:" 'yes (its workflow starts on every PR)')"
+  done
+  note "test.yml's gate on a draft PR:    red until the PR is marked ready"
+  note "test.yml's suites on the PR:      $tests   (Worker dry runs, vitest, Playwright + axe)"
   note "guards (hook + CI paths) on PR:   $guards"
   note "docs.yml will deploy on merge:    $deploy   (if no, there is no deploy to watch)"
   # de-dup route hints (array → unique, blanks dropped)
@@ -241,24 +283,142 @@ cmd_open_pr() {
   gh pr create --base "$DEFAULT_BRANCH" --head "$br" --title "$title" --body-file "$body_file"
 }
 
+# The newest run of each workflow registered for a commit, one id per line;
+# empty when there are none. Only the newest: a reopen, or marking a draft
+# ready, starts a second run of a workflow for the same commit, and once it
+# exists the first (a draft's red gate, or a run the second cancelled) says
+# nothing about the commit.
+runs_for() {
+  gh run list --commit "$1" --json databaseId,workflowDatabaseId \
+    -q 'group_by(.workflowDatabaseId) | .[] | max_by(.databaseId) | .databaseId'
+}
+
+# The same newest runs, only those that have not completed, one id per line.
+runs_running() {
+  gh run list --commit "$1" --json databaseId,workflowDatabaseId,status \
+    -q 'group_by(.workflowDatabaseId) | .[] | max_by(.databaseId) | select(.status != "completed") | .databaseId'
+}
+
+# One check's state on a commit, read by its SHA from the check-runs endpoint,
+# which returns the latest check run of each name: its status, then its
+# conclusion once it has one ("completed success" when it passed), or "absent"
+# when the commit has no check run of that name. Should it ever return more
+# than one, the newest decides.
+check_state() {
+  gh api -X GET "repos/$REPO/commits/$1/check-runs" -f check_name="$2" \
+    --jq '.check_runs | max_by(.id) | if . == null then "absent" else [.status, (.conclusion // empty)] | join(" ") end'
+}
+
+# Each required check that has not passed on commit $1, one line each, naming
+# the check and its state; empty when every one passed.
+#
+# Only `completed success` passes. GitHub counts a skipped or neutral check as
+# passing a required check, but neither required job can be skipped (its if:
+# is always() or absent, which check-ci-paths.py's assertion 10 holds), so here
+# anything else means the check did not pass. A read that fails counts as not
+# passed too.
+required_not_passed() {
+  local check state
+  for check in "${REQUIRED_CHECKS[@]}"; do
+    state="$(check_state "$1" "$check")" || state=""
+    if [ "$state" = "absent" ]; then
+      printf "'%s' has no check run\n" "$check"
+    elif [ "$state" != "completed success" ]; then
+      printf "'%s' is %s\n" "$check" "${state:-unreadable}"
+    fi
+  done
+}
+
+# Watch each run whose id is in $1 and not yet in the caller's `watched`, once,
+# adding its id to the caller's `failed` when its watch fails. Whether a failed
+# run decides anything is the caller's question: one a newer run of its
+# workflow has replaced does not.
+watch_new_runs() {
+  local id
+  for id in $1; do
+    case " $watched " in *" $id "*) continue ;; esac
+    watched="$watched $id"
+    gh_watch run watch "$id" --exit-status || failed="$failed $id"
+  done
+}
+
 cmd_watch_checks() {
-  local pr="$1" out
-  # `gh pr checks` exits non-zero when there are no checks at all — happens only
-  # for PRs that match none of the four workflows' paths. That is now a narrow
-  # set: `.claude/hooks/**`, `.claude/settings.json`, the wrap-up skill and ANY
-  # `.github/workflows/**` edit all trigger guards.yml. A truly check-free PR
-  # touches only `.claude/` rules, agents, or a skill other than this one.
-  # Capture its output to a variable first (NOT `gh ... | grep`): under
-  # `set -o pipefail` gh's non-zero exit would mask a grep match and wrongly
-  # fall through to the blocking --watch below.
-  out="$(gh pr checks "$pr" 2>&1 || true)"
-  if printf '%s\n' "$out" | grep -qi 'no checks reported'; then
-    note "no checks reported on this PR — proceeding."
-    gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
-    return 0
+  local pr="$1" sha runs bad running latest id watched="" failed="" lost=""
+  # Every answer here is about the PR's head commit, read by its SHA. Nothing
+  # reads the PR's own check listing (`gh pr checks`): right after a push it
+  # can still list the previous commit's finished checks, so a watch on it
+  # returns at once, green, for a commit nobody tested. Its watch also ends
+  # once nothing it lists is pending, which can be before test.yml's gate is
+  # even queued, since the gate waits on the jobs it needs.
+  sha="$(gh pr view "$pr" --json headRefOid -q .headRefOid)"
+  [ -n "$sha" ] || die "could not read the head commit of PR #$pr."
+  # Right after `open-pr` or a push, GitHub may have registered no run for the
+  # head yet. Every PR starts lint-papers.yml, so it looks a bounded number of
+  # times rather than polling, since each gh call counts against the account's
+  # shared API rate limit: list the head's runs once, and if there are none,
+  # wait one watch interval and look once more. Only if still nothing is
+  # registered does it stop, and the wait bounds how long it looked rather than
+  # settling why: GitHub may simply not have registered the head's runs yet,
+  # which is the likeliest cause right after `open-pr`, or it may have started
+  # none, as it does for a PR that conflicts with its base or whose head
+  # commit's message carries a skip marker such as [skip ci] or [skip actions].
+  # So the error names the lag first, whose remedy is another watch-checks
+  # rather than a push.
+  runs="$(runs_for "$sha")"
+  if [ -z "$runs" ]; then
+    note "no runs registered for $sha yet; looking once more in ${REGISTER_WAIT_SECONDS}s."
+    sleep "$REGISTER_WAIT_SECONDS"
+    runs="$(runs_for "$sha")"
   fi
-  # Checks exist → block on them; non-zero propagates a failure to the caller.
-  gh_watch pr checks "$pr" --watch
+  if [ -z "$runs" ]; then
+    gh pr view "$pr" --json mergeStateStatus -q '"  mergeStateStatus: " + .mergeStateStatus'
+    die "no runs registered for PR #$pr at $sha, even after waiting ${REGISTER_WAIT_SECONDS}s. Every PR starts lint-papers.yml, so either GitHub has not registered its run yet or it started none, and that wait bounds how long this looked rather than how long GitHub takes. Right after open-pr the registration lag is the likeliest of the three, and its remedy is to run watch-checks again, not to push. GitHub starts none for a PR that conflicts with its base, or whose head commit's message carries a skip marker ([skip ci], [ci skip], [no ci], [skip actions] or [actions skip]): open the PR and look, and push a commit without the marker only if the marker is the cause."
+  fi
+  watch_new_runs "$runs"
+  # A workflow whose run registered after that list (test.yml beside
+  # lint-papers.yml, say) has not been watched. One more look, not a loop.
+  watch_new_runs "$(runs_for "$sha")"
+  # The verdict on the checks main requires is read from the head by SHA, not
+  # inferred from the watches. One not passed yet may still be coming, from a
+  # run registered after the look above. So one bounded step, not a loop: watch
+  # the head's newest runs still going, if any, and read once more.
+  bad="$(required_not_passed "$sha")"
+  if [ -n "$bad" ]; then
+    running="$(runs_running "$sha")"
+    if [ -n "$running" ]; then
+      watch_new_runs "$running"
+      bad="$(required_not_passed "$sha")"
+    fi
+  fi
+  if [ -n "$bad" ]; then
+    # Which remedy is right turns on whether the PR is still a draft. test.yml's
+    # gate fails on a draft by design (cmd_preflight prints that too), and the
+    # house rule is to open every PR as a draft, so an ordinary draft reaches
+    # this die and its operator must be told to mark the PR ready rather than to
+    # go looking for a defect in the branch. isDraft is read here and not beside
+    # the head SHA above: on the one path that has already failed it is a single
+    # extra gh call rather than one per run of the helper, and it leaves that
+    # read, whose exact flags check-ci-paths.py's stub answers, alone.
+    if [ "$(gh pr view "$pr" --json isDraft -q .isDraft)" = true ]; then
+      die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. PR #$pr is still a draft, and test.yml's gate fails on a draft by design, saying its suites run once the PR is ready for review. So the remedy is to mark the PR ready, not to change the branch: mark it ready, then run watch-checks again once the run that starts has registered. Read a check's run and fix the branch only if it failed for a reason of its own."
+    fi
+    die "a required check has not passed on $sha, the head of PR #$pr: ${bad//$'\n'/; }. Only a check that completed with success on the head counts. Right after a PR is marked ready or reopened, the newest run GitHub lists can still be the earlier one (a draft's red gate, or a run the newer one cancelled): if that is what happened, run watch-checks again once the newer run has registered. Otherwise, if the check failed, read its run and fix the branch; if it has not run yet, run watch-checks again once it has."
+  fi
+  note "every required check completed with success on $sha."
+  # The verdict on the other runs comes from the newest run of each workflow,
+  # listed once more now, not from every run watched: a run that a newer run of
+  # its workflow has replaced (a draft's red gate, say) was watched and must not
+  # decide it. A newest run not watched yet is watched now, once.
+  latest="$(runs_for "$sha")"
+  [ -n "$latest" ] || die "could not list the runs for $sha once more, so there is no verdict on them."
+  watch_new_runs "$latest"
+  for id in $latest; do
+    case " $failed " in *" $id "*) lost="$lost $id" ;; esac
+  done
+  if [ -n "$lost" ]; then
+    note "the newest run of a workflow failed on $sha (run$lost, output above): do not merge red."
+    return 1
+  fi
 }
 
 cmd_merge() {

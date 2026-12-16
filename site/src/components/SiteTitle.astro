@@ -24,6 +24,7 @@
 import Default from '@astrojs/starlight/components/SiteTitle.astro';
 import { Icon } from 'astro-icon/components';
 import { CAAIL_PAGES } from '../content/caail-pages';
+import { SPECIES_PAGES, TOPICAL_PAGES } from '../../scripts/parser/datasets';
 
 const { hasSidebar } = Astro.locals.starlightRoute;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -34,17 +35,22 @@ const byGroup = (group: 'datasets' | 'research-areas' | 'methods') =>
     .filter((p) => p.group === group)
     .sort((a, b) => a.order - b.order);
 
-// Datasets, grouped (Species / Reference / Benchmarks) + an "All datasets →".
+// Datasets, grouped as the Datasets index groups them (class / reference / topical pages) + an
+// "All datasets →". Both lists are the parser's (`SPECIES_PAGES`, `TOPICAL_PAGES`), and a test holds the
+// index's tables to them, so the menu and the index cannot group a page two ways.
 const ds = byGroup('datasets');
-const REF_IDS = ['datasets/crossspecies', 'datasets/humanreference', 'datasets/choreference'];
+const idsOf = (pages: readonly string[]) => pages.map((p) => CAAIL_PAGES.idForSourcePath(`Datasets/${p}`));
+const CLASS_IDS = idsOf(SPECIES_PAGES);
+const TOPICAL_IDS = idsOf(TOPICAL_PAGES);
+const isReference = (id: string) => id !== 'datasets/readme' && !CLASS_IDS.includes(id) && !TOPICAL_IDS.includes(id);
 const dsItem = (p: { sidebarLabel: string; id: string }) => ({ label: p.sidebarLabel, href: linkFor(p.id) });
 const datasetsItems = [
-  { heading: 'Species' },
-  ...ds.filter((p) => p.id !== 'datasets/readme' && p.id !== 'datasets/benchmarks' && !REF_IDS.includes(p.id)).map(dsItem),
+  { heading: 'Animal classes' },
+  ...ds.filter((p) => CLASS_IDS.includes(p.id)).map(dsItem),
   { heading: 'Reference' },
-  ...ds.filter((p) => REF_IDS.includes(p.id)).map(dsItem),
-  { heading: 'Benchmarks' },
-  ...ds.filter((p) => p.id === 'datasets/benchmarks').map(dsItem),
+  ...ds.filter((p) => isReference(p.id)).map(dsItem),
+  { heading: 'Topical' },
+  ...ds.filter((p) => TOPICAL_IDS.includes(p.id)).map(dsItem),
   { label: 'All datasets →', href: linkFor('datasets/readme') },
 ];
 

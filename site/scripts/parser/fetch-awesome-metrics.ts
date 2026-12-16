@@ -19,13 +19,13 @@
  */
 
 import { writeFileSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   AWESOME_CACHE_PATH,
   buildAwesomeListsModel,
   type AwesomeCache,
 } from './awesome-lists.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 /** GitHub REST repo endpoint base. */
 const GITHUB_REPOS = 'https://api.github.com/repos';
@@ -105,7 +105,7 @@ export async function fetchAwesomeCache(
 // CLI entrypoint — guarded so importing this module is side-effect-free
 // ---------------------------------------------------------------------------
 
-const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+const isMain = runsAsMain(import.meta.url);
 
 if (isMain) {
   (async () => {

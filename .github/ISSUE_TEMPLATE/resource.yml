@@ -42,8 +42,8 @@ body:
     id: category
     attributes:
       label: Suggested category / section
-      description: Which `## section` heading (or, for a dataset, which `Datasets/` species page) does this fit under? Check the relevant file (Software.md, the Datasets/ directory, Databases.md, OtherResources.md) for current sections. If you think a new section is needed, write the proposed name.
-      placeholder: e.g. Media Optimization & Cell Line Engineering / Datasets/Cow.md / Sequence, Genome & Expression Repositories / YouTube Videos
+      description: Which `## section` heading (or, for a dataset, which `Datasets/` page) does this fit under? Check the relevant file (Software.md, the Datasets/ directory, Databases.md, OtherResources.md) for current sections. If you think a new section is needed, write the proposed name.
+      placeholder: e.g. Media Optimization & Cell Line Engineering / Datasets/Mammals.md / Sequence, Genome & Expression Repositories / YouTube Videos
     validations:
       required: true
 

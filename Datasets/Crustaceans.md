@@ -1,4 +1,4 @@
-# Crustacean
+# Crustaceans
 
 Cultivated crustacean meat — primarily shrimp — is a growing cell-ag category. This page collects the fixed data artifacts relevant to cultivating crustacean cells: transcriptomic deposits spanning muscle growth, feed efficiency, molting, embryogenesis, and stress response, predominantly in the Pacific white shrimp *Litopenaeus vannamei* with additional coverage of crab, prawn, and crayfish. No GTEx-style atlas or genome-scale metabolic model exists for any crustacean yet; the data here is individual study deposits.
 

@@ -10,31 +10,33 @@
 
 import { exitOnRefusal, importNdjson, RefusalError, runsAsMain } from './lib.js';
 import { removeItem } from './mutate.js';
-import { checkAndRegenerate, type RegeneratePaths } from './regenerate.js';
+import { checkAndRegenerate, type Regenerated, type RegeneratePaths } from './regenerate.js';
 
 /**
- * Remove one item and regenerate. Returns the canonical files written. Throws, writing
- * nothing, when the id is unknown or a guard fails.
+ * Remove one item and regenerate. Returns the canonical files written and the passing checks'
+ * warnings. Throws, writing nothing, when the id is unknown or a guard fails.
  */
-export function dbRemove(id: string, paths: RegeneratePaths = {}): string[] {
+export function dbRemove(id: string, paths: RegeneratePaths = {}): Regenerated {
   const db = importNdjson(paths.ndjsonDir);
   removeItem(db, id);
-  return checkAndRegenerate(db, `db:remove: integrity check failed after removing ${id}`, paths);
+  const species = id.startsWith('ds:') ? { id, species: null } : undefined;
+  return checkAndRegenerate(db, `db:remove: integrity check failed after removing ${id}`, paths, species);
 }
 
 function main(): void {
   const id = process.argv[2];
-  let written: string[];
+  let result: Regenerated;
   try {
     if (!id) throw new RefusalError('usage: db:remove <id>   (e.g. sw:oldtool, paper:123)');
-    written = dbRemove(id);
+    result = dbRemove(id);
   } catch (err) {
     exitOnRefusal(err);
   }
-  console.log(`Removed ${id}. Regenerated ${written.length} canonical files + NDJSON, and stamped it and any id map.`);
+  console.log(`Removed ${id}. Regenerated ${result.written.length} canonical files + NDJSON, and stamped it and any id map.`);
+  for (const w of result.warnings) console.log(`warning: ${w}`);
   console.log(
     'Review the diff, run pnpm --dir site parse, then commit the Markdown, the NDJSON, ' +
-      'site/db/corpus-stamp.json, site/db/id-map.json if it changed, and what parse changed ' +
+      'site/db/corpus-stamp.json, site/db/id-map.json if it changed, site/scripts/db/dataset-species.json for a dataset, and what parse changed ' +
       'under site/public/ together.',
   );
 }

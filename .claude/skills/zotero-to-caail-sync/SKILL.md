@@ -65,7 +65,7 @@ skill (Phase 4) and its `caail-classification-reviewer` subagent instead.
 | Journal **editorial / news / News & Views** (e.g. Nature `d41586-` DOIs, usually unsigned) | `OtherResources.md` `## Editorials & Opinion` — **never** `Papers.md` |
 | Software / model / framework (`computerProgram`, or a paper whose subject is a tool that is *not* an AI method) | `Software.md` |
 | Vendor **documentation** webpage | fold as a link into the existing `Software.md` entry for that tool — no standalone entry |
-| Train-on data artifact | the `Datasets/` directory — route to the matching species page, to a reference page (`REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`), or to `Benchmarks.md` (see `Datasets/CLAUDE.md`) |
+| Train-on data artifact | the `Datasets/` directory — route to the matching class page, to a reference page (`REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`), or to `Benchmarks.md` (see `Datasets/CLAUDE.md`) |
 | Repository / ontology / registry / directory / "database" | `Databases.md` |
 | Initiative / program / video / course | `OtherResources.md` |
 
@@ -73,7 +73,7 @@ skill (Phase 4) and its `caail-classification-reviewer` subagent instead.
 benchmark gets a `Papers.md` ref **and** a `Datasets/Benchmarks.md` entry for its
 data **and** a `Databases.md` entry if it has a live leaderboard. Even a
 species-flavored benchmark (e.g. a hypothetical cattle-cell perturbation eval)
-still lands in `Datasets/Benchmarks.md`, not its species page —
+still lands in `Datasets/Benchmarks.md`, not its class page —
 `Datasets/Benchmarks.md` is the canonical home for benchmark *data* regardless
 of species. The `Datasets/Benchmarks.md` entry does **not** require its own
 Zotero record — derive the canonical data home (HF dataset / GitHub) yourself.

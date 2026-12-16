@@ -1,142 +1,28 @@
 name: Papers matrix lint
 
+# Starts on every pull request and on every push to main, with no path filter,
+# because its job is a required check on main: a required check whose workflow
+# never starts on a pull request stays pending, and the pull request cannot merge.
+#
+# It also runs on a draft, deliberately. The usual ways to save Actions minutes,
+# a job if: that skips a draft and a paths-ignore for docs-only changes, do not
+# apply to a required check: a skipped job counts as passing one, so a draft gate
+# would pass a pull request nothing had linted, and a path filter would leave the
+# check waiting. The job is short and this repository is public, so its
+# minutes are unbilled. The caail-pr-wrapup skill's reference/ci-paths.md says so
+# in full, and check-ci-paths.py refuses either change.
+#
+# The filter it used to carry listed every input its checks read, so it had to
+# grow each time a check gained one, and its comments recorded what a missing
+# entry cost: a pull request editing only Taxonomy.md, say, skipped the checks
+# that read it. With no filter there is no such list to keep complete. That holds
+# on main too: a push whose merged tree breaks a check is caught on that push,
+# whichever files it touched.
 on:
   pull_request:
-    paths:
-      - Papers.md
-      - Software.md
-      - Databases.md
-      - FieldReports.md
-      - OtherResources.md
-      - Datasets/**
-      - CONTRIBUTING.md
-      - CLAUDE.md
-      # the matrix axis definitions. db:check's axis guard and the agent-API sync
-      # guard both read this file, so a PR editing ONLY Taxonomy.md (rewording a
-      # column's scope, adding a `### Heading`, introducing a duplicate) would
-      # otherwise skip both: the committed taxonomy.json would go stale while the
-      # plugin skill still points installed agents at it, and the next unrelated
-      # contributor would inherit a red CI on a diff they did not cause.
-      - Taxonomy.md
-      - site/scripts/parser/**
-      - site/scripts/db/**
-      - site/db/**
-      # the site's address. Parse writes SITE_URL into the agent API and llms.txt's
-      # corpus-date line, so a lone edit here changes output the sync guard diffs.
-      - site/src/content/site-config.ts
-      # the license tiers and citation bands, which the agent API writes into index.json's
-      # endpoint notes, so a lone relabel here changes output the sync guard diffs.
-      - site/src/lib/licenses.ts
-      - site/src/lib/citation-bands.ts
-      # the link rewriting the agent API runs every served link through, and the route
-      # and slug tables it reads, so a lone edit here changes URLs the sync guard diffs.
-      - site/scripts/dedicated-links.ts
-      - site/scripts/remark/rewrite-caail-links.ts
-      - site/src/content/caail-pages.ts
-      - site/src/content/dedicated-routes.ts
-      - site/src/lib/heading-slug.ts
-      # generated outputs, so a hand-edit trips the sync guard that catches it
-      - site/public/api/**
-      - site/public/setup.md
-      - site/public/llms.txt
-      - plugin/skills/**
-      # the installer, which setup.md is generated from. It lives outside plugin/ so that
-      # installing the plugin does not also install its own installer, which means it is
-      # NOT covered by the line above: without this a lone edit to it would skip the
-      # agent-API sync guard and ship a stale setup.md with nothing to say so.
-      - skills/**
-      # the corpus extraction scripts. docling_sections.test.py runs here because it
-      # needs neither Zotero nor the network -- it reads committed heading fixtures.
-      - .claude/skills/matrix-classification-audit/**
-      # the main-PDF rule every corpus script reads a paper's text through, and
-      # the one other script that reads it (scope.test.py guards both).
-      - .claude/skills/zotero-collection-scope/**
-      - .claude/skills/papers-dataset-audit/**
-      # the caail-contribute skill and the issue forms it composes URLs for. `pnpm parse`
-      # now ABORTS when the two disagree (contribute-form.ts), and the sync guard step
-      # below runs parse -- so without these two paths a skill-only or template-only
-      # change could reach main untested and then surface as a red "Agent API <-> corpus
-      # sync guard" on the next unrelated Papers.md PR, blaming a diff that did not cause
-      # it. Same class as the Taxonomy.md comment above.
-      - plugin-contribute/**
-      - .github/ISSUE_TEMPLATE/**
-      # this workflow itself, since the new-item guard's logic lives in it (its base,
-      # continue-on-error, the result step). Without it a PR that changes only that
-      # logic never runs it, and a base that comes out empty skips the guard on every
-      # later run with only a notice.
-      - .github/workflows/lint-papers.yml
-      # site/package.json, which defines the pnpm scripts this workflow runs, api:check-frozen
-      # among them, so a change to one of those scripts alone still runs it.
-      - site/package.json
   push:
     branches:
       - main
-    paths:
-      - Papers.md
-      - Software.md
-      - Databases.md
-      - FieldReports.md
-      - OtherResources.md
-      - Datasets/**
-      - CONTRIBUTING.md
-      - CLAUDE.md
-      # the matrix axis definitions. db:check's axis guard and the agent-API sync
-      # guard both read this file, so a PR editing ONLY Taxonomy.md (rewording a
-      # column's scope, adding a `### Heading`, introducing a duplicate) would
-      # otherwise skip both: the committed taxonomy.json would go stale while the
-      # plugin skill still points installed agents at it, and the next unrelated
-      # contributor would inherit a red CI on a diff they did not cause.
-      - Taxonomy.md
-      - site/scripts/parser/**
-      - site/scripts/db/**
-      - site/db/**
-      # the site's address. Parse writes SITE_URL into the agent API and llms.txt's
-      # corpus-date line, so a lone edit here changes output the sync guard diffs.
-      - site/src/content/site-config.ts
-      # the license tiers and citation bands, which the agent API writes into index.json's
-      # endpoint notes, so a lone relabel here changes output the sync guard diffs.
-      - site/src/lib/licenses.ts
-      - site/src/lib/citation-bands.ts
-      # the link rewriting the agent API runs every served link through, and the route
-      # and slug tables it reads, so a lone edit here changes URLs the sync guard diffs.
-      - site/scripts/dedicated-links.ts
-      - site/scripts/remark/rewrite-caail-links.ts
-      - site/src/content/caail-pages.ts
-      - site/src/content/dedicated-routes.ts
-      - site/src/lib/heading-slug.ts
-      # generated outputs, so a hand-edit trips the sync guard that catches it
-      - site/public/api/**
-      - site/public/setup.md
-      - site/public/llms.txt
-      - plugin/skills/**
-      # the installer, which setup.md is generated from. It lives outside plugin/ so that
-      # installing the plugin does not also install its own installer, which means it is
-      # NOT covered by the line above: without this a lone edit to it would skip the
-      # agent-API sync guard and ship a stale setup.md with nothing to say so.
-      - skills/**
-      # the corpus extraction scripts. docling_sections.test.py runs here because it
-      # needs neither Zotero nor the network -- it reads committed heading fixtures.
-      - .claude/skills/matrix-classification-audit/**
-      # the main-PDF rule every corpus script reads a paper's text through, and
-      # the one other script that reads it (scope.test.py guards both).
-      - .claude/skills/zotero-collection-scope/**
-      - .claude/skills/papers-dataset-audit/**
-      # the caail-contribute skill and the issue forms it composes URLs for. `pnpm parse`
-      # now ABORTS when the two disagree (contribute-form.ts), and the sync guard step
-      # below runs parse -- so without these two paths a skill-only or template-only
-      # change could reach main untested and then surface as a red "Agent API <-> corpus
-      # sync guard" on the next unrelated Papers.md PR, blaming a diff that did not cause
-      # it. Same class as the Taxonomy.md comment above.
-      - plugin-contribute/**
-      - .github/ISSUE_TEMPLATE/**
-      # this workflow itself, since the new-item guard's logic lives in it (its base,
-      # continue-on-error, the result step). Without it a PR that changes only that
-      # logic never runs it, and a base that comes out empty skips the guard on every
-      # later run with only a notice.
-      - .github/workflows/lint-papers.yml
-      # site/package.json, which defines the pnpm scripts this workflow runs, api:check-frozen
-      # among them, so a change to one of those scripts alone still runs it.
-      - site/package.json
   workflow_dispatch:
 
 concurrency:
@@ -152,7 +38,12 @@ permissions:
 
 jobs:
   lint:
-    name: Lint Papers.md matrix ↔ references
+    # This name is a required status check on main, listed in the caail-pr-wrapup
+    # skill's reference/ci-paths.md. Renaming the job leaves the required check
+    # waiting on a name nothing reports, which blocks every pull request until
+    # branch protection is changed to match. check-ci-paths.py fails when this
+    # job and that list disagree; it cannot see branch protection.
+    name: Catalog lint
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

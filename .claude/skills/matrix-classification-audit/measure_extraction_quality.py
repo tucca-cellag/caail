@@ -11,8 +11,8 @@ this ticket has already produced two of them:
   "Method" headings were miscounted.
 * The same ticket reported truncation as 159 refs (72%). That counts refs whose
   `methods_text` is exactly `METHODS_WINDOW` chars -- but `extract_methods`
-  `.strip()`s its result, so a cut landing next to whitespace yields 11,99x and
-  is missed. The real figure is 213 (96%).
+  `.strip()`s its result, so a cut landing next to whitespace comes out a few
+  chars short and is missed. The real figure is 213 (96%).
 
 So this script imports `extract_matrix_corpus` and calls its own functions. It
 does not restate the heading regex, the window size, or the fallback rule.

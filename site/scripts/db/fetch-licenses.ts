@@ -19,9 +19,8 @@
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { buildCatalogModel } from '../parser/catalog.js';
-import { SITE_ROOT } from './lib.js';
+import { runsAsMain, SITE_ROOT } from './lib.js';
 import { repoFromUrl } from './seed.js';
 
 const GITHUB_REPOS = 'https://api.github.com/repos';
@@ -100,7 +99,7 @@ export async function fetchLicenseCache(
   return { generatedAt: now, repos: out };
 }
 
-const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+const isMain = runsAsMain(import.meta.url);
 
 if (isMain) {
   (async () => {

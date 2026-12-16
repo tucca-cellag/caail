@@ -75,8 +75,8 @@ describe('parseCatalogFile — Software.md shape (fixture)', () => {
     expect(entries[0].summaryHtml).toContain(
       'href="https://github.com/tucca-cellag/caail/blob/main/Papers.md#5"',
     );
-    // Datasets/Cow.md IS a rendered page → site route (cross-file anchor dropped).
-    expect(entries[0].summaryHtml).toContain(`href="${SITE_BASE}/datasets/cow/"`);
+    // Datasets/Mammals.md IS a rendered page → site route (cross-file anchor dropped).
+    expect(entries[0].summaryHtml).toContain(`href="${SITE_BASE}/datasets/mammals/"`);
   });
 
   it('disambiguates a repeated name with -b while keeping the first bare', () => {
@@ -105,8 +105,8 @@ describe('parseCatalogFile — Databases.md shape (fixture)', () => {
 
   it('preserves and rewrites the second paragraph links in summaryHtml', () => {
     expect(entries[0].summaryHtml).toContain('href="https://github.com/genebank/pipeline"');
-    // Datasets/Pig.md is a rendered page → site route.
-    expect(entries[0].summaryHtml).toContain(`href="${SITE_BASE}/datasets/pig/"`);
+    // Datasets/Birds.md is a rendered page → site route.
+    expect(entries[0].summaryHtml).toContain(`href="${SITE_BASE}/datasets/birds/"`);
   });
 
   it('parses every entry name/url/group', () => {

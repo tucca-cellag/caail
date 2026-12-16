@@ -48,7 +48,7 @@ Each ORPHAN block lists the accessions / URLs that triggered the orphan plus, if
 
 3. **Read the ORPHAN section** top-down. For each ORPHAN:
    - Is this a deposit the paper itself created (real gap) or a prior dataset the paper re-analyzes (noise)? Open the PDF's Data Availability section in Zotero to disambiguate.
-   - If it's a real gap, classify the right target file: `Datasets/<species>.md` for a species-scoped deposit, `Datasets/CHOReference.md` / `Datasets/HumanReference.md` / `Datasets/CrossSpecies.md` for reference substrate, `Software.md` for a code release, `Databases.md` for a queryable portal.
+   - If it's a real gap, classify the right target file: the class page (`Datasets/Mammals.md`, `Datasets/Birds.md`, …) for a species-scoped deposit, a reference page (`REFERENCE_PAGES` in `site/scripts/parser/datasets.ts`) for reference substrate, `Software.md` for a code release, `Databases.md` for a queryable portal.
    - Hand off the gap to `zotero-to-caail-sync` Phase 2 for drafting + claim-reviewer-gated commit.
 
 4. **Don't action ORPHANs without reviewer review.** The audit is a discovery tool — every drafted entry still needs the standard reviewer-subagent verification per `zotero-to-caail-sync`.

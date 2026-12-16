@@ -35,7 +35,7 @@ import { FROZEN_API_DIR } from './frozen-api.js';
 import { readStampedSchemaVersion } from './schema-stamp.js';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 import { MATRIX_SECTION } from './types.js';
-import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiRelation, Graph, OnRequestStudy, PapersData } from './types.js';
+import type { Catalog, CatalogEntry, DatasetInventory, DatasetInventoryRow, DoiRelation, Graph, OnRequestStudy, PapersData, SpeciesVocabulary } from './types.js';
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
@@ -107,8 +107,8 @@ export const VERSION_NOTE =
   'info.version is the string apiVersion.schemaVersion, two whole numbers joined by a dot and not a ' +
   'decimal (1.10 follows 1.9), so compare schemaVersion itself. It does not count the keys of open ' +
   'maps, which the content names: an inventory row\'s `columns` (each page\'s own table headers), ' +
-  '`counts.papersBySection` (the section names), and the maps in taxonomy.json and topics.json keyed ' +
-  'by label or slug. Record schemaVersion with what you ' +
+  '`counts.papersBySection` (the section names), the maps in taxonomy.json and topics.json keyed ' +
+  'by label or slug, and the `species` block in datasets.json, keyed by species. Record schemaVersion with what you ' +
   'build against: if it differs on a later fetch, check openapi.json before trusting a field.';
 export const PLACEMENT_NOTE =
   "Placements are proposed by a language-model agent reading the paper's methods section, " +
@@ -496,6 +496,8 @@ export interface AgentApiInputs {
   inventory?: DatasetInventory;
   /** Studies whose data are shared only on request (tucca-cellag/caail-planning#750): served, never counted as datasets. */
   onRequest?: OnRequestStudy[];
+  /** The species vocabulary served as the `species` block (species.ts). */
+  species?: SpeciesVocabulary;
   topics: unknown;
   taxonomy: unknown;
   /** The field-report records (buildReportsModel): `{ reports: Report[] }` with derived recency. */
@@ -1032,10 +1034,13 @@ export function buildManifest(
         use:
           'Two arrays of datasets, together the whole dataset corpus, and one of studies that are not. `entries` = curated dataset entries ' +
           '(portals, atlases, GEMs, reference corpora, and the AI/ML benchmark and evaluation ' +
-          'datasets on page "Benchmarks"; kind atlas/gem/other). `inventory` = the per-species ' +
+          'datasets on page "Benchmarks"; kind atlas/gem/other). `inventory` = the ' +
           'inventory rows (kind "inventory") — the per-study deposits with accession, tissue, ' +
           'assay type and size, keyed by the source page\'s own column labels. Filter either by ' +
-          '`page` (e.g. "Cow", "Benchmarks"). Use the inventory rows for "what could I combine ' +
+          '`species`, a list of species values ("cow", "atlantic salmon"; a group such as "fish" is on ' +
+          'every dataset of it), each a key of the `species` block where it has an entry, which a value may not have yet. ' +
+          'An empty list is none recorded, not no animal, so read the reference and topical pages too. A `page` is a whole class of animal ("Mammals"), a reference page or a topical one, ' +
+          'so it does not say which species a dataset is about. Use the inventory rows for "what could I combine ' +
           'my own run with", and page "Benchmarks" for "what could I evaluate a model against". ' +
           'To tell whether a dataset find is already held, match the find\'s own identifier ' +
           'against the inventory rows\' `accession`, `dataDoi`, `dataUrl` and `links` (the http(s) URLs the row ' +
@@ -1065,14 +1070,15 @@ export function buildManifest(
           'One accession can sit on several rows, on one page or several, ' +
           'when more than one study uses a deposit. ' +
           'A third array, `onRequest`, lists studies whose own data availability statement ' +
-          'says their data are shared only on request, each with its `paperDoi` and ' +
-          '`statement`. They are not datasets: they carry no id, are not in `datasetsTotal`, ' +
+          'says their data are shared only on request, each with its `paperDoi` and a one-line ' +
+          '`statement` in CAAIL\'s own words. They are not datasets: they carry no id, are not in `datasetsTotal`, ' +
           'and a match on one means CAAIL lists the study, not that it holds any data from it. ' +
+          'They record no species, and their `page` is a class or a reference page, so read the study\'s title for its animal. ' +
           DATASETS_HUBS_NOTE,
       },
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },
       { path: 'topics.json', use: TOPICS_MANIFEST_USE },
-      { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat matrix lookup (areas + methods only); look a theme up under `axes.theme`. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too) and `fieldCore` for terms that name cellular agriculture itself; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
+      { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat lookup of every area and method (no themes: look one up under `axes.theme`); a method with no cells has no row in matrix.json. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too), `fieldCore` for terms that name cellular agriculture itself, and `subAreas` and `whitespace`, the placement spec\'s own words for its sub-areas and whitespace records, each keyed by the spec\'s key with its `terms` and its `parent`, one of the spec\'s own area keys and not a label in `areas`, and `labelOnly`, the methods whose lists only label a passage; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
       { path: ID_MAP_API_FILE, use: ID_MAP_USE },
       { path: OPENAPI_FILE, use: 'OpenAPI 3.1 description of every endpoint above, generated from the schemas that validate them. Read this instead of guessing a key.' },
     ],
@@ -1132,6 +1138,7 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
         ...(inputs.datasets as object),
         inventory: inventoryForApi(inputs.inventory?.inventory ?? []),
         onRequest: inputs.onRequest ?? [],
+        species: inputs.species ?? {},
         corpusDate,
       },
     },

@@ -12,9 +12,8 @@
 
 import { writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { INVENTORY_PAGES, REFERENCE_PAGES, BENCHMARKS_PAGE } from '../parser/datasets.js';
-import { exitOnRefusal, importNdjson, NDJSON_DIR, REPO_ROOT, type Db } from './lib.js';
+import { exitOnRefusal, importNdjson, runsAsMain, NDJSON_DIR, REPO_ROOT, type Db } from './lib.js';
 import { describeStamp, stampAfterWriting } from './corpus-stamp.js';
 import { emitPapersFile, emitCatalogFile, emitDatasetPage, emitReportsFile } from './emit.js';
 import { extractInventory, extractDatasetEntries, extractOnRequest, refuseStrayInventory, refuseUnlistedOnRequest } from './extract.js';
@@ -94,4 +93,4 @@ function main(): void {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (runsAsMain(import.meta.url)) main();

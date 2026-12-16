@@ -254,12 +254,20 @@ describe('the cited entries', () => {
     ['an encoded item and fragment', `[a](${ORIGIN}/datasets/chicken/?item=ds%3Agse169291#complete%2Ddata%2Dinventory)`, ['ds:gse169291']],
     ['an upper-case scheme and host', `[a](HTTPS://CAAIL.TUFTS.EDU/software/#alphafold)`, ['sw:alphafold']],
     ['another query parameter after the item', `[a](${ORIGIN}/papers/explorer/?item=paper:1&utm=x)`, ['paper:1']],
+    // `&` is a character a corpus link holds (LINK_CHARS: a row's link names its species beside its item), so a
+    // parameter before the item no longer ends the URL (round 9 of the species review).
+    ['another query parameter before the item', `[a](${ORIGIN}/papers/explorer/?utm=x&item=paper:1)`, ['paper:1']],
+    ['an inventory row\'s link with its species', `[a](${ORIGIN}/datasets/chicken/?item=ds:gse169291&species=chicken#complete-data-inventory)`, ['ds:gse169291']],
     // An item link is its page and its item: the fragment and a trailing slash
     // do not change which entry it cites.
     ['an item link with its fragment dropped', `[a](${ORIGIN}/datasets/chicken/?item=ds:gse169291)`, ['ds:gse169291']],
     ['an item link with its trailing slash dropped', `[a](${ORIGIN}/papers/explorer?item=paper:1)`, ['paper:1']],
     // A link without an item is the page and its anchor; a trailing slash is not part of either.
     ['an anchored link with its trailing slash dropped', `[a](${ORIGIN}/software#alphafold)`, ['sw:alphafold']],
+    // Round 15 of the species review: with `&` a link character, a bare anchored link followed straight by one (an
+    // HTML entity, or prose) kept it in its anchor. No CAAIL anchor holds an `&`, so an anchor ends there.
+    ['a bare anchored link followed by an entity', `See ${ORIGIN}/software/#alphafold&nbsp;more`, ['sw:alphafold']],
+    ['a bare anchored link followed by an ampersand', `See ${ORIGIN}/software/#alphafold& more`, ['sw:alphafold']],
   ])('count %s', (_label, answer, expected) => {
     expect(citedEntryIds(answer, ENTRIES)).toEqual(expected);
   });
@@ -272,11 +280,9 @@ describe('the cited entries', () => {
     ['the item on another host', '[a](https://caail.tufts.edu.evil.example/papers/explorer/?item=paper:1)'],
     ['the path on another host', '[a](https://caail.tufts.edu.evil.example/software/#alphafold)'],
     ['an anchored link to another anchor', `[a](${ORIGIN}/software/#alphafold2)`],
+    ['an anchor that an ampersand cuts short of the entry\'s', `[a](${ORIGIN}/software/#alpha&fold)`],
     ['a link that does not parse', '[a](https://caail.tufts.edu:99999/software/#alphafold)'],
     ['a malformed escape', `[a](${ORIGIN}/papers/explorer/?item=paper%3)`],
-    // `&` is not a character a corpus link holds (LINK_CHARS), so the URL ends
-    // before it, and what is left names no entry.
-    ['another query parameter before the item', `[a](${ORIGIN}/papers/explorer/?utm=x&item=paper:1)`],
   ])('do not count %s', (_label, answer) => {
     expect(citedEntryIds(answer, ENTRIES)).toEqual([]);
   });

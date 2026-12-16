@@ -62,13 +62,14 @@ The dispatcher gives you, for one reference, a record (`ref-<id>.json`) with:
 
 ### Fetching a definition — always name the axis
 
-`Taxonomy.md` defines **three separate vocabularies** under three `##` sections,
-and they are allowed to share a label:
+`Taxonomy.md` defines **four separate vocabularies** under four `##` sections,
+two of them research-area vocabularies, and they are allowed to share a label:
 
 | `##` section | Vocabulary | What a definition there means |
 | --- | --- | --- |
 | `Research areas (columns)` | matrix **column** | full scope, with explicit in-scope / out-of-scope criteria |
-| `AI/ML methods (rows)` | matrix **row** | what the method is, and what it is distinct from |
+| `Research areas` | research **area** | an area's full scope with its sub-areas, over items of every type: **not** a matrix column |
+| `Methods (rows)` | matrix **row** | what the method is, and what it is distinct from |
 | `Subject themes (topic tags)` | topic tag | a one-line subject blurb, **no scope boundaries** |
 
 `Bioprocess & Scale-Up` exists as both a column and a theme. So a bare search
@@ -76,14 +77,26 @@ for `### Bioprocess & Scale-Up` has two hits, and the theme one is two lines
 that end in a self-reference. **Judging a placement against it is judging against
 nothing, and it produces a confident verdict rather than an error.**
 
+`### Scaffolding` is the same trap in its newer shape: it sits under both
+research-area sections, with different scope in each, so a bare heading search
+returns whichever comes first and that need not be the one a column placement is
+measured against. **A column placement is judged only against
+`## Research areas (columns)`.**
+
 Two safe ways to fetch, in order of preference:
 
 1. **`site/public/api/taxonomy.json`**, which is axis-resolved and build-checked:
    `axes.area["<column>"]`, `axes.method["<row>"]`, `axes.theme["<theme>"]`. The
    flat `definitions` map holds areas and methods only, never themes, so it is
-   also safe for a matrix label.
+   also safe for a matrix label. **It serves those three axes and no others**,
+   and `axes.area` is the matrix columns. A definition under `## Research areas`
+   is not in this file at all: the parser reads that section and skips it, so
+   seven of its eight labels are absent from every axis, and `Scaffolding`, the
+   one label both research-area sections define, resolves here to the
+   **column's** scope. Route 2 is the only way to an area's scope.
 2. **`Taxonomy.md` directly**, but only after locating the enclosing `##`
-   section and confirming the heading you read sits under the right one.
+   section and confirming the heading you read sits under the right one. This is
+   the only route to a definition under `## Research areas`.
 
 Never quote a `DEFENSIBLE` span measured against a definition whose axis you did
 not check.
