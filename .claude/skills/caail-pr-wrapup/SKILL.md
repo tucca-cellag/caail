@@ -19,11 +19,12 @@ which is also the reviewer of record. A PR not named risky ships on the local ga
 code-review round, and its body says so in one line. A risky PR gets **one** `/code-review high` round,
 and a further round only where the last one's fixes changed code. `reference/review-phase.md` sets all
 of that out, including what such a round covers, how a finding is verified, and what happens to a PR
-still unresolved after three. The one part restated in this paragraph is that a further round is
-**earned rather than scheduled**, because an agent that reads only the overview still has to get it
-right. Step 1 then restates four things on purpose, so that a ship which skips the reference file is
-visibly wrong rather than merely undocumented; everything outside those two places lives in the
-reference file alone.
+still unresolved after three. What this paragraph and step 1's bullets are for is that a further round
+is **earned rather than scheduled**, so that a ship which skips the reference file is visibly wrong
+rather than merely undocumented. **Neither is an inventory of what is duplicated**, and do not read
+either as one: the round rules are restated here, in step 1, and in `reference/gotchas.md`'s rows, and
+a change to one of them has to be swept for rather than fixed where it was found
+(`tucca-cellag/caail-planning#252`).
 
 **Nothing in step 1 is put to the maintainer round by round.** Each round is recorded on the work's
 planning ticket as it finishes, with its wall time, and once the batch's risky PRs have been reviewed the

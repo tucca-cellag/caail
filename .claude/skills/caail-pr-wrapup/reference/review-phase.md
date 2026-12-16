@@ -137,13 +137,13 @@ one of them. If you change a definition, change it here and nowhere else.
   caused by this diff, while a pre-existing bug you happened to read in a file you did edit was not.
   Causation is also what keeps this consistent with "check the surfaces the diff did not touch" below:
   a contradiction this change *introduced* one click away is diff-caused, one that was already there
-  is not. **A later round's range does not contain that first case.** The range holds only the commits
-  of the previous round's fixes, so only the files those fixes edited. Re-run it yourself: commit
-  a one-file fix over a two-file base where the second file imports the first, and
-  `git diff <reviewed>...<head> --name-only` names the edited file alone (run 2026-12-15). That is a
-  fact about the range and **not** about what a round does with it, which is the review tool's business
-  and not this file's to predict. The classification is unchanged; the range a later round is given is
-  narrower than the one round 2 used to get.
+  is not. **No later round's range contains that first case.** Every round after the first is given the
+  previous round's fix commits, so only the files those fixes edited; none of them is the wide one.
+  Re-run it yourself: commit a one-file fix over a two-file base where the second file imports the
+  first, and `git diff <reviewed>...<head> --name-only` names the edited file alone (run 2026-12-15).
+  That is a fact about the range and **not** about what a round does with one, which is the review
+  tool's business and not this file's to predict. The classification is unchanged; what reaches the
+  case is the reviewer, under "check the surfaces the diff did not touch" below, and not the range.
 - **Not reproduced.** A finding whose reproduction did not fail at the reviewed commit. It is recorded with
   what was run, it does not count, and it blocks nothing.
 - **The dispositions.** **Fixed**, in a named commit, with the reproduction seen passing after it.
@@ -305,7 +305,11 @@ checkpoint that used to sit between editing and shipping:
   value is not evidence about the built page, and when the two disagree the comment is the older of the
   two facts.
 - **Check the surfaces the diff did not touch.** A change that states a fact on one page can contradict
-  what another page one click away already says. Nothing in the diff shows you that.
+  what another page one click away already says. Nothing in the diff shows you that. **From round 2 on
+  this is the only thing that reaches a fix which broke a file it did not edit**, because the range
+  holds only the files the fixes edited (see Diff-caused in the Definitions). So when a fix could break
+  something it does not touch, open that thing and look: what you find there is an ordinary finding
+  with an ordinary disposition, and what you do not look at is recorded nowhere.
 - **Coverage is not absence.** axe reports zero violations *on the routes a spec visits*. A new or
   changed route that no spec visits has not been checked, and "no violations" from a suite that never
   loaded it is not a result.
