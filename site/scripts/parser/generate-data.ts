@@ -14,7 +14,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { buildPapersModel } from './papers.js';
 import { buildTaxonomyModel } from './taxonomy.js';
@@ -37,7 +37,7 @@ import { buildReportsModel } from './reports.js';
 import { buildDatasetInventory } from './dataset-inventory.js';
 import { buildOnRequestStudies, onRequestDrift, readOnRequestRows } from './datasets-on-request.js';
 import { readPagesOnRequest } from '../db/extract.js';
-import { REPO_ROOT } from '../db/lib.js';
+import { REPO_ROOT, runsAsMain } from '../db/lib.js';
 import { PUBLIC_DIR, writeLlmsFull } from './llms-full.js';
 import { stampLlmsTxt, writeStampedLlmsTxt } from './llms-corpus-date.js';
 import { readStampedSchemaVersion } from './schema-stamp.js';
@@ -624,8 +624,7 @@ function assertCountsMatch(label: string, derived: number, expected: number): vo
 // CLI entrypoint — guarded so tests never trigger side effects
 // ---------------------------------------------------------------------------
 
-const isMain =
-  import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+const isMain = runsAsMain(import.meta.url);
 
 if (isMain) {
   try {
