@@ -128,6 +128,8 @@ def main():
         sizes = sorted(r["chars"] for r in usable)
         print(f"\nusable sections (>= {MIN_SECTION_CHARS} chars): {len(usable)}")
         print(f'  median {sizes[len(sizes) // 2]:,}   min {sizes[0]:,}   max {sizes[-1]:,}')
+        # A frozen baseline, not METHODS_WINDOW: the size of the window the
+        # Docling ingest replaced, which the README records a count against.
         print(f"  larger than the old 12,000-char window: "
               f"{sum(1 for s in sizes if s > 12000)}")
     if short:
