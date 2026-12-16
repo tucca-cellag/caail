@@ -23,7 +23,8 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 
 import { buildAgentApi } from './agent-api.js';
-import { PATH_PREFIX } from './openapi.js';
+import { PATH_PREFIX, RAW_MIRROR_BASE } from './openapi.js';
+import { rawApiBase } from '../../src/lib/agent-api-guide.ts';
 import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { buildPapersModel } from './papers.js';
 import { buildCatalogModel } from './catalog.js';
@@ -189,6 +190,15 @@ describe('emitted payloads are validated against their own schema', () => {
 describe('the shipped openapi.json', () => {
   it('exists on disk where the manifest points', () => {
     expect(existsSync(join(API_DIR, 'openapi.json'))).toBe(true);
+  });
+
+  it("names the raw mirror the manifest's canonical repository gives, as the agent API page does", () => {
+    // The page and the query skill build the mirror URL from index.json's `canonical` with
+    // rawApiBase; openapi.json states RAW_MIRROR_BASE. Two spellings of one address, held equal.
+    const { canonical } = JSON.parse(readFileSync(join(API_DIR, 'index.json'), 'utf-8')) as { canonical: string };
+    expect(RAW_MIRROR_BASE).toBe(rawApiBase(canonical));
+    const doc = JSON.parse(readFileSync(join(API_DIR, 'openapi.json'), 'utf-8')) as { info: { description: string } };
+    expect(doc.info.description).toContain(RAW_MIRROR_BASE);
   });
 
   it('validates the files actually sitting next to it, per a real 2020-12 validator', () => {

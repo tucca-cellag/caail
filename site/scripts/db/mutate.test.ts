@@ -140,7 +140,7 @@ describe('addItem — dataset', () => {
     const page = (db.prepare('SELECT page FROM dataset_rows LIMIT 1').get() as any).page;
     const header = extractInventory(join(REPO_ROOT, 'Datasets', `${page}.md`))!.header;
     const cells = header.map((_, i) => (i === 0 ? 'Synthetic test study GSE999999' : `c${i}`));
-    const id = addItem(db, { type: 'dataset', page, cells });
+    const id = addItem(db, { type: 'dataset', page, cells, species: ['cow'] });
     expect(id).toBe('ds:gse999999');
     const path = join(TMP, `${page}.md`);
     writeFileSync(path, emitDatasetPage(db, join(REPO_ROOT, 'Datasets', `${page}.md`), page));
@@ -176,16 +176,16 @@ describe('addItem — validation', () => {
   });
   it('rejects a dataset row on a non-inventory page (would be silently unemitted)', () => {
     const db = importNdjson();
-    expect(() => addItem(db, { type: 'dataset', page: 'Typooo', cells: ['Synthetic GSE111111', 'x'] }))
+    expect(() => addItem(db, { type: 'dataset', page: 'Typooo', cells: ['Synthetic GSE111111', 'x'], species: ['cow'] }))
       .toThrow(/not an inventory dataset page/);
     // a reference page (H3 schema, no inventory table) is also rejected
-    expect(() => addItem(db, { type: 'dataset', page: 'HumanReference', cells: ['Synthetic GSE222222', 'y'] }))
+    expect(() => addItem(db, { type: 'dataset', page: 'HumanReference', cells: ['Synthetic GSE222222', 'y'], species: ['human'] }))
       .toThrow(/not an inventory dataset page/);
   });
   it('rejects a dataset row with an empty cells array (clean error, not a TypeError) (C14)', () => {
     const db = importNdjson();
     const page = (db.prepare('SELECT page FROM dataset_rows LIMIT 1').get() as any).page;
-    expect(() => addItem(db, { type: 'dataset', page, cells: [] })).toThrow(/at least one cell/);
+    expect(() => addItem(db, { type: 'dataset', page, cells: [], species: ['cow'] })).toThrow(/at least one cell/);
   });
 });
 

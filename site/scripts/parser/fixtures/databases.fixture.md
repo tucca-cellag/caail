@@ -6,7 +6,7 @@
 
 GeneBank is a public sequence repository. It hosts many deposits.
 
-Pipeline at [genebank/pipeline](https://github.com/genebank/pipeline); see also [Datasets/Pig.md](./Datasets/Pig.md).
+Pipeline at [genebank/pipeline](https://github.com/genebank/pipeline); see also [Datasets/Birds.md](./Datasets/Birds.md).
 
 ### [ProtDB](https://protdb.example/)
 

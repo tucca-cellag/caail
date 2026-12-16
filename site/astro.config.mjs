@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { stripLeadingH1 } from './scripts/remark/strip-leading-h1.ts';
 import { rewriteCaailLinks } from './scripts/remark/rewrite-caail-links.ts';
 import { datasetCards, loadDatasetEntriesByPage } from './scripts/remark/dataset-cards.ts';
+import { inventorySpecies, loadInventoryRecordsByPage } from './scripts/remark/inventory-species.ts';
 import { CAAIL_PAGES } from './src/content/caail-pages.ts';
 import { SITE_ORIGIN, SITE_BASE, SITE_URL, SEARCH_CONSOLE_TOKENS } from './src/content/site-config.ts';
 
@@ -22,6 +23,8 @@ const ANALYTICS_HOST = new URL(SITE_ORIGIN).hostname;
 // Curated dataset entries (datasets.json), grouped by page, loaded once for the
 // dataset-card transform. Empty when parse hasn't run yet (transform is then a no-op).
 const DATASET_ENTRIES_BY_PAGE = loadDatasetEntriesByPage();
+// Each inventory row's Study text and species, for the species filter. Empty until parse has run, like the above.
+const INVENTORY_RECORDS_BY_PAGE = loadInventoryRecordsByPage();
 
 /**
  * Per-file remark wrapper that applies link-rewrite and H1-strip to the
@@ -35,7 +38,7 @@ function caailProseRemark() {
     // file.history[0] and file.path both carry the absolute FS path.
     const abs = file?.history?.[0] ?? file?.path ?? '';
     if (!abs || !abs.startsWith(REPO_ROOT)) return;
-    const sourcePath = abs.slice(REPO_ROOT.length); // e.g. "Datasets/Cow.md"
+    const sourcePath = abs.slice(REPO_ROOT.length); // e.g. "Datasets/Mammals.md"
     // A canonical prose page iff the loader renders it (has a CAAIL_PAGES
     // entry). Deriving the guard from that map instead of a hardcoded allowlist
     // keeps the two in lockstep, so a newly added prose page can't silently miss
@@ -45,6 +48,8 @@ function caailProseRemark() {
     stripLeadingH1()(tree);
     // Datasets/ pages: wrap the curated `### …` entries into tagged cards.
     datasetCards({ sourcePath, entriesByPage: DATASET_ENTRIES_BY_PAGE })(tree);
+    // ...and put each inventory row's species on it, for the species filter.
+    inventorySpecies({ sourcePath, recordsByPage: INVENTORY_RECORDS_BY_PAGE })(tree);
   };
 }
 

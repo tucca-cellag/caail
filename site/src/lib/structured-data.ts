@@ -45,7 +45,7 @@ export function absolute(pathname: string): string {
   return `${SITE_ORIGIN}${withBase}`;
 }
 
-/** Route segments below the base, e.g. '/datasets/cow/' → ['datasets','cow']. */
+/** Route segments below the base, e.g. '/datasets/mammals/' → ['datasets','mammals']. */
 export function routeSegments(pathname: string, base: string = SITE_BASE): string[] {
   const p = pathname.startsWith(SITE_ORIGIN) ? pathname.slice(SITE_ORIGIN.length) : pathname;
   const belowBase = base !== '' && isUnderBase(p, base) ? p.slice(base.length) : p;

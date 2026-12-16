@@ -48,4 +48,4 @@ The row is the most physically grounded on the method axis. Its inputs are thing
 
 - Research areas: [Cellular Engineering](../ResearchAreas/CellEngineering.md), [Bioprocess & Scale-Up](../ResearchAreas/Bioprocess.md), [Scaffolding](../ResearchAreas/Scaffolding.md), [Sensory Prediction](../ResearchAreas/SensoryPrediction.md).
 - Software: [Cellpose](../Software.md#cellpose), [CellProfiler](../Software.md#cellprofiler), [StarDist](../Software.md#stardist) and [AdipoQ](../Software.md#adipoq) for the cell-imaging pipelines, and [OpenFOAM](../Software.md#openfoam) for the CFD side.
-- Datasets: [`Datasets/Cow.md`](../Datasets/Cow.md), [`Datasets/Pig.md`](../Datasets/Pig.md) and [`Datasets/Fish.md`](../Datasets/Fish.md) for the species behind this row's imaging work.
+- Datasets: [`Datasets/Mammals.md`](../Datasets/Mammals.md) (cattle and pig) and [`Datasets/Fish.md`](../Datasets/Fish.md) for the species behind this row's imaging work.

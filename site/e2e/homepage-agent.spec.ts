@@ -1070,6 +1070,24 @@ test('the #why example cell is not one the #ask band also argues from', async ({
   ).toBe(false);
 });
 
+// Review round 12 of tucca-cellag/caail-planning#907: once datasets carried species, the bovine card counted every
+// record listing cow, two CrossSpecies entries among them, where it had counted the Cow page's. A reader can count
+// the cow's own class page, so that is the figure, as the dashboard's bars count it.
+test('the bovine card counts the datasets on the cow\'s own class page', async ({ page, request, baseURL }) => {
+  const api = await (await request.get(new URL('./api/datasets.json', baseURL).href)).json();
+  const cowPage: string = api.species.cow.page;
+  const expected = [...api.inventory, ...api.entries]
+    .filter((d: { page: string; species: string[] }) => d.page === cowPage && d.species.includes('cow')).length;
+  expect(expected).toBeGreaterThan(0);
+
+  await page.goto('./');
+  // `textContent`, as above: the bovine card may be one of the hidden ones.
+  const ask = (await page.locator('.ask').textContent()) ?? '';
+  const m = /CAAIL holds (\d+) bovine datasets/.exec(ask);
+  expect(m, 'the bovine card no longer says how many bovine datasets CAAIL holds').not.toBeNull();
+  expect(Number(m![1])).toBe(expected);
+});
+
 test('the homepage agent bands have no serious accessibility violations', async ({ page }) => {
   await page.goto('./');
   const results = await new AxeBuilder({ page })

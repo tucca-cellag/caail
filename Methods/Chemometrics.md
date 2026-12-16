@@ -41,4 +41,4 @@ For cellular agriculture this row is the backbone of spectroscopy-based **Proces
 
 - Research areas: [Bioprocess & Scale-Up](../ResearchAreas/Bioprocess.md) for the Process Analytical Technology context, [Sensory Prediction](../ResearchAreas/SensoryPrediction.md), [Media Optimization](../ResearchAreas/MediaOptimization.md).
 - Software: [ropls](../Software.md#ropls), [mixOmics](../Software.md#mixomics), [MetaboAnalyst](../Software.md#metaboanalyst), [chemotools](../Software.md#chemotools), [RamanSPy](../Software.md#ramanspy), and the wider [metabolomics tooling](../Software.md#openms--pyopenms) section.
-- Datasets: [`Datasets/Fish.md`](../Datasets/Fish.md) for finfish resources, and [`Datasets/Cow.md`](../Datasets/Cow.md) for bovine.
+- Datasets: [`Datasets/Fish.md`](../Datasets/Fish.md) for finfish resources, and [`Datasets/Mammals.md`](../Datasets/Mammals.md) for bovine.

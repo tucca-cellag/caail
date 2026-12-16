@@ -1,0 +1,729 @@
+{
+  "entries": [
+    {
+      "family": "area",
+      "v1Id": "bioprocess",
+      "kind": "id",
+      "v2Key": "bioprocess"
+    },
+    {
+      "family": "area",
+      "v1Id": "cell",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains"
+      ],
+      "otherTargets": [
+        "method-side"
+      ]
+    },
+    {
+      "family": "area",
+      "v1Id": "foodsafety",
+      "kind": "id",
+      "v2Key": "safety"
+    },
+    {
+      "family": "area",
+      "v1Id": "media",
+      "kind": "id",
+      "v2Key": "media"
+    },
+    {
+      "family": "area",
+      "v1Id": "metabolic",
+      "kind": "split",
+      "v2Keys": [],
+      "otherTargets": [
+        "own-areas",
+        "method-rows"
+      ]
+    },
+    {
+      "family": "area",
+      "v1Id": "scaffolding",
+      "kind": "id",
+      "v2Key": "scaffolding"
+    },
+    {
+      "family": "area",
+      "v1Id": "sensory",
+      "kind": "id",
+      "v2Key": "end-products"
+    },
+    {
+      "family": "area",
+      "v1Id": "tooling",
+      "kind": "split",
+      "v2Keys": [],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "ai-agents",
+      "kind": "split",
+      "v2Keys": [],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "allergenicity",
+      "kind": "id",
+      "v2Key": "allergenicity-toxicity"
+    },
+    {
+      "family": "topic",
+      "v1Id": "benchmarks-evaluation",
+      "kind": "split",
+      "v2Keys": [],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "bioprocess-scale-up",
+      "kind": "id",
+      "v2Key": "bioprocess"
+    },
+    {
+      "family": "topic",
+      "v1Id": "bioreactor-scale-up",
+      "kind": "id",
+      "v2Key": "bioreactor-design-scale-up"
+    },
+    {
+      "family": "topic",
+      "v1Id": "cell-line-engineering",
+      "kind": "id",
+      "v2Key": "cell-line-engineering"
+    },
+    {
+      "family": "topic",
+      "v1Id": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "topic",
+      "v1Id": "comparative-study",
+      "kind": "split",
+      "v2Keys": [],
+      "otherTargets": [
+        "method-side"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "cryopreservation",
+      "kind": "id",
+      "v2Key": "cryopreservation-banking"
+    },
+    {
+      "family": "topic",
+      "v1Id": "flavor-sensory",
+      "kind": "id",
+      "v2Key": "sensory-flavor"
+    },
+    {
+      "family": "topic",
+      "v1Id": "food-safety",
+      "kind": "id",
+      "v2Key": "safety"
+    },
+    {
+      "family": "topic",
+      "v1Id": "growth-factors",
+      "kind": "split",
+      "v2Keys": [
+        "growth-factors-medium-proteins",
+        "target-molecule-selection-protein-design"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "topic",
+      "v1Id": "mass-spectrometry",
+      "kind": "split",
+      "v2Keys": [
+        "product-characterization-authentication",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "topic",
+      "v1Id": "media-growth-factors",
+      "kind": "id",
+      "v2Key": "media"
+    },
+    {
+      "family": "topic",
+      "v1Id": "media-optimization",
+      "kind": "id",
+      "v2Key": "media"
+    },
+    {
+      "family": "topic",
+      "v1Id": "metabolic-modeling",
+      "kind": "split",
+      "v2Keys": [
+        "species-reference-resources"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-rows"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "metabolism-modeling",
+      "kind": "split",
+      "v2Keys": [
+        "species-reference-resources"
+      ],
+      "otherTargets": [
+        "own-areas"
+      ]
+    },
+    {
+      "family": "topic",
+      "v1Id": "scaffolding-biomaterials",
+      "kind": "id",
+      "v2Key": "scaffolding"
+    },
+    {
+      "family": "topic",
+      "v1Id": "scaffolds-biomaterials",
+      "kind": "id",
+      "v2Key": "scaffolding"
+    },
+    {
+      "family": "topic",
+      "v1Id": "sensory-flavor",
+      "kind": "split",
+      "v2Keys": [
+        "end-products",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "topic",
+      "v1Id": "serum-free-media",
+      "kind": "id",
+      "v2Key": "serum-free-defined-media"
+    },
+    {
+      "family": "topic",
+      "v1Id": "single-cell-atlases",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "topic",
+      "v1Id": "techno-economic-lca",
+      "kind": "id",
+      "v2Key": "tea-lca"
+    },
+    {
+      "family": "alias",
+      "v1Id": "AI Agents & Foundation Models",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Benchmark Leaderboards & Results Trackers",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Biological & Food Ontologies",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Biomedical Ontology & Identifier Infrastructure",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Bioprocess Modeling & Scaling",
+      "topic": "bioprocess-scale-up",
+      "kind": "id",
+      "v2Key": "bioprocess"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Cell Line & Single-Cell Reference Atlases",
+      "topic": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Cell-Culture Media & Growth-Factor Databases",
+      "topic": "media-growth-factors",
+      "kind": "id",
+      "v2Key": "media"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Cellular Aging & Senescence",
+      "topic": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Chemistry & Compound Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Codon Usage & Sequence-Design Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Data Standards & Interchange Formats",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Database Directories & Reference Guides",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "ECM & Matrisome",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Ecosystem & Industry Directories",
+      "topic": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Flavor & Taste Compound Databases",
+      "topic": "sensory-flavor",
+      "kind": "split",
+      "v2Keys": [
+        "end-products",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Food Safety & Allergen Databases",
+      "topic": "food-safety",
+      "kind": "id",
+      "v2Key": "safety"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Food Safety & Allergenicity",
+      "topic": "food-safety",
+      "kind": "id",
+      "v2Key": "safety"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Glycomics & Glycoprotein Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Imaging & Segmentation",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Life-Cycle Inventory & Sustainability Databases",
+      "topic": "bioprocess-scale-up",
+      "kind": "id",
+      "v2Key": "bioprocess"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Lipidomics Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Literature & Bibliographic Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Livestock Multi-Tissue Atlases & Functional Genomics",
+      "topic": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Mass Spectrometry & Chemometrics",
+      "topic": "sensory-flavor",
+      "kind": "split",
+      "v2Keys": [
+        "end-products",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Mass Spectrometry Spectral Databases",
+      "topic": "sensory-flavor",
+      "kind": "split",
+      "v2Keys": [
+        "end-products",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Media Optimization & Cell Line Engineering",
+      "topic": "media-growth-factors",
+      "kind": "id",
+      "v2Key": "media"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Metabolic Modeling & Strain Design",
+      "topic": "metabolism-modeling",
+      "kind": "split",
+      "v2Keys": [
+        "species-reference-resources"
+      ],
+      "otherTargets": [
+        "own-areas"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Muscle & Functional Gene Sets",
+      "topic": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Olfaction & Sensory",
+      "topic": "sensory-flavor",
+      "kind": "split",
+      "v2Keys": [
+        "end-products",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Pathways, Metabolism & Metabolic Models",
+      "topic": "metabolism-modeling",
+      "kind": "split",
+      "v2Keys": [
+        "species-reference-resources"
+      ],
+      "otherTargets": [
+        "own-areas"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Plasmid & Reagent Repositories",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Protein & Structure Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Quantitative Genetics & Multi-Omics Analysis",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Regulatory & Food-Safety Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Seafood Species Reference Databases",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Sequence, Genome & Expression Repositories",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    },
+    {
+      "family": "alias",
+      "v1Id": "Stemness Signatures",
+      "topic": "cell-lines-engineering",
+      "kind": "split",
+      "v2Keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "otherTargets": []
+    },
+    {
+      "family": "alias",
+      "v1Id": "Techno-Economic & Life-Cycle Assessment",
+      "topic": "bioprocess-scale-up",
+      "kind": "id",
+      "v2Key": "bioprocess"
+    },
+    {
+      "family": "alias",
+      "v1Id": "Workflow-Manager Pipelines",
+      "topic": "ai-methods-tooling",
+      "kind": "split",
+      "v2Keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "otherTargets": [
+        "own-areas",
+        "method-side"
+      ]
+    }
+  ]
+}

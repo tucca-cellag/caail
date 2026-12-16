@@ -35,7 +35,7 @@ export function readOnRequestRows(ndjsonDir: string = NDJSON_DIR): OnRequestRow[
 /**
  * Every on-request study for the API. `study` is served as plain text, the title as a
  * reader sees it (the page's cell can carry Markdown such as an italic species name);
- * `statement` is served as stored, the paper's own words. Takes the stored rows, so a caller
+ * `statement` is served as stored, a short line in CAAIL's own words. Takes the stored rows, so a caller
  * that also checks them against the pages reads the NDJSON once.
  */
 export function buildOnRequestStudies(rows: readonly OnRequestRow[] = readOnRequestRows()): OnRequestStudy[] {

@@ -2,7 +2,7 @@
  * llms-corpus-date.ts: the corpus date both llmstxt.org files carry, the date stamped on the newest
  * version of CAAIL's catalog records (tucca-cellag/caail-planning#289).
  *
- * The date is `readCorpusDate`'s, the one every file under `public/api/` already carries, read
+ * The date is `readCorpusDate`'s, the one every file parse writes under `public/api/` already carries, read
  * from the corpus stamp (`site/db/corpus-stamp.json`, tucca-cellag/caail-planning#655), and it is
  * never typed here. It dates the catalog records (`CORPUS_DATE_COVERS`), not the file: it moves only when the stamp does
  * (`corpus-stamp.ts` says when that is), while both files hold prose that changes without it. So

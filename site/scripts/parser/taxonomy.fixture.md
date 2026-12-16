@@ -13,7 +13,7 @@ Beta paragraph one.
 
 Beta paragraph two.
 
-## AI/ML methods (rows)
+## Methods (rows)
 
 ### Gamma / Delta
 Gamma definition with *emphasis* dropped and a cross-ref (→ *Alpha*).

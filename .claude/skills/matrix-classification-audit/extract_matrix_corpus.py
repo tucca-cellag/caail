@@ -284,9 +284,11 @@ def read_docling_section(docling_corpus, rid):
     or where no heading ends it, the end of the document or the start of a
     reference list no heading announced whose entries the rule recognises
     (the section's `methods_end` says which). The
-    flat-text extractor has only a start and a fixed 12,000-char window, which
-    truncates 96% of the refs that have full text and silently absorbs Results
-    and Discussion on the rest.
+    flat-text extractor has only a start and a fixed window of `METHODS_WINDOW`
+    chars. Its `methods_truncated` records only that the window ended before the
+    document did, not where the methods section ends, so a record can carry
+    Results and Discussion whether or not it is marked truncated.
+    `extract_methods` gives the measured defects.
 
     Absent for any ref the ingest has not reached (it is an opt-in batch job and
     resumable), so callers must handle None -- that is the fallback path, not an
@@ -387,13 +389,13 @@ def extract_methods(fulltext):
 
     * **No end boundary.** The window is a fixed character count, so a short
       methods section silently absorbs Results, Discussion and References.
-    * **Truncation.** 213 refs (96%) reach the 12,000-char cap before the end
+    * **Truncation.** 213 refs (96%) reach the `METHODS_WINDOW` cap before the end
       of the document, so their text stops wherever the cap falls, which says
       nothing about where the methods section ends. Note the count that
       matters is 213, not the 159 that sit at
-      exactly 12,000: this function `.strip()`s its return value, so a ref whose
-      cut lands next to whitespace ends up at 11,990-11,999 and an `== 12000`
-      test misses it.
+      exactly the cap: this function `.strip()`s its return value, so a ref whose
+      cut lands next to whitespace ends up a few chars short and an
+      `== METHODS_WINDOW` test misses it.
     * **Start detection fails on back-matter methods.** A paper that puts
       `Online Methods` after Discussion (ref 51 is on page 22 of 43) gets a
       window from 10% in that contains none of the methods at all.
@@ -620,7 +622,7 @@ def main():
                 # Ask the extractor where it started rather than re-deriving it.
                 # Truncation is measured against the pre-strip length, because
                 # extract_methods strips: a cut landing next to whitespace lands
-                # at 11,99x and an `== METHODS_WINDOW` test misses it.
+                # just under the cap and an `== METHODS_WINDOW` test misses it.
                 start, matched = methods_start(fulltext)
                 rec["methods_strategy"] = "heading" if matched else "positional"
                 rec["methods_truncated"] = (len(fulltext) - start) > METHODS_WINDOW

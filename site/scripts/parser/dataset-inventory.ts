@@ -1,11 +1,11 @@
 /**
- * dataset-inventory.ts — build the per-species inventory rows for the agent API.
+ * dataset-inventory.ts — build the inventory rows for the agent API.
  *
  * These are the `## Complete data inventory` table rows: the per-study deposits carrying
  * accession, tissue, assay type and size. They are what a researcher would actually
  * combine their own run with, and until now they existed only as a COUNT in the site
  * model (`datasets.ts`) and as opaque cells in the DB, so an agent fetching
- * `api/datasets.json` saw 3 bovine datasets where a reader of `Datasets/Cow.md` sees 34.
+ * `api/datasets.json` saw 3 bovine datasets where a reader of the bovine inventory saw 34.
  *
  * Two sources, each for the thing it owns:
  *   - the committed `dataset_rows` NDJSON gives the frozen `ds:` id and the cells, read
@@ -40,6 +40,7 @@ import {
   type DatasetInventory,
   type DatasetInventoryRow,
 } from './types.js';
+import { parseSpeciesColumn } from './species.js';
 
 const NDJSON_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'db', 'ndjson');
 
@@ -51,6 +52,7 @@ interface RowNdjson {
   page: string;
   cells_json: string;
   subseries: string | null;
+  species?: string | null;
   ordinal: number;
 }
 
@@ -482,6 +484,7 @@ export function buildDatasetInventory(
         columns,
         links: rowLinks(cells),
         ...rowIdentity(columns),
+        species: parseSpeciesColumn(r.item_id, r.species),
         topics: byId.get(r.item_id) ?? [],
         // Filled in below: resolution needs every page's rows to exist first.
         subseries: [],
@@ -494,14 +497,15 @@ export function buildDatasetInventory(
    * Accession -> the id of the row catalogueing it, so a SuperSeries member resolves to its
    * own row where one exists.
    *
-   * Built over EVERY page rather than per page, because a multi-species SuperSeries has
-   * members that surface on a different species page than its parent, and a per-page map
+   * Built over EVERY page rather than per page, because a SuperSeries spanning several classes of
+   * animal has members that surface on a different class page than its parent, and a per-page map
    * would report those as uncatalogued.
    *
    * Two properties this depends on. The accession comes from each row's DATA column, not
    * from its id (see rowDepositAccession). And it is built by walking `inventory`, which is
    * already in canonical page-then-ordinal order, keeping the FIRST claimant — so where one
-   * accession legitimately has several rows (GSE158430 is fanned across three species pages)
+   * accession legitimately has several rows (GSE158430 is on three Mammals rows: the cow and the pig row of one
+   * study, and a second pig study)
    * the winner is stable. Building it from the raw NDJSON would have
    * been last-write-wins over an unordered list, and since `db:add` assigns a GLOBAL
    * `MAX(ordinal)+1`, adding an unrelated row on any page could silently flip which species

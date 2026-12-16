@@ -2,7 +2,7 @@
  * corpus-stamp.ts: the corpus date, stored as data beside the NDJSON it dates
  * (tucca-cellag/caail-planning#655).
  *
- * Every file under `site/public/api/` carries a `corpusDate`, and `site/public/llms.txt` carries
+ * Every file parse writes under `site/public/api/` carries a `corpusDate`, and `site/public/llms.txt` carries
  * the same date on its `Corpus date:` line. It used to be derived from git, as the committer date
  * of the last commit touching `site/db/ndjson`, which made every catalog edit its own input: the
  * API parsed before the commit carried the previous commit's date, so `lint-papers.yml`'s sync
@@ -93,9 +93,10 @@ function foldCrlf(bytes: Buffer): Buffer {
  * and it hashes the files, not what the importer builds from them, so a file holding only
  * whitespace, which the importer reads as an empty table, still moves the hash and the stamp
  * answers for exactly what is committed. The name is in it so content moved between tables
- * changes the hash. CRLF pairs are folded to LF first, the one change made to the bytes: there is
- * no `.gitattributes`, `importNdjson` already tolerates CRLF, and without the fold a Windows
- * checkout with `core.autocrlf` would fail `db:check` on a tree identical to the commit. Throws
+ * changes the hash. CRLF pairs are folded to LF first, the one change made to the bytes, so the
+ * hash is the same whatever line endings a checkout gives the NDJSON (CRLF under `core.autocrlf`
+ * on Windows, for example). `importNdjson` already tolerates CRLF, and the fold is why `db:check`
+ * passes on a tree identical to the commit however it was checked out. Throws
  * when `ndjsonDir` is not a readable directory, since every table would otherwise read as empty.
  */
 export function hashNdjson(ndjsonDir: string, files: readonly string[] = STAMPED_FILES): string {

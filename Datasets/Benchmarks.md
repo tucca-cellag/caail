@@ -1,8 +1,8 @@
 # Benchmark & Evaluation Datasets
 
-Curated *eval* datasets — released to benchmark AI models rather than to train them. Collected here — separate from the per-species data pages — because their primary use is downstream model evaluation, and because they pair with the **Benchmarks & Evaluation Frameworks** method row in [Papers.md](../Papers.md) and [its method page](../Methods/BenchmarksEvaluation.md). Each entry is the canonical home of the *data* — the questions, scenarios, spectra, or sequences models are evaluated against — with the bundled scoring code (where present) noted inline. Live leaderboards / results trackers are catalogued separately in [`Databases.md`](../Databases.md).
+Curated *eval* datasets — released to benchmark AI models rather than to train them. Collected here — separate from the class pages — because their primary use is downstream model evaluation, and because they pair with the **Benchmarks & Evaluation Frameworks** method row in [Papers.md](../Papers.md) and [its method page](../Methods/BenchmarksEvaluation.md). Each entry is the canonical home of the *data* — the questions, scenarios, spectra, or sequences models are evaluated against — with the bundled scoring code (where present) noted inline. Live leaderboards / results trackers are catalogued separately in [`Databases.md`](../Databases.md).
 
-For fixed train-on data artifacts organized by species, see the per-species pages indexed in [`README.md`](./README.md).
+For fixed train-on data artifacts, see the class pages indexed in [`README.md`](./README.md).
 
 ## [BioML-bench](https://github.com/science-machine/biomlbench)
 
@@ -38,7 +38,7 @@ A benchmark from OpenAI researchers (Li & Ho) for AI agents performing realistic
 
 ## [GPQA](https://huggingface.co/datasets/Idavidrein/gpqa)
 
-The "Google-proof" graduate-level Q&A benchmark — 448 hard multiple-choice questions written and validated by domain experts in biology, physics, and chemistry, where PhD-level experts reach ~65% accuracy and skilled non-experts only ~34% even with unrestricted web access. Distributed as a gated Hugging Face dataset (`Idavidrein/gpqa`); the bundled scoring code and the diamond/main/extended splits live at [`idavidrein/gpqa`](https://github.com/idavidrein/gpqa). Companion to [Papers.md ref #156](../Papers.md#156) (Rein et al. 2023). The biology subset is a fast expert-level competence probe for any LLM a cell-ag team intends to lean on for literature reasoning.
+The Google-proof graduate-level Q&A benchmark — 448 hard multiple-choice questions written and validated by domain experts in biology, physics, and chemistry, where PhD-level experts reach ~65% accuracy and skilled non-experts only ~34% even with unrestricted web access. Distributed as a gated Hugging Face dataset (`Idavidrein/gpqa`); the bundled scoring code and the diamond/main/extended splits live at [`idavidrein/gpqa`](https://github.com/idavidrein/gpqa). Companion to [Papers.md ref #156](../Papers.md#156) (Rein et al. 2023). The biology subset is a fast expert-level competence probe for any LLM a cell-ag team intends to lean on for literature reasoning.
 
 ## [Humanity's Last Exam](https://huggingface.co/datasets/cais/hle)
 
@@ -66,7 +66,7 @@ The ProteinGym benchmark suite (Notin et al. 2023, NeurIPS Datasets & Benchmarks
 
 ## [SciHorizon-GENE](https://huggingface.co/datasets/HankHuang/SciHorizon-Gene)
 
-The Hugging Face Datasets release of SciHorizon-GENE from Huang et al. 2026b (`CNIC-DSL` group) — an LLM benchmark of 540K+ gene-centric questions constructed from authoritative biological databases, covering 190K+ human genes, designed to test "understanding-to-reasoning" inference of biological function from gene-level knowledge. MIT-licensed, English. The companion evaluation framework with bundled scoring code lives at [`CNIC-DSL/SciHorizonGene`](https://github.com/CNIC-DSL/SciHorizonGene) — the GitHub URL listed on the HF card itself (`XiaohanHwang/SciHorizonGene`) currently 404s, so use the `CNIC-DSL` repo instead. The project page is at [horizon.scidb.cn](https://horizon.scidb.cn/verticalCategory/SciHorizonGene). Companion to [Papers.md ref #164](../Papers.md#164) (Huang et al. 2026b, arXiv; accepted SIGKDD 2026). For cell-ag teams the dataset is human-gene-focused, but functions as a proximate substrate for cross-species transfer — the same gene-knowledge-to-function reasoning that becomes the livestock task once cross-species fine-tuning of biomedical LLMs matures.
+The Hugging Face Datasets release of SciHorizon-GENE from Huang et al. 2026b (`CNIC-DSL` group) — an LLM benchmark of 540K+ gene-centric questions constructed from authoritative biological databases, covering 190K+ human genes, designed to test both understanding of gene-level knowledge and reasoning from it to biological function. MIT-licensed, English. The companion evaluation framework with bundled scoring code lives at [`CNIC-DSL/SciHorizonGene`](https://github.com/CNIC-DSL/SciHorizonGene) — the GitHub URL listed on the HF card itself (`XiaohanHwang/SciHorizonGene`) currently 404s, so use the `CNIC-DSL` repo instead. The project page is at [horizon.scidb.cn](https://horizon.scidb.cn/verticalCategory/SciHorizonGene). Companion to [Papers.md ref #164](../Papers.md#164) (Huang et al. 2026b, arXiv; accepted SIGKDD 2026). For cell-ag teams the dataset is human-gene-focused, but functions as a proximate substrate for cross-species transfer — the same gene-knowledge-to-function reasoning that becomes the livestock task once cross-species fine-tuning of biomedical LLMs matures.
 
 ## [SWE-bench](https://huggingface.co/datasets/princeton-nlp/SWE-bench)
 

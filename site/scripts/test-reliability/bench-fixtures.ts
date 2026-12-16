@@ -53,6 +53,8 @@ async function runHookSample(): Promise<Step[]> {
   const { buildCatalogModel } = await import('../parser/catalog.js');
   const { buildTopicsModel } = await import('../parser/topics.js');
   const { buildDatasetsModel } = await import('../parser/datasets-entries.js');
+  const { buildDatasetInventory } = await import('../parser/dataset-inventory.js');
+  const { loadSpeciesVocabulary } = await import('../parser/species.js');
   const { buildMetricsModel } = await import('../parser/metrics.js');
 
   const steps: Step[] = [];
@@ -70,8 +72,14 @@ async function runHookSample(): Promise<Step[]> {
   const catalog = time('  buildCatalogModel', () => buildCatalogModel());
   const topics = time('  buildTopicsModel', () => buildTopicsModel());
   const datasets = time('  buildDatasetsModel', () => buildDatasetsModel());
+  const inventory = time('  buildDatasetInventory', () => buildDatasetInventory());
+  const species = time('  loadSpeciesVocabulary', () => loadSpeciesVocabulary());
   time('  buildMetricsModel (unit under test)', () =>
-    buildMetricsModel({ papers, catalog, topics, datasets }, undefined, '2026-06-01T00:00:00.000Z'),
+    buildMetricsModel(
+      { papers, catalog, topics, datasets, inventory, species },
+      undefined,
+      '2026-06-01T00:00:00.000Z',
+    ),
   );
 
   steps.push({ label: 'metrics.test.ts beforeAll', ms: performance.now() - started, total: true });

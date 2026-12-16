@@ -8,7 +8,7 @@ A **new** row added to the matrix therefore starts out without a page, which is 
 
 ## Two rules that are load-bearing
 
-**A method page must not be added to `ResearchAreas/`.** `site/scripts/parser/counts.ts` derives `counts.json`'s `researchAreas` by counting `*.md` files in that directory (excluding `CLAUDE.md`), and the homepage card labels that number "Research Areas". A method page dropped there silently inflates a count labelled as something else. If a `methods` count is ever wanted on the homepage, derive it the same way from this directory rather than merging the two populations.
+**A method page must not be added to `ResearchAreas/`.** A page in that directory takes a `research-areas/<name>` route and has to be registered as a research area in the site's page map, so a method page dropped there is filed under the wrong axis at its own URL. No count will flag it: `site/scripts/parser/counts.ts` reads `counts.json`'s `researchAreas` off the matrix's own area list, not off that directory. What will is `caail-pages.test.ts`, which asserts that the page map's column group holds exactly one page per matrix column. If a `methods` count is ever wanted on the homepage, derive it from the matrix's row list the same way rather than from this directory.
 
 **A new row still does not require a page here first, and no `db:check` guard asserts that it does.** The reason that guard was deferred was that a bijection over a half-written axis would block every new method row on someone writing prose for it. That precondition has now changed: the axis is complete, so the guard *could* be added without blocking anything that exists today. It has deliberately not been, because the cost it was deferred to avoid does not disappear with completeness — it simply moves to the next row anyone proposes, and a row is normally proposed by someone integrating a paper rather than someone writing a deep dive. **Extending it is a curator decision that is now open rather than blocked.** If it is taken, say so in the same change, and expect the next new-row PR to carry a page.
 
@@ -17,6 +17,10 @@ A narrower assertion does **not** have that tradeoff and is the one worth landin
 ## Wiring a new page
 
 Each page needs one thing: an entry in `site/src/content/caail-pages.ts`, with its own meta description. `caail-docs-loader.ts` already scans this whole directory (`CANONICAL_SOURCES.dirs` contains `Methods`), so a new page here needs no loader edit; only a new *directory* would. The `caailProseRemark` guard in `site/astro.config.mjs` derives its allowlist from `CAAIL_PAGES`, so it follows automatically; the route and sidebar entry likewise come from the map. One trap: `idForSourcePath` consults its hyphenation special cases (`ReferenceWorks` → `reference-works`) **only for top-level files**, inside the `slashIdx === -1` branch. A path with a `/` always returns `${dirSlug}/${filename.toLowerCase()}`, so a `Methods/` page cannot use that precedent. `BayesianOptimization.md` becomes `methods/bayesianoptimization`, and registering `methods/bayesian-optimization` instead fails `caail-pages.test.ts` with an id nobody wrote. Either accept the run-together id or add a mechanism for the directory branch; do not copy the top-level pattern and expect it to fire.
+
+## Describe papers in CAAIL's own words
+
+Write about every paper in CAAIL's own words, and quote no sentence or phrase from it, its methods section included. Two exemptions: a paper's title stays verbatim, and a paper's own name for its method, model or dataset may appear as a name. A paraphrase says no more than the paper does.
 
 ## Note for AI agents and LLMs
 
