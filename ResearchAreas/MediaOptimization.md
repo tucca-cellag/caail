@@ -21,7 +21,7 @@ A fourth thread uses classical ML to identify the few decisive components rather
 ## Tools and data
 
 - **Media-optimization tooling:** the [amii-cell-ag-tools](../Software.md#amii-cell-ag-tools) suite (the [Media Optimization & Cell Line Engineering](../Software.md#media-optimization--cell-line-engineering) section in `Software.md`) provides active-learning utilities aimed at cell-media problems; several papers above also ship their own code, linked from their entries in `Papers.md`.
-- **Training data:** serum-free-media and satellite-cell differentiation datasets for cultivated beef (the kind of data these methods train on) are catalogued in [Datasets/Cow.md](../Datasets/Cow.md), and the CHO media-component data underlying ref #170 (and the CHO serum-free work in refs #21 and #169) is inventoried in [Datasets/CHOReference.md](../Datasets/CHOReference.md).
+- **Training data:** serum-free-media and satellite-cell differentiation datasets for cultivated beef (the kind of data these methods train on) are catalogued in [Datasets/Mammals.md](../Datasets/Mammals.md), and the CHO media-component data underlying ref #170 (and the CHO serum-free work in refs #21 and #169) is inventoried in [Datasets/CHOReference.md](../Datasets/CHOReference.md).
 
 ## Open challenges for cell-ag
 
@@ -30,5 +30,5 @@ The methods are converging, but the cell-ag-native evidence base is thin. The di
 ## Further reading
 
 - Software: the [Media Optimization & Cell Line Engineering](../Software.md#media-optimization--cell-line-engineering) section in `Software.md`.
-- Data: [Datasets/Cow.md](../Datasets/Cow.md) (serum-free and satellite-cell data for cultivated beef) and [Datasets/CHOReference.md](../Datasets/CHOReference.md) (CHO media-component and quality-attribute data).
+- Data: [Datasets/Mammals.md](../Datasets/Mammals.md) (serum-free and satellite-cell data for cultivated beef) and [Datasets/CHOReference.md](../Datasets/CHOReference.md) (CHO media-component and quality-attribute data).
 - Adjacent research areas: [Bioprocess & Scale-Up](./Bioprocess.md), [Cellular Engineering](./CellEngineering.md), [Metabolic Modeling](./MetabolicModeling.md), [Sensory Prediction](./SensoryPrediction.md).

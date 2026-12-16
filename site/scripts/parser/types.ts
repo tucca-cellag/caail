@@ -199,8 +199,8 @@ export const CatalogEntrySchema = z.object({
   summary: z.string(),
   /** The same full entry body rendered to HTML, with all hyperlinks preserved
    *  and repo-relative `.md` links rewritten to site routes (via
-   *  rewriteCaailLinks — `./Papers.md#N` → GitHub blob, `./Datasets/Cow.md` →
-   *  `/datasets/cow/`). Rendered into the card so every reference in the
+   *  rewriteCaailLinks — `./Papers.md#N` → GitHub blob, `./Datasets/Mammals.md` →
+   *  `/datasets/mammals/`). Rendered into the card so every reference in the
    *  canonical Markdown is surfaced and clickable. Empty when summary is empty. */
   summaryHtml: z.string(),
   /** Two-tier subject tags (#78 topic axis), folded in from the committed topic NDJSON */
@@ -237,7 +237,7 @@ export const DatasetEntrySchema = z.object({
   name: z.string(),
   /** external home URL (the H3 link target); null for unlinked GEM/reference headings */
   url: z.string().nullable(),
-  /** dataset page basename, e.g. "Chicken" — lowercased to the route slug by consumers */
+  /** dataset page basename, e.g. "Birds" — lowercased to the route slug by consumers */
   page: z.string(),
   /** enclosing H2 section label, e.g. "Featured atlases" */
   section: z.string(),
@@ -274,6 +274,9 @@ export const DatasetEntrySchema = z.object({
    *  `[]` when none is recorded. Curated in `scripts/db/dataset-data-links.json`
    *  (tucca-cellag/caail-planning#752). Never the entry's paper, never data it reuses. */
   dataLinks: z.array(z.string()).default([]),
+  /** the species the entry concerns (`["fish", "atlantic salmon"]`), group first where a group is recorded, each a key of the
+   *  `species` block where it has an entry, which a value may not have yet; `[]` when none is recorded (tucca-cellag/caail-planning#907) */
+  species: z.array(z.string()).default([]),
 });
 
 /** Schema for datasets.json — the curated dataset entries across the Datasets/ pages. */
@@ -330,10 +333,11 @@ export type ReportsData = z.infer<typeof ReportsDataSchema>;
  * ship them to the browser for no gain. They belong to the agent API, which is fetched
  * deliberately and whose manifest already advertises them.
  *
- * `columns` is keyed by the page's own header labels because the tables genuinely differ
- * — the species pages use Study/Paper/Data/Type/Tissue/…, and Fish and the invertebrates add
- * a Species column. A positional array would be unreadable without fetching the Markdown,
- * which is the cost this removes.
+ * `columns` is keyed by the page's own header labels, which `db:emit` keeps from each page's
+ * Markdown (`extractInventory`). The class pages share one header today, but `db:check` holds
+ * a page only to having a Species column (`checkSpeciesPlace`), so one may add a column of its
+ * own. A positional array would be unreadable without fetching the Markdown, which is the cost
+ * this removes.
  * Values are the markdown cell, so nothing is lost; `links` is the convenience
  * extraction of the URLs inside them. The agent API makes each cell's link targets
  * absolute before serving it (`absolutizeCellLinks` in agent-api.ts), since a
@@ -344,7 +348,7 @@ export const DatasetInventoryRowSchema = z.object({
   id: z.string(),
   /** discriminator against DatasetEntrySchema's atlas/gem/other */
   kind: z.literal('inventory'),
-  /** dataset page basename, e.g. "Cow" */
+  /** dataset page basename, e.g. "Mammals" */
   page: z.string(),
   /** plain text of the first column — the study/resource name */
   name: z.string(),
@@ -369,6 +373,9 @@ export const DatasetInventoryRowSchema = z.object({
   dataUrl: z.string().nullable().default(null),
   /** the deposit's DOI where its link states one (a doi.org link or `doi:` parameter); null otherwise */
   dataDoi: z.string().nullable().default(null),
+  /** the row's species (`["fish", "atlantic salmon"]`), group first where a group is recorded, each a key of the `species`
+   *  block where it has an entry, which a value may not have yet; `[]` when none is recorded (tucca-cellag/caail-planning#907) */
+  species: z.array(z.string()).default([]),
   /** two-tier subject tags, folded in from the committed topic NDJSON */
   topics: z.array(TopicRefSchema).default([]),
   /**
@@ -551,7 +558,7 @@ export const CountsSchema = z.object({
   papers: z.number().int().nonnegative(),
   software: z.number().int().nonnegative(),
   databases: z.number().int().nonnegative(),
-  /** number of dataset *pages* in Datasets/ (per-species + reference + topical) */
+  /** number of dataset *pages* in Datasets/ (per-class + reference + topical) */
   species: z.number().int().nonnegative(),
   /** number of catalogued *datasets* across all Datasets/ pages */
   datasets: z.number().int().nonnegative(),
@@ -651,10 +658,17 @@ export const MetricsMethodSchema = z.object({
 });
 
 export const MetricsSpeciesSchema = z.object({
+  /** the species vocabulary's key ("cow", "fish") */
   species: z.string(),
-  /** rows in the page's `## Complete data inventory` table; 0 for stubs */
+  /** what the bar says ("Cow", "Fish") */
+  label: z.string(),
+  /** the class page its datasets are on ("Mammals") */
+  page: z.string(),
+  /** true when the value is a whole page's group, so the bar links to the page unfiltered */
+  group: z.boolean(),
+  /** inventory rows whose `species` names it; 0 for stubs */
   inventoryRows: z.number().int().nonnegative(),
-  /** true when a placeholder note stands in for the inventory table */
+  /** true when no inventory row names it */
   isStub: z.boolean(),
 });
 
@@ -891,11 +905,17 @@ export const SearchTermsFileSchema = z
     methods: z.record(z.string(), z.array(z.string()).min(1)),
     methodGeneric: z.array(z.string()).min(1),
     fieldCore: z.array(z.string()).min(1),
+    labelOnly: z.array(z.string()),
   })
   .strict();
 
 /** A served term list: every term in SEARCH_TERM_FORM, published as the OpenAPI `pattern`. */
 const ServedTermListSchema = z.array(z.string().regex(SEARCH_TERM_FORM));
+
+/** A placement-spec sub-area or whitespace record's words and its parent spec area. */
+const SpecRecordWordsSchema = z
+  .object({ terms: ServedTermListSchema.min(1), parent: z.string().min(1) })
+  .strict();
 
 /**
  * Schema for search-terms.json as SERVED: the curated search vocabulary per matrix area and
@@ -912,6 +932,12 @@ const ServedTermListSchema = z.array(z.string().regex(SEARCH_TERM_FORM));
  *   labels that method too; the rest label no row.
  * - `fieldCore` holds the terms that name cellular agriculture itself ("cultivated meat"). The
  *   contract says how it composes with the axes.
+ * - `labelOnly` names the methods, by their `methods` keys, whose lists only label a passage; the
+ *   contract says what that means for the other lists.
+ * - `subAreas` / `whitespace` are the placement spec's own words for its sub-areas and whitespace
+ *   records, keyed by the spec's bare key, each with the spec research area it belongs to. They
+ *   come from the pinned copy (placement-spec.ts), never from search-terms.json, and are always
+ *   served together and complete.
  * - `sha256` identifies the vocabulary, derived by buildSearchTerms from every other member, so
  *   a consumer can record which vocabulary produced each collection run. It is never stored in
  *   the file, which is why SearchTermsFileSchema has no such key.
@@ -923,6 +949,9 @@ export const SearchTermsSchema = z
     methods: z.record(z.string(), ServedTermListSchema.min(1)),
     methodGeneric: ServedTermListSchema.min(1),
     fieldCore: ServedTermListSchema.min(1),
+    labelOnly: z.array(z.string().min(1)),
+    subAreas: z.record(z.string(), SpecRecordWordsSchema),
+    whitespace: z.record(z.string(), SpecRecordWordsSchema),
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
   })
   .strict();
@@ -1231,7 +1260,8 @@ export const ApiCatalogIndexSchema = z.strictObject({
  * it is listed so the work stays findable, never counted in `datasetsTotal`.
  */
 export const OnRequestStudySchema = z.strictObject({
-  /** the dataset page that lists it ('Cow', 'CHOReference') */
+  /** the dataset page that lists it ('Mammals', 'CHOReference'): a class of animal or a reference page, since a study
+   *  records no species (tucca-cellag/caail-planning#907, review round 2) */
   page: z.string(),
   /** the study as the page names it, as plain text: title, then authors and year */
   study: z.string(),
@@ -1244,10 +1274,29 @@ export const OnRequestStudySchema = z.strictObject({
 });
 export type OnRequestStudy = z.infer<typeof OnRequestStudySchema>;
 
+/** One species: the taxa that hold it (a group may have several), and the names a search uses for it. */
+export const SpeciesEntrySchema = z.strictObject({
+  /** the dataset page the species belongs to, e.g. "Mammals" */
+  page: z.string().min(1),
+  /** NCBI Taxonomy taxa; a group that is no single taxon has several */
+  taxa: z.array(z.strictObject({ id: z.number().int().positive(), name: z.string().min(1) })).min(1),
+  /** scientific names in use, current and older, in the matching contract's form */
+  scientific: ServedTermListSchema,
+  /** common names in use, in the matching contract's form */
+  common: ServedTermListSchema,
+});
+export const SpeciesVocabularySchema = z.record(z.string(), SpeciesEntrySchema);
+export type SpeciesEntry = z.infer<typeof SpeciesEntrySchema>;
+export type SpeciesVocabulary = z.infer<typeof SpeciesVocabularySchema>;
+
 export const ApiDatasetsSchema = DatasetsDataSchema.extend({
   inventory: z.array(DatasetInventoryRowSchema),
   /** studies whose data are shared only on request; not datasets, and not in `datasetsTotal` */
   onRequest: z.array(OnRequestStudySchema),
+  /** the species vocabulary (species.ts): an entry, its page, taxa and names, for each species or group CAAIL has one
+   *  for, whether or not a dataset carries it yet (`insect` has none); a value a dataset carries may have no entry yet,
+   *  which `db:check` warns on */
+  species: SpeciesVocabularySchema,
   corpusDate: CorpusDateSchema,
 }).strict();
 

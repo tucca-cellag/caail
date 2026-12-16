@@ -1,0 +1,257 @@
+{
+  "areas": {
+    "bioprocess": {
+      "v2_keys": [
+        "bioprocess"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "cell": {
+      "v2_keys": [
+        "cell-lines",
+        "host-strains"
+      ],
+      "other_targets": [
+        "method-side"
+      ],
+      "split": true
+    },
+    "foodsafety": {
+      "v2_keys": [
+        "safety"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "media": {
+      "v2_keys": [
+        "media"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "metabolic": {
+      "v2_keys": [],
+      "other_targets": [
+        "own-areas",
+        "method-rows"
+      ],
+      "split": true
+    },
+    "scaffolding": {
+      "v2_keys": [
+        "scaffolding"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "sensory": {
+      "v2_keys": [
+        "end-products"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "tooling": {
+      "v2_keys": [],
+      "other_targets": [
+        "own-areas",
+        "method-side"
+      ],
+      "split": true
+    }
+  },
+  "topics": {
+    "ai-agents": {
+      "v2_keys": [],
+      "other_targets": [
+        "own-areas",
+        "method-side"
+      ],
+      "split": true
+    },
+    "ai-methods-tooling": {
+      "v2_keys": [
+        "data-tooling",
+        "general-data-resources-tools"
+      ],
+      "other_targets": [
+        "own-areas",
+        "method-side"
+      ],
+      "split": true
+    },
+    "allergenicity": {
+      "v2_keys": [
+        "allergenicity-toxicity"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "benchmarks-evaluation": {
+      "v2_keys": [],
+      "other_targets": [
+        "own-areas",
+        "method-side"
+      ],
+      "split": true
+    },
+    "bioprocess-scale-up": {
+      "v2_keys": [
+        "bioprocess"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "bioreactor-scale-up": {
+      "v2_keys": [
+        "bioreactor-design-scale-up"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "cell-line-engineering": {
+      "v2_keys": [
+        "cell-line-engineering"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "cell-lines-engineering": {
+      "v2_keys": [
+        "cell-lines",
+        "host-strains",
+        "species-reference-resources"
+      ],
+      "other_targets": [],
+      "split": true
+    },
+    "comparative-study": {
+      "v2_keys": [],
+      "other_targets": [
+        "method-side"
+      ],
+      "split": true
+    },
+    "cryopreservation": {
+      "v2_keys": [
+        "cryopreservation-banking"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "flavor-sensory": {
+      "v2_keys": [
+        "sensory-flavor"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "food-safety": {
+      "v2_keys": [
+        "safety"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "growth-factors": {
+      "v2_keys": [
+        "growth-factors-medium-proteins",
+        "target-molecule-selection-protein-design"
+      ],
+      "other_targets": [],
+      "split": true
+    },
+    "mass-spectrometry": {
+      "v2_keys": [
+        "product-characterization-authentication",
+        "general-data-resources-tools"
+      ],
+      "other_targets": [],
+      "split": true
+    },
+    "media-growth-factors": {
+      "v2_keys": [
+        "media"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "media-optimization": {
+      "v2_keys": [
+        "media"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "metabolic-modeling": {
+      "v2_keys": [
+        "species-reference-resources"
+      ],
+      "other_targets": [
+        "own-areas",
+        "method-rows"
+      ],
+      "split": true
+    },
+    "metabolism-modeling": {
+      "v2_keys": [
+        "species-reference-resources"
+      ],
+      "other_targets": [
+        "own-areas"
+      ],
+      "split": true
+    },
+    "scaffolding-biomaterials": {
+      "v2_keys": [
+        "scaffolding"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "scaffolds-biomaterials": {
+      "v2_keys": [
+        "scaffolding"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "sensory-flavor": {
+      "v2_keys": [
+        "end-products",
+        "general-data-resources-tools"
+      ],
+      "other_targets": [],
+      "split": true
+    },
+    "serum-free-media": {
+      "v2_keys": [
+        "serum-free-defined-media"
+      ],
+      "other_targets": [],
+      "split": false
+    },
+    "single-cell-atlases": {
+      "v2_keys": [
+        "cell-lines",
+        "species-reference-resources"
+      ],
+      "other_targets": [],
+      "split": true
+    },
+    "techno-economic-lca": {
+      "v2_keys": [
+        "tea-lca"
+      ],
+      "other_targets": [],
+      "split": false
+    }
+  },
+  "other_targets": [
+    "own-areas",
+    "method-side",
+    "method-rows"
+  ]
+}

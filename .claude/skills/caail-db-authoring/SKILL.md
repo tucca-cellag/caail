@@ -73,7 +73,7 @@ than the paper does.
 
 A `dataset` item is an inventory row **or** a curated entry, never both (they share the `ds:` id
 namespace; `db:check` enforces exactly-one). A curated entry is any `### …` heading outside
-`## Complete data inventory` — the featured atlases + GEMs (species pages) and every reference-page
+`## Complete data inventory` — the featured atlases + GEMs (class pages) and every reference-page
 entry. It carries `section` + `kind` (atlas/gem/other); its `url` is nullable (unlinked GEM headings).
 Entries are topic-tagged, rendered as `.ds-card`s with chips on `/datasets/<page>/`, and appear as
 linkable items in the `/topics/` hub; inventory rows stay count-only.
@@ -153,6 +153,17 @@ the families leave out, such as an SRA run or a CNGB project) goes in
 link to a paper's DOI, one naming an accession of those families (list it in `dataset-accessions.json`), and
 one repeating the entry's `doi` or heading link, as well as the same unknown-key, repeat and stale-column cases.
 
+A dataset's **species** is recorded in `site/scripts/db/dataset-species.json` (by `ds:` id, a non-empty list of
+keys of `site/scripts/db/species.json`, a group before the species within it: `["fish", "atlantic salmon"]`), never by
+its page, which is a whole class of animal. Folded into the `species` column of both dataset tables by
+`db:reseed-axes`. Every dataset on a class page, inventory row or curated entry, has one. `db:check` refuses a missing
+one, a column that differs from the file, a list with no species of its own class page (or not opening with the page's
+group), and an inventory row whose Species cell and list disagree; `db:add` takes the list as the descriptor's `species`
+and `db:remove` deletes the key, so neither needs this file edited by hand. `db:check`
+only warns on a name `species.json` lacks, which is the prompt to add its entry (its page, NCBI Taxonomy
+taxa, and the scientific and common names a search uses, read from NCBI rather than from memory). `species.ts` has the
+rules an entry is held to.
+
 Topics are **two-tier**: a fixed 7-**theme** backbone + earned **fine tags** (each `tier='tag'` under
 one `theme_slug`; theme and tag slugs share one namespace, so they must be disjoint). When tagging an
 item, prefer an existing fine tag; mint a new fine tag only when ≥3 items cluster under it (curator
@@ -211,9 +222,12 @@ re-tagging, corrections), use the full procedure below.
    - **Add a tool/database:** insert `items` + `catalog(name,url,grp,body_md,ordinal)`; `name`
      is the inline markdown of the H3 link text, `body_md` the entry body.
    - **Add a curated dataset entry:** insert `items('ds:<slug>','dataset',…)` + `dataset_entries`
-     with `page` (basename, e.g. `Chicken`), `section` (its H2), `kind` (atlas/gem/other),
+     with `page` (basename, e.g. `Birds`), `section` (its H2), `kind` (atlas/gem/other),
      `heading_md` (raw H3 after `### `), `body_md`, and nullable `url`. Its `ds:` slug must not
      collide with any inventory row (`db:check` enforces a `dataset` item is in exactly one table).
+     On a class page it also needs its species: add its key to `site/scripts/db/dataset-species.json`
+     (the species paragraph above says what the list holds), and after `db:export` run
+     `db:reseed-axes` to fold it into the NDJSON, or `db:check` refuses the entry.
    - **Tag topics:** insert `item_topics(item_id, topic_id)` (multi-tag is allowed and
      encouraged); add a new `topics` row + `aliases` if the subject is new.
 3. **Export the DB back to NDJSON** (the tracked source):

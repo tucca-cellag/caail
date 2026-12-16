@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { openDb, importNdjson, NDJSON_DIR, REPO_ROOT, ACCESSION_SOURCE, type Db } from './lib.js';
 import { checkIntegrity, checkReachability, checkColumnDrift, checkTaxonomyAxes, checkTopicTiers, checkAxisBijection, checkCatalogHeadings, checkLicenses, checkManualLicenseKeys, checkDois, checkManualDoiKeys, checkRelatedDois, checkSubseries, checkRowTagParity, checkFineTagSeedDrift, checkInventoryCells, INVENTORY_CELLS_LABEL, INVENTORY_CELLS_SHOWN, checkInventoryPages, INVENTORY_PAGES_LABEL, checkEntryRowTwins, ENTRY_ROW_TWINS_LABEL, ZENODO_TWO_WAYS_LABEL, checkZenodoTypes, ZENODO_TYPES_LABEL, checkAccessions, ACCESSIONS_LABEL, ACCESSION_FAMILIES, checkDataLinks, DATA_LINKS_LABEL, runChecks, checkCorpusStamp, CORPUS_STAMP_LABEL, runDbCheck } from './check.js';
 import { stampPathFor } from './corpus-stamp.js';
+import { checkSubjectIdMap, checkV1MethodLabels } from './subject-id-map.js';
 import { NON_DEPOSIT_LABELS, parseRowCells, readInventoryHeader, STATUS_WORDS, SUPPLEMENT_PREFIX } from '../parser/dataset-inventory.js';
 import { THEME_SLUGS, FINE_TAGS } from './seed.js';
 import { loadZenodoTypes } from '../parser/doi-relation.js';
@@ -74,8 +75,8 @@ describe('checkIntegrity', () => {
   it('flags a dataset item present in BOTH detail tables', () => {
     const db = miniDb();
     db.prepare("INSERT INTO items(id,type,slug) VALUES('ds:dup','dataset','dup')").run();
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,ordinal) VALUES('ds:dup','Cow','[]',0)").run();
-    db.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,ordinal) VALUES('ds:dup','Dup',NULL,'Cow','Featured atlases','atlas','Dup','',0)").run();
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,ordinal) VALUES('ds:dup','Mammals','[]',0)").run();
+    db.prepare("INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,ordinal) VALUES('ds:dup','Dup',NULL,'Mammals','Featured atlases','atlas','Dup','',0)").run();
     expect(failing(checkIntegrity(db), /in both dataset_rows and dataset_entries/)).toBe(true);
   });
 });
@@ -145,7 +146,7 @@ describe('checkTaxonomyAxes', () => {
       '',
       ...areas.map((a) => `### ${a}\nColumn scope for ${a}. Out of scope: everything else.\n`),
       ...(opts.extraAreaDupe ? [`### ${areas[0]}\nA second definition of the same column.\n`] : []),
-      '## AI/ML methods (rows)',
+      '## Methods (rows)',
       '',
       // The methods preamble is part of a real Taxonomy.md, not decoration: it
       // states the contribution principle and names which rows restate it, and
@@ -440,7 +441,7 @@ describe('checkSubseries', () => {
   const insRow = (db: Db, id: string, subseries: string | null): void => {
     db.prepare("INSERT INTO items(id,type,slug) VALUES(?,'dataset',?)").run(id, id.slice(3));
     db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES(?,?,?,?,0)')
-      .run(id, 'Cow', '["a"]', subseries);
+      .run(id, 'Mammals', '["a"]', subseries);
   };
   const subResult = (db: Db) => checkSubseries(db, NOFILE).find((r) => /valid accession arrays/.test(r.label))!;
 
@@ -746,7 +747,7 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
   // column, but no Data column, which no page may use now.
   const LINK_ONLY = ['Resource', 'Year', 'Format', 'Scope', 'DOI / URL', 'License'];
   const headers: Record<string, string[]> = {
-    Cow: SPECIES, Shifted: SHIFTED, LinkOnly: LINK_ONLY, Odd: ['Study', 'Notes'],
+    Mammals: SPECIES, Shifted: SHIFTED, LinkOnly: LINK_ONLY, Odd: ['Study', 'Notes'],
   };
   const headerFor = (page: string) => (headers[page] ? { header: headers[page]! } : { problem: `Datasets/${page}.md does not exist` });
   const BADGE = '[`GSE1`](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE1)';
@@ -762,22 +763,22 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
   };
 
   it('rejects a Data cell reading "on request", naming the row and the cell', () => {
-    const r = withRow('Cow', { Data: 'on request' });
+    const r = withRow('Mammals', { Data: 'on request' });
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('ds:study-a');
     expect(r.detail).toContain('on request');
   });
 
   it('rejects the retired status words, a bare accession and an empty cell', () => {
-    for (const data of ['none named', 'see paper', 'GSE1', '']) expect(withRow('Cow', { Data: data }).ok, data).toBe(false);
+    for (const data of ['none named', 'see paper', 'GSE1', '']) expect(withRow('Mammals', { Data: data }).ok, data).toBe(false);
   });
 
   it('rejects a Data cell that links a paper rather than a deposit, and says where each fix goes', () => {
-    const r = withRow('Cow', { Data: '[DOI](https://doi.org/10.1038/s41586-020-0001-1)' });
+    const r = withRow('Mammals', { Data: '[DOI](https://doi.org/10.1038/s41586-020-0001-1)' });
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('Paper cell');
     // A real deposit on a host the registrant list lacks fails too; the reason names the list to extend.
-    expect(withRow('Cow', { Data: '[MassIVE](https://doi.org/10.25345/C5XYZ)' }).detail).toContain('DATA_REPOSITORY_REGISTRANTS');
+    expect(withRow('Mammals', { Data: '[MassIVE](https://doi.org/10.25345/C5XYZ)' }).detail).toContain('DATA_REPOSITORY_REGISTRANTS');
   });
 
   it('rejects a link that is not to an http(s) address, or that wraps a status word', () => {
@@ -785,22 +786,22 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
       '[on request](mailto:author@example.org)', '[Zenodo](#)', '[`GSE1`](geo/GSE1)',
       '[unavailable](https://example.org/embargo)', '[supplementary](https://example.org/s1.xlsx)',
     ]) {
-      expect(withRow('Cow', { Data: data }).ok, data).toBe(false);
+      expect(withRow('Mammals', { Data: data }).ok, data).toBe(false);
     }
-    expect(withRow('Cow', { Data: '[Zenodo](mailto:author@example.org)' }).detail).toContain('http(s)');
-    expect(withRow('Cow', { Data: '[supplementary](https://example.org/s1.xlsx)' }).detail).toContain('status word');
+    expect(withRow('Mammals', { Data: '[Zenodo](mailto:author@example.org)' }).detail).toContain('http(s)');
+    expect(withRow('Mammals', { Data: '[supplementary](https://example.org/s1.xlsx)' }).detail).toContain('status word');
   });
 
   it('rejects a web link whose whole label names no deposit', () => {
     for (const data of ['[see paper](https://www.nature.com/articles/x)', '[None named](https://example.org)']) {
-      const r = withRow('Cow', { Data: data });
+      const r = withRow('Mammals', { Data: data });
       expect(r.ok, data).toBe(false);
       expect(r.detail, data).toContain('names no deposit');
     }
   });
 
   it('rejects a status word in the wrong case, and says so', () => {
-    const r = withRow('Cow', { Data: 'Unavailable' });
+    const r = withRow('Mammals', { Data: 'Unavailable' });
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('write "unavailable"');
   });
@@ -808,7 +809,7 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
   it('refuses a cell that is not a string, which the API build would crash on', () => {
     const db = miniDb();
     db.prepare("INSERT INTO items(id,type,slug) VALUES('ds:study-n','dataset','study-n')").run();
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:study-n','Cow',?,NULL,0)")
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:study-n','Mammals',?,NULL,0)")
       .run(JSON.stringify(['A', 'none named', 'supplementary', null, 'x', 'x', 'x', 'x']));
     const r = result(db);
     expect(r.ok).toBe(false);
@@ -823,7 +824,7 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
   });
 
   it('points a supplement-labelled link at the bare word "supplementary"', () => {
-    const r = withRow('Cow', { Data: '[Supplementary Table S1](https://www.nature.com/articles/x#MOESM1)' });
+    const r = withRow('Mammals', { Data: '[Supplementary Table S1](https://www.nature.com/articles/x#MOESM1)' });
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('bare word "supplementary"');
   });
@@ -835,15 +836,15 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
       '[EGA (controlled access, request via DAC)](https://ega-archive.org/studies/EGAS00001000001)',
       '[upon request](https://lab.example.org)', '[on request](https://lab.example.org/contact)', '[Embargoed](https://example.org)',
     ]) {
-      expect(withRow('Cow', { Data: data }).ok, data).toBe(true);
+      expect(withRow('Mammals', { Data: data }).ok, data).toBe(true);
     }
   });
 
   it('rejects a badge whose text is more than one identifier', () => {
-    const r = withRow('Cow', { Data: '[`see Table 2`](https://www.nature.com/articles/x)' });
+    const r = withRow('Mammals', { Data: '[`see Table 2`](https://www.nature.com/articles/x)' });
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('not one identifier');
-    expect(withRow('Cow', { Data: '[`OpenML-505`](https://www.openml.org/d/505)' }).ok).toBe(true);
+    expect(withRow('Mammals', { Data: '[`OpenML-505`](https://www.openml.org/d/505)' }).ok).toBe(true);
   });
 
   it('names the one-link form for a link-shaped cell it cannot read, whatever the cause', () => {
@@ -852,30 +853,30 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
       '[Zenodo `v2`](https://zenodo.org/records/1)', '[Zenodo](https://zenodo.org/records/1) (v2)',
       '[`GSE1`](https://www.ncbi.nlm.nih.gov/geo "GEO")',
     ]) {
-      expect(withRow('Cow', { Data: data }).detail, data).toContain('is not one link in a form the parser reads');
+      expect(withRow('Mammals', { Data: data }).detail, data).toContain('is not one link in a form the parser reads');
     }
   });
 
   it('calls an empty label an empty label', () => {
-    expect(withRow('Cow', { Data: '[](https://zenodo.org/records/1)' }).detail).toContain('is a link with no text');
+    expect(withRow('Mammals', { Data: '[](https://zenodo.org/records/1)' }).detail).toContain('is a link with no text');
   });
 
   it('reports cell-count mismatches once per page, with the number of rows', () => {
     const db = miniDb();
-    for (const id of ['ds:c1', 'ds:c2', 'ds:c3']) insRow(db, id, 'Cow', [BADGE]);
-    expect(result(db).detail).toMatch(/^1 problem\(s\): page Cow: 3 row\(s\) have a cell count other than its 8 columns \(first ds:c1 has 1\)/);
+    for (const id of ['ds:c1', 'ds:c2', 'ds:c3']) insRow(db, id, 'Mammals', [BADGE]);
+    expect(result(db).detail).toMatch(/^1 problem\(s\): page Mammals: 3 row\(s\) have a cell count other than its 8 columns \(first ds:c1 has 1\)/);
   });
 
   it('rejects a link with blank text, or to an address with no host', () => {
-    expect(withRow('Cow', { Data: '[ ](https://example.org)' }).detail).toContain('no text');
-    expect(withRow('Cow', { Data: '[Zenodo](https://)' }).detail).toContain('with a host');
+    expect(withRow('Mammals', { Data: '[ ](https://example.org)' }).detail).toContain('no text');
+    expect(withRow('Mammals', { Data: '[Zenodo](https://)' }).detail).toContain('with a host');
   });
 
   it('says when cells_json is not an array, rather than reporting a count mismatch', () => {
     for (const json of ['{}', 'null', '"x"']) {
       const db = miniDb();
       db.prepare("INSERT INTO items(id,type,slug) VALUES('ds:study-j','dataset','study-j')").run();
-      db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:study-j','Cow',?,NULL,0)").run(json);
+      db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:study-j','Mammals',?,NULL,0)").run(json);
       expect(result(db).detail, json).toContain('not an array');
     }
   });
@@ -907,7 +908,7 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
 
   it('accepts an accession badge, a named repository link and both status words', () => {
     for (const data of [BADGE, '[Zenodo](https://zenodo.org/records/1)', 'supplementary', 'unavailable']) {
-      expect(withRow('Cow', { Data: data }).ok, data).toBe(true);
+      expect(withRow('Mammals', { Data: data }).ok, data).toBe(true);
     }
   });
 
@@ -918,7 +919,7 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
 
   it(`names up to ${INVENTORY_CELLS_SHOWN} problems and counts them all`, () => {
     const db = miniDb();
-    for (let i = 0; i < 12; i++) insRow(db, `ds:study-${String(i).padStart(2, '0')}`, 'Cow', cellsFor(SPECIES, { Data: 'on request' }));
+    for (let i = 0; i < 12; i++) insRow(db, `ds:study-${String(i).padStart(2, '0')}`, 'Mammals', cellsFor(SPECIES, { Data: 'on request' }));
     const r = result(db);
     expect(r.detail).toMatch(/^12 problem\(s\), first 10:/);
     expect(r.detail).toContain('ds:study-09');
@@ -956,7 +957,7 @@ describe('checkInventoryCells (tucca-cellag/caail-planning#740)', () => {
   it('fails a row on a page with no inventory table, and a row whose cell count differs from its header', () => {
     const noTable = miniDb(); insRow(noTable, 'ds:study-b', 'Nowhere', ['a', 'b']);
     expect(result(noTable).ok).toBe(false);
-    const short = miniDb(); insRow(short, 'ds:study-c', 'Cow', [BADGE]);
+    const short = miniDb(); insRow(short, 'ds:study-c', 'Mammals', [BADGE]);
     expect(result(short).ok).toBe(false);
   });
 });
@@ -972,15 +973,15 @@ describe('checkInventoryPages (tucca-cellag/caail-planning#752)', () => {
   const result = (root: string) => checkInventoryPages(root).find((r) => r.label === INVENTORY_PAGES_LABEL)!;
 
   it('fails an inventory table on a page outside INVENTORY_PAGES, CrossSpecies or an unlisted page, naming each', () => {
-    const r = result(rootWith({ CrossSpecies: TABLE, Brandnew: TABLE, Cow: TABLE }));
+    const r = result(rootWith({ CrossSpecies: TABLE, Brandnew: TABLE, Mammals: TABLE }));
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('Datasets/CrossSpecies.md has a "## Complete data inventory" table');
     expect(r.detail).toContain('Datasets/Brandnew.md');
-    expect(r.detail).not.toContain('Cow.md');
+    expect(r.detail).not.toContain('Mammals.md');
   });
 
   it('passes an inventory table on an inventory page, and a reference page of entries only', () => {
-    expect(result(rootWith({ Cow: TABLE, CrossSpecies: '## Section\n\n### An entry\n\nProse.\n' })).ok).toBe(true);
+    expect(result(rootWith({ Mammals: TABLE, CrossSpecies: '## Section\n\n### An entry\n\nProse.\n' })).ok).toBe(true);
   });
 
   it('says what becomes of the rows, which differs between a page of entries and a page in no list', () => {
@@ -1009,7 +1010,7 @@ describe('checkZenodoTypes (tucca-cellag/caail-planning#760)', () => {
     } else {
       db.prepare("INSERT INTO items(id,type,slug) VALUES('ds:zen','dataset','zen')").run();
       db.prepare(`INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,ordinal)
-        VALUES('ds:zen','Zen','https://x','Cow','S','other','[Zen](https://x)','body','10.5281/zenodo.43','manual',0)`).run();
+        VALUES('ds:zen','Zen','https://x','Mammals','S','other','[Zen](https://x)','body','10.5281/zenodo.43','manual',0)`).run();
     }
   };
   const result = (db: Db, type: string | undefined) => checkZenodoTypes(db, () => type).find((r) => r.label === ZENODO_TYPES_LABEL)!;
@@ -1040,26 +1041,27 @@ describe('checkZenodoTypes (tucca-cellag/caail-planning#760)', () => {
 
 describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
   const SPECIES = ['Study', 'Paper', 'Data', 'Type', 'Tissue', 'Description', 'Size', 'Area of research'];
-  const headers: Record<string, string[]> = { Cow: SPECIES, Pig: SPECIES };
+  const headers: Record<string, string[]> = { Mammals: SPECIES, Birds: SPECIES, Fish: SPECIES };
   const headerFor = (page: string) => (headers[page] ? { header: headers[page]! } : { problem: `Datasets/${page}.md does not exist` });
   const PAPER = '10.1038/s41586-020-0001-1';
   const DEPOSIT = 'https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE1';
   const ZENODO = '10.5281/zenodo.11357327';
   const REPO = 'https://github.com/example/data';
-  const row = (db: Db, id: string, page: string, cells: Record<string, string>): void => {
+  const row = (db: Db, id: string, page: string, cells: Record<string, string>, species: string[] | null = null): void => {
     db.prepare("INSERT INTO items(id,type,slug) VALUES(?,'dataset',?)").run(id, id.slice(3));
-    db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES(?,?,?,NULL,0)')
-      .run(id, page, JSON.stringify(headers[page]!.map((h) => cells[h] ?? 'x')));
+    db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,subseries,species,ordinal) VALUES(?,?,?,NULL,?,0)')
+      .run(id, page, JSON.stringify(headers[page]!.map((h) => cells[h] ?? 'x')), species ? JSON.stringify(species) : null);
   };
   const entry = (
     db: Db, id: string, page: string, url: string | null, doi: string | null,
-    lists: { accessions?: string[]; dataLinks?: string[] } = {},
+    lists: { accessions?: string[]; dataLinks?: string[]; species?: string[] } = {},
   ): void => {
     db.prepare("INSERT INTO items(id,type,slug) VALUES(?,'dataset',?)").run(id, id.slice(3));
-    db.prepare(`INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,accessions,data_links,ordinal)
-      VALUES(?,'An entry',?,?,'S','other',?,'body',?,?,?,?,0)`)
+    db.prepare(`INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,doi,doi_source,accessions,data_links,species,ordinal)
+      VALUES(?,'An entry',?,?,'S','other',?,'body',?,?,?,?,?,0)`)
       .run(id, url, page, url ? `[An entry](${url})` : 'An entry', doi, doi ? 'manual' : null,
-        lists.accessions ? JSON.stringify(lists.accessions) : null, lists.dataLinks ? JSON.stringify(lists.dataLinks) : null);
+        lists.accessions ? JSON.stringify(lists.accessions) : null, lists.dataLinks ? JSON.stringify(lists.dataLinks) : null,
+        lists.species ? JSON.stringify(lists.species) : null);
   };
   // The fixtures' Zenodo DOIs are deposits unless a test says otherwise (null: no recorded type);
   // none is in the committed cache.
@@ -1068,12 +1070,12 @@ describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
   const twoWays = (db: Db, zenodoType: string) =>
     checkEntryRowTwins(db, undefined, headerFor, () => zenodoType).find((r) => r.label === ZENODO_TWO_WAYS_LABEL)!;
 
-  const CONTRADICTION = /reads 10\.5281\/zenodo\.11357327 as a document about it .* while ds:row-\w on Cow lists that record as a deposit in its Data cell, so one of them is wrong/;
+  const CONTRADICTION = /reads 10\.5281\/zenodo\.11357327 as a document about it .* while ds:row-\w on Mammals lists that record as a deposit in its Data cell, so one of them is wrong/;
 
   it("reads a link to an entry's own Zenodo document as that document, and reports a row that lists the record as a deposit (tucca-cellag/caail-planning#760)", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-y', 'Cow', `https://zenodo.org/records/11357327`, ZENODO);
-    row(db, 'ds:row-y', 'Cow', { Data: `[Zenodo](https://doi.org/${ZENODO})` });
+    entry(db, 'ds:entry-y', 'Mammals', `https://zenodo.org/records/11357327`, ZENODO);
+    row(db, 'ds:row-y', 'Mammals', { Data: `[Zenodo](https://doi.org/${ZENODO})` });
     const r = twoWays(db, 'publication');
     expect(r.ok).toBe(false);
     expect(r.detail).toMatch(CONTRADICTION);
@@ -1083,23 +1085,23 @@ describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
 
   it("passes an entry whose link is its own Zenodo document while no row on the page lists that record", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-v', 'Cow', `https://zenodo.org/records/11357327`, ZENODO);
-    row(db, 'ds:row-v', 'Cow', { Data: '[Zenodo](https://doi.org/10.5281/zenodo.99)' });
-    row(db, 'ds:row-w', 'Pig', { Data: `[Zenodo](https://doi.org/${ZENODO})` });
+    entry(db, 'ds:entry-v', 'Mammals', `https://zenodo.org/records/11357327`, ZENODO);
+    row(db, 'ds:row-v', 'Mammals', { Data: '[Zenodo](https://doi.org/10.5281/zenodo.99)' });
+    row(db, 'ds:row-w', 'Birds', { Data: `[Zenodo](https://doi.org/${ZENODO})` });
     expect(result(db, 'publication').ok).toBe(true);
     expect(twoWays(db, 'publication').ok).toBe(true);
   });
 
   it('compares an entry whose Zenodo DOI has no recorded type, leaving that to checkZenodoTypes, rather than throwing', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-x', 'Cow', 'https://example.org/x', ZENODO);
+    entry(db, 'ds:entry-x', 'Mammals', 'https://example.org/x', ZENODO);
     expect(() => result(db, null)).not.toThrow();
   });
 
   it('compares by the registrant rule when the type lookup itself throws (a malformed cache, which checkZenodoTypes reports)', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-u', 'Cow', 'https://example.org/u', ZENODO);
-    row(db, 'ds:row-u', 'Cow', { Data: `[Zenodo](https://doi.org/${ZENODO})` });
+    entry(db, 'ds:entry-u', 'Mammals', 'https://example.org/u', ZENODO);
+    row(db, 'ds:row-u', 'Mammals', { Data: `[Zenodo](https://doi.org/${ZENODO})` });
     const r = checkEntryRowTwins(db, undefined, headerFor, () => { throw new Error('zenodo-types.json: no "types" object'); })
       .find((x) => x.label === ENTRY_ROW_TWINS_LABEL)!;
     expect(r.ok).toBe(false);
@@ -1108,8 +1110,8 @@ describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
 
   it("reads an entry's Zenodo DOI by its record's type: a document's record on a row's Data cell is a contradiction, a deposit's is a twin (tucca-cellag/caail-planning#760)", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-z', 'Cow', 'https://example.org/tool', ZENODO);
-    row(db, 'ds:row-z', 'Cow', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: `[Zenodo](https://doi.org/${ZENODO})` });
+    entry(db, 'ds:entry-z', 'Mammals', 'https://example.org/tool', ZENODO);
+    row(db, 'ds:row-z', 'Mammals', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: `[Zenodo](https://doi.org/${ZENODO})` });
     expect(twoWays(db, 'publication').ok).toBe(false);
     expect(twoWays(db, 'publication').detail).toMatch(CONTRADICTION);
     expect(result(db, 'publication').ok).toBe(true);
@@ -1120,24 +1122,24 @@ describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
 
   it("fails an entry whose own deposit DOI is a row's Data deposit, naming both", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-a', 'Cow', `https://zenodo.org/records/11357327`, ZENODO);
-    row(db, 'ds:row-a', 'Cow', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: `[Zenodo](https://doi.org/${ZENODO})` });
+    entry(db, 'ds:entry-a', 'Mammals', `https://zenodo.org/records/11357327`, ZENODO);
+    row(db, 'ds:row-a', 'Mammals', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: `[Zenodo](https://doi.org/${ZENODO})` });
     const r = result(db);
     expect(r.ok).toBe(false);
-    expect(r.detail).toContain('ds:entry-a and ds:row-a on Cow both name DOI 10.5281/zenodo.11357327');
+    expect(r.detail).toContain('ds:entry-a and ds:row-a on Mammals both name DOI 10.5281/zenodo.11357327');
   });
 
   it("fails an entry whose heading links a row's deposit, whatever the trailing slash or case", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-c', 'Cow', `${DEPOSIT.toUpperCase()}/`, null);
-    row(db, 'ds:row-c', 'Cow', { Data: `[\`GSE1\`](${DEPOSIT})` });
+    entry(db, 'ds:entry-c', 'Mammals', `${DEPOSIT.toUpperCase()}/`, null);
+    row(db, 'ds:row-c', 'Mammals', { Data: `[\`GSE1\`](${DEPOSIT})` });
     expect(result(db).ok).toBe(false);
   });
 
   it("fails an entry whose accessions name a row's badge, whatever the case or version suffix", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-h', 'Cow', `https://doi.org/${PAPER}`, PAPER, { accessions: ['GSE1'] });
-    row(db, 'ds:row-h', 'Cow', { Data: '[`gse1.2`](https://example.org/geo/gse1)' });
+    entry(db, 'ds:entry-h', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { accessions: ['GSE1'] });
+    row(db, 'ds:row-h', 'Mammals', { Data: '[`gse1.2`](https://example.org/geo/gse1)' });
     const r = result(db);
     expect(r.ok).toBe(false);
     expect(r.detail).toContain('accession GSE1');
@@ -1145,26 +1147,26 @@ describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
 
   it("fails an entry whose dataLinks name a row's deposit link", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-i', 'Cow', `https://doi.org/${PAPER}`, PAPER, { dataLinks: [REPO] });
-    row(db, 'ds:row-i', 'Cow', { Data: `[GitHub](${REPO}/)` });
+    entry(db, 'ds:entry-i', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { dataLinks: [REPO] });
+    row(db, 'ds:row-i', 'Mammals', { Data: `[GitHub](${REPO}/)` });
     expect(result(db).ok).toBe(false);
   });
 
   it('fails a twin whatever the scheme, and reads a Zenodo record page as its DOI', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-m', 'Cow', 'http://example.org/data/x', null);
-    row(db, 'ds:row-m', 'Cow', { Data: '[Lab](https://example.org/data/x)' });
-    entry(db, 'ds:entry-n', 'Pig', `https://doi.org/${PAPER}`, ZENODO);
-    row(db, 'ds:row-n', 'Pig', { Data: '[Zenodo](https://zenodo.org/record/11357327)' });
+    entry(db, 'ds:entry-m', 'Mammals', 'http://example.org/data/x', null);
+    row(db, 'ds:row-m', 'Mammals', { Data: '[Lab](https://example.org/data/x)' });
+    entry(db, 'ds:entry-n', 'Birds', `https://doi.org/${PAPER}`, ZENODO);
+    row(db, 'ds:row-n', 'Birds', { Data: '[Zenodo](https://zenodo.org/record/11357327)' });
     const r = result(db);
     expect(r.detail).toMatch(/^2 twin\(s\): /);
-    expect(r.detail).toContain('ds:entry-n and ds:row-n on Pig both name DOI 10.5281/zenodo.11357327');
+    expect(r.detail).toContain('ds:entry-n and ds:row-n on Birds both name DOI 10.5281/zenodo.11357327');
   });
 
   it('reports a pair once, naming every deposit the two share', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-j', 'Cow', DEPOSIT, null, { accessions: ['GSE1'] });
-    row(db, 'ds:row-j', 'Cow', { Data: `[\`GSE1\`](${DEPOSIT})` });
+    entry(db, 'ds:entry-j', 'Mammals', DEPOSIT, null, { accessions: ['GSE1'] });
+    row(db, 'ds:row-j', 'Mammals', { Data: `[\`GSE1\`](${DEPOSIT})` });
     const r = result(db);
     expect(r.detail).toMatch(/^1 twin\(s\): /);
     expect(r.detail).toContain('and accession GSE1');
@@ -1172,82 +1174,110 @@ describe('checkEntryRowTwins (tucca-cellag/caail-planning#752)', () => {
 
   it("fails an entry whose data link names a row's badge accession as a whole token", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-o', 'Cow', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://www.ncbi.nlm.nih.gov/sra/SRR1234567'] });
-    row(db, 'ds:row-o', 'Cow', { Data: '[`SRR1234567`](https://trace.ncbi.nlm.nih.gov/Traces/?run=SRR1234567)' });
+    entry(db, 'ds:entry-o', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://www.ncbi.nlm.nih.gov/sra/SRR1234567'] });
+    row(db, 'ds:row-o', 'Mammals', { Data: '[`SRR1234567`](https://trace.ncbi.nlm.nih.gov/Traces/?run=SRR1234567)' });
     const r = result(db);
     expect(r.ok).toBe(false);
-    expect(r.detail).toContain('ds:entry-o and ds:row-o on Cow both name accession SRR1234567');
+    expect(r.detail).toContain('ds:entry-o and ds:row-o on Mammals both name accession SRR1234567');
   });
 
   it("fails an entry whose accession a row's deposit link names", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-p', 'Cow', `https://doi.org/${PAPER}`, PAPER, { accessions: ['PRJEB14330'] });
-    row(db, 'ds:row-p', 'Cow', { Data: '[ENA](https://www.ebi.ac.uk/ena/browser/view/PRJEB14330)' });
-    expect(result(db).detail).toContain('ds:entry-p and ds:row-p on Cow both name accession PRJEB14330');
+    entry(db, 'ds:entry-p', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { accessions: ['PRJEB14330'] });
+    row(db, 'ds:row-p', 'Mammals', { Data: '[ENA](https://www.ebi.ac.uk/ena/browser/view/PRJEB14330)' });
+    expect(result(db).detail).toContain('ds:entry-p and ds:row-p on Mammals both name accession PRJEB14330');
   });
 
   it('passes a badge a link holds only inside a longer segment or in its host', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-r', 'Cow', 'https://github.com/SysBioChalmers/Zebrafish-GEM-v2', null);
-    row(db, 'ds:row-r', 'Cow', { Data: '[`Zebrafish-GEM`](https://github.com/SysBioChalmers/Zebrafish-GEM)' });
-    entry(db, 'ds:entry-s', 'Pig', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://zenodo.org/records/7'] });
-    row(db, 'ds:row-s', 'Pig', { Data: '[`zenodo.5`](https://example.org/z5)' });
+    entry(db, 'ds:entry-r', 'Mammals', 'https://github.com/SysBioChalmers/Zebrafish-GEM-v2', null);
+    row(db, 'ds:row-r', 'Mammals', { Data: '[`Zebrafish-GEM`](https://github.com/SysBioChalmers/Zebrafish-GEM)' });
+    entry(db, 'ds:entry-s', 'Birds', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://zenodo.org/records/7'] });
+    row(db, 'ds:row-s', 'Birds', { Data: '[`zenodo.5`](https://example.org/z5)' });
     const r = result(db);
     expect(r.ok, r.detail).toBe(true);
   });
 
   it('passes a repository named like a badge in another case, as the data-links guard reads a path segment', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-t', 'Cow', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://github.com/lab/cra2/tree/main/data'] });
-    row(db, 'ds:row-t', 'Cow', { Data: '[`CRA2`](https://ngdc.cncb.ac.cn/gsa/browse/CRA2)' });
+    entry(db, 'ds:entry-t', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://github.com/lab/cra2/tree/main/data'] });
+    row(db, 'ds:row-t', 'Mammals', { Data: '[`CRA2`](https://ngdc.cncb.ac.cn/gsa/browse/CRA2)' });
     const r = result(db);
     expect(r.ok, r.detail).toBe(true);
   });
 
   it('fails a link naming a badge in a path segment as written, or in a query value in any case', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-v', 'Cow', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://www.ncbi.nlm.nih.gov/sra/?term=srr1234567'] });
-    row(db, 'ds:row-v', 'Cow', { Data: '[`SRR1234567`](https://trace.ncbi.nlm.nih.gov/Traces/?run=SRR1234567)' });
-    entry(db, 'ds:entry-w', 'Pig', 'https://github.com/SysBioChalmers/Zebrafish-GEM', null);
-    row(db, 'ds:row-w', 'Pig', { Data: '[`Zebrafish-GEM`](https://doi.org/10.5281/zenodo.9)' });
+    entry(db, 'ds:entry-v', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://www.ncbi.nlm.nih.gov/sra/?term=srr1234567'] });
+    row(db, 'ds:row-v', 'Mammals', { Data: '[`SRR1234567`](https://trace.ncbi.nlm.nih.gov/Traces/?run=SRR1234567)' });
+    entry(db, 'ds:entry-w', 'Birds', 'https://github.com/SysBioChalmers/Zebrafish-GEM', null);
+    row(db, 'ds:row-w', 'Birds', { Data: '[`Zebrafish-GEM`](https://doi.org/10.5281/zenodo.9)' });
     const r = result(db);
     expect(r.detail).toMatch(/^2 twin\(s\): /);
-    expect(r.detail).toContain('ds:entry-v and ds:row-v on Cow both name accession SRR1234567');
-    expect(r.detail).toContain('ds:entry-w and ds:row-w on Pig both name accession ZEBRAFISH-GEM');
+    expect(r.detail).toContain('ds:entry-v and ds:row-v on Mammals both name accession SRR1234567');
+    expect(r.detail).toContain('ds:entry-w and ds:row-w on Birds both name accession ZEBRAFISH-GEM');
   });
 
   it('passes a link that holds an accession only inside a longer one', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-q', 'Cow', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://www.ncbi.nlm.nih.gov/sra/SRR12345678'] });
-    row(db, 'ds:row-q', 'Cow', { Data: '[`SRR1234567`](https://trace.ncbi.nlm.nih.gov/Traces/?run=SRR1234567)' });
+    entry(db, 'ds:entry-q', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { dataLinks: ['https://www.ncbi.nlm.nih.gov/sra/SRR12345678'] });
+    row(db, 'ds:row-q', 'Mammals', { Data: '[`SRR1234567`](https://trace.ncbi.nlm.nih.gov/Traces/?run=SRR1234567)' });
     expect(result(db).ok).toBe(true);
   });
 
   it('passes an entry and a row that share only their paper, since one paper can describe several deposits', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-k', 'Cow', `https://doi.org/${PAPER}`, PAPER, { dataLinks: [REPO] });
-    row(db, 'ds:row-k', 'Cow', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: `[\`GSE1\`](${DEPOSIT})` });
+    entry(db, 'ds:entry-k', 'Mammals', `https://doi.org/${PAPER}`, PAPER, { dataLinks: [REPO] });
+    row(db, 'ds:row-k', 'Mammals', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: `[\`GSE1\`](${DEPOSIT})` });
     expect(result(db).ok).toBe(true);
   });
 
   it('passes a row whose Data cell is a status word, which names no deposit', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-l', 'Cow', `https://doi.org/${PAPER}`, PAPER);
-    row(db, 'ds:row-l', 'Cow', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: 'supplementary' });
+    entry(db, 'ds:entry-l', 'Mammals', `https://doi.org/${PAPER}`, PAPER);
+    row(db, 'ds:row-l', 'Mammals', { Paper: `[DOI](https://doi.org/${PAPER})`, Data: 'supplementary' });
     expect(result(db).ok).toBe(true);
   });
 
-  it('passes the same deposit on two species pages, since a multi-species resource counts once per species (tucca-cellag/caail-planning#791)', () => {
+  it('passes the same deposit on two class pages, since a multi-species resource counts once per species (tucca-cellag/caail-planning#791)', () => {
     const db = miniDb();
-    entry(db, 'ds:entry-d', 'Pig', DEPOSIT, null, { accessions: ['GSE1'] });
-    row(db, 'ds:row-d', 'Cow', { Data: `[\`GSE1\`](${DEPOSIT})` });
+    entry(db, 'ds:entry-d', 'Birds', DEPOSIT, null, { accessions: ['GSE1'] });
+    row(db, 'ds:row-d', 'Mammals', { Data: `[\`GSE1\`](${DEPOSIT})` });
     expect(result(db).ok).toBe(true);
+  });
+
+  // The class pages (tucca-cellag/caail-planning#907) put several species on one page, so #791's two
+  // species pages are now two records on one page about different animals.
+  it('passes the same deposit for two species on one class page, and fails it once the two share a species', () => {
+    const db = miniDb();
+    entry(db, 'ds:entry-g', 'Mammals', DEPOSIT, null, { accessions: ['GSE1'], species: ['cow'] });
+    row(db, 'ds:row-g', 'Mammals', { Data: `[\`GSE1\`](${DEPOSIT})` }, ['pig']);
+    expect(result(db).ok, result(db).detail).toBe(true);
+    db.prepare('UPDATE dataset_rows SET species = ? WHERE item_id = ?').run(JSON.stringify(['pig', 'cow']), 'ds:row-g');
+    expect(result(db).detail).toContain('ds:entry-g and ds:row-g on Mammals both name');
+  });
+
+  // Round 3 of the review: every list on Fish opens with "fish", so comparing the lists whole made any two fish one animal.
+  it('leaves a group out, so two fish species on Fish are two animals, and a record of the group alone compares by the page', () => {
+    const db = miniDb();
+    entry(db, 'ds:entry-f2', 'Fish', DEPOSIT, null, { accessions: ['GSE1'], species: ['fish', 'atlantic salmon'] });
+    row(db, 'ds:row-f2', 'Fish', { Data: `[\`GSE1\`](${DEPOSIT})` }, ['fish', 'rainbow trout']);
+    expect(result(db).ok, result(db).detail).toBe(true);
+    db.prepare('UPDATE dataset_rows SET species = ? WHERE item_id = ?').run(JSON.stringify(['fish']), 'ds:row-f2');
+    expect(result(db).detail).toContain('ds:entry-f2 and ds:row-f2 on Fish both name');
+  });
+
+  it('compares by the page alone where either side records no species', () => {
+    const db = miniDb();
+    entry(db, 'ds:entry-h2', 'Mammals', DEPOSIT, null, { accessions: ['GSE1'] });
+    row(db, 'ds:row-h2', 'Mammals', { Data: `[\`GSE1\`](${DEPOSIT})` }, ['pig']);
+    expect(result(db).ok).toBe(false);
   });
 
   it("passes a deposit a row only mentions in its Description, which names data it reuses, not its own", () => {
     const db = miniDb();
-    entry(db, 'ds:entry-f', 'Cow', REPO, null);
-    row(db, 'ds:row-f', 'Cow', { Description: `reuses [their data](${REPO})`, Data: `[\`GSE1\`](${DEPOSIT})` });
+    entry(db, 'ds:entry-f', 'Mammals', REPO, null);
+    row(db, 'ds:row-f', 'Mammals', { Description: `reuses [their data](${REPO})`, Data: `[\`GSE1\`](${DEPOSIT})` });
     expect(result(db).ok).toBe(true);
   });
 });
@@ -1261,10 +1291,10 @@ describe('checkAccessions (tucca-cellag/caail-planning#752)', () => {
     const db = miniDb();
     db.prepare("INSERT INTO items(id,type,slug) VALUES(?,'dataset','atlas-a')").run(ENTRY);
     db.prepare(`INSERT INTO dataset_entries(item_id,name,url,page,section,kind,heading_md,body_md,accessions,ordinal)
-      VALUES(?,'An atlas',NULL,'Cow','S','atlas','An atlas',?,?,0)`)
+      VALUES(?,'An atlas',NULL,'Mammals','S','atlas','An atlas',?,?,0)`)
       .run(ENTRY, body, stored);
     db.prepare("INSERT INTO items(id,type,slug) VALUES('ds:row-a','dataset','row-a')").run();
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:row-a','Cow','[]',NULL,0)").run();
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:row-a','Mammals','[]',NULL,0)").run();
     return db;
   };
   const fileWith = (datasets: Record<string, unknown>): string => {
@@ -1355,7 +1385,7 @@ describe('checkDataLinks (tucca-cellag/caail-planning#752)', () => {
       VALUES(?,'A texture reference',?,'CrossSpecies','S','other',?,?,?,?,?,0)`)
       .run(ENTRY, HEADING, `[A texture reference](${HEADING})`, body, doi, doi ? 'manual' : null, stored);
     db.prepare("INSERT INTO items(id,type,slug) VALUES('ds:row-a','dataset','row-a')").run();
-    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:row-a','Cow','[]',NULL,0)").run();
+    db.prepare("INSERT INTO dataset_rows(item_id,page,cells_json,subseries,ordinal) VALUES('ds:row-a','Mammals','[]',NULL,0)").run();
     return db;
   };
   const fileWith = (datasets: Record<string, unknown>): string => {
@@ -1570,11 +1600,13 @@ describe('checkCorpusStamp (tucca-cellag/caail-planning#655)', () => {
 });
 
 describe('db:check on the real corpus', () => {
-  it('passes every guard, the corpus stamp included', () => {
-    const results = runDbCheck(importNdjson());
+  it('passes every guard, the corpus stamp and the subject id map included', () => {
+    const db = importNdjson();
+    const results = runDbCheck(db);
     const failed = results.filter((r) => !r.ok);
     expect(failed, failed.map((r) => `${r.label}: ${r.detail}`).join('; ')).toEqual([]);
-    expect(results.map((r) => r.label)).toContain(CORPUS_STAMP_LABEL);
-    expect(results.length).toBe(runChecks(importNdjson()).length + 1);
+    const beside = [...checkCorpusStamp(), ...checkSubjectIdMap(db), ...checkV1MethodLabels(db)].map((r) => r.label);
+    expect(results.map((r) => r.label)).toEqual(expect.arrayContaining([CORPUS_STAMP_LABEL, ...beside]));
+    expect(results.length).toBe(runChecks(db).length + beside.length);
   });
 });

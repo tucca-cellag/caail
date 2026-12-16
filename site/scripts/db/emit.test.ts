@@ -202,8 +202,8 @@ describe('Datasets curated-entry round-trip', () => {
   });
 
   it('emits every non-inventory ### heading line verbatim (GNPS fidelity lesson)', () => {
-    const src = join(REPO_ROOT, 'Datasets', 'Chicken.md');
-    const out = emitDatasetPage(db, src, 'Chicken');
+    const src = join(REPO_ROOT, 'Datasets', 'Birds.md');
+    const out = emitDatasetPage(db, src, 'Birds');
     // '### iES1300 — *Gallus gallus* (chicken)' — emphasis + em dash must survive.
     expect(out).toContain('### iES1300 — *Gallus gallus* (chicken)');
     expect(out).toContain('### [ChickenGTEx-Portal](https://chicken.farmgtex.org/)');
