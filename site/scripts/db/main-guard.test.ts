@@ -13,7 +13,8 @@
  * The others write the live NDJSON or the canonical Markdown, or call outside services, so the
  * rest of site/scripts is held to `runsAsMain` by reading its source instead. And because the
  * CLIs outside db/ take `runsAsMain` from main-guard.ts so as not to load `node:sqlite`, the
- * last block checks which of the scripts package.json runs without that flag load it.
+ * last block checks which of the scripts package.json runs without `--experimental-sqlite`
+ * reach it.
  */
 
 import { afterAll, describe, expect, it } from 'vitest';
@@ -53,23 +54,53 @@ describe('db:check run through a symlinked checkout', () => {
 
 const SCRIPTS = join(SITE_ROOT, 'scripts');
 
-/** Reading the entry this process was started on. Destructuring `process.argv` is not recognised. */
-const READS_ENTRY = /process\.argv(?:\[1\]|\.at\(1\))/;
+/** The entry this process was started on, read directly. */
+const ENTRY = String.raw`process\.argv(?:\[1\]|\.at\(1\))`;
 
-/** Naming the module's own location, which is what a hand-written guard compares the entry with. */
-const NAMES_OWN_MODULE = /import\.meta\.(?:url|filename|dirname)\b/;
+/** The module's own location, which is what a hand-written guard compares the entry with. */
+const OWN_MODULE = String.raw`import\.meta\.(?:url|filename|dirname)\b`;
+
+/**
+ * A name bound to the entry, so a guard split over statements is still seen: `const entry =
+ * process.argv[1]` (a type annotation allowed), or `const [, entry] = process.argv`. Only a
+ * direct binding counts: `Number(process.argv[1])` makes a number, not another name for it.
+ */
+const ENTRY_BINDING = new RegExp(
+  String.raw`\b(?:const|let|var)\s+(?:([A-Za-z_$][\w$]*)\s*(?::[^=;]+)?=\s*${ENTRY}|\[\s*,\s*([A-Za-z_$][\w$]*)[^\]]*\]\s*=\s*process\.argv\b)`,
+  'g',
+);
 
 const GUARDED_BY_RUNS_AS_MAIN = /\brunsAsMain\(import\.meta\.url\)/;
 
 /**
- * Each line of `text` that reads the entry, as `<line>: <code>`, when `text` also names its own
- * module: a script that holds both is deciding by hand whether it is the one being run, in
- * however many statements. Reading the entry for anything else (e2e-preflight's port probe
- * passes the port as it) names no module, so it is left alone.
+ * `text` with its comments blanked, line breaks kept so line numbers hold: a doc comment may
+ * name the entry and `import.meta.url` together (main-guard.ts's naturally would) without
+ * comparing anything. A line comment counts only at a line's start or after whitespace, so a
+ * URL in a string keeps its `//`.
+ */
+function withoutComments(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
+    .replace(/(^|\s)\/\/.*$/gm, '$1');
+}
+
+/**
+ * Each place `text` decides by hand whether it is the one being run, as `<line>: <code>`: the
+ * entry, or a name bound to it, compared (`===`, `!==`, `==` or `!=`) with the module's own
+ * location within one statement, in either order and however it wraps. A script that reads the
+ * entry for something else, as e2e-preflight's port probe does, compares it with no module
+ * location, so it is left alone whatever else the file names.
  */
 function handWrittenGuards(text: string): string[] {
-  if (!NAMES_OWN_MODULE.test(text)) return [];
-  return text.split('\n').flatMap((line, i) => (READS_ENTRY.test(line) ? [`${i + 1}: ${line.trim()}`] : []));
+  const code = withoutComments(text);
+  const names = [...code.matchAll(ENTRY_BINDING)].map((m) => (m[1] ?? m[2]).replace(/\$/g, '\\$'));
+  const entry = [ENTRY, ...names.map((n) => String.raw`(?<![\w$.])${n}(?![\w$])`)].join('|');
+  const near = String.raw`[^;]{0,200}?`;
+  const guard = new RegExp(
+    String.raw`(?:${entry})${near}[!=]==?${near}${OWN_MODULE}|${OWN_MODULE}${near}[!=]==?${near}(?:${entry})`,
+    'g',
+  );
+  return [...code.matchAll(guard)].map((m) => `${code.slice(0, m.index).split('\n').length}: ${m[0].replace(/\s+/g, ' ')}`);
 }
 
 /** Every script under site/scripts that is not a test, keyed by its path from there. */
@@ -91,6 +122,8 @@ describe('no script under site/scripts decides by hand whether it is the one bei
     ['the parser scripts\' form', "const isMain = import.meta.url === pathToFileURL(process.argv[1] ?? '').href;"],
     ['a form wrapped over lines', 'const isMain =\n  import.meta.url ===\n  pathToFileURL(process.argv[1] ?? \'\').href;'],
     ['a form split over two statements', 'const entry = process.argv[1];\nconst isMain = entry === fileURLToPath(import.meta.url);'],
+    ['a form with a typed binding', 'const entry: string | undefined = process.argv[1];\nif (entry !== fileURLToPath(import.meta.url)) process.exit(0);'],
+    ['a form destructuring process.argv', 'const [, script] = process.argv;\nif (script === fileURLToPath(import.meta.url)) main();'],
     ['a form reading the entry with at()', 'if (process.argv.at(1) === import.meta.filename) main();'],
   ])('recognises %s as decided by hand', (_form, source) => {
     expect(handWrittenGuards(source)).toHaveLength(1);
@@ -98,8 +131,19 @@ describe('no script under site/scripts decides by hand whether it is the one bei
 
   it.each([
     ['runsAsMain', 'if (runsAsMain(import.meta.url)) main();'],
-    ['the entry read by a script that never names its own module', 'const port = Number(process.argv[1]);'],
+    [
+      'the entry read for something else in a file that names its own module',
+      'const HERE = fileURLToPath(import.meta.url);\nconst probe = `const port = Number(process.argv[1]); connect(port);`;',
+    ],
     ['a script naming its own module that reads only its arguments', 'const HERE = fileURLToPath(import.meta.url);\nconst file = process.argv[2];'],
+    [
+      'main-guard.ts\'s shape, with comments naming both',
+      '/** Call it as runsAsMain(import.meta.url), never as process.argv[1] === import.meta.url. */\n'
+        + 'export function runsAsMain(moduleUrl: string): boolean {\n'
+        + '  const entry = process.argv[1];\n'
+        + '  return realpathSync(entry) === realpathSync(fileURLToPath(moduleUrl)); // not import.meta.url\n'
+        + '}',
+    ],
   ])('does not take %s for a decision made by hand', (_form, source) => {
     expect(handWrittenGuards(source)).toEqual([]);
   });
@@ -115,48 +159,77 @@ describe('no script under site/scripts decides by hand whether it is the one bei
   });
 });
 
-/** The scripts package.json runs as bare `tsx <script>`, so without `--experimental-sqlite`. */
-function scriptsWithoutSqliteFlag(): Array<[string, string]> {
-  const { scripts } = JSON.parse(readFileSync(join(SITE_ROOT, 'package.json'), 'utf-8')) as { scripts: Record<string, string> };
-  return Object.entries(scripts).flatMap(([name, command]): Array<[string, string]> => {
-    const script = /^tsx (scripts\/\S+\.ts)$/.exec(command)?.[1];
-    return script ? [[name, script]] : [];
-  });
-}
+/** A file under scripts/ that a package.json command runs, with or without a leading `./`. */
+const RUNS_FILE = /(?:^|\s)(?:\.\/)?(scripts\/\S+?\.[cm]?[jt]s)(?=\s|$)/g;
+
+const packageJsonScripts = (): Record<string, string> =>
+  (JSON.parse(readFileSync(join(SITE_ROOT, 'package.json'), 'utf-8')) as { scripts: Record<string, string> }).scripts;
+
+interface PackageScript { name: string; file: string; sqliteFlag: boolean }
 
 /**
- * Imports `module` in a fresh process with no script entry, so its `main()` does not run, and
- * says whether `node:sqlite` loaded: Node warns on its first import where it is unflagged, and
- * refuses it where it is still behind the flag.
+ * Each file under scripts/ a package.json script runs, whatever runs it and whatever flags or
+ * arguments it takes, and whether the command passes `--experimental-sqlite`. A command that runs
+ * another script by name (`pnpm parse && astro build`) names no file: it is covered as that one.
  */
-function loadsSqlite(module: string): boolean {
-  const run = spawnSync(TSX, ['-e', `import(${JSON.stringify(pathToFileURL(join(SITE_ROOT, module)).href)})`], {
+function packageScripts(): PackageScript[] {
+  return Object.entries(packageJsonScripts()).flatMap(([name, command]) =>
+    [...command.matchAll(RUNS_FILE)].map((m) => ({ name, file: m[1], sqliteFlag: command.includes('--experimental-sqlite') })));
+}
+
+const withoutSqliteFlag = (): PackageScript[] => packageScripts().filter((s) => !s.sqliteFlag);
+
+/**
+ * Imports `file` in a fresh process with no script entry, so its `main()` does not run, and with
+ * `node:sqlite` switched off (`--no-experimental-sqlite`), and says whether the import reaches
+ * it: Node then refuses `node:sqlite` with ERR_UNKNOWN_BUILTIN_MODULE. Reading that refusal,
+ * rather than the experimental-feature warning, keeps the answer when a Node makes the module
+ * stable and drops the warning; a Node that drops the switch fails here as "another reason".
+ */
+function loadsSqlite(file: string): boolean {
+  const run = spawnSync(TSX, ['-e', `import(${JSON.stringify(pathToFileURL(join(SITE_ROOT, file)).href)})`], {
     encoding: 'utf-8',
-    env: { ...process.env, NODE_OPTIONS: '' },
+    env: { ...process.env, NODE_OPTIONS: '--no-experimental-sqlite' },
   });
   expect(run.error, 'tsx could not be started').toBeUndefined();
-  if (/SQLite is an experimental feature|No such built-in module: node:sqlite/.test(run.stderr)) return true;
-  expect(run.status, `importing ${module} failed for another reason:\n${run.stderr}`).toBe(0);
+  if (run.status !== 0 && run.stderr.includes('No such built-in module: node:sqlite')) return true;
+  expect(run.status, `importing ${file} failed for another reason:\n${run.stderr}`).toBe(0);
   return false;
 }
 
 describe('the scripts package.json runs without --experimental-sqlite', () => {
-  it('can be seen loading node:sqlite, by importing lib.ts, so a "no" below is an answer', () => {
+  // This control is what shows loadsSqlite still answers. If it fails, fix loadsSqlite, never
+  // the expectations below: a check that has stopped seeing the driver would turn every one of
+  // them into "does not reach it", and flipping parse's to match would leave the block asserting
+  // nothing.
+  it('can be seen reaching node:sqlite, by importing lib.ts, so a "no" below is an answer', () => {
     expect(loadsSqlite('scripts/db/lib.ts')).toBe(true);
   });
 
-  it('include lint:papers and pnpm parse, so the list below is read from package.json', () => {
-    expect(scriptsWithoutSqliteFlag().map(([name]) => name)).toEqual(expect.arrayContaining(['lint:papers', 'parse']));
+  it('are every script whose command names a file under scripts/ without the flag', () => {
+    const read = new Set(packageScripts().map((s) => s.name));
+    const unread = Object.entries(packageJsonScripts())
+      .filter(([name, command]) => command.includes('scripts/') && !read.has(name))
+      .map(([name]) => name);
+    expect(unread, 'a command names a file under scripts/ in a form RUNS_FILE does not read').toEqual([]);
+    expect(withoutSqliteFlag().map((s) => s.name)).toEqual(expect.arrayContaining(['lint:papers', 'parse']));
   });
 
-  it('can take runsAsMain from main-guard.ts without loading node:sqlite', () => {
+  it('can be imported without running: each guards its main() with runsAsMain', () => {
+    const unguarded = withoutSqliteFlag()
+      .filter((s) => !GUARDED_BY_RUNS_AS_MAIN.test(readFileSync(join(SITE_ROOT, s.file), 'utf-8')))
+      .map((s) => `${s.name} (${s.file})`);
+    expect(unguarded, 'importing these to check them would run them: guard their main() with runsAsMain, or pass --experimental-sqlite if they need the driver').toEqual([]);
+  });
+
+  it('can take runsAsMain from main-guard.ts without reaching node:sqlite', () => {
     expect(loadsSqlite('scripts/db/main-guard.ts')).toBe(false);
   });
 
-  // pnpm parse reads lib.ts through several of its modules (REPO_ROOT, the dataset readers), which
-  // it did before any CLI outside db/ used runsAsMain. If it stops loading the driver, change
-  // the expectation here rather than the code.
-  it.each(scriptsWithoutSqliteFlag())('%s (%s) loads node:sqlite only if it is pnpm parse', (name, module) => {
-    expect(loadsSqlite(module)).toBe(name === 'parse');
+  // pnpm parse reaches lib.ts through several of its modules (REPO_ROOT, the dataset readers),
+  // which it did before any CLI outside db/ used runsAsMain. If it stops reaching the driver
+  // while the control above still passes, change its expectation here.
+  it.each(withoutSqliteFlag())('$name ($file) reaches node:sqlite only if it is pnpm parse', ({ name, file }) => {
+    expect(loadsSqlite(file)).toBe(name === 'parse');
   });
 });
