@@ -11,11 +11,10 @@
  * so that importing this module in tests is side-effect-free.
  */
 
-import { pathToFileURL } from 'node:url';
-
 import { buildPapersModel } from './papers.js';
 import { lint } from './lint.js';
 import type { PapersData } from './types.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 // ---------------------------------------------------------------------------
 // Testable core
@@ -81,8 +80,7 @@ export function runLint(model: PapersData): LintRunResult {
 // CLI entrypoint — guarded so tests never trigger side effects
 // ---------------------------------------------------------------------------
 
-const isMain =
-  import.meta.url === pathToFileURL(process.argv[1] ?? '').href;
+const isMain = runsAsMain(import.meta.url);
 
 if (isMain) {
   try {

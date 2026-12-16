@@ -35,8 +35,8 @@ ingest is **stdlib-only and zero-token**.
 ## The Docling ingest (tucca-cellag/caail-planning#175)
 
 `extract_matrix_corpus.py` originally read Zotero's flat `.zotero-ft-cache` text and took
-a fixed 12,000-character window from the first methods-like heading. That approach has no
-end boundary and cannot get one, because the flat cache has already discarded the
+a fixed window of `METHODS_WINDOW` characters from the first methods-like heading.
+That approach has no end boundary and cannot get one, because the flat cache has already discarded the
 structure that says where a section stops.
 
 Run the ingest once, then every later curation pass reads sections located against the
@@ -299,7 +299,7 @@ to be written down:
 
 * **It is not 72%.** Only 159 refs land at *exactly* 12,000 characters, and an earlier
   measurement counted those. `extract_methods` strips its return value, so a cut landing
-  next to whitespace yields 11,99x and an `== METHODS_WINDOW` test misses it. 54 refs sit
+  next to whitespace comes out a few chars short and an `== METHODS_WINDOW` test misses it. 54 refs sit
   in that gap.
 * **Truncation is not the only defect, and not the worst one.** A paper that puts
   `Online Methods` in the back matter (ref 51: page 22 of 43) gets a window taken from

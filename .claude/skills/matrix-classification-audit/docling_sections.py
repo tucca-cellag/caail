@@ -10,10 +10,10 @@ modes it exists to fix were each found in a real paper and each deserves a test.
 Why a heading list rather than raw text
 ---------------------------------------
 The extractor this replaces (`extract_matrix_corpus.extract_methods`) runs a
-regex over the flat `.zotero-ft-cache` text and takes a fixed 12,000-character
-window from the first match. Measured over the 222 matrix refs that have full
-text, 213 (96%) hit that window before the end of the document, so their text
-stops wherever the 12,000th character falls, and it has no end boundary at
+regex over the flat `.zotero-ft-cache` text and takes a fixed window of
+`METHODS_WINDOW` characters from the first match. Measured over the 222
+matrix refs that have full text, 213 (96%) hit that window before the end of the document, so their text
+stops wherever the window's cap falls, and it has no end boundary at
 all, so short methods sections silently absorb Results and Discussion.
 Against a heading list the same job is a choice among ~17 short strings,
 which affords rules that are unaffordable over 300,000 characters.

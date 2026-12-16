@@ -41,7 +41,7 @@ import {
   extractVocabulary,
   loadV1DryRun,
 } from './placement-spec.js';
-import { runsAsMain } from '../db/lib.js';
+import { runsAsMain } from '../db/main-guard.js';
 import { buildSearchTerms } from './search-terms.js';
 import { buildTaxonomyModel } from './taxonomy.js';
 
