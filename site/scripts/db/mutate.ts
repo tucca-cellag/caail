@@ -5,26 +5,31 @@
  * namespaced id, and does the correct inserts (paper -> items + papers + matrix_cells;
  * software/database -> items + catalog; dataset -> items + dataset_rows), plus optional
  * topic tags. `removeItem` deletes an item and all its dependent rows (a paper's id is
- * retired, never reused — matrix + external bookmarks depend on it). Pure DB mutation;
- * the db:add / db:remove CLIs follow these with `checkAndRegenerate` (regenerate.ts), which
+ * retired, never reused: matrix + external bookmarks depend on it). DB mutation, apart from
+ * one read: `addItem` reads the id map under its repo root, whose v1 ids no new id may take.
+ * The db:add / db:remove CLIs follow these with `checkAndRegenerate` (regenerate.ts), which
  * checks, emits, then exports. Every error thrown here on purpose is a `RefusalError`, which
  * those CLIs print by its message alone.
  */
 
-import { frozenSlug, ACCESSION, RefusalError, type Db } from './lib.js';
+import { frozenSlug, ACCESSION, RefusalError, REPO_ROOT, type Db } from './lib.js';
+import { reservedV1Ids } from './id-map.js';
 import { INVENTORY_PAGES } from '../parser/datasets.js';
 
 /**
  * The next free namespaced id for a base slug: `base`, else `base-2`, `base-3`, …,
- * skipping any id already in `items`. Checks existence directly (rather than
- * reconstructing a collision counter), so it is correct even when a prior suffixed
- * id (`sw:tool-2`) already exists and robust to slugs that themselves end in `-N`.
+ * skipping any id already in `items` and any in `reserved` (the id map's v1 ids, which stay
+ * out of use for good, so a new item named like one that left gets a suffix rather than its
+ * id). Checks existence directly (rather than reconstructing a collision counter), so it is
+ * correct even when a prior suffixed id (`sw:tool-2`) already exists and robust to slugs
+ * that themselves end in `-N`.
  */
-function nextFreeId(db: Db, base: string): string {
-  const existing = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
+function nextFreeId(db: Db, base: string, reserved: ReadonlySet<string>): string {
+  const taken = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
+  for (const id of reserved) taken.add(id);
   let id = base;
   let i = 1;
-  while (existing.has(id)) { i += 1; id = `${base}-${i}`; }
+  while (taken.has(id)) { i += 1; id = `${base}-${i}`; }
   return id;
 }
 
@@ -85,11 +90,17 @@ function areaKey(db: Db, area: string): string {
  * SAVEPOINT (mirroring removeItem), so a mid-sequence throw — an unknown method/area/topic
  * after items/papers rows are already inserted — rolls back instead of leaving partial
  * state (matters for any caller that reuses one Db handle across several addItem calls).
+ * `repoRoot` is the checkout whose id map holds the v1 ids no new id may take, as
+ * `runChecks` reads it; db:add passes the root it regenerates into. Refuses, adding nothing,
+ * when that map is there but cannot be read as a list of entries (`reservedV1Ids`). Paper ids
+ * need no reserving: a new paper takes the number after every held and tombstoned one, and the
+ * id map's papers rule requires a tombstone for every retired paper.
  */
-export function addItem(db: Db, spec: ItemAdd): string {
+export function addItem(db: Db, spec: ItemAdd, repoRoot: string = REPO_ROOT): string {
+  const reserved = reservedV1Ids(repoRoot);
   db.exec('SAVEPOINT add_item');
   try {
-    const id = addItemImpl(db, spec);
+    const id = addItemImpl(db, spec, reserved);
     db.exec('RELEASE add_item');
     return id;
   } catch (err) {
@@ -100,7 +111,7 @@ export function addItem(db: Db, spec: ItemAdd): string {
 }
 
 /** Returns the frozen id assigned. */
-function addItemImpl(db: Db, spec: ItemAdd): string {
+function addItemImpl(db: Db, spec: ItemAdd, reserved: ReadonlySet<string>): string {
   const insItem = db.prepare('INSERT INTO items(id,type,slug) VALUES(?,?,?)');
 
   if (spec.type === 'paper') {
@@ -146,7 +157,7 @@ function addItemImpl(db: Db, spec: ItemAdd): string {
 
   if (spec.type === 'software' || spec.type === 'database') {
     const prefix = spec.type === 'software' ? 'sw' : 'db';
-    const id = nextFreeId(db, frozenSlug(spec.name, prefix));
+    const id = nextFreeId(db, frozenSlug(spec.name, prefix), reserved);
     insItem.run(id, spec.type, id.slice(prefix.length + 1));
     db.prepare('INSERT INTO catalog(item_id,name,url,grp,heading_md,body_md,ordinal) VALUES(?,?,?,?,?,?,?)')
       .run(id, spec.name, spec.url, spec.group, `[${spec.name}](${spec.url})`, spec.body,
@@ -174,7 +185,7 @@ function addItemImpl(db: Db, spec: ItemAdd): string {
   const joined = spec.cells.join(' ');
   const acc = joined.match(ACCESSION)?.[0];
   const seedText = acc ?? spec.cells[0].replace(/[[\]`*]/g, '').split(/\s+/).slice(0, 3).join('-');
-  const id = nextFreeId(db, frozenSlug(seedText, 'ds'));
+  const id = nextFreeId(db, frozenSlug(seedText, 'ds'), reserved);
   insItem.run(id, 'dataset', id.slice(3));
   db.prepare('INSERT INTO dataset_rows(item_id,page,cells_json,species,ordinal) VALUES(?,?,?,?,?)')
     .run(id, spec.page, JSON.stringify(spec.cells), JSON.stringify(spec.species), nextInt(db, 'SELECT MAX(ordinal) m FROM dataset_rows'));

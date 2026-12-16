@@ -29,8 +29,8 @@ describe('seedDois (real corpus)', () => {
   let summary: { manual: number };
   beforeAll(() => {
     db = openDb();
-    seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Software.md')), 'software');
-    seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Databases.md')), 'database');
+    seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Software.md')), 'software', new Set<string>());
+    seedCatalog(db, extractCatalogEntries(join(REPO_ROOT, 'Databases.md')), 'database', new Set<string>());
     summary = seedDois(db);
   });
   const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;

@@ -20,11 +20,11 @@ import { checkAndRegenerate, type Regenerated, type RegeneratePaths } from './re
 /**
  * New items are paused until CAAIL v2. Every item db:add can create is new, since `addItem`
  * mints a frozen id no held item has: a paper gets the ref id after every held and retired
- * one, and every other type a slug `nextFreeId` keeps clear of every id in `items`. So while
- * the pause holds, db:add refuses every descriptor, first, through `assertAddsOpen`: `main`
- * before it reads the descriptor file, and `dbAdd` before it reads the NDJSON or validates
- * the descriptor. Held items still change through the edit flow (db:build, edit, db:export,
- * db:emit), which this does not touch, and db:remove is unaffected.
+ * one, and every other type a slug `nextFreeId` keeps clear of every id in `items` and every
+ * v1Id the id map lists. So while the pause holds, db:add refuses every descriptor, first,
+ * through `assertAddsOpen`: `main` before it reads the descriptor file, and `dbAdd` before it
+ * reads the NDJSON or validates the descriptor. Held items still change through the edit flow
+ * (db:build, edit, db:export, db:emit), which this does not touch, and db:remove is unaffected.
  *
  * db:check-new-items, the CI guard on every other way a new key reaches the NDJSON, reads
  * this constant too. The hand-written statements of the pause (the notes opening the
@@ -54,7 +54,8 @@ export function dbAdd(spec: ItemAdd, paths: RegeneratePaths = {}): { id: string 
   assertAddsOpen();
 
   const db = importNdjson(paths.ndjsonDir);
-  const id = addItem(db, spec);
+  // The same root the checks below read, so the new id keeps clear of that root's id map.
+  const id = addItem(db, spec, paths.root);
   const species = spec.type === 'dataset' ? { id, species: spec.species } : undefined;
   return { id, ...checkAndRegenerate(db, `db:add: integrity check failed after adding ${id}`, paths, species) };
 }

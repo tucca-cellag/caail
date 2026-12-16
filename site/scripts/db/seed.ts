@@ -69,13 +69,25 @@ export function seedPapers(db: Db, model: PapersData, papersPath: string): void 
 
 // --- catalog (software + databases) ----------------------------------------
 
-export function seedCatalog(db: Db, entries: CatalogRaw[], type: 'software' | 'database'): void {
+/**
+ * Seed the catalog entries of one type. `reserved` holds the id map's v1 ids (`reservedV1Ids`),
+ * which no id may take: the seed skips the same reserved ids db:add's minter skips. That is what
+ * the reservation promises. A bootstrap does not yet reproduce every id db:add mints in every
+ * file order: with `sw:foo` reserved and `sw:foo-2` held by an entry named "Foo 2", db:add gives
+ * a new "Foo" `sw:foo-3`, but if "Foo" is written above "Foo 2" the seed, minting in file order,
+ * gives it `sw:foo-2` and its neighbour `sw:foo-2-2`. It has no default, so each caller says
+ * which map it means: db:bootstrap passes the one it read, and a test passes an empty set or its
+ * own fixture's map. A default would read this checkout's map whatever the caller seeds.
+ */
+export function seedCatalog(
+  db: Db, entries: CatalogRaw[], type: 'software' | 'database', reserved: ReadonlySet<string>,
+): void {
   const insItem = db.prepare('INSERT OR IGNORE INTO items(id,type,slug) VALUES(?,?,?)');
   const insCat = db.prepare(
     'INSERT INTO catalog(item_id,name,url,grp,heading_md,body_md,ordinal) VALUES(?,?,?,?,?,?,?)',
   );
   const prefix = type === 'software' ? 'sw' : 'db';
-  const seen = new Set<string>();
+  const seen = new Set<string>(reserved);
   entries.forEach((e, i) => {
     const id = assignId(seen, frozenSlug(e.name, prefix));
     insItem.run(id, type, id.slice(prefix.length + 1));
@@ -91,14 +103,15 @@ export function seedCatalog(db: Db, entries: CatalogRaw[], type: 'software' | 'd
  * the item, store the verbatim `heading_md` + `body_md` in document order. The `report:`
  * namespace is exclusive to reports, so a local `seen` set is enough (no cross-table
  * sharing as the `ds:` namespace needs). The skeleton stores content only — no topic tag,
- * no series/license/doi — matching the T1 scope. Returns the entry count.
+ * no series/license/doi, matching the T1 scope. Returns the entry count. `reserved` is the
+ * id map's v1 ids, which no id may take, and has no default, both as in `seedCatalog`.
  */
-export function seedReports(db: Db, entries: ReportRaw[]): number {
+export function seedReports(db: Db, entries: ReportRaw[], reserved: ReadonlySet<string>): number {
   const insItem = db.prepare('INSERT OR IGNORE INTO items(id,type,slug) VALUES(?,?,?)');
   const insReport = db.prepare(
     'INSERT INTO reports(item_id,title,url,series_slug,edition_label,edition_sort,heading_md,body_md,ordinal) VALUES(?,?,?,?,?,?,?,?,?)',
   );
-  const seen = new Set<string>();
+  const seen = new Set<string>(reserved);
   entries.forEach((e, i) => {
     const id = assignId(seen, frozenSlug(e.name, 'report'));
     insItem.run(id, 'report', id.slice('report:'.length));
@@ -162,12 +175,13 @@ export function seedDatasetEntries(db: Db, seen: Set<string>): number {
 /**
  * Seed every DB-owned dataset record: inventory rows first (frozen-id stable), then
  * the curated `### …` entries, sharing one `seen` set so the ds: namespace stays
- * collision-free across both tables.
+ * collision-free across both tables. The set starts as `reserved`, the id map's v1 ids, which
+ * no id may take, and which has no default, both as in `seedCatalog`.
  */
-export function seedDatasets(db: Db): { rows: Record<string, number>; entries: number } {
+export function seedDatasets(db: Db, reserved: ReadonlySet<string>): { rows: Record<string, number>; entries: number } {
   // An inventory table on a page outside INVENTORY_PAGES would be seeded by nothing.
   refuseStrayInventory(REPO_ROOT, 'db:bootstrap');
-  const seen = new Set<string>();
+  const seen = new Set<string>(reserved);
   const rows: Record<string, number> = {};
   for (const page of INVENTORY_PAGES) {
     const n = seedDatasetPage(db, page, seen);

@@ -33,6 +33,10 @@
  *    (checkDataLinks).
  *  - dataset species: the column matches dataset-species.json (checkSpecies), and agrees with the page the
  *    dataset sits on and its row's Species cell (checkSpeciesPlace).
+ *  - v1 id shape: while v1 is served, every live id but a topic's matches V1_ID, so the
+ *    id map can list it (checkV1IdShape).
+ *  - the id map: every entry of site/db/id-map.json fits its schema and agrees with the
+ *    others and with the DB; an absent file passes (checkIdMap, rules in id-map.ts).
  *  - the corpus stamp: site/db/corpus-stamp.json parses and records the hash of the NDJSON
  *    on disk (checkCorpusStamp, run by db:check beside the DB guards, through runDbCheck).
  *  - the subject half of the id map: site/db/subject-id-map.json is what the pinned v1 dry run
@@ -44,6 +48,8 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { importNdjson, runsAsMain, ACCESSION_EXACT, ACCESSION_SOURCE, idAccession, NDJSON_DIR, REPO_ROOT, SITE_ROOT, type Db } from './lib.js';
 import { inspectStamp, ndjsonDirOf, STAMP_FILE, stampProblemMessage } from './corpus-stamp.js';
+import { ID_MAP_CHECKS, ID_MAP_PATH, idMapPathOf, idMapProblems, loadIdMap, V1_ID } from './id-map.js';
+import { itemIdOf, itemTypeOf } from './item-ids.js';
 import { THEME_SLUGS, THEMES, FINE_TAGS, pageOrdinals, DATASET_ACCESSIONS_PATH, DATASET_DATA_LINKS_PATH, DATASET_SPECIES_PATH } from './seed.js';
 import { isSpeciesGroup, loadSpeciesVocabulary, parseSpeciesColumn, SPECIES_GROUPS } from '../parser/species.js';
 import { BENCHMARKS_PAGE, INVENTORY_PAGES, ON_REQUEST_PAGES, REFERENCE_PAGES, SPECIES_PAGES } from '../parser/datasets.js';
@@ -73,15 +79,13 @@ const SUBSERIES_PATH = join(SITE_ROOT, 'scripts', 'db', 'subseries.json');
 export interface CheckResult { label: string; ok: boolean; detail: string; /** printed beside a passing check, never a failure */ warn?: string; }
 const ok = (label: string, cond: boolean, detail = ''): CheckResult => ({ label, ok: cond, detail });
 
-const PREFIX: Record<string, string> = { paper: 'paper', software: 'sw', database: 'db', dataset: 'ds', report: 'report', topic: 'topic' };
-
 export function checkIntegrity(db: Db): CheckResult[] {
   const out: CheckResult[] = [];
   const fk = db.prepare('PRAGMA foreign_key_check').all() as unknown[];
   out.push(ok('no foreign-key violations', fk.length === 0, `${fk.length} violation(s)`));
 
   const items = db.prepare('SELECT id,type,slug FROM items').all() as { id: string; type: string; slug: string }[];
-  const badFormat = items.filter((it) => it.id !== `${PREFIX[it.type]}:${it.slug}`);
+  const badFormat = items.filter((it) => it.id !== itemIdOf(it.type, it.slug));
   out.push(ok('every id is namespaced and matches its type + slug', badFormat.length === 0,
     badFormat.slice(0, 3).map((i) => i.id).join(', ')));
 
@@ -1728,6 +1732,41 @@ export function checkRowTagParity(db: Db): CheckResult[] {
   return out;
 }
 
+/**
+ * The id map (`site/db/id-map.json`, id-map.ts): the v1 ids that stop resolving at v2. One result
+ * per rule in `ID_MAP_CHECKS`: each entry fits the schema, and the entries agree with each other
+ * and with this DB (`idMapProblems`). An absent file passes every rule, since it does not exist
+ * until the v2 launch. `runChecks` passes the map under the root it was given (`idMapPathOf`), so
+ * a fixture root is checked against its own map and never the checkout's.
+ */
+export function checkIdMap(db: Db, path: string = ID_MAP_PATH): CheckResult[] {
+  const { problems: schema, refs } = loadIdMap(path);
+  const liveIds = new Set((db.prepare('SELECT id FROM items').all() as { id: string }[]).map((r) => r.id));
+  const tombstones = new Set((db.prepare('SELECT ref_id FROM retired_paper_ids').all() as { ref_id: number }[]).map((r) => r.ref_id));
+  const found: Record<keyof typeof ID_MAP_CHECKS, string[]> = { schema, ...idMapProblems(refs, { liveIds, tombstones }) };
+  return (Object.keys(ID_MAP_CHECKS) as (keyof typeof ID_MAP_CHECKS)[]).map((rule) =>
+    ok(ID_MAP_CHECKS[rule], found[rule].length === 0,
+      `${found[rule].length} problem(s): ${found[rule].slice(0, 10).join('; ')}`));
+}
+
+export const V1_ID_SHAPE_LABEL =
+  'items: while v1 is served, every live id but a topic\'s has the shape of a v1 id (V1_ID), so the id map can list it when it leaves or moves';
+
+/**
+ * While v1 is served, every live id but a topic's has the shape `V1_ID` gives a v1 id. The id
+ * map's schema takes only that shape as a `v1Id`, so a live id outside it could never be listed
+ * there when it leaves or moves. `checkIntegrity`'s id-format rule constrains only the prefix, so
+ * it would let such an id through; every live id matches today. Topics are left out, as they are
+ * of `V1_ID`: they are not items a consumer bookmarks. Revisit this at v2, when an id minted after
+ * v1 may take another shape (a successor is already held only to `checkIntegrity`'s rule).
+ */
+export function checkV1IdShape(db: Db): CheckResult[] {
+  const bad = (db.prepare('SELECT id FROM items ORDER BY id').all() as { id: string }[])
+    .map((r) => r.id)
+    .filter((id) => itemTypeOf(id) !== 'topic' && !V1_ID.test(id));
+  return [ok(V1_ID_SHAPE_LABEL, bad.length === 0, `${bad.length} id(s): ${bad.slice(0, 10).join(', ')}`)];
+}
+
 /** Run every guard against a DB. Returns all results (ok + failing). */
 export function runChecks(db: Db, repoRoot: string = REPO_ROOT, speciesFile: string = DATASET_SPECIES_PATH): CheckResult[] {
   return [...checkIntegrity(db), ...checkReachability(db), ...checkColumnDrift(db, repoRoot),
@@ -1736,7 +1775,8 @@ export function runChecks(db: Db, repoRoot: string = REPO_ROOT, speciesFile: str
     ...checkCatalogHeadings(db), ...checkLicenses(db), ...checkManualLicenseKeys(db),
     ...checkDois(db), ...checkManualDoiKeys(db), ...checkRelatedDois(db), ...checkSubseries(db),
     ...checkInventoryCells(db, repoRoot), ...checkInventoryPages(repoRoot), ...checkOnRequest(db, repoRoot), ...checkZenodoTypes(db), ...checkEntryRowTwins(db, repoRoot), ...checkAccessions(db), ...checkDataLinks(db), ...checkSpecies(db, speciesFile), ...checkSpeciesPlace(db, repoRoot),
-    ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db)];
+    ...checkSeries(db), ...checkFineTagSeedDrift(db), ...checkRowTagParity(db), ...checkV1IdShape(db),
+    ...checkIdMap(db, idMapPathOf(repoRoot))];
 }
 
 export const CORPUS_STAMP_LABEL = `corpus stamp: ${STAMP_FILE} records the hash of the NDJSON it dates`;
