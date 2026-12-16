@@ -25,7 +25,7 @@ import {
   buildAwesomeListsModel,
   type AwesomeCache,
 } from './awesome-lists.js';
-import { runsAsMain } from '../db/lib.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 /** GitHub REST repo endpoint base. */
 const GITHUB_REPOS = 'https://api.github.com/repos';

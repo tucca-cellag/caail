@@ -41,7 +41,7 @@ import {
 } from './authors.js';
 import { doiKey } from './citations.js';
 import { buildPapersModel } from './papers.js';
-import { runsAsMain } from '../db/lib.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 const CROSSREF_WORKS = 'https://api.crossref.org/works';
 const DATACITE_DOIS = 'https://api.datacite.org/dois';

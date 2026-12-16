@@ -85,7 +85,7 @@ import {
   type CitationCache,
   type CitationCacheWork,
 } from './citations.js';
-import { runsAsMain } from '../db/lib.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 /**
  * Read the `doi` column from a committed NDJSON table (catalog / dataset_entries), so

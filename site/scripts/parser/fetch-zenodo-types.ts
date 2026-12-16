@@ -27,7 +27,7 @@ import { writeFileSync } from 'node:fs';
 
 import { zenodoItemDois } from './citation-counts.js';
 import { loadZenodoTypeEntries, ZENODO_TYPES_PATH, zenodoRecordId, type ZenodoTypeEntry } from './doi-relation.js';
-import { runsAsMain } from '../db/lib.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 /**
  * A generic client name and nothing else: no person, project, organisation or repository

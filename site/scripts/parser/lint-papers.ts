@@ -14,7 +14,7 @@
 import { buildPapersModel } from './papers.js';
 import { lint } from './lint.js';
 import type { PapersData } from './types.js';
-import { runsAsMain } from '../db/lib.js';
+import { runsAsMain } from '../db/main-guard.js';
 
 // ---------------------------------------------------------------------------
 // Testable core
