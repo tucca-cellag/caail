@@ -5,16 +5,18 @@
  *   B. buildPrimersModel — titles, ledes, embedded media, and rewritten links
  *      against the real canonical Primers/*.md files.
  *
- * The note-separator cases for the items both primers and Talks.md use live in
- * media.test.ts, beside itemFromListItem.
+ * The note-separator cases, and the page-shape guard every link-list parser
+ * shares, live in media.test.ts beside the functions that own them.
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { SITE_BASE } from '../../src/content/site-config.ts';
 
-import { assertNoSubheadings, buildPrimersModel, rewritePrimerUrl } from './primers.js';
+import { buildPrimersModel, PRIMER_SOURCES, rewritePrimerUrl } from './primers.js';
+import { assertRenderableShape } from './media.js';
 import { parseMarkdown } from './markdown.js';
 
 /** Repo root: parser → scripts → site → repo (three levels up). */
@@ -157,10 +159,41 @@ describe('buildPrimersModel', () => {
 
   it('refuses a heading below ## and names it, since the site renders only ## sections', () => {
     const primer = (body: string) => parseMarkdown(`# Primer\n\nLede.\n\n## Section\n\n${body}`);
-    expect(() =>
-      assertNoSubheadings(primer('### Subsection\n\n* [A](https://example.org/a)\n'), 'Primers/X.md'),
-    ).toThrow(/Primers\/X\.md: "Subsection" is a level-3 heading/);
-    expect(() => assertNoSubheadings(primer('* [A](https://example.org/a)\n'), 'Primers/X.md')).not.toThrow();
+    const check = (body: string) => assertRenderableShape(primer(body), 'Primers/X.md', { rendersLede: true });
+    expect(() => check('### Subsection\n\n* [A](https://example.org/a)\n')).toThrow(
+      /Primers\/X\.md: "Subsection" is a level-3 heading/,
+    );
+    expect(() => check('* [A](https://example.org/a)\n')).not.toThrow();
+  });
+
+  it('accepts the shape the real primers are written in', () => {
+    for (const { file } of PRIMER_SOURCES) {
+      expect(() =>
+        assertRenderableShape(parseMarkdown(readFileSync(join(REPO_ROOT, file), 'utf-8')), file, {
+          rendersLede: true,
+        }),
+      ).not.toThrow();
+    }
+  });
+
+  // The guard's own rules are covered in media.test.ts; this asserts the
+  // parser CALLS it, which deleting the call would otherwise hide (tucca-cellag/caail-planning#643).
+  // buildPrimersModel takes a repo root rather than a file, so the bad shape
+  // goes in a throwaway root holding both primers.
+  it('refuses a primer whose shape the renderer would silently drop', () => {
+    const root = mkdtempSync(join(tmpdir(), 'caail-primers-'));
+    try {
+      mkdirSync(join(root, 'Primers'));
+      for (const { file } of PRIMER_SOURCES) {
+        writeFileSync(
+          join(root, file),
+          '# Primer\n\nLede.\n\n## Section\n\n### Folded Subsection\n\n* [A](https://example.org/a)\n',
+        );
+      }
+      expect(() => buildPrimersModel(root)).toThrow(/"Folded Subsection" is a level-3 heading/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('rewrites internal cross-links to same-site routes', () => {

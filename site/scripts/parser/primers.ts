@@ -6,9 +6,9 @@
  * AI researchers" (Primers/CellAg.md) and "AI for cell-ag researchers"
  * (Primers/AI.md). They follow nearly the same authoring shape as Talks.md: an
  * H1 title, a lede paragraph, then `##` sections whose bullet lists hold one
- * link per item, so the media helpers in media.ts do the heavy lifting. The one
- * difference is the note separator, `: ` here and ` — ` in Talks.md, and
- * itemFromListItem accepts both.
+ * link per item, so the media helpers in media.ts do the heavy lifting: the
+ * note separator and the page-shape guard among them, since all three link-list
+ * parsers share one implementation of each (tucca-cellag/caail-planning#643).
  *
  * What primers add on top of talks:
  *   - the H1 title and lede paragraph are lifted (talks has neither),
@@ -21,12 +21,11 @@
 
 import { fileURLToPath } from 'node:url';
 import { join, posix } from 'node:path';
-import { toString as mdastToString } from 'mdast-util-to-string';
 import { visit } from 'unist-util-visit';
-import type { Root, ListItem, Heading } from 'mdast';
+import type { Root, ListItem } from 'mdast';
 
 import { parseFile, sectionsAfter } from './markdown.js';
-import { itemFromListItem, sectionIntro } from './media.js';
+import { assertRenderableShape, itemFromListItem, sectionIntro, titleAndLead } from './media.js';
 import { PrimersSchema, type PrimerItem, type Primers } from './types.js';
 import { CAAIL_PAGES } from '../../src/content/caail-pages.ts';
 import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
@@ -100,46 +99,6 @@ export function rewritePrimerUrl(
   return { url: `${GITHUB_BLOB_BASE}/${repoRel}${anchorSuffix}`, internal: false };
 }
 
-/** Lift the H1 title and the first lede paragraph that precedes the first `##`. */
-function titleAndLead(root: Root): { title: string; lead: string } {
-  let title = '';
-  let lead = '';
-  let seenH1 = false;
-  for (const node of root.children) {
-    if (node.type === 'heading') {
-      const h = node as Heading;
-      if (h.depth === 1 && !title) {
-        title = mdastToString(h).trim();
-        seenH1 = true;
-        continue;
-      }
-      if (h.depth <= 2) break; // reached the first `##` section
-      continue;
-    }
-    if (seenH1 && !lead && node.type === 'paragraph') {
-      lead = mdastToString(node).trim();
-    }
-  }
-  return { title, lead };
-}
-
-/**
- * Refuse any heading below `##` in a primer. PrimerHub renders `##` sections
- * only, and sectionsAfter folds a deeper heading into the section above it, so
- * the subheading and its intro would vanish from the page while its items
- * stayed. Throwing here makes `parse` and `build` fail instead.
- */
-export function assertNoSubheadings(root: Root, file: string): void {
-  visit(root, 'heading', (h: Heading) => {
-    if (h.depth > 2) {
-      throw new Error(
-        `${file}: "${mdastToString(h).trim()}" is a level-${h.depth} heading. A primer renders only ` +
-          '## sections, so it would vanish from the site; make it a ## section.',
-      );
-    }
-  });
-}
-
 /**
  * Build the primers.json model from the Primers/*.md files: one entry per
  * primer, each with its H1 title, lede, and `##` sections of typed items.
@@ -147,7 +106,9 @@ export function assertNoSubheadings(root: Root, file: string): void {
 export function buildPrimersModel(repoRoot: string = REPO_ROOT): Primers {
   const primers = PRIMER_SOURCES.map(({ slug, file }) => {
     const root: Root = parseFile(join(repoRoot, file));
-    assertNoSubheadings(root, file);
+    // PrimerHub shows the H1's lede paragraph, so anything else before the
+    // first `##` would vanish from the page.
+    assertRenderableShape(root, file, { rendersLede: true });
     const { title, lead } = titleAndLead(root);
     const srcDir = posix.dirname(file);
 

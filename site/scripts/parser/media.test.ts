@@ -1,15 +1,34 @@
 /**
- * media.test.ts: covers the link-list helpers Talks.md and the primers share.
+ * media.test.ts: covers the link-list rules Talks.md, the primers and
+ * AwesomeLists.md share.
  *
- * itemFromListItem's note separator is a contract between two sources that
- * write it differently (`: ` in the primers, ` — ` in Talks.md), so its cases
- * live here, beside the function, rather than in either consumer's suite.
+ * Both live here, beside the functions that own them, rather than in any one
+ * consumer's suite, because each is a contract between three sources that
+ * write the same shape differently (`: ` in the primers, ` — ` in Talks.md and
+ * AwesomeLists.md) and three renderers that drop different things. Three
+ * drifted copies of these rules is what tucca-cellag/caail-planning#643 collapsed.
  */
 import { describe, it, expect } from 'vitest';
-import type { List } from 'mdast';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import type { List, Paragraph, PhrasingContent } from 'mdast';
+import { toString as mdastToString } from 'mdast-util-to-string';
 
 import { parseMarkdown } from './markdown.js';
-import { itemFromListItem } from './media.js';
+import {
+  assertRenderableShape,
+  itemFromListItem,
+  stripNoteSeparator,
+  stripNoteSeparatorFromNodes,
+} from './media.js';
+
+/** Repo root: parser → scripts → site → repo (three levels up). */
+const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
+
+// ---------------------------------------------------------------------------
+// A. The note separator: the flat-string form (Talks.md, the primers)
+// ---------------------------------------------------------------------------
 
 describe('itemFromListItem note separator', () => {
   /** The first item of the first list in a Markdown snippet. */
@@ -59,5 +78,173 @@ describe('itemFromListItem note separator', () => {
     expect(firstItem('* [A Title](https://example.org/a) - the note text\n')?.note).toBe('the note text');
     expect(firstItem('* [A Title](https://example.org/a) -80 °C storage\n')?.note).toBe('-80 °C storage');
     expect(firstItem('* [PyTorch](https://pytorch.org)-based tutorials\n')?.note).toBe('-based tutorials');
+  });
+
+  // tucca-cellag/caail-planning#643: a colon or dash joined to the note is not a separator either. Before
+  // the rules were unified only the hyphen required a space after it, so this
+  // item lost its first character.
+  it('takes a colon or dash as a separator only with a space after it', () => {
+    expect(firstItem('* [Ratio](https://example.org/a):1 scale\n')?.note).toBe(':1 scale');
+    expect(firstItem('* [Range](https://example.org/a)—20 to 40 °C\n')?.note).toBe('—20 to 40 °C');
+  });
+
+  it('accepts a separator at the very end of the item, leaving an empty note', () => {
+    expect(firstItem('* [A Title](https://example.org/a):\n')?.note).toBe('');
+    expect(firstItem('* [A Title](https://example.org/a) —\n')?.note).toBe('');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// B. The note separator: the inline-node form (AwesomeLists.md)
+// ---------------------------------------------------------------------------
+
+describe('stripNoteSeparatorFromNodes', () => {
+  /**
+   * The inline nodes after the first link of a bullet, stripped and flattened,
+   * which is how awesome-lists.ts reads a description. It keeps the mdast
+   * rather than flattening first because it renders the description's own
+   * links, so it needs the node form of the same rule.
+   */
+  const description = (md: string): string => {
+    const list = parseMarkdown(md).children.find((n): n is List => n.type === 'list');
+    if (!list) throw new Error('fixture has no list');
+    const para = list.children[0].children.find((n): n is Paragraph => n.type === 'paragraph');
+    if (!para) throw new Error('fixture bullet has no paragraph');
+    const linkIdx = para.children.findIndex((c) => c.type === 'link');
+    const rest = para.children.slice(linkIdx + 1) as PhrasingContent[];
+    stripNoteSeparatorFromNodes(rest);
+    return mdastToString({ type: 'paragraph', children: rest } as Paragraph).trim();
+  };
+
+  it('drops the " — " separator AwesomeLists.md items are written with', () => {
+    expect(description('* [owner/repo](https://github.com/owner/repo) — a description\n')).toBe('a description');
+  });
+
+  // The three cases the old greedy `/^[\s—–-]+/` got wrong. Each is a latent
+  // defect fixed by sharing one rule, so each is asserted in both directions:
+  // the right answer now, and the specific wrong answer it used to give.
+  it('drops a ": " separator, which the old dash-only rule left in place', () => {
+    expect(description('* [owner/repo](https://github.com/owner/repo): a description\n')).toBe('a description');
+  });
+
+  it('keeps a minus sign, which the old rule ate along with the space', () => {
+    expect(description('* [owner/repo](https://github.com/owner/repo) -80 °C protocols\n')).toBe('-80 °C protocols');
+  });
+
+  it('keeps a hyphenated word joined to the link', () => {
+    expect(description('* [PyTorch](https://pytorch.org)-based tutorials\n')).toBe('-based tutorials');
+  });
+
+  // mdastToString flattens a link to its text, so the assertion is on the
+  // words: the point is that nothing was stripped from the front.
+  it('leaves a description that opens with a link untouched', () => {
+    expect(description('* [owner/repo](https://github.com/owner/repo)[see](https://example.org/s) more\n')).toBe(
+      'see more',
+    );
+  });
+
+  // The two forms exist only because one consumer cannot flatten to text; they
+  // must never disagree about what a separator is. A differential check fails
+  // if one is changed without the other, rather than leaving it to review.
+  it('agrees with the flat-string form on every case either form is given', () => {
+    const cases = [
+      ' — a description',
+      ': a description',
+      ' -80 °C protocols',
+      '-based tutorials',
+      ' (Venue, 2026): a description',
+      ':1 scale',
+      ' -- a description',
+      ' - a description',
+      ':',
+      '',
+    ];
+    for (const text of cases) {
+      const nodes: PhrasingContent[] = [{ type: 'text', value: text }];
+      stripNoteSeparatorFromNodes(nodes);
+      expect((nodes[0] as { value: string }).value, `case ${JSON.stringify(text)}`).toBe(stripNoteSeparator(text));
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// C. The page-shape guard
+// ---------------------------------------------------------------------------
+
+describe('assertRenderableShape', () => {
+  const page = (body: string) => parseMarkdown(`# Title\n\nLede.\n\n## Section\n\n${body}`);
+  /** `rendersLede: true` is PrimerHub; `false` is /talks/ and /awesome-lists/. */
+  const bothRenderers = [true, false];
+
+  it('refuses a heading below ##, naming the file and the heading', () => {
+    for (const rendersLede of bothRenderers) {
+      expect(() =>
+        assertRenderableShape(page('### Subsection\n\n* [A](https://example.org/a)\n'), 'X.md', { rendersLede }),
+      ).toThrow(/X\.md: "Subsection" is a level-3 heading/);
+    }
+  });
+
+  it('refuses a second level-1 heading, which drops the items under it', () => {
+    const twoH1s = parseMarkdown(
+      '# Title\n\nLede.\n\n## Section\n\n* [A](https://example.org/a)\n\n# Second\n\n* [B](https://example.org/b)\n',
+    );
+    for (const rendersLede of bothRenderers) {
+      expect(() => assertRenderableShape(twoH1s, 'X.md', { rendersLede })).toThrow(
+        /X\.md: the file has 2 level-1 headings/,
+      );
+    }
+  });
+
+  it('refuses a list before the first ## section, whatever the renderer shows', () => {
+    const early = parseMarkdown(
+      '# Title\n\nLede.\n\n* [A](https://example.org/a)\n\n## Section\n\n* [B](https://example.org/b)\n',
+    );
+    for (const rendersLede of bothRenderers) {
+      expect(() => assertRenderableShape(early, 'X.md', { rendersLede })).toThrow(
+        /X\.md: a list appears before the first ## section/,
+      );
+    }
+  });
+
+  // The one axis the three renderers differ on, and the reason the guard takes
+  // a parameter instead of being copied: Talks.md and AwesomeLists.md both
+  // carry a "Note for AI agents" blockquote before their first `##`, which
+  // their page shells deliberately do not render, so refusing it would be wrong.
+  it('refuses prose after the lede only where the renderer shows the lede', () => {
+    const extra = parseMarkdown(
+      '# Title\n\nLede.\n\n> A note the page does not show.\n\n## Section\n\n* [A](https://example.org/a)\n',
+    );
+    expect(() => assertRenderableShape(extra, 'X.md', { rendersLede: true })).toThrow(
+      /X\.md: a blockquote appears before the first ## section, after the lede paragraph/,
+    );
+    expect(() => assertRenderableShape(extra, 'X.md', { rendersLede: false })).not.toThrow();
+  });
+
+  it('refuses a second lede paragraph where the renderer shows only the first', () => {
+    const two = parseMarkdown(
+      '# Title\n\nLede.\n\nA second paragraph.\n\n## Section\n\n* [A](https://example.org/a)\n',
+    );
+    expect(() => assertRenderableShape(two, 'X.md', { rendersLede: true })).toThrow(
+      /X\.md: a paragraph appears before the first ## section, after the lede paragraph/,
+    );
+    expect(() => assertRenderableShape(two, 'X.md', { rendersLede: false })).not.toThrow();
+  });
+
+  it('accepts a well-formed page under either renderer', () => {
+    for (const rendersLede of bothRenderers) {
+      expect(() =>
+        assertRenderableShape(page('* [A](https://example.org/a)\n'), 'X.md', { rendersLede }),
+      ).not.toThrow();
+    }
+  });
+
+  it('accepts the shape Talks.md and AwesomeLists.md are written in', () => {
+    for (const file of ['Talks.md', 'AwesomeLists.md']) {
+      expect(() =>
+        assertRenderableShape(parseMarkdown(readFileSync(join(REPO_ROOT, file), 'utf-8')), file, {
+          rendersLede: false,
+        }),
+      ).not.toThrow();
+    }
   });
 });
