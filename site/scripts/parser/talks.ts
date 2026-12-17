@@ -11,11 +11,12 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
 import { visit } from 'unist-util-visit';
 import type { Root, ListItem } from 'mdast';
 
 import { parseFile, sectionsAfter } from './markdown.js';
-import { itemFromListItem, sectionIntro } from './media.js';
+import { assertRenderableShape, itemFromListItem, sectionIntro } from './media.js';
 import { TalksSchema, type TalkItem, type Talks } from './types.js';
 
 /** Canonical Talks.md path: three levels up (parser → scripts → site → repo). */
@@ -30,6 +31,10 @@ export { youtubeVideoId } from './media.js';
  */
 export function buildTalksModel(talksPath: string = TALKS_PATH): Talks {
   const root: Root = parseFile(talksPath);
+  // `/talks/` renders the `##` sections only: its own page shell writes the
+  // intro prose, so nothing before the first `##` reaches the site and prose
+  // there is deliberate. A list there, a `###`, or a second `#` is a drop.
+  assertRenderableShape(root, basename(talksPath), { rendersLede: false });
   const sections = sectionsAfter(root, 2).map((section) => {
     const items: TalkItem[] = [];
     for (const node of section.nodes) {

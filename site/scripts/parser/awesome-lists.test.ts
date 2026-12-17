@@ -7,6 +7,8 @@
  *      against the real canonical AwesomeLists.md.
  */
 import { describe, it, expect } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { SITE_BASE } from '../../src/content/site-config.ts';
 
 import {
@@ -91,5 +93,14 @@ describe('buildAwesomeListsModel', () => {
     // a repo absent from the cache stays null
     const miss = items.find((i) => i.repo !== 'seandavi/awesome-single-cell');
     expect(miss?.stars).toBeNull();
+  });
+
+  // The guard's own rules are covered in media.test.ts; this asserts the
+  // parser CALLS it, which deleting the call would otherwise hide (tucca-cellag/caail-planning#643).
+  it('refuses an AwesomeLists.md whose shape the renderer would silently drop', () => {
+    const bad = join(fileURLToPath(import.meta.url), '..', 'fixtures', 'awesome-subheading.fixture.md');
+    expect(() => buildAwesomeListsModel(bad, null)).toThrow(
+      /awesome-subheading\.fixture\.md: "Folded Subsection" is a level-3 heading/,
+    );
   });
 });

@@ -15,6 +15,8 @@ import { buildTalksModel, talkItemCount, youtubeVideoId } from './talks.js';
 import { TalksSchema } from './types.js';
 
 const FIXTURE = join(fileURLToPath(import.meta.url), '..', 'fixtures', 'talks.fixture.md');
+/** Same shape with a `###` the renderer would fold away, for the shape guard. */
+const BAD_FIXTURE = join(fileURLToPath(import.meta.url), '..', 'fixtures', 'talks-subheading.fixture.md');
 
 // ---------------------------------------------------------------------------
 // A. youtubeVideoId
@@ -100,5 +102,13 @@ describe('buildTalksModel — real corpus', () => {
     const videos = model.sections.flatMap((s) => s.items).filter((i) => i.kind === 'video');
     expect(videos.every((v) => (v.videoId ?? '').length === 11)).toBe(true);
     expect(TalksSchema.safeParse(model).success).toBe(true);
+  });
+
+  // The guard's own rules are covered in media.test.ts; this asserts the
+  // parser CALLS it, which deleting the call would otherwise hide (tucca-cellag/caail-planning#643).
+  it('refuses a Talks.md whose shape the renderer would silently drop', () => {
+    expect(() => buildTalksModel(BAD_FIXTURE)).toThrow(
+      /talks-subheading\.fixture\.md: "Folded Subsection" is a level-3 heading/,
+    );
   });
 });
