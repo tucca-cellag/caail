@@ -264,6 +264,38 @@ describe('assertRenderableShape', () => {
     ).toThrow(/X\.md: a html appears before the first ## section/);
   });
 
+  // Review round 2 of tucca-cellag/caail-planning#643. CommonMark ends an HTML
+  // comment block at the end of the line carrying the first `-->`, so all of
+  // this is ONE html node, and the repeated-group test that preceded
+  // holdsOnlyComments let iteration k close at the second `-->` and waved the
+  // visible text through. GitHub renders that text and the page drops it.
+  it('refuses an html node that mixes comments with visible text', () => {
+    const mixed = parseMarkdown(
+      '# Title\n\nLede.\n\n<!-- a --> visible text <!-- b -->\n\n## Section\n\n* [A](https://example.org/a)\n',
+    );
+    expect(() => assertRenderableShape(mixed, 'X.md', { rendersLede: true })).toThrow(
+      /X\.md: a html appears before the first ## section/,
+    );
+  });
+
+  // Same round. The repeated-group form backtracked exponentially on input it
+  // could not match: 0.2 ms at 14 `<!---->` pairs and 744 ms at 24, doubling
+  // with each pair, and `pnpm parse` runs on fork pull requests. 40 pairs is
+  // past anything that form could finish, so this test asserts the ANSWER
+  // rather than a duration: a timing bound would be the load-shaped test the
+  // reliability register warns about, while an exponential form cannot reach
+  // the assertion at all and fails on vitest's own timeout.
+  it('answers promptly on a long run of comment-like fragments', () => {
+    const fragments = '<!---->'.repeat(40) + 'x';
+    const page = parseMarkdown(
+      `# Title\n\nLede.\n\n${fragments}\n\n## Section\n\n* [A](https://example.org/a)\n`,
+    );
+    // `x` is visible, so the right answer is to refuse it.
+    expect(() => assertRenderableShape(page, 'X.md', { rendersLede: true })).toThrow(
+      /X\.md: a html appears before the first ## section/,
+    );
+  });
+
   // Same round: `titleAndLead` lifts the first paragraph AFTER the H1, so a
   // paragraph before it was counted as the lede. The refusal was right and the
   // message blamed the wrong node, naming the real lede as the surplus one.

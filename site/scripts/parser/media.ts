@@ -240,11 +240,13 @@ export function assertRenderableShape(root: Root, file: string, shape: RenderedS
       );
     }
     if (!shape.rendersLede) continue; // prose here is GitHub-only by design
-    // Nodes that render nothing on any page, so nothing is lost by dropping
-    // them: a Markdown comment, a link-reference definition, a horizontal rule.
-    // A real HTML element is not one of these and still fails below.
+    // Nodes that carry no content of their own, so the page loses nothing by
+    // dropping them: a link-reference definition, a horizontal rule (which does
+    // rule a line on GitHub, but says nothing), and a Markdown comment. An html
+    // node holding anything else still fails below, a real element and a
+    // comment with visible text beside it alike.
     if (node.type === 'definition' || node.type === 'thematicBreak') continue;
-    if (node.type === 'html' && COMMENTS_ONLY.test(node.value.trim())) continue;
+    if (node.type === 'html' && holdsOnlyComments(node.value)) continue;
     // The lede is the first paragraph AFTER the H1, which is the one
     // `titleAndLead` lifts; a paragraph before the H1 is dropped like anything
     // else here, so it must not be mistaken for the lede and waved through.
@@ -260,5 +262,31 @@ export function assertRenderableShape(root: Root, file: string, shape: RenderedS
   }
 }
 
-/** An `html` node holding nothing but Markdown comments, which render nowhere. */
-const COMMENTS_ONLY = /^(?:<!--[\s\S]*?-->\s*)+$/;
+/**
+ * One Markdown comment, its body bounded by a lookahead so it cannot run past
+ * its own `-->` into the next comment's opener.
+ *
+ * **Do not rewrite this as a repeated group.** `/^(?:<!--[\s\S]*?-->\s*)+$/`
+ * reads as the same test and is two defects: iteration *k* may close at any
+ * later `-->`, so it matched an html node holding visible text *between* two
+ * comments (which GitHub renders and the page drops, the exact loss this guard
+ * exists to catch), and the ambiguity backtracks exponentially on input that
+ * does not match, measured on Node 22 at 0.2 ms for 14 `<!---->` pairs and
+ * 744 ms for 24. `pnpm parse` runs on fork pull requests, so that one is
+ * reachable from a contributor's branch and stalls CI rather than failing it.
+ * Both were found by review round 2 of tucca-cellag/caail-planning#643.
+ */
+const COMMENT = /<!--(?:(?!-->)[\s\S])*-->/g;
+
+/**
+ * Whether an `html` node is nothing but Markdown comments and whitespace, which
+ * render nowhere and so cost the page nothing when it drops them.
+ *
+ * Strips every complete comment and asks whether anything is left, rather than
+ * matching the whole value against a pattern: the stripping is one pass, and
+ * what remains is exactly the text a reader would see. An unterminated comment
+ * leaves itself behind and is refused, which is the safe way round.
+ */
+function holdsOnlyComments(value: string): boolean {
+  return value.replace(COMMENT, '').trim() === '';
+}
