@@ -182,23 +182,35 @@ Each is a bulleted list under category headings:
 * [<Title>](<URL>)
 ```
 
+**`Talks.md`, the `Primers/` pages and `AwesomeLists.md` are parsed into site pages rather than
+rendered as prose**, so their shape is checked when the site builds. Those pages show the `##`
+sections only, so the build refuses a heading below `##`, a second `#`, or a bullet list above the
+first `##`, naming the file and what it found, rather than dropping the content silently. A primer
+also shows the one lede paragraph under its `#` title and nothing else above the first `##`.
+(`ReferenceWorks.md`, `Funding.md` and `OtherResources.md` are rendered as prose, so nothing is
+dropped and no shape is refused.)
+
+An item's note is separated from its link by `: ` or ` — `. Exactly one separator is removed and it
+must have a space after it, so a note opening with a minus sign (`-80 °C`) or joined to the link
+(`[PyTorch](url)-based`) keeps its first character.
+
 **Pick the file by medium and intent:**
 
 - **Lectures, talks, and webinars → `Talks.md`** (e.g. conference talks, the Broad Institute MIA
   series). The site renders `Talks.md` as inline players on `/talks/`, so prefer canonical YouTube
-  watch URLs.
+  watch URLs. Write each item as `* [Title](url) — note` under a `##` section.
 - **Newcomer onboarding material → the `Primers/` directory**: field-overview videos, intro
   primers, learning playlists, and **cellular-agriculture courses** (newcomer entry points). Cell-ag
   orientation goes in `Primers/CellAg.md`; AI/ML learning material goes in `Primers/AI.md`. These
   render at `/primers/cell-ag/` and `/primers/ai/`, where single videos play inline and playlists
   show as cards, so prefer canonical YouTube watch / playlist URLs; internal cross-links to the rest
   of the library use repo-relative paths (e.g. `../Papers.md`, `../ReferenceWorks.md`). Write each
-  item as `* [Title](url): note` under a `##` section. The site renders no `###` subheading, so the
-  site build refuses one rather than drop it.
+  item as `* [Title](url): note` under a `##` section.
 - **Reference textbooks and multi-volume reference works → `ReferenceWorks.md`**: the foundational
   cell-ag textbook and the *Encyclopedia of Meat Sciences*, with DOI-resolvable chapter indexes.
 - **Curated bibliographies and "awesome lists" (community GitHub indexes) → `AwesomeLists.md`**:
-  rendered as searchable cards with GitHub star / last-updated metrics on `/awesome-lists/`.
+  rendered as searchable cards with GitHub star / last-updated metrics on `/awesome-lists/`. Write
+  each item as `* [owner/repo](github-url) — description` under a `##` group.
 - **Funding organizations and funding opportunities → `Funding.md`** (see rules 4–5 above).
 - **Journal editorials, opinion, and non-funding ecosystem initiatives → `OtherResources.md`**:
   field commentary and the research centers, consortia, and convening efforts of the adjacent
