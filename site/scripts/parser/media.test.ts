@@ -80,6 +80,18 @@ describe('itemFromListItem note separator', () => {
     expect(firstItem('* [PyTorch](https://pytorch.org)-based tutorials\n')?.note).toBe('-based tutorials');
   });
 
+  // The hyphen branch once required EXACTLY one space before the hyphen while
+  // the colon and dash branches took a run of whitespace, so two spaces turned
+  // the separator back into note text. Review round 1 of
+  // tucca-cellag/caail-planning#643; both halves now take a run.
+  it('takes a hyphen separator after more than one space, as the dashes do', () => {
+    expect(firstItem('* [A Title](https://example.org/a)  - the note text\n')?.note).toBe('the note text');
+    expect(firstItem('* [A Title](https://example.org/a)  -- the note text\n')?.note).toBe('the note text');
+    expect(firstItem('* [A Title](https://example.org/a)  — the note text\n')?.note).toBe('the note text');
+    // Still not a separator: a run of space then a minus sign with no space after.
+    expect(firstItem('* [A Title](https://example.org/a)  -80 °C storage\n')?.note).toBe('-80 °C storage');
+  });
+
   // tucca-cellag/caail-planning#643: a colon or dash joined to the note is not a separator either. Before
   // the rules were unified only the hyphen required a space after it, so this
   // item lost its first character.
@@ -156,6 +168,9 @@ describe('stripNoteSeparatorFromNodes', () => {
       ':1 scale',
       ' -- a description',
       ' - a description',
+      '  - a description',
+      '  -- a description',
+      '  -80 °C protocols',
       ':',
       '',
     ];
@@ -215,7 +230,7 @@ describe('assertRenderableShape', () => {
       '# Title\n\nLede.\n\n> A note the page does not show.\n\n## Section\n\n* [A](https://example.org/a)\n',
     );
     expect(() => assertRenderableShape(extra, 'X.md', { rendersLede: true })).toThrow(
-      /X\.md: a blockquote appears before the first ## section, after the lede paragraph/,
+      /X\.md: a blockquote appears before the first ## section\./,
     );
     expect(() => assertRenderableShape(extra, 'X.md', { rendersLede: false })).not.toThrow();
   });
@@ -225,9 +240,41 @@ describe('assertRenderableShape', () => {
       '# Title\n\nLede.\n\nA second paragraph.\n\n## Section\n\n* [A](https://example.org/a)\n',
     );
     expect(() => assertRenderableShape(two, 'X.md', { rendersLede: true })).toThrow(
-      /X\.md: a paragraph appears before the first ## section, after the lede paragraph/,
+      /X\.md: a paragraph appears before the first ## section\./,
     );
     expect(() => assertRenderableShape(two, 'X.md', { rendersLede: false })).not.toThrow();
+  });
+
+  // Review round 1 of tucca-cellag/caail-planning#643: the guard refused any
+  // non-heading, non-list node before the first `##`, including ones that render
+  // nothing anywhere, so a Markdown comment failed the build claiming content
+  // "would vanish" when none does, with a remedy that does not apply.
+  it('accepts a node before the first ## that renders nothing anywhere', () => {
+    const withNode = (body: string) =>
+      parseMarkdown(`# Title\n\nLede.\n\n${body}\n\n## Section\n\n* [A](https://example.org/a)\n`);
+    for (const body of ['<!-- markdownlint-disable MD013 -->', '[ref]: https://example.org/r', '---']) {
+      expect(() =>
+        assertRenderableShape(withNode(body), 'X.md', { rendersLede: true }),
+      ).not.toThrow();
+    }
+    // A real HTML element is not one of those: it would render on GitHub and
+    // vanish from the page, so it is still refused.
+    expect(() =>
+      assertRenderableShape(withNode('<img src="x.png" alt="a figure">'), 'X.md', { rendersLede: true }),
+    ).toThrow(/X\.md: a html appears before the first ## section/);
+  });
+
+  // Same round: `titleAndLead` lifts the first paragraph AFTER the H1, so a
+  // paragraph before it was counted as the lede. The refusal was right and the
+  // message blamed the wrong node, naming the real lede as the surplus one.
+  it('does not mistake a paragraph before the H1 for the lede', () => {
+    const preamble = parseMarkdown('Preamble.\n\n# Title\n\nLede.\n\n## Section\n\n* [A](https://example.org/a)\n');
+    expect(() => assertRenderableShape(preamble, 'X.md', { rendersLede: true })).toThrow(
+      /X\.md: a paragraph appears before the first ## section\./,
+    );
+    // The lede itself is still accepted when it is the first paragraph after the H1.
+    const ok = parseMarkdown('# Title\n\nLede.\n\n## Section\n\n* [A](https://example.org/a)\n');
+    expect(() => assertRenderableShape(ok, 'X.md', { rendersLede: true })).not.toThrow();
   });
 
   it('accepts a well-formed page under either renderer', () => {

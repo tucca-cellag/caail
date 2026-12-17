@@ -60,7 +60,8 @@ export function sectionIntro(nodes: RootContent[]): string {
  * all of them are accepted, and **exactly one is removed**.
  *
  * A separator must be *followed* by whitespace or the end of the text, and a
- * hyphen (or a typed `--`) must also be *preceded* by whitespace. Both halves
+ * hyphen (or a typed `--`) must also be *preceded* by whitespace, any amount of
+ * it on either side, as the colon and the dashes allow. Both halves
  * exist so that text merely containing a separator character keeps it:
  *
  *   - `… ) -80 °C storage` → `-80 °C storage` (a minus sign, not a separator)
@@ -73,7 +74,7 @@ export function sectionIntro(nodes: RootContent[]): string {
  * of the three authoring conventions writes a separator without a space after
  * it, so requiring one costs nothing and the asymmetry bought nothing.
  */
-export const NOTE_SEPARATOR_RE = /^(?:\s*(?::|[—–])|\s--?)(?=\s|$)\s*/;
+export const NOTE_SEPARATOR_RE = /^(?:\s*(?::|[—–])|\s+--?)(?=\s|$)\s*/;
 
 /**
  * Remove the leading note separator from an item's text, plus any whitespace
@@ -176,11 +177,20 @@ export interface RenderedShape {
 }
 
 /**
- * Refuse any page shape whose content the renderer would silently drop, naming
- * the file and the offending node so `parse` and `build` fail with a fixable
- * message rather than publishing a page that is quietly missing something.
+ * Refuse the three page shapes below, naming the file and the offending node so
+ * `parse` and `build` fail with a fixable message rather than publishing a page
+ * that is quietly missing something.
  *
- * Three shapes, all of them consequences of `sectionsAfter(root, 2)`:
+ * **Three shapes, not every shape a renderer drops.** The known gap is inside a
+ * section: `sectionIntro` returns the first paragraph *before* the section's
+ * list, so a second intro paragraph, or any prose, blockquote or table after
+ * the list and before the next `##`, is still dropped with no error. No
+ * canonical file writes one today, measured over all four. Refusing that as
+ * well would widen what the build rejects beyond what
+ * tucca-cellag/caail-planning#643 asked for, so it is a curator decision rather
+ * than one to take here. Do not read this guard as covering it.
+ *
+ * The three, all of them consequences of `sectionsAfter(root, 2)`:
  *
  *   1. **A heading below `##`.** A deeper heading is accumulated into the
  *      section above it, so its items are merged into the wrong section while
@@ -214,10 +224,15 @@ export function assertRenderableShape(root: Root, file: string, shape: RenderedS
   }
 
   // 3: what sits before the first `##`.
-  let seenParagraph = false;
+  let seenH1 = false;
+  let seenLede = false;
   for (const node of root.children) {
-    if (node.type === 'heading' && (node as Heading).depth === 2) break;
-    if (node.type === 'heading') continue; // the H1, already counted above
+    if (node.type === 'heading') {
+      const h = node as Heading;
+      if (h.depth === 2) break;
+      if (h.depth === 1) seenH1 = true; // counted above; noted here for the lede
+      continue;
+    }
     if (node.type === 'list') {
       throw new Error(
         `${file}: a list appears before the first ## section, so its items are dropped. Put every ` +
@@ -225,14 +240,25 @@ export function assertRenderableShape(root: Root, file: string, shape: RenderedS
       );
     }
     if (!shape.rendersLede) continue; // prose here is GitHub-only by design
-    if (node.type === 'paragraph' && !seenParagraph) {
-      seenParagraph = true;
-      continue; // the lede, which this renderer does show
+    // Nodes that render nothing on any page, so nothing is lost by dropping
+    // them: a Markdown comment, a link-reference definition, a horizontal rule.
+    // A real HTML element is not one of these and still fails below.
+    if (node.type === 'definition' || node.type === 'thematicBreak') continue;
+    if (node.type === 'html' && COMMENTS_ONLY.test(node.value.trim())) continue;
+    // The lede is the first paragraph AFTER the H1, which is the one
+    // `titleAndLead` lifts; a paragraph before the H1 is dropped like anything
+    // else here, so it must not be mistaken for the lede and waved through.
+    if (node.type === 'paragraph' && seenH1 && !seenLede) {
+      seenLede = true;
+      continue;
     }
     throw new Error(
-      `${file}: a ${node.type} appears before the first ## section, after the lede paragraph. This ` +
-        'page renders the H1 and one lede paragraph only, so it would vanish from the site; move it ' +
-        'under a ## section.',
+      `${file}: a ${node.type} appears before the first ## section. This page renders the H1 and the ` +
+        'one lede paragraph after it, so anything else there vanishes from the site; move it under a ' +
+        '## section.',
     );
   }
 }
+
+/** An `html` node holding nothing but Markdown comments, which render nowhere. */
+const COMMENTS_ONLY = /^(?:<!--[\s\S]*?-->\s*)+$/;
