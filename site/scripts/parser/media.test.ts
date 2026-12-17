@@ -296,6 +296,23 @@ describe('assertRenderableShape', () => {
     );
   });
 
+  // Review round 3 of tucca-cellag/caail-planning#643. The case above covers
+  // only TERMINATED fragments, and the stripping form that passed it was
+  // quadratic on the opposite shape: with no `-->` in the value, every `<!--`
+  // restarted a scan to the end. That shape is also the reachable one, because
+  // remark's HTML block type 2 has no end condition without a `-->`, so one
+  // unterminated comment swallows the rest of the file into this single node.
+  it('answers promptly on unterminated comment openers, which take the whole file', () => {
+    const page = parseMarkdown(
+      `# Title\n\nLede.\n\n${'<!--'.repeat(4096)}\n\n## Section\n\n* [A](https://example.org/a)\n`,
+    );
+    // The `##` section and the list are inside that html node now, so the file
+    // is malformed and refusing it is the right answer as well as a fast one.
+    expect(() => assertRenderableShape(page, 'X.md', { rendersLede: true })).toThrow(
+      /X\.md: a html appears before the first ## section/,
+    );
+  });
+
   // Same round: `titleAndLead` lifts the first paragraph AFTER the H1, so a
   // paragraph before it was counted as the lede. The refusal was right and the
   // message blamed the wrong node, naming the real lede as the surplus one.

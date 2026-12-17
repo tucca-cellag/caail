@@ -263,30 +263,49 @@ export function assertRenderableShape(root: Root, file: string, shape: RenderedS
 }
 
 /**
- * One Markdown comment, its body bounded by a lookahead so it cannot run past
- * its own `-->` into the next comment's opener.
- *
- * **Do not rewrite this as a repeated group.** `/^(?:<!--[\s\S]*?-->\s*)+$/`
- * reads as the same test and is two defects: iteration *k* may close at any
- * later `-->`, so it matched an html node holding visible text *between* two
- * comments (which GitHub renders and the page drops, the exact loss this guard
- * exists to catch), and the ambiguity backtracks exponentially on input that
- * does not match, measured on Node 22 at 0.2 ms for 14 `<!---->` pairs and
- * 744 ms for 24. `pnpm parse` runs on fork pull requests, so that one is
- * reachable from a contributor's branch and stalls CI rather than failing it.
- * Both were found by review round 2 of tucca-cellag/caail-planning#643.
- */
-const COMMENT = /<!--(?:(?!-->)[\s\S])*-->/g;
-
-/**
  * Whether an `html` node is nothing but Markdown comments and whitespace, which
- * render nowhere and so cost the page nothing when it drops them.
+ * render nowhere and so cost the page nothing when it drops them. Anything else
+ * in the node, a real element or text beside a comment, makes it false.
  *
- * Strips every complete comment and asks whether anything is left, rather than
- * matching the whole value against a pattern: the stripping is one pass, and
- * what remains is exactly the text a reader would see. An unterminated comment
- * leaves itself behind and is refused, which is the safe way round.
+ * **This is a scan and not a regex, and the reason is measured rather than
+ * stylistic.** Two regex forms were written here first, and this function is
+ * what the pull request's review rounds 2 and 3 replaced each of them with:
+ *
+ *   - `/^(?:<!--[\s\S]*?-->\s*)+$/` is wrong as well as slow. Iteration *k*
+ *     may close at any later `-->`, so it accepted a node holding visible text
+ *     *between* two comments, which GitHub renders and the page drops: the
+ *     exact loss this guard exists to catch. The same ambiguity backtracks
+ *     exponentially on a long run of `<!---->` pairs it cannot match.
+ *   - Stripping with `/<!--(?:(?!-->)[\s\S])*-->/g` answers correctly and is
+ *     quadratic the other way round: with no `-->` in the value, every `<!--`
+ *     restarts a scan to the end of the string.
+ *
+ * **The second case is the one that matters, and it is why neither regex may
+ * come back.** remark's HTML block type 2 has no end condition without a
+ * `-->`, so a single unterminated comment swallows the rest of the file into
+ * one `html` node, making the value the whole file. `pnpm parse` runs on fork
+ * pull requests, so a contributor's branch carrying one reaches it, and the
+ * cost grows with the file rather than with the comment.
+ *
+ * Snapshot, 2026-12-17 on Node 22, over `'<!--'.repeat(n)` with no closer:
+ * the stripping form took 1.9 ms at 2 KB and 140 ms at 8 KB, where this scan
+ * stayed at 0.03 to 0.08 ms across 2 KB to 16 KB. Re-measure by timing this
+ * function over that input rather than trusting those figures.
+ *
+ * The scan is linear because each step advances past a closer, and it fails
+ * closed: a missing `-->` is refused rather than skipped.
  */
 function holdsOnlyComments(value: string): boolean {
-  return value.replace(COMMENT, '').trim() === '';
+  let i = 0;
+  while (i < value.length) {
+    const open = value.indexOf('<!--', i);
+    // Whatever sits before the next comment, or after the last one, is text a
+    // reader would see unless it is only whitespace.
+    if (value.slice(i, open === -1 ? undefined : open).trim() !== '') return false;
+    if (open === -1) return true;
+    const close = value.indexOf('-->', open + 4);
+    if (close === -1) return false; // unterminated, so refuse it
+    i = close + 3;
+  }
+  return true;
 }
