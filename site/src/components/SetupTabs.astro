@@ -23,7 +23,7 @@
  * nobody to change a setting.
  */
 import { Icon } from 'astro-icon/components';
-import { REPO_RAW_BASE, REPO_TREE_BASE, SITE_URL } from '../content/site-config';
+import { REPO_RAW_BASE, REPO_SLUG, REPO_TREE_BASE, SITE_URL } from '../content/site-config';
 
 interface Props {
   compact?: boolean;
@@ -76,7 +76,7 @@ const paths = [
     lead: 'No download, no command line. In Claude Science:',
     steps: [
       { t: 'Settings → Skills → Add skill → Import from GitHub' },
-      { t: 'tucca-cellag/caail', copy: true },
+      { t: REPO_SLUG, copy: true },
       { t: 'Preview → Import' },
     ],
     clients: [{ n: 'Claude Science', i: 'simple-icons:claude' }],
@@ -123,7 +123,7 @@ const paths = [
     /* No token count here on purpose. The figure it used to quote was hand-written beside
        a file that changes, so it was wrong the moment the skill was edited and nothing
        would have said so. Describe the cost instead of measuring it in prose. */
-    note: 'In Claude Code this runs claude plugin marketplace add tucca-cellag/caail then claude plugin install caail@caail. Persists across sessions, and adds one short skill to the context of every session.',
+    note: `In Claude Code this runs claude plugin marketplace add ${REPO_SLUG} then claude plugin install caail@caail. Persists across sessions, and adds one short skill to the context of every session.`,
     link: { href: `${REPO_TREE_BASE}/plugin`, text: 'Read the plugin source →' },
   },
   {

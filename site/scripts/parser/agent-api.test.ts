@@ -47,7 +47,7 @@ import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
 import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
 import { escapeRegExp } from '../../src/lib/escape-regexp.ts';
-import { REPO_BLOB_BASE } from '../dedicated-links.ts';
+import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
 import { RETIRED_BASES, SITE_BASE, SITE_ORIGIN, SITE_URL } from '../../src/content/site-config.ts';
 import { buildPapersModel } from './papers.js';
 import { buildCatalogModel } from './catalog.js';

@@ -199,8 +199,6 @@ const isAbsoluteLink = (url: string): boolean => {
   return !ours || (!/(?:^|\/)\.{1,2}(?:\/|$)/.test(m[1]!) && !url.endsWith('#'));
 };
 
-
-
 /**
  * A relative target's absolute URL, or undefined to leave it as written. A `.md`
  * target becomes the link the rendered page gives a reader (`resolveCaailHref`, the
@@ -898,8 +896,6 @@ export const CITATIONS_HUB_NOTE =
   'its release DOIs (`citationSources` says how many). ' +
   `The bands are ${CITATION_BANDS.map((b) => BAND_META[b].label).join(', ')}; ` +
   'an item with no count is in no band, not in the lowest.';
-
-
 
 /** The commit scopes recent.ts reads as one kind of addition, as the momentum account lists them. */
 function scopesOf(kind: 'Paper' | 'Dataset'): string {

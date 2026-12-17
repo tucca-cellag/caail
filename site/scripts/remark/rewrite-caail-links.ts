@@ -2,7 +2,8 @@ import type { Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 import { posix } from 'node:path';
 import { CAAIL_PAGES } from '../../src/content/caail-pages.ts';
-import { dedicatedLink, REPO_BLOB_BASE } from '../dedicated-links.ts';
+import { dedicatedLink } from '../dedicated-links.ts';
+import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
 
 /**
  * Rewrite internal `.md` links in the canonical Markdown so they resolve

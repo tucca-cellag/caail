@@ -56,22 +56,30 @@ const firstSegmentRe = (bases: string[]) =>
 const originRe = anyOf(SWEPT_ORIGINS);
 const baseRe = firstSegmentRe(SWEPT_BASES);
 /**
- * The repository's coordinates, as the two hosts that serve it followed by the
- * slug. Derived from REPO_SLUG, so a rename moves the sweep with the value.
+ * The repository wherever a coordinate names it: the slug on its own, or under
+ * either host that serves it, since both URL forms contain the slug. Derived
+ * from REPO_SLUG, so a rename moves the sweep with the value.
  *
- * Deliberately NOT the bare slug: `tucca-cellag/caail-planning#373` is a ticket
- * reference, not a coordinate, and those are written throughout. Deliberately
- * not the bare host either: `frozen-api.ts` documents the recorded mirror shape
- * as `raw.githubusercontent.com/<owner>/<repo>/<ref>/…`, which is a placeholder
- * and not a copy. Requiring host-and-slug together leaves both alone and still
- * catches every real copy (tucca-cellag/caail-planning#373).
+ * **The boundary is the whole rule.** Without it the pattern matches anything
+ * whose path merely starts with the slug, and the sibling planning repository
+ * is exactly that: `tucca-cellag/caail-planning#373` and
+ * `https://github.com/tucca-cellag/caail-planning/issues/373` are ticket
+ * references written throughout, not coordinates. Refusing a following word
+ * character or hyphen leaves those alone, and leaves the `<owner>/<repo>/<ref>`
+ * placeholder `frozen-api.ts` documents alone too, while still reaching a bare
+ * slug a reader is told to copy. Round 1 of tucca-cellag/caail-planning#373
+ * found the unbounded form reporting a planning URL as a copy, against this
+ * docstring's own claim, with the test passing because its negative case
+ * exercised only the bare ticket-reference form, without a host.
+ *
+ * A `#` is excluded for the same reason and is the measured half: the
+ * cross-repository issue reference `tucca-cellag/caail#159` is written
+ * throughout, the reliability register alone carrying several, while a
+ * coordinate ending in a fragment (`github.com/<slug>#readme`) appears nowhere
+ * in the repository. The boundary refuses the form that occurs and keeps the
+ * one that does not.
  */
-const repoCoordRe = new RegExp(
-  [
-    `https://github\\.com/${escapeRe(REPO_SLUG)}`,
-    `https://raw\\.githubusercontent\\.com/${escapeRe(REPO_SLUG)}`,
-  ].join('|'),
-);
+const repoCoordRe = new RegExp(`${escapeRe(REPO_SLUG)}(?![\\w#-])`);
 
 /**
  * Files allowed to spell the origin or base out in code, each for a reason a
@@ -166,12 +174,19 @@ describe('site-config', () => {
     for (const u of [REPO_URL, REPO_BLOB_BASE, REPO_TREE_BASE, REPO_RAW_BASE]) {
       expect(repoCoordRe.test(`'${u}/x'`), u).toBe(true);
     }
-    // And misses the two things that look like copies and are not: a planning
-    // ticket reference, and the placeholder shape frozen-api.ts documents.
+    // It also reaches a bare slug, which is what a reader is told to copy.
+    expect(repoCoordRe.test(`{ t: '${REPO_SLUG}', copy: true }`)).toBe(true);
+    // And misses what looks like a copy and is not. The planning repository is
+    // the case that matters, in both the forms it is written in: an unbounded
+    // pattern matches each of them, which is what round 1 found.
     expect(repoCoordRe.test('// see tucca-cellag/caail-planning#373')).toBe(false);
+    expect(repoCoordRe.test(`const u = 'https://github.com/tucca-cellag/caail-planning/issues/373';`)).toBe(false);
     expect(repoCoordRe.test(`'https://raw.githubusercontent.com/<owner>/<repo>/<ref>/site/public/api/'`)).toBe(false);
     expect(repoCoordRe.test(`'https://github.com/tucca-cellag'`)).toBe(false);
     expect(repoCoordRe.test(`'https://github.com/someone/else'`)).toBe(false);
+    expect(repoCoordRe.test(`'https://github.com/tucca-cellag/caailx'`)).toBe(false);
+    // The measured false positive: an issue reference on this repository.
+    expect(repoCoordRe.test(`    tickets: ['${REPO_SLUG}#159'],`)).toBe(false);
   });
 
   it('composes every coordinate from the slug and the branch', () => {
@@ -295,6 +310,37 @@ describe('site-config', () => {
     }
     expect(seen).toBeGreaterThan(0);
     expect(bad).toEqual([]);
+  });
+
+  it('is the repository every MDX page links to', () => {
+    // An MDX page's GitHub links are Markdown, so they cannot import the slug and
+    // are spelled out; `sweptSiteFiles` reads only code extensions and so cannot
+    // see them. Instead every link under this owner must name the CURRENT
+    // repository, so a rename or a transfer fails here and names each page rather
+    // than 404ing a reader-facing link silently. Round 1 of
+    // tucca-cellag/caail-planning#373 found 14 such links across 9 pages, under a
+    // test whose name claimed to cover them.
+    const owner = REPO_SLUG.split('/')[0];
+    const pages = execFileSync(
+      'git',
+      ['ls-files', '--cached', '--others', '--exclude-standard', 'src/content/docs'],
+      { cwd: SITE_DIR, encoding: 'utf-8' },
+    )
+      .split('\n')
+      .filter((f) => f.endsWith('.mdx'));
+    expect(pages.length).toBeGreaterThan(5);
+    const ownerRe = new RegExp(`github\\.com/${escapeRe(owner)}/[A-Za-z0-9._-]+`, 'g');
+    const bad: string[] = [];
+    let seen = 0;
+    for (const f of pages) {
+      for (const m of readFileSync(join(SITE_DIR, f), 'utf-8').matchAll(ownerRe)) {
+        seen++;
+        if (m[0] !== `github.com/${REPO_SLUG}`) bad.push(`${f}: ${m[0]}`);
+      }
+    }
+    // An owner that appears in no page would pass vacuously; it is in nine.
+    expect(seen).toBeGreaterThan(10);
+    expect(bad, bad.join('\n')).toEqual([]);
   });
 
   it('matches every static copy that cannot import it', () => {

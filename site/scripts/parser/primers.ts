@@ -28,7 +28,8 @@ import { parseFile, sectionsAfter } from './markdown.js';
 import { assertRenderableShape, itemFromListItem, sectionIntro, titleAndLead } from './media.js';
 import { PrimersSchema, type PrimerItem, type Primers } from './types.js';
 import { CAAIL_PAGES } from '../../src/content/caail-pages.ts';
-import { dedicatedLink, REPO_BLOB_BASE } from '../dedicated-links.ts';
+import { dedicatedLink } from '../dedicated-links.ts';
+import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
 import { SITE_BASE } from '../../src/content/site-config.ts';
 
 /** Repo root: parser → scripts → site → repo (three levels up). */
