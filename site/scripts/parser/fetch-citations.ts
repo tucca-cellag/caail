@@ -86,6 +86,7 @@ import {
   type CitationCacheWork,
 } from './citations.js';
 import { runsAsMain } from '../db/main-guard.js';
+import { repoUserAgent } from '../../src/content/site-config.ts';
 
 /**
  * Read the `doi` column from a committed NDJSON table (catalog / dataset_entries), so
@@ -418,7 +419,7 @@ function mailtoParam(): string {
  * whether or not OPENALEX_MAILTO is set. The contact address goes only in `mailto=`
  * (mailtoParam), never in a header.
  */
-const USER_AGENT = 'CAAIL-citation-graph (https://github.com/tucca-cellag/caail)';
+const USER_AGENT = repoUserAgent('CAAIL-citation-graph');
 
 const sleep = (ms: number): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, ms));

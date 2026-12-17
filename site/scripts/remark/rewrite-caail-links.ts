@@ -2,7 +2,8 @@ import type { Root } from 'mdast';
 import { visit } from 'unist-util-visit';
 import { posix } from 'node:path';
 import { CAAIL_PAGES } from '../../src/content/caail-pages.ts';
-import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
+import { dedicatedLink } from '../dedicated-links.ts';
+import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
 
 /**
  * Rewrite internal `.md` links in the canonical Markdown so they resolve
@@ -17,7 +18,7 @@ import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
  *   An unresolvable anchor keeps its GitHub blob, which deep-links, rather
  *   than landing the reader at the top of a page that mints its own ids.
  * - Any other internal `.md` target (deferred pages, missing files) becomes a
- *   GitHub blob URL `${GITHUB_BLOB_BASE}/<repo-relative-path><#anchor>`.
+ *   GitHub blob URL `${REPO_BLOB_BASE}/<repo-relative-path><#anchor>`.
  * - External (`http(s):`, `mailto:`, protocol-relative `//`) and intra-page
  *   (`#section`) links are left untouched.
  *
@@ -72,5 +73,5 @@ export function resolveCaailHref(url: string, sourcePath: string, base: string):
     // Name the file holding the bad link, not only the file it points at.
     throw new Error(`${sourcePath}: ${(e as Error).message}`);
   }
-  return dedicated ? `${base}${dedicated}` : `${GITHUB_BLOB_BASE}/${repoRel}${anchor ? '#' + anchor : ''}`;
+  return dedicated ? `${base}${dedicated}` : `${REPO_BLOB_BASE}/${repoRel}${anchor ? '#' + anchor : ''}`;
 }

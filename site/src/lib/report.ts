@@ -26,8 +26,7 @@
  * is the belt, that is the braces.
  */
 
-/** The public repository every correction route points at. */
-export const CAAIL_REPO = 'tucca-cellag/caail';
+import { REPO_URL } from '../content/site-config';
 
 /** Issue-form template filename that {@link correctionIssueUrl} prefills. */
 export const CORRECTION_TEMPLATE = 'entry-correction.yml';
@@ -139,7 +138,7 @@ export function correctionIssueUrl(
   }
   if (reason) q.set(CORRECTION_FIELDS.reason, reason);
   if (body) q.set(CORRECTION_FIELDS.details, body);
-  return `https://github.com/${CAAIL_REPO}/issues/new?${q.toString()}`;
+  return `${REPO_URL}/issues/new?${q.toString()}`;
 }
 
 /**

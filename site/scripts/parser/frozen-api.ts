@@ -58,6 +58,7 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readdirSync, readFileSync, type Dirent } from 'node:fs';
 import { join } from 'node:path';
+import { repoRawBase } from '../../src/content/site-config.ts';
 
 
 /** The frozen copy's directory under the agent API's. */
@@ -403,7 +404,7 @@ export function frozenOpenApi(tagOpenApiText: string, at: FrozenAt): string {
   const valueProblems = recordedValueProblems(mirrorBase, sourcePrefix, pathPrefix);
   if (valueProblems.length > 0) throw new Error(`frozenOpenApi: ${valueProblems.join('; ')}`);
   const [, owner, repo] = MIRROR_BASE.exec(mirrorBase)!;
-  const onTag = `https://raw.githubusercontent.com/${owner}/${repo}/${tag}/site/public/api/`;
+  const onTag = `${repoRawBase(`${owner}/${repo}`, tag)}/site/public/api/`;
   let doc: unknown;
   try {
     doc = JSON.parse(tagOpenApiText);

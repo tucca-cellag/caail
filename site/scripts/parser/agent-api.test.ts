@@ -47,7 +47,7 @@ import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
 import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
 import { escapeRegExp } from '../../src/lib/escape-regexp.ts';
-import { GITHUB_BLOB_BASE } from '../dedicated-links.ts';
+import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
 import { RETIRED_BASES, SITE_BASE, SITE_ORIGIN, SITE_URL } from '../../src/content/site-config.ts';
 import { buildPapersModel } from './papers.js';
 import { buildCatalogModel } from './catalog.js';
@@ -1150,17 +1150,17 @@ describe('the hub filters and momentum figures, documented in index.json (tucca-
     expect(use).toContain('leaving out merge commits');
     expect(use).toContain('`commit.author.date` of the newest such commit by `commit.committer.date`');
     // The exact rule is named by a link to the function, which must exist where it points.
-    const link = `${GITHUB_BLOB_BASE}/site/scripts/parser/recent.ts`;
+    const link = `${REPO_BLOB_BASE}/site/scripts/parser/recent.ts`;
     expect(use).toContain(link);
-    const source = readFileSync(join(REPO_ROOT, link.slice(GITHUB_BLOB_BASE.length + 1)), 'utf-8');
+    const source = readFileSync(join(REPO_ROOT, link.slice(REPO_BLOB_BASE.length + 1)), 'utf-8');
     expect(source).toContain('export function parseSubject(');
     expect(use).toContain("(git's `%s`: the first paragraph of `commit.message`, on one line)");
   });
 
   it('links the shared-author join rule where it lives', () => {
-    const link = `${GITHUB_BLOB_BASE}/site/scripts/parser/authors.ts`;
+    const link = `${REPO_BLOB_BASE}/site/scripts/parser/authors.ts`;
     expect(NETWORK_LIMITS_NOTE).toContain(link);
-    const source = readFileSync(join(REPO_ROOT, link.slice(GITHUB_BLOB_BASE.length + 1)), 'utf-8');
+    const source = readFileSync(join(REPO_ROOT, link.slice(REPO_BLOB_BASE.length + 1)), 'utf-8');
     expect(source).toContain('export function authorKeys(');
   });
 });

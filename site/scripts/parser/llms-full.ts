@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { isPublishedMarkdown } from '../../src/lib/canonical-files.js';
 import { absolutizePageLinks } from './agent-api.js';
 import { corpusDateNote } from './llms-corpus-date.js';
+import { REPO_URL } from '../../src/content/site-config.ts';
 
 /** Repo root: parser → scripts → site → repo (three levels up). */
 const REPO_ROOT: string = fileURLToPath(new URL('../../../', import.meta.url));
@@ -103,7 +104,7 @@ function buildHeader(sources: string[], corpusDate: string): string {
     "> Single-file concatenation of CAAIL's canonical Markdown, for AI agents. " +
     caveat +
     'The website pages are compressed navigation summaries; this file is the ' +
-    'authoritative full text. Source repository: https://github.com/tucca-cellag/caail\n\n' +
+    `authoritative full text. Source repository: ${REPO_URL}\n\n` +
     `${corpusDateNote(corpusDate, 'llms-full.txt')}\n`
   );
 }

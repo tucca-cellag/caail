@@ -23,6 +23,7 @@ import {
   writeCitationCache,
   type FetchLike,
 } from './fetch-citations.js';
+import { repoUserAgent } from '../../src/content/site-config.ts';
 
 type OpenAlexRecord = {
   id: string;
@@ -284,7 +285,7 @@ describe('the contact address on each OpenAlex request', () => {
   // An address nobody owns, so a failing run here discloses nothing.
   const ADDRESS = 'curator@example.org';
   // The client's name, the same whether or not an address is set.
-  const USER_AGENT = 'CAAIL-citation-graph (https://github.com/tucca-cellag/caail)';
+  const USER_AGENT = repoUserAgent('CAAIL-citation-graph');
   // One more than a 50-DOI batch, so the run sends two requests and every one is checked,
   // not only the first.
   const DOIS = Array.from({ length: 51 }, (_, k) => `10.1/m${k}`);

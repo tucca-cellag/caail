@@ -40,12 +40,21 @@ import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SC
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
 import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE, type TopicIndexKey } from '../../src/lib/topic-types.ts';
-import { isUnderBase, RETIRED_BASES, SITE_BASE, SITE_URL } from '../../src/content/site-config.ts';
+import {
+  isUnderBase,
+  REPO_API_URL,
+  REPO_BLOB_BASE,
+  REPO_TREE_BASE,
+  REPO_URL,
+  RETIRED_BASES,
+  SITE_BASE,
+  SITE_URL,
+} from '../../src/content/site-config.ts';
 import { CATALOG_SOURCES } from './catalog.js';
 import { ndjsonDirOf, readStampedDate } from '../db/corpus-stamp.js';
 import { readIdMap, type IdMapEntry } from '../db/id-map.js';
 import { buildIdMapApi, ID_MAP_API_FILE, ID_MAP_USE } from './id-map-api.js';
-import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
+import { dedicatedLink } from '../dedicated-links.ts';
 import { HAS_SCHEME, repoRelativePath, resolveCaailHref } from '../remark/rewrite-caail-links.ts';
 import { htmlLinkAttrs, markdownLinkTargets, scanHtml, type LinkTarget } from './link-targets.js';
 
@@ -172,7 +181,7 @@ export function absolutizeFragments(html: string, sourceFile: string): string {
 /** `#anchor` in `sourceFile`, as an absolute URL: its on-site route where one is known, else its GitHub blob. */
 function fragmentUrl(sourceFile: string, anchor: string): string {
   const onSite = dedicatedLink(sourceFile, anchor);
-  return onSite ? `${SITE_URL}${onSite.slice(1)}` : `${GITHUB_BLOB_BASE}/${sourceFile}#${anchor}`;
+  return onSite ? `${SITE_URL}${onSite.slice(1)}` : `${REPO_BLOB_BASE}/${sourceFile}#${anchor}`;
 }
 
 /**
@@ -187,12 +196,9 @@ const isAbsoluteLink = (url: string): boolean => {
   if (/^mailto:/i.test(url)) return true;
   const m = url.match(/^(?:https?|ftps?):\/\/[^/?#\s]+([^?#]*)/i);
   if (m === null) return false;
-  const ours = url.startsWith(`${GITHUB_BLOB_BASE}/`) || url.startsWith(`${GITHUB_TREE_BASE}/`) || url.startsWith(SITE_URL);
+  const ours = url.startsWith(`${REPO_BLOB_BASE}/`) || url.startsWith(`${REPO_TREE_BASE}/`) || url.startsWith(SITE_URL);
   return !ours || (!/(?:^|\/)\.{1,2}(?:\/|$)/.test(m[1]!) && !url.endsWith('#'));
 };
-
-/** The GitHub tree base beside `GITHUB_BLOB_BASE`, where a directory is shown. */
-const GITHUB_TREE_BASE = GITHUB_BLOB_BASE.replace(/\/blob\//, '/tree/');
 
 /**
  * A relative target's absolute URL, or undefined to leave it as written. A `.md`
@@ -281,11 +287,11 @@ function canonicalTarget(t: LinkTarget, sourceFile: string): string | undefined 
   // A directory GitHub would show as a tree: `./Datasets`, or `./dir/` where the site's
   // README route (`absoluteTarget`) found no README to point at.
   if (resolved !== undefined || !isTracked(repoRel)) {
-    return isTrackedDirectory(repoRel) ? `${GITHUB_TREE_BASE}/${encodeURI(repoRel)}${m[3] ?? ''}` : undefined;
+    return isTrackedDirectory(repoRel) ? `${REPO_TREE_BASE}/${encodeURI(repoRel)}${m[3] ?? ''}` : undefined;
   }
   // A blob URL serves GitHub's viewer page; an image needs the file itself.
   const query = t.kind === 'image' ? `${m[2] ? `${m[2]}&` : '?'}raw=true` : (m[2] ?? '');
-  return `${GITHUB_BLOB_BASE}/${encodeURI(repoRel)}${query}${m[3] ?? ''}`;
+  return `${REPO_BLOB_BASE}/${encodeURI(repoRel)}${query}${m[3] ?? ''}`;
 }
 
 /**
@@ -316,9 +322,9 @@ function sitePageRoute(sourceFile: string, slug: string | null): string | undefi
 
 /** Whether `url`, if it is a GitHub blob URL into this repository, names a file git tracks. Any other URL passes. */
 function blobNamesTrackedFile(url: string): boolean {
-  if (!url.startsWith(`${GITHUB_BLOB_BASE}/`)) return true;
+  if (!url.startsWith(`${REPO_BLOB_BASE}/`)) return true;
   try {
-    return isTracked(decodeURIComponent(url.slice(GITHUB_BLOB_BASE.length + 1).split(/[?#]/)[0]!));
+    return isTracked(decodeURIComponent(url.slice(REPO_BLOB_BASE.length + 1).split(/[?#]/)[0]!));
   } catch {
     return false;
   }
@@ -842,7 +848,7 @@ export const NETWORK_EDGES_NOTE =
 export const NETWORK_LIMITS_NOTE =
   'Edges are derived, not checked. Shared-author edges come from the author lists in the ' +
   'citations themselves, matched in outline by surname and first initial, so they can join two ' +
-  `people or split one (the exact rule is \`authorKeys\` in ${GITHUB_BLOB_BASE}/site/scripts/parser/authors.ts); ` +
+  `people or split one (the exact rule is \`authorKeys\` in ${REPO_BLOB_BASE}/site/scripts/parser/authors.ts); ` +
   'a cache of publisher records ' +
   'removes some joins it shows are two people. Citation edges come from a ' +
   "cache of OpenAlex records, so some references have none, and a direction is OpenAlex's " +
@@ -892,9 +898,6 @@ export const CITATIONS_HUB_NOTE =
   `The bands are ${CITATION_BANDS.map((b) => BAND_META[b].label).join(', ')}; ` +
   'an item with no count is in no band, not in the lowest.';
 
-/** `owner/repo`, read from the GitHub base every served source link is built on, not typed again. */
-const REPO_SLUG = new URL(GITHUB_BLOB_BASE).pathname.split('/').slice(1, 3).join('/');
-
 /** The commit scopes recent.ts reads as one kind of addition, as the momentum account lists them. */
 function scopesOf(kind: 'Paper' | 'Dataset'): string {
   return Object.keys(SCOPE_TO_KIND).filter((s) => SCOPE_TO_KIND[s] === kind).join(' or ');
@@ -914,7 +917,7 @@ export const DATASETS_HUBS_NOTE =
  * so the account cannot describe a different selection from the page's.
  */
 export const REPOSITORY_ACTIVITY = {
-  url: `https://api.github.com/repos/${REPO_SLUG}/commits`,
+  url: `${REPO_API_URL}/commits`,
   use:
     "By the Numbers' momentum figures are repository activity, read from git history when the " +
     'site is deployed, so no file here carries them. Read the same history from this GitHub ' +
@@ -928,7 +931,7 @@ export const REPOSITORY_ACTIVITY = {
     'as an addition of that kind: in ' +
     `outline \`type(scope): verb …\`, a first scope of ${scopesOf('Paper')} for a paper and ` +
     `${scopesOf('Dataset')} for a dataset, and a lead verb of ${ADDITION_VERBS.join(', ')}. The exact ` +
-    `rule is \`parseSubject\` in ${GITHUB_BLOB_BASE}/site/scripts/parser/recent.ts. GitHub ` +
+    `rule is \`parseSubject\` in ${REPO_BLOB_BASE}/site/scripts/parser/recent.ts. GitHub ` +
     'rate-limits unauthenticated requests, so a refused request or an unread page leaves a figure ' +
     "incomplete, not zero. The page's figures are the same counts as of its last deploy.",
 } as const;
@@ -968,7 +971,7 @@ export function buildManifest(
     // that is still being verified.
     status: STATUS,
     placementsUnderReview: true,
-    canonical: `https://github.com/${REPO_SLUG}`,
+    canonical: REPO_URL,
     site: SITE_URL,
     license: 'MIT (CAAIL curation). Linked third-party resources keep their own licenses.',
     scopeNote: SCOPE_NOTE,

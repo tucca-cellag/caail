@@ -28,7 +28,8 @@ import { parseFile, sectionsAfter } from './markdown.js';
 import { assertRenderableShape, itemFromListItem, sectionIntro, titleAndLead } from './media.js';
 import { PrimersSchema, type PrimerItem, type Primers } from './types.js';
 import { CAAIL_PAGES } from '../../src/content/caail-pages.ts';
-import { dedicatedLink, GITHUB_BLOB_BASE } from '../dedicated-links.ts';
+import { dedicatedLink } from '../dedicated-links.ts';
+import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
 import { SITE_BASE } from '../../src/content/site-config.ts';
 
 /** Repo root: parser → scripts → site → repo (three levels up). */
@@ -70,7 +71,7 @@ export function rewritePrimerUrl(
     if (!sourceFile || url === '#') return { url, internal: true };
     const onPage = dedicatedLink(sourceFile, url.slice(1), repoRoot);
     // A real GitHub heading the hub renders no id for: its GitHub view deep-links.
-    if (!onPage) return { url: `${GITHUB_BLOB_BASE}/${sourceFile}${url}`, internal: false };
+    if (!onPage) return { url: `${REPO_BLOB_BASE}/${sourceFile}${url}`, internal: false };
     return { url: onPage.slice(onPage.indexOf('#')), internal: true };
   }
 
@@ -96,7 +97,7 @@ export function rewritePrimerUrl(
     return { url: `${SITE_BASE}/${id}/${anchorSuffix}`, internal: true };
   }
 
-  return { url: `${GITHUB_BLOB_BASE}/${repoRel}${anchorSuffix}`, internal: false };
+  return { url: `${REPO_BLOB_BASE}/${repoRel}${anchorSuffix}`, internal: false };
 }
 
 /**

@@ -9,7 +9,7 @@ import { rewriteCaailLinks } from './scripts/remark/rewrite-caail-links.ts';
 import { datasetCards, loadDatasetEntriesByPage } from './scripts/remark/dataset-cards.ts';
 import { inventorySpecies, loadInventoryRecordsByPage } from './scripts/remark/inventory-species.ts';
 import { CAAIL_PAGES } from './src/content/caail-pages.ts';
-import { SITE_ORIGIN, SITE_BASE, SITE_URL, SEARCH_CONSOLE_TOKENS } from './src/content/site-config.ts';
+import { SITE_ORIGIN, SITE_BASE, SITE_URL, SEARCH_CONSOLE_TOKENS, REPO_URL } from './src/content/site-config.ts';
 
 // astro.config.mjs lives in site/ — one level up is the repo root (trailing slash)
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -234,7 +234,7 @@ export default defineConfig({
         },
       ],
       social: [
-        { icon: 'github', label: 'GitHub', href: 'https://github.com/tucca-cellag/caail' },
+        { icon: 'github', label: 'GitHub', href: REPO_URL },
         // Points at the community page, not the Slack invite itself. Starlight
         // renders social links with a hardcoded `rel="me"` (an identity claim,
         // which a signup endpoint isn't), and the page carries the norms and
