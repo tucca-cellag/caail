@@ -58,6 +58,13 @@ export const REPO_COMMITS_URL = `${REPO_URL}/commits/${REPO_BRANCH}`;
 export const REPO_ISSUES_URL = `${REPO_URL}/issues`;
 
 /**
+ * The repository on GitHub's REST API, a third host that names the slug. The
+ * agent API points at its `commits` collection as the source of the momentum
+ * figures, so a reader can recompute them.
+ */
+export const REPO_API_URL = `https://api.github.com/repos/${REPO_SLUG}`;
+
+/**
  * Where a repository's files are served as bytes rather than as pages, for any
  * `owner/name`. It takes a slug because one caller does not know it at build
  * time: `rawApiBase` in `src/lib/agent-api-guide.ts` derives the mirror from the

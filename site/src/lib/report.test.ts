@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect } from 'vitest';
 import {
-  CAAIL_REPO,
   CONTACT_EMAIL,
   CORRECTION_EMAIL,
   CORRECTION_TEMPLATE,
@@ -11,6 +10,7 @@ import {
   isItemId,
   reportHref,
 } from './report';
+import { REPO_URL } from '../content/site-config';
 import { ACCESSIBILITY_CONTACT } from './tufts-statements';
 
 /**
@@ -90,7 +90,7 @@ describe('reportHref', () => {
 describe('correctionIssueUrl', () => {
   it('prefills the template, title and item field from the id', () => {
     const url = new URL(correctionIssueUrl('paper:214'));
-    expect(url.origin + url.pathname).toBe(`https://github.com/${CAAIL_REPO}/issues/new`);
+    expect(url.origin + url.pathname).toBe(`${REPO_URL}/issues/new`);
     expect(url.searchParams.get('template')).toBe(CORRECTION_TEMPLATE);
     expect(url.searchParams.get('item')).toBe('paper:214');
     expect(url.searchParams.get('title')).toBe('Correction: paper:214');

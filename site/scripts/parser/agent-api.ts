@@ -42,9 +42,10 @@ import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE, type TopicIndexKey } from '../../src/lib/topic-types.ts';
 import {
   isUnderBase,
+  REPO_API_URL,
   REPO_BLOB_BASE,
-  REPO_SLUG,
   REPO_TREE_BASE,
+  REPO_URL,
   RETIRED_BASES,
   SITE_BASE,
   SITE_URL,
@@ -916,7 +917,7 @@ export const DATASETS_HUBS_NOTE =
  * so the account cannot describe a different selection from the page's.
  */
 export const REPOSITORY_ACTIVITY = {
-  url: `https://api.github.com/repos/${REPO_SLUG}/commits`,
+  url: `${REPO_API_URL}/commits`,
   use:
     "By the Numbers' momentum figures are repository activity, read from git history when the " +
     'site is deployed, so no file here carries them. Read the same history from this GitHub ' +
@@ -970,7 +971,7 @@ export function buildManifest(
     // that is still being verified.
     status: STATUS,
     placementsUnderReview: true,
-    canonical: `https://github.com/${REPO_SLUG}`,
+    canonical: REPO_URL,
     site: SITE_URL,
     license: 'MIT (CAAIL curation). Linked third-party resources keep their own licenses.',
     scopeNote: SCOPE_NOTE,

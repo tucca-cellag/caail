@@ -343,6 +343,62 @@ describe('site-config', () => {
     expect(bad, bad.join('\n')).toEqual([]);
   });
 
+  it('is the branch every MDX page links a repository file on', () => {
+    // REPO_BRANCH exists so "main" is one value, and the slug sweeps above
+    // cannot see the branch at all: a `/blob/main/` link whose repository comes
+    // from an interpolation (`${agentIndex.canonical}/blob/main/LICENSE`) has no
+    // slug literal in it. A default-branch rename would 404 a reader-facing
+    // LICENSE link and eight canonical-source links with every check clean.
+    // Round 2 of tucca-cellag/caail-planning#373.
+    const pages = execFileSync(
+      'git',
+      ['ls-files', '--cached', '--others', '--exclude-standard', 'src/content/docs'],
+      { cwd: SITE_DIR, encoding: 'utf-8' },
+    )
+      .split('\n')
+      .filter((f) => f.endsWith('.mdx'));
+    const refRe = /\/blob\/([^/\s)'"`]+)\//g;
+    const bad: string[] = [];
+    let seen = 0;
+    for (const f of pages) {
+      for (const m of readFileSync(join(SITE_DIR, f), 'utf-8').matchAll(refRe)) {
+        seen++;
+        if (m[1] !== REPO_BRANCH) bad.push(`${f}: /blob/${m[1]}/`);
+      }
+    }
+    // Eleven on 2026-12-17; the floor only has to catch a listing that found none.
+    expect(seen).toBeGreaterThan(8);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
+  it('is the repository and branch the shipped skills fetch from', () => {
+    // These are Markdown and cannot import the slug, and unlike a README they
+    // are INSTALLED: an agent carrying the query skill fetches these URLs at
+    // run time. A transfer to another owner does not redirect, which is this
+    // change's whole rationale, so a stale URL here is a broken skill in every
+    // installation. Only one of the 21 was pinned before round 2 of
+    // tucca-cellag/caail-planning#373 (`agent-api-guide.test.ts` asserts the
+    // query skill names the index endpoint), which left twenty to go stale.
+    const skills = [
+      'plugin/skills/caail/SKILL.md',
+      'plugin-contribute/skills/caail-contribute/SKILL.md',
+      'skills/caail-install/SKILL.md',
+    ];
+    const rawRe = /raw\.githubusercontent\.com\/([^/\s)'"`]+\/[^/\s)'"`]+)\/([^/\s)'"`]+)\//g;
+    const bad: string[] = [];
+    let seen = 0;
+    for (const f of skills) {
+      for (const m of readFileSync(join(REPO_DIR, f), 'utf-8').matchAll(rawRe)) {
+        seen++;
+        if (m[1] !== REPO_SLUG) bad.push(`${f}: names ${m[1]}`);
+        if (m[2] !== REPO_BRANCH) bad.push(`${f}: on branch ${m[2]}`);
+      }
+    }
+    // Twenty-one on 2026-12-17, across the three skills.
+    expect(seen).toBeGreaterThan(15);
+    expect(bad, bad.join('\n')).toEqual([]);
+  });
+
   it('matches every static copy that cannot import it', () => {
     // A corpus-dated file with no corpus-date line throws in handTyped, failing this test.
     const stale = PINNED.filter(([file, want]) => !handTyped(file).includes(want));

@@ -26,17 +26,7 @@
  * is the belt, that is the braces.
  */
 
-import { REPO_SLUG, REPO_URL } from '../content/site-config';
-
-/**
- * The public repository every correction route points at, which is the one
- * site-config.ts owns. Re-exported under this module's own name because
- * `report.test.ts` and the correction URL both read it, and a second literal
- * here would send every reader's correction to the old owner after a transfer
- * while every other coordinate moved (review round 1 of
- * tucca-cellag/caail-planning#373).
- */
-export const CAAIL_REPO = REPO_SLUG;
+import { REPO_URL } from '../content/site-config';
 
 /** Issue-form template filename that {@link correctionIssueUrl} prefills. */
 export const CORRECTION_TEMPLATE = 'entry-correction.yml';
