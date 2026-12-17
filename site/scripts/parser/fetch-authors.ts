@@ -42,6 +42,7 @@ import {
 import { doiKey } from './citations.js';
 import { buildPapersModel } from './papers.js';
 import { runsAsMain } from '../db/main-guard.js';
+import { repoUserAgent } from '../../src/content/site-config.ts';
 
 const CROSSREF_WORKS = 'https://api.crossref.org/works';
 const DATACITE_DOIS = 'https://api.datacite.org/dois';
@@ -49,7 +50,7 @@ const DATACITE_DOIS = 'https://api.datacite.org/dois';
 const BATCH_SIZE = 50;
 /** Delay between requests (ms). */
 const DELAY_MS = 5000;
-const USER_AGENT = 'CAAIL-shared-author-graph (https://github.com/tucca-cellag/caail)';
+const USER_AGENT = repoUserAgent('CAAIL-shared-author-graph');
 
 /** The minimal slice of `fetch` this script uses, so tests can stub the network. */
 export type FetchLike = (

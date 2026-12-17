@@ -1,5 +1,6 @@
 ---
 import recent from '../content/data/recent.json';
+import { REPO_COMMITS_URL } from '../content/site-config';
 ---
 <section class="recent">
   <h2 class="caail-display sr">Recently added</h2>
@@ -10,7 +11,7 @@ import recent from '../content/data/recent.json';
       <span class="ttl">{r.title}</span>
     </div>
   ))}
-  <a class="more" href="https://github.com/tucca-cellag/caail/commits/main">View the full changelog →</a>
+  <a class="more" href={REPO_COMMITS_URL}>View the full changelog →</a>
 </section>
 <style>
   .recent h2 { font-size: var(--caail-fs-h3); line-height: 1.15; color: var(--caail-primary); margin: 0 0 var(--caail-space-4); }

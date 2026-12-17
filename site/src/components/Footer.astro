@@ -8,6 +8,7 @@ import CaailChatWidget from './CaailChatWidget';
 import { CHAT_ENABLED } from '../lib/chat-config';
 import { IDLE_TIMEOUT_MS } from '../lib/idle-timeout';
 import { COMMUNITY_PATH } from '../lib/community';
+import { REPO_ISSUES_URL, REPO_URL } from '../content/site-config';
 import {
   ACCESSIBILITY_POLICY_URL,
   ACCESSIBILITY_UNIT,
@@ -23,7 +24,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <div class="caail-footer">
   <span class="caail-foot-brand"><TuccaLockup width={150} /></span>
-  <span><a href={`${base}/cite/`}>Cite</a> · <a href={`${base}${COMMUNITY_PATH}`}>Community</a> · <a href={`${base}/privacy/`}>Privacy</a> · Content licensed MIT · <a href="https://github.com/tucca-cellag/caail">canonical source on GitHub</a> · <a href="https://github.com/tucca-cellag/caail/issues" rel="noopener">Get help</a></span>
+  <span><a href={`${base}/cite/`}>Cite</a> · <a href={`${base}${COMMUNITY_PATH}`}>Community</a> · <a href={`${base}/privacy/`}>Privacy</a> · Content licensed MIT · <a href={REPO_URL}>canonical source on GitHub</a> · <a href={REPO_ISSUES_URL} rel="noopener">Get help</a></span>
 </div>
 {/* What every Tufts page carries, worded as Tufts' pages give it (src/lib/tufts-statements.ts). */}
 <div class="caail-statements">

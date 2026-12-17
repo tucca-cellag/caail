@@ -1,9 +1,9 @@
 /**
- * Where the site deploys, and the addresses it used to deploy at. `astro.config.mjs`
- * reads `site` and `base` from here, and so does anything else that needs an
- * absolute URL (the agent API), so the two cannot disagree. Also the Google Search
- * Console verification tokens the page head carries. Pure: no imports, safe for the
- * parser and the config.
+ * Where the site deploys, where its repository lives, and the addresses it used to
+ * deploy at. `astro.config.mjs` reads `site` and `base` from here, and so does
+ * anything else that needs an absolute URL (the agent API), so the two cannot
+ * disagree. Also the Google Search Console verification tokens the page head
+ * carries. Pure: no imports, safe for the parser and the config.
  */
 
 /** The deployed origin (no trailing slash). */
@@ -17,6 +17,78 @@ export const SITE_BASE = '';
 
 /** Origin + base, with a trailing slash: the site root as an absolute URL. */
 export const SITE_URL = `${SITE_ORIGIN}${SITE_BASE}/`;
+
+// ---------------------------------------------------------------------------
+// The repository's coordinates
+// ---------------------------------------------------------------------------
+
+/**
+ * The GitHub repository, as `owner/name`. Every other coordinate below is built
+ * from it, so a rename or a transfer is one edit here.
+ *
+ * These were hand-typed in a dozen places until
+ * tucca-cellag/caail-planning#373: the blob base, the raw mirror in the OpenAPI
+ * description, the setup tabs' raw base, and the repository links in the hero,
+ * the footer and the changelog link. A rename would have updated some and left
+ * the rest stale with nothing failing, which is what the site-config sweep in
+ * `site-config.test.ts` now refuses.
+ */
+export const REPO_SLUG = 'tucca-cellag/caail';
+
+/**
+ * The branch the repository serves files from. `blob/`, `tree/`, `commits/` and
+ * the raw mirror all name it, so it is one value rather than four spellings of
+ * "main".
+ */
+export const REPO_BRANCH = 'main';
+
+/** The repository's canonical home (no trailing slash). */
+export const REPO_URL = `https://github.com/${REPO_SLUG}`;
+
+/** Where a repository FILE is shown, as `${REPO_BLOB_BASE}/<repo-relative-path>`. */
+export const REPO_BLOB_BASE = `${REPO_URL}/blob/${REPO_BRANCH}`;
+
+/** Where a repository DIRECTORY is shown, the `tree/` sibling of the blob base. */
+export const REPO_TREE_BASE = `${REPO_URL}/tree/${REPO_BRANCH}`;
+
+/** The repository's commit history, which the homepage links as a changelog. */
+export const REPO_COMMITS_URL = `${REPO_URL}/commits/${REPO_BRANCH}`;
+
+/** The repository's issue tracker, where the footer sends a reader for help. */
+export const REPO_ISSUES_URL = `${REPO_URL}/issues`;
+
+/**
+ * Where a repository's files are served as bytes rather than as pages, for any
+ * `owner/name`. It takes a slug because one caller does not know it at build
+ * time: `rawApiBase` in `src/lib/agent-api-guide.ts` derives the mirror from the
+ * repository URL the served manifest states, so that an agent reading the API
+ * gets a base built from what the API says rather than from this file. It takes
+ * a ref for the same kind of reason: `frozenOpenApi` in
+ * `scripts/parser/frozen-api.ts` builds the mirror of a frozen **tag**, which is
+ * by definition not this branch. The host is written once, here, and the branch
+ * is the default.
+ */
+export function repoRawBase(slug: string, ref: string = REPO_BRANCH): string {
+  return `https://raw.githubusercontent.com/${slug}/${ref}`;
+}
+
+/**
+ * This repository's raw base, which is how the agent API's mirror and the install
+ * instructions fetch committed files. No trailing slash: a caller appends
+ * `/<repo-relative-path>`.
+ */
+export const REPO_RAW_BASE = repoRawBase(REPO_SLUG);
+
+/**
+ * A User-Agent for a script that calls an outside API on the corpus' behalf,
+ * naming the client and the repository and nothing else. **Never add a contact
+ * address here**: `.claude/rules/request-identity.md` keeps Benji's address out
+ * of every request but the services approved for it, and those take it as a
+ * parameter (`mailto=`, `email=`) rather than in the User-Agent.
+ */
+export function repoUserAgent(client: string): string {
+  return `${client} (${REPO_URL})`;
+}
 
 /**
  * Where the site used to deploy. After a move, a leftover copy of a retired value

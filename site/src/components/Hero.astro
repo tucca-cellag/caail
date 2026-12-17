@@ -5,6 +5,7 @@ import TuccaLockup from './TuccaLockup.astro';
 import SetupTabs from './SetupTabs.astro';
 import BetaNotice from './BetaNotice.astro';
 import c from '../content/data/counts.json';
+import { REPO_URL } from '../content/site-config';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 /**
@@ -64,7 +65,7 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
         <Icon name="lucide:layout-grid" />
         Open the Papers Explorer
       </a>
-      <a class="btn btn-ghost" href="https://github.com/tucca-cellag/caail">
+      <a class="btn btn-ghost" href={REPO_URL}>
         <Icon name="lucide:github" />
         Browse on GitHub
       </a>
@@ -139,7 +140,7 @@ const statSentence = `Indexing ${stats.map((s) => `${s.n} ${s.label}`).join(', '
           </a>
         </li>
         <li>
-          <a href="https://github.com/tucca-cellag/caail">
+          <a href={REPO_URL}>
             <Icon name="lucide:github" />
             <span><b>Read it on GitHub</b>: canonical Markdown</span>
           </a>

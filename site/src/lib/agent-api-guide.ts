@@ -17,6 +17,8 @@
  * shares word for word with the install guide.
  */
 
+import { repoRawBase } from '../content/site-config';
+
 /**
  * CAAIL's rate-limit term, as the one sentence the page renders and the install guide
  * (`skills/caail-install/SKILL.md`, republished as `public/setup.md`) carries word for
@@ -113,5 +115,5 @@ export function proseList(items: readonly string[]): string {
 export function rawApiBase(canonical: string): string {
   const m = /^https:\/\/github\.com\/([^/]+\/[^/]+?)\/?$/.exec(canonical);
   if (!m) throw new Error(`agent manifest canonical is not a GitHub repository URL: ${canonical}`);
-  return `https://raw.githubusercontent.com/${m[1]}/main/site/public/api/`;
+  return `${repoRawBase(m[1])}/site/public/api/`;
 }

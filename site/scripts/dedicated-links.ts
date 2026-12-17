@@ -32,7 +32,7 @@ import { DEDICATED_ROUTES } from '../src/content/dedicated-routes.ts';
 import { siteSlug } from '../src/lib/heading-slug.ts';
 import { parseFile } from './parser/markdown.js';
 
-export const GITHUB_BLOB_BASE = 'https://github.com/tucca-cellag/caail/blob/main';
+export { REPO_BLOB_BASE } from '../src/content/site-config.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 

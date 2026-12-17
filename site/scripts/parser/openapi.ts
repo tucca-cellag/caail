@@ -23,7 +23,7 @@ import addFormats from 'ajv-formats';
 import type { ValidateFunction } from 'ajv';
 import { z } from 'zod';
 
-import { SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
+import { REPO_RAW_BASE, SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION, ID_MAP_RESPONSE, ID_MAP_SUMMARY } from './id-map-api.js';
@@ -83,7 +83,7 @@ export const PATH_PREFIX = `${SITE_BASE}/api/`;
  * The raw GitHub mirror of these files on main, which `info.description` names. Exported so the
  * frozen copy of an earlier version (frozen-api.ts) can point the same sentence at its tag.
  */
-export const RAW_MIRROR_BASE = 'https://raw.githubusercontent.com/tucca-cellag/caail/main/site/public/api/';
+export const RAW_MIRROR_BASE = `${REPO_RAW_BASE}/site/public/api/`;
 
 /** The dialect OpenAPI 3.1 uses, and the one `z.toJSONSchema` emits. */
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';

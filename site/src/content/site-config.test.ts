@@ -18,7 +18,22 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { findCorpusDateLine } from '../../scripts/parser/llms-corpus-date.js';
-import { isUnderBase, RETIRED_BASES, RETIRED_ORIGINS, SEARCH_CONSOLE_TOKENS, SITE_BASE, SITE_ORIGIN, SITE_URL } from './site-config';
+import {
+  isUnderBase,
+  REPO_BLOB_BASE,
+  REPO_BRANCH,
+  REPO_RAW_BASE,
+  REPO_SLUG,
+  REPO_TREE_BASE,
+  REPO_URL,
+  repoRawBase,
+  RETIRED_BASES,
+  RETIRED_ORIGINS,
+  SEARCH_CONSOLE_TOKENS,
+  SITE_BASE,
+  SITE_ORIGIN,
+  SITE_URL,
+} from './site-config';
 
 const SITE_DIR = fileURLToPath(new URL('../../', import.meta.url));
 const REPO_DIR = fileURLToPath(new URL('../../../', import.meta.url));
@@ -40,13 +55,30 @@ const firstSegmentRe = (bases: string[]) =>
   );
 const originRe = anyOf(SWEPT_ORIGINS);
 const baseRe = firstSegmentRe(SWEPT_BASES);
+/**
+ * The repository's coordinates, as the two hosts that serve it followed by the
+ * slug. Derived from REPO_SLUG, so a rename moves the sweep with the value.
+ *
+ * Deliberately NOT the bare slug: `tucca-cellag/caail-planning#373` is a ticket
+ * reference, not a coordinate, and those are written throughout. Deliberately
+ * not the bare host either: `frozen-api.ts` documents the recorded mirror shape
+ * as `raw.githubusercontent.com/<owner>/<repo>/<ref>/…`, which is a placeholder
+ * and not a copy. Requiring host-and-slug together leaves both alone and still
+ * catches every real copy (tucca-cellag/caail-planning#373).
+ */
+const repoCoordRe = new RegExp(
+  [
+    `https://github\\.com/${escapeRe(REPO_SLUG)}`,
+    `https://raw\\.githubusercontent\\.com/${escapeRe(REPO_SLUG)}`,
+  ].join('|'),
+);
 
 /**
  * Files allowed to spell the origin or base out in code, each for a reason a
  * derived value cannot serve.
  */
 const ALLOWED: Record<string, string> = {
-  'src/content/site-config.ts': 'the one definition',
+  'src/content/site-config.ts': 'the one definition, of the repository coordinates as well as the site address',
   'scripts/favicons.mjs': 'a one-off generator run with plain `node`, which cannot import TypeScript (pinned below)',
   'src/content/docs/privacy.mdx': 'reader-facing disclosure prose naming where the site is published',
 };
@@ -75,6 +107,13 @@ const PINNED: Array<[file: string, mustContain: string]> = [
   ['.github/ISSUE_TEMPLATE/config.yml', SITE_URL],
   ['.github/ISSUE_TEMPLATE/entry-correction.yml', SITE_URL],
   ['.claude/skills/caail-pr-wrapup/ship-pr.sh', `PAGES_BASE="${SITE_ORIGIN}${SITE_BASE}"`],
+  // The repository's own coordinates, in the static files that name them.
+  ['CITATION.cff', `url: "${REPO_URL}"`],
+  ['CITATION.cff', `repository-code: "${REPO_URL}"`],
+  ['plugin/.claude-plugin/plugin.json', `"repository": "${REPO_URL}"`],
+  ['plugin-contribute/.claude-plugin/plugin.json', `"repository": "${REPO_URL}"`],
+  ['site/public/llms.txt', `(${REPO_URL})`],
+  ['site/public/llms.txt', `${REPO_RAW_BASE}/site/public/api/`],
 ];
 
 /**
@@ -118,8 +157,30 @@ describe('site-config', () => {
     }
     for (const o of SWEPT_ORIGINS) expect(originRe.test(`'${o}/x'`)).toBe(true);
     expect(baseRe.test(`href="/papers/"`)).toBe(false);
-    expect(baseRe.test(`'https://github.com/tucca-cellag/caail'`)).toBe(false);
+    expect(baseRe.test(`'${REPO_URL}'`)).toBe(false);
     expect(originRe.test(`'https://example.org/'`)).toBe(false);
+  });
+
+  it('sweeps the repository coordinates with a pattern that can both match and miss', () => {
+    // Matches every shape a hand-typed copy takes.
+    for (const u of [REPO_URL, REPO_BLOB_BASE, REPO_TREE_BASE, REPO_RAW_BASE]) {
+      expect(repoCoordRe.test(`'${u}/x'`), u).toBe(true);
+    }
+    // And misses the two things that look like copies and are not: a planning
+    // ticket reference, and the placeholder shape frozen-api.ts documents.
+    expect(repoCoordRe.test('// see tucca-cellag/caail-planning#373')).toBe(false);
+    expect(repoCoordRe.test(`'https://raw.githubusercontent.com/<owner>/<repo>/<ref>/site/public/api/'`)).toBe(false);
+    expect(repoCoordRe.test(`'https://github.com/tucca-cellag'`)).toBe(false);
+    expect(repoCoordRe.test(`'https://github.com/someone/else'`)).toBe(false);
+  });
+
+  it('composes every coordinate from the slug and the branch', () => {
+    expect(REPO_URL).toBe(`https://github.com/${REPO_SLUG}`);
+    expect(REPO_BLOB_BASE).toBe(`${REPO_URL}/blob/${REPO_BRANCH}`);
+    expect(REPO_TREE_BASE).toBe(`${REPO_URL}/tree/${REPO_BRANCH}`);
+    expect(REPO_RAW_BASE).toBe(repoRawBase(REPO_SLUG));
+    // The ref is what lets frozen-api.ts build a tag's mirror from this one rule.
+    expect(repoRawBase(REPO_SLUG, 'v1.1.0')).toBe(`https://raw.githubusercontent.com/${REPO_SLUG}/v1.1.0`);
   });
 
   it('decides what lies under a base at a segment boundary', () => {
@@ -146,10 +207,14 @@ describe('site-config', () => {
     expect(cfg).toMatch(/\bbase:\s*SITE_BASE\b/);
   });
 
-  it('is the only place site code spells out the origin or the base', () => {
-    // Tracked AND untracked-but-not-ignored, so a new file is checked before it
-    // is committed.
-    const files = execFileSync(
+  /**
+   * Every site source file the sweeps read: tracked AND untracked-but-not-ignored,
+   * so a new file is checked before it is committed. Shared by the two sweeps
+   * below rather than listed twice, since a file set written out twice drifts in
+   * one of them (tucca-cellag/caail-planning#1027).
+   */
+  const sweptSiteFiles = (): string[] =>
+    execFileSync(
       'git',
       ['ls-files', '--cached', '--others', '--exclude-standard', 'src', 'scripts', 'astro.config.mjs', 'playwright.config.ts'],
       { cwd: SITE_DIR, encoding: 'utf-8' },
@@ -158,21 +223,45 @@ describe('site-config', () => {
       // .mdx is prose, where `*` starts a list item rather than a comment; it has
       // its own check below.
       .filter((f) => /\.(ts|tsx|mjs|js|astro|css)$/.test(f) && !/\.test\.tsx?$/.test(f) && !(f in ALLOWED));
-    // An empty file list would pass vacuously; the tree has well over a hundred.
-    expect(files.length).toBeGreaterThan(100);
+
+  /**
+   * Each line of each swept file that matches, with its location. Only whole
+   * comment lines are skipped: they may explain the value. Trailing comments are
+   * scanned with the code, which errs toward reporting rather than toward missing
+   * a copy.
+   */
+  function sweep(files: string[], matches: (line: string) => boolean): string[] {
     const offenders: string[] = [];
     for (const f of files) {
       readFileSync(join(SITE_DIR, f), 'utf-8')
         .split('\n')
         .forEach((line, i) => {
-          // Only whole comment lines are skipped: they may explain the base.
-          // Trailing comments are scanned with the code, which errs toward
-          // reporting rather than toward missing a copy.
           const t = line.trim();
           if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) return;
-          if (originRe.test(line) || baseRe.test(line)) offenders.push(`${f}:${i + 1}: ${t}`);
+          if (matches(line)) offenders.push(`${f}:${i + 1}: ${t}`);
         });
     }
+    return offenders;
+  }
+
+  it('is the only place site code spells out the origin or the base', () => {
+    const files = sweptSiteFiles();
+    // An empty file list would pass vacuously; the tree has well over a hundred.
+    expect(files.length).toBeGreaterThan(100);
+    const offenders = sweep(files, (line) => originRe.test(line) || baseRe.test(line));
+    expect(offenders, offenders.join('\n')).toEqual([]);
+  });
+
+  it("is the only place site code spells out the repository's coordinates", () => {
+    // The defect this closes: the blob base, the raw mirror, the setup tabs' raw
+    // base and the repository links in the hero, footer, changelog link and
+    // Starlight social row were each typed by hand, so a rename or a transfer
+    // would have updated some and left the rest stale with nothing failing
+    // (tucca-cellag/caail-planning#373). A GitHub rename redirects, which is why
+    // this went unnoticed; a transfer to another owner does not.
+    const files = sweptSiteFiles();
+    expect(files.length).toBeGreaterThan(100);
+    const offenders = sweep(files, (line) => repoCoordRe.test(line));
     expect(offenders, offenders.join('\n')).toEqual([]);
   });
 

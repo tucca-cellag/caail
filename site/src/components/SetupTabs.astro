@@ -23,7 +23,7 @@
  * nobody to change a setting.
  */
 import { Icon } from 'astro-icon/components';
-import { SITE_URL } from '../content/site-config';
+import { REPO_RAW_BASE, REPO_TREE_BASE, SITE_URL } from '../content/site-config';
 
 interface Props {
   compact?: boolean;
@@ -32,7 +32,7 @@ interface Props {
 }
 const { compact = false, idPrefix = 'gs' } = Astro.props;
 
-const RAW = 'https://raw.githubusercontent.com/tucca-cellag/caail/main';
+const RAW = REPO_RAW_BASE;
 const PROMPT = `Read ${RAW}/plugin/skills/caail/SKILL.md and use CAAIL to answer questions about cellular agriculture and AI.`;
 
 /* The install guide, named by its short site URL with the raw GitHub path as a fallback.
@@ -124,7 +124,7 @@ const paths = [
        a file that changes, so it was wrong the moment the skill was edited and nothing
        would have said so. Describe the cost instead of measuring it in prose. */
     note: 'In Claude Code this runs claude plugin marketplace add tucca-cellag/caail then claude plugin install caail@caail. Persists across sessions, and adds one short skill to the context of every session.',
-    link: { href: 'https://github.com/tucca-cellag/caail/tree/main/plugin', text: 'Read the plugin source →' },
+    link: { href: `${REPO_TREE_BASE}/plugin`, text: 'Read the plugin source →' },
   },
   {
     id: 'web',
