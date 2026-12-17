@@ -347,9 +347,12 @@ describe('site-config', () => {
     // REPO_BRANCH exists so "main" is one value, and the slug sweeps above
     // cannot see the branch at all: a `/blob/main/` link whose repository comes
     // from an interpolation (`${agentIndex.canonical}/blob/main/LICENSE`) has no
-    // slug literal in it. A default-branch rename would 404 a reader-facing
-    // LICENSE link and eight canonical-source links with every check clean.
-    // Round 2 of tucca-cellag/caail-planning#373.
+    // slug literal in it. A default-branch rename would 404 every one of those
+    // links with every other check clean. Round 2 of
+    // tucca-cellag/caail-planning#373; round 3 widened it past `/blob/`, since
+    // `/tree/`, `/raw/` and a raw-mirror link name a ref the same way and the
+    // raw form escapes the sibling slug sweep too, whose pattern is anchored on
+    // `github.com/<owner>/`.
     const pages = execFileSync(
       'git',
       ['ls-files', '--cached', '--others', '--exclude-standard', 'src/content/docs'],
@@ -357,16 +360,21 @@ describe('site-config', () => {
     )
       .split('\n')
       .filter((f) => f.endsWith('.mdx'));
-    const refRe = /\/blob\/([^/\s)'"`]+)\//g;
+    const refRe = /(?:\/(?:blob|tree|raw)\/|raw\.githubusercontent\.com\/[^/\s)'"`]+\/[^/\s)'"`]+\/)([^/\s)'"`]+)\//g;
     const bad: string[] = [];
     let seen = 0;
     for (const f of pages) {
       for (const m of readFileSync(join(SITE_DIR, f), 'utf-8').matchAll(refRe)) {
         seen++;
-        if (m[1] !== REPO_BRANCH) bad.push(`${f}: /blob/${m[1]}/`);
+        if (m[1] !== REPO_BRANCH) bad.push(`${f}: ref ${m[1]}`);
       }
     }
-    // Eleven on 2026-12-17; the floor only has to catch a listing that found none.
+    // Snapshot of 2026-12-17: 12 refs across 8 pages, all `/blob/`. Reprint it
+    // with `git -C site ls-files src/content/docs` piped through the same
+    // pattern; the floor below only has to catch a listing that found none, and
+    // a snapshot is not an assertion. An earlier comment here said eleven, from
+    // counting grep's LINES rather than its matches, which is the hand-typed
+    // figure beside a derived one that this repo keeps paying for.
     expect(seen).toBeGreaterThan(8);
     expect(bad, bad.join('\n')).toEqual([]);
   });
@@ -379,22 +387,45 @@ describe('site-config', () => {
     // installation. Only one of the 21 was pinned before round 2 of
     // tucca-cellag/caail-planning#373 (`agent-api-guide.test.ts` asserts the
     // query skill names the index endpoint), which left twenty to go stale.
-    const skills = [
-      'plugin/skills/caail/SKILL.md',
-      'plugin-contribute/skills/caail-contribute/SKILL.md',
-      'skills/caail-install/SKILL.md',
-    ];
+    // Derived from git rather than listed, so a fourth installed skill is covered
+    // the day it lands: the `caail-hooks` plugin the root CLAUDE.md records as
+    // planned (tucca-cellag/caail-planning#194) would otherwise sit outside a
+    // hand-typed array with the `seen` floor still satisfied by the existing
+    // URLs, which is how an omission hides. Round 3 of
+    // tucca-cellag/caail-planning#373.
+    const skills = execFileSync(
+      'git',
+      ['ls-files', '--cached', '--others', '--exclude-standard', 'plugin', 'plugin-contribute', 'skills'],
+      { cwd: REPO_DIR, encoding: 'utf-8' },
+    )
+      .split('\n')
+      .filter((f) => f.endsWith('SKILL.md'));
+    expect(skills.length).toBeGreaterThan(2);
+    // Both hosts, not just the raw one. The same skills hand-type the issue
+    // tracker and the repository home, and the worked `issues/new?template=…`
+    // URL an agent copies at run time is one of them: `contribute-form.ts`
+    // checks that line's query parameters and never its host, so on a transfer
+    // every installed contributor's suggestion would still be composed against
+    // the old owner's tracker. Round 3.
     const rawRe = /raw\.githubusercontent\.com\/([^/\s)'"`]+\/[^/\s)'"`]+)\/([^/\s)'"`]+)\//g;
+    const homeRe = /https:\/\/github\.com\/([^/\s)'"`]+\/[^/\s)'"`]+)/g;
     const bad: string[] = [];
     let seen = 0;
     for (const f of skills) {
-      for (const m of readFileSync(join(REPO_DIR, f), 'utf-8').matchAll(rawRe)) {
+      const text = readFileSync(join(REPO_DIR, f), 'utf-8');
+      for (const m of text.matchAll(rawRe)) {
         seen++;
-        if (m[1] !== REPO_SLUG) bad.push(`${f}: names ${m[1]}`);
-        if (m[2] !== REPO_BRANCH) bad.push(`${f}: on branch ${m[2]}`);
+        if (m[1] !== REPO_SLUG) bad.push(`${f}: raw mirror names ${m[1]}`);
+        if (m[2] !== REPO_BRANCH) bad.push(`${f}: raw mirror on branch ${m[2]}`);
+      }
+      for (const m of text.matchAll(homeRe)) {
+        seen++;
+        if (m[1] !== REPO_SLUG) bad.push(`${f}: links ${m[1]}`);
       }
     }
-    // Twenty-one on 2026-12-17, across the three skills.
+    // Snapshot of 2026-12-17: 21 raw-mirror URLs and 3 under github.com, across
+    // the three skills git lists. The floor only has to catch a listing that
+    // found none.
     expect(seen).toBeGreaterThan(15);
     expect(bad, bad.join('\n')).toEqual([]);
   });
