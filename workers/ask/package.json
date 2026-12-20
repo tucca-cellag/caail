@@ -7,6 +7,7 @@
   "description": "Ask CAAIL: answers a question from the entries CAAIL indexes.",
   "scripts": {
     "check": "wrangler deploy --dry-run",
+    "typecheck": "tsc --noEmit",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "index:plan": "node --experimental-strip-types scripts/build-index.ts",
@@ -15,6 +16,7 @@
     "score:run": "node --experimental-strip-types scripts/score-questions.ts --send"
   },
   "devDependencies": {
+    "typescript": "7.1.2",
     "wrangler": "4.151.3"
   }
 }

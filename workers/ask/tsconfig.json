@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../shared/tsconfig.base.json",
+  // What this Worker deploys. The modules it imports out of site/src/lib/,
+  // site/src/content/ and workers/shared/src/, and the committed
+  // site/public/api/*.json it bundles, are checked too, because tsc checks what
+  // an included file imports.
+  "include": ["src/**/*.ts"],
+  // Test-only files, which import vitest: that is the site's dependency, not
+  // this Worker's, and the suite runs inside site's vitest (site/vitest.config.ts).
+  // `test-env.ts` is named because it sits in src/ beside the handler rather
+  // than carrying a `.test.ts` name. A new test-only file under src/ that is not
+  // matched here fails this check rather than slipping past it.
+  //
+  // scripts/ is outside `include` for a different reason: those run under
+  // `node --experimental-strip-types`, import node: builtins, and are not part
+  // of the deployed Worker. Checking them needs @types/node, which is its own
+  // decision.
+  "exclude": ["src/**/*.test.ts", "src/test-env.ts"]
+}

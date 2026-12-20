@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  // Both Workers type-check against this, so the settings are one file rather
+  // than a copy each (tucca-cellag/caail-planning#157). Each Worker's own
+  // tsconfig.json adds only which files it checks.
+  //
+  // Until that ticket, NOTHING in this repository type-checked: there was no
+  // typescript dependency and no `tsc`, `astro check` or `noEmit` in any
+  // workflow. vitest and wrangler's esbuild both strip types without checking
+  // them, so a wrong field type on an Analytics Engine data point, or a binding
+  // read off `env` that `Env` does not declare, passed every gate.
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    // wrangler bundles with esbuild, which resolves the way a bundler does, and
+    // the source imports with explicit `.ts` extensions.
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true,
+    // The ask Worker bundles the committed site/public/api/*.json.
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    // THE POINT OF THIS LINE: a Worker is not a browser and is not Node.
+    // WebWorker carries exactly the surface these Workers use (Request,
+    // Response, ReadableStream, TextDecoder, AbortController, crypto, timers)
+    // and nothing else, so `document`, `localStorage` and `process` are type
+    // errors here. `import.meta.env` is one too, because no Vite client types
+    // are in scope, and that is what holds the pure modules these Workers
+    // import out of site/src/lib/ to being safe to bundle: workerd defines
+    // `import.meta` with `url` alone, so such a read would throw on the first
+    // request rather than fail any build.
+    "lib": ["ESNext", "WebWorker"],
+    // No ambient @types package is wanted. The bindings are typed structurally
+    // on purpose (see each Worker's `Env`), which is why @cloudflare/workers-types
+    // is not a dependency.
+    "types": []
+  }
+}
