@@ -13,10 +13,11 @@
  * two held together by a test. Until tucca-cellag/caail-planning#157 the Worker
  * carried a copy of this function and of both constants, and a differential
  * test over a shared corpus was what kept them equal. That corpus is now the
- * unit test below this module (search-query.test.ts), where it still pins each
+ * unit test beside this module (search-query.test.ts), where it still pins each
  * constant at its boundary; what it no longer has to do is compare two copies.
  *
- * Pure: no imports. The events Worker (workers/events/src/index.ts) bundles this file, so it must stay that way.
+ * Pure: no imports. The events Worker (workers/events/src/index.ts) bundles this
+ * file, so it must stay that way.
  * `pnpm --dir workers/events run typecheck` is what holds it to that: the Worker's tsconfig
  * carries no Vite client types, so an `import.meta.env` read or a DOM-only global
  * added here is a type error in this file, in CI's `worker` job. What that does

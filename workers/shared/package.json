@@ -1,0 +1,6 @@
+{
+  "name": "caail-workers-shared",
+  "private": true,
+  "type": "module",
+  "description": "Rules both CAAIL Workers apply. No dependencies and no lockfile: it is source each Worker imports, never a package anything installs. The type field is the whole point of this file -- without it node resolves the module type of src/*.ts by walking PAST the repository root to the home directory, and warns MODULE_TYPELESS_PACKAGE_JSON naming a file outside the repo."
+}

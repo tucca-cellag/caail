@@ -215,6 +215,12 @@ describe('rate limiting', () => {
     // the bypass this whole function exists to close, so these two must agree.
     ['64:ff9b::203.0.113.7', '64:ff9b:0:0'],
     ['64:ff9b::198.51.100.4', '64:ff9b:0:0'],
+    // A quad stands for TWO groups, so it has to be counted as two before the
+    // elided zeros are filled in. Counted as one, these two spellings of the
+    // same /64 keyed as 1:0:0:0 and 1:0:0:2, splitting it. Unreachable from
+    // CF-Connecting-IP; pinned because the comment claims the invariant.
+    ['1::2:3:4:5.6.7.8', '1:0:0:2'],
+    ['1:0:0:2::5.6.7.8', '1:0:0:2'],
     // A non-canonical quad falls back to the /64: grouped with the zero prefix
     // rather than given a bucket of its own.
     ['::ffff:01.2.3.4', '0:0:0:0'],
