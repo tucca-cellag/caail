@@ -25,6 +25,13 @@
  * distinct /64s. See each Worker's wrangler.toml for what the cap does and does
  * not buy.)
  *
+ * Takes an IPv6 address. {@link limitKey} answers an IPv4 one without coming
+ * here, so a colonless address only reaches this by a caller not going through
+ * it; such an address is not rewritten as though it carried an IPv4 tail, but
+ * what it keys as is not defined (`0.0.0.0` keys as `.0.0.0`, since the group
+ * split and the leading-zero strip below both assume colons). Do not reach for
+ * this function without limitKey's check in front of it.
+ *
  * One address has many spellings, and the naive `split(':').slice(0, 4)` files
  * them separately, handing back the bypass it looks like it closes:
  * `2001:db8::1` and `2001:db8::2` share a /64 but differ in their first four
@@ -36,8 +43,8 @@
  * {@link withQuadAsGroups} does before anything is counted. Counting it as one
  * group instead elides one zero too many, and that is not only untidy: it keys
  * `1::2:3:4:5.6.7.8` as `1:0:0:0` while `1:0:0:2::5.6.7.8`, the same /64, keys as
- * `1:0:0:2`, so one /64 becomes two buckets. The split direction, which is the
- * one this function exists to close. Neither form can arrive in
+ * `1:0:0:2`, so one /64 becomes two buckets, which is the split direction this
+ * function exists to close rather than open. Neither form can arrive in
  * `CF-Connecting-IP`, since the edge writes a quad only for an IPv4 host, but
  * the invariant is cheaper to hold than to reason about per address shape.
  *
@@ -92,6 +99,9 @@ function dottedQuad(text: string): number[] | null {
  */
 function withQuadAsGroups(address: string): string {
   const lastColon = address.lastIndexOf(':');
+  // An address with no colon is an IPv4 address, not an IPv6 one carrying a
+  // tail, and `slice(0, 0)` would read the whole of it as the quad.
+  if (lastColon < 0) return address;
   const octets = dottedQuad(address.slice(lastColon + 1));
   if (!octets) return address;
   const high = ((octets[0] << 8) | octets[1]).toString(16);
