@@ -30,7 +30,9 @@
  * it; such an address is not rewritten as though it carried an IPv4 tail, but
  * what it keys as is not defined (`0.0.0.0` keys as `.0.0.0`, since the group
  * split and the leading-zero strip below both assume colons). Do not reach for
- * this function without limitKey's check in front of it.
+ * this function without limitKey's check in front of it. Both halves of that,
+ * the guard and the undefined part, are pinned in rate-limit.test.ts, which is
+ * the only caller that reaches this function other than through limitKey.
  *
  * One address has many spellings, and the naive `split(':').slice(0, 4)` files
  * them separately, handing back the bypass it looks like it closes:
@@ -100,7 +102,8 @@ function dottedQuad(text: string): number[] | null {
 function withQuadAsGroups(address: string): string {
   const lastColon = address.lastIndexOf(':');
   // An address with no colon is an IPv4 address, not an IPv6 one carrying a
-  // tail, and `slice(0, 0)` would read the whole of it as the quad.
+  // tail. Without this the tail slice below is `slice(0)`, which is the whole
+  // address, and the quad test reads all of it; rate-limit.test.ts pins that.
   if (lastColon < 0) return address;
   const octets = dottedQuad(address.slice(lastColon + 1));
   if (!octets) return address;
