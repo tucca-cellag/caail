@@ -11,7 +11,9 @@
  * own schema is site/public/api/openapi.json.
  */
 import { SITE_URL } from '../../../site/src/content/site-config.ts';
-import { onRequestItemId, paperItemId, taxonomySlug, termItemId } from './ids.ts';
+import { ghSlug } from '../../../site/src/lib/gh-slug.ts';
+import { editionAnchor } from '../../../site/src/lib/edition-anchor.ts';
+import { onRequestItemId, paperItemId, termItemId } from './ids.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 
 interface TopicRef {
@@ -192,15 +194,6 @@ const DESCRIPTION_CHARS = 1_000;
  */
 export const INVENTORY_ANCHOR = 'complete-data-inventory';
 export const ON_REQUEST_ANCHOR = 'data-on-request';
-
-/**
- * A field report edition's card id on /field-reports/. A copy of `editionAnchor`
- * in site/src/lib/report-groups.ts, which imports generated data and so cannot
- * load here; corpus.test.ts runs both over every report id.
- */
-export function editionAnchor(id: string): string {
-  return id.replace(/[^a-z0-9]+/gi, '-');
-}
 
 /** A link made only of the characters a link may use (LINK_CHARS, links.ts). */
 const LINK_SAFE = new RegExp(`^https://[${LINK_CHARS}]+$`);
@@ -480,7 +473,7 @@ function termEntries(taxonomy: ApiFiles['taxonomy']): CorpusEntry[] {
       id: termItemId(label),
       kind: 'term' as const,
       name: label,
-      link: sitePage(`taxonomy/#${taxonomySlug(label)}`),
+      link: sitePage(`taxonomy/#${ghSlug(label)}`),
       text: lines(label, `CAAIL's definition of a ${axis}.`, clip(definition, DEFINITION_CHARS)),
     };
   });

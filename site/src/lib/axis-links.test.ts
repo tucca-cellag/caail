@@ -31,7 +31,8 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-import { ghSlug, taxonomyHref } from './axis-links';
+import { ghSlug } from './gh-slug';
+import { taxonomyHref } from './axis-links';
 import { buildPapersModel } from '../../scripts/parser/papers';
 import { buildTopicsModel } from '../../scripts/parser/topics';
 import { TAXONOMY_MD_PATH } from '../../scripts/parser/taxonomy';

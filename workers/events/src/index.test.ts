@@ -5,8 +5,10 @@
  * than a second npm project of their own, because a second test runner and a
  * second CI job is how a suite ends up not running at all.
  *
- * The Worker is index.ts plus the constants in limits.ts, with no package
- * dependencies. What it uses of the platform, and so what this suite depends
+ * The Worker is index.ts, the constants in limits.ts, and three pure modules it
+ * imports rather than copies: the site's search redaction and link lengths, and
+ * the rate-limit key it shares with workers/ask. No package dependencies.
+ * What it uses of the platform, and so what this suite depends
  * on, is `Request`/`Response`, a body's `ReadableStream` reader and its
  * `cancel`, `TextDecoder` in streaming mode, `AbortController`, and timers, all
  * native in Node 22. The stream, cancel and deadline behaviour below is
@@ -18,23 +20,11 @@
 
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  MAX_LINK_DOMAIN_CHARS as CLIENT_MAX_LINK_DOMAIN_CHARS,
-  MAX_LINK_URL_CHARS as CLIENT_MAX_LINK_URL_CHARS,
-  outboundClickProps,
-  outboundEvent,
-  resolveSink,
-  normalizeQuery as siteNormalizeQuery,
-} from '../../../site/src/lib/analytics.ts';
+import { outboundClickProps, outboundEvent, resolveSink } from '../../../site/src/lib/analytics.ts';
+import { MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from '../../../site/src/lib/link-limits.ts';
 import * as mainModule from './index.ts';
-import worker, { type Env, normalizeQuery } from './index.ts';
-import {
-  BODY_READ_DEADLINE_MS,
-  MAX_BODY_BYTES,
-  MAX_BODY_CHUNKS,
-  MAX_LINK_DOMAIN_CHARS,
-  MAX_LINK_URL_CHARS,
-} from './limits.ts';
+import worker, { type Env } from './index.ts';
+import { BODY_READ_DEADLINE_MS, MAX_BODY_BYTES, MAX_BODY_CHUNKS } from './limits.ts';
 
 const ORIGIN = 'https://caail.tufts.edu';
 
@@ -594,20 +584,6 @@ describe('request body size', () => {
 });
 
 /**
- * The client cuts a click's URL and domain to its own pair of lengths, which
- * it cannot import from here without pulling Worker code into the site bundle.
- * The ceiling is sized for the Worker's pair, so the two pairs have to agree.
- */
-describe('link lengths parity with the client', () => {
-  it('cuts URLs and domains at the same lengths as the Worker stores them', () => {
-    expect({ url: CLIENT_MAX_LINK_URL_CHARS, domain: CLIENT_MAX_LINK_DOMAIN_CHARS }).toEqual({
-      url: MAX_LINK_URL_CHARS,
-      domain: MAX_LINK_DOMAIN_CHARS,
-    });
-  });
-});
-
-/**
  * The body read deadline. A caller can hold a request open by sending its body
  * slowly or never finishing it; the deadline bounds that.
  */
@@ -707,49 +683,6 @@ describe('request body deadline', () => {
     expect(run.settled(), 'a finished body was still waiting').toBe(true);
     expect((await run.pending).status).toBe(204);
     expect(spy.written).toHaveLength(1);
-  });
-});
-
-/**
- * The Worker re-applies the client's search redaction because the client is not
- * a trust boundary. That only holds while the two implementations agree, so this
- * is the check that fails when they stop agreeing. A comment on each copy asking
- * the reader to diff them by eye documents the risk without mitigating it.
- *
- * The corpus pins both duplicated constants at their boundary (80/81 characters,
- * 6/7 bare digits), since an off-by-one in either is the drift most likely to go
- * unnoticed.
- */
-describe('normalizeQuery parity with the client', () => {
-  const corpus = [
-    // Ordinary queries, kept.
-    'scaffolding',
-    'MEDIA optimization',
-    '  spaced   out  ',
-    'gse123456',
-    '10.1038/s41586',
-    'σ-factor',
-    // Redacted: too short, too long, an address, a bare identifier.
-    '',
-    'a',
-    'x'.repeat(81),
-    'x'.repeat(80),
-    'someone@example.com',
-    '5551234567',
-    '555-123-4567',
-    '123456',
-    '1234567',
-    '12 34 56 7',
-    // Boundary cases where the two rules could plausibly diverge.
-    '  ',
-    'ab',
-    '\t\nab\r ',
-    'A1',
-    '0000000a',
-  ];
-
-  it.each(corpus)('agrees on %j', (input) => {
-    expect(normalizeQuery(input)).toBe(siteNormalizeQuery(input));
   });
 });
 

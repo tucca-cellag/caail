@@ -1,13 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import {
-  resolveSink,
-  outboundEvent,
-  outboundClickProps,
-  normalizeQuery,
-  parseResultCount,
-  MAX_LINK_DOMAIN_CHARS,
-  MAX_LINK_URL_CHARS,
-} from './analytics';
+import { resolveSink, outboundEvent, outboundClickProps, parseResultCount } from './analytics';
+import { MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from './link-limits';
 import { SITE_BASE, SITE_URL } from '../content/site-config';
 
 const ORIGIN = SITE_URL;
@@ -218,41 +211,6 @@ describe('outboundClickProps', () => {
 
     expect(ev.domain.length).toBeGreaterThan(MAX_LINK_DOMAIN_CHARS);
     expect(outboundClickProps(ev).link_domain).toBe(ev.domain.slice(0, MAX_LINK_DOMAIN_CHARS));
-  });
-});
-
-describe('normalizeQuery', () => {
-  it('trims, collapses whitespace and lowercases', () => {
-    expect(normalizeQuery('  Serum-Free   Media ')).toBe('serum-free media');
-  });
-
-  it('rejects queries shorter than two characters', () => {
-    expect(normalizeQuery('a')).toBeNull();
-    expect(normalizeQuery('   ')).toBeNull();
-  });
-
-  it('rejects anything holding an @, so a pasted address is never recorded', () => {
-    expect(normalizeQuery('someone@example.com')).toBeNull();
-  });
-
-  it('rejects pasted prose beyond the length cap', () => {
-    expect(normalizeQuery('x'.repeat(81))).toBeNull();
-    expect(normalizeQuery('x'.repeat(80))).toBe('x'.repeat(80));
-  });
-
-  it('rejects letterless digit strings that look like a phone number or SSN', () => {
-    expect(normalizeQuery('6176270000')).toBeNull();
-    expect(normalizeQuery('123-45-6789')).toBeNull();
-  });
-
-  it('keeps accessions and DOIs, which are exactly what this corpus is searched for', () => {
-    expect(normalizeQuery('GSE123456')).toBe('gse123456');
-    expect(normalizeQuery('10.1038/s41586-024-1')).toBe('10.1038/s41586-024-1');
-    expect(normalizeQuery('CHO cell line K1')).toBe('cho cell line k1');
-  });
-
-  it('keeps a short letterless number, which carries no identifying value', () => {
-    expect(normalizeQuery('10.1038')).toBe('10.1038');
   });
 });
 

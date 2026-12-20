@@ -36,7 +36,7 @@ import { corpusRecord, planBuild, refusingRecord, runBuild, type CloudflareApi, 
 import { EMBEDDING_DIMENSIONS } from './settings.ts';
 import { vectorId } from './ids.ts';
 import { fastestRun } from './test-env.ts';
-import { WORD_LIMIT } from './words.ts';
+import { WORD_LIMIT } from '../../../site/src/lib/word-count.ts';
 
 const apiFile = (name: string) => JSON.parse(readFileSync(new URL(`../../../site/public/api/${name}`, import.meta.url), 'utf8'));
 const api: ApiFiles = {

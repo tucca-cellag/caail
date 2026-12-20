@@ -15,6 +15,9 @@
  */
 import reports from '../content/data/reports.json';
 import type { TopicRef } from './topic-chips';
+// In its own module because the ask Worker links an edition's card and the
+// generated import above makes this one unloadable there (edition-anchor.ts says why).
+import { editionAnchor } from './edition-anchor';
 import { escapeRegExp } from './escape-regexp';
 import { siteSlug } from './heading-slug';
 
@@ -49,15 +52,6 @@ const ALL = reports.reports as unknown as ReportRecord[];
 
 /** Slugify a group label to a stable anchor id (the site rule, heading-slug.ts). */
 export const groupSlug = siteSlug;
-
-/**
- * A stable DOM anchor for one edition, derived from its frozen `report:` id.
- * The id contains a colon; sanitising it keeps the in-page "superseded by"
- * links and card ids free of CSS-selector edge cases.
- */
-export function editionAnchor(id: string): string {
-  return id.replace(/[^a-z0-9]+/gi, '-');
-}
 
 /**
  * The edition that supersedes `record`, or null when `record` is current.

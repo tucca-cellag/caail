@@ -9,13 +9,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SITE_URL } from '../../../site/src/content/site-config.ts';
 import { CAAIL_PAGES } from '../../../site/src/content/caail-pages.ts';
-import { ghSlug } from '../../../site/src/lib/axis-links.ts';
-import { editionAnchor as siteEditionAnchor } from '../../../site/src/lib/report-groups.ts';
+import { ghSlug } from '../../../site/src/lib/gh-slug.ts';
+import { editionAnchor } from '../../../site/src/lib/edition-anchor.ts';
 import { siteSlug } from '../../../site/src/lib/heading-slug.ts';
 import { ON_REQUEST_HEADING } from '../../../site/scripts/parser/datasets.ts';
 import { speciesFromSearch, speciesOptions } from '../../../site/src/lib/species-filter.ts';
-import { INVENTORY_ANCHOR, ON_REQUEST_ANCHOR, buildCorpus, clip, corpusDateOf, editionAnchor, rowSpecies, speciesLine, type ApiFiles } from './corpus.ts';
-import { onRequestItemId, taxonomySlug, termItemId } from './ids.ts';
+import { INVENTORY_ANCHOR, ON_REQUEST_ANCHOR, buildCorpus, clip, corpusDateOf, rowSpecies, speciesLine, type ApiFiles } from './corpus.ts';
+import { onRequestItemId, termItemId } from './ids.ts';
 import { LINK_TRAILING } from './links.ts';
 import { buildLookup, entryIdsOf } from './lookup.ts';
 import { citedEntryIds } from './model.ts';
@@ -317,15 +317,14 @@ describe('every link is a site page that names its entry', () => {
 
   it('anchors a taxonomy term as the site anchors it', () => {
     for (const label of Object.keys(api.taxonomy.definitions)) {
-      expect(taxonomySlug(label)).toBe(ghSlug(label));
+      expect(byId.get(termItemId(label))?.link).toBe(`${SITE_URL}taxonomy/#${ghSlug(label)}`);
     }
     for (const entry of ofKind('term')) expect(entry.link).toMatch(new RegExp(`^${SITE_URL}taxonomy/#`));
   });
 
   it('anchors a field report edition as its card does', () => {
     for (const report of api.reports.reports) {
-      expect(editionAnchor(report.id)).toBe(siteEditionAnchor(report.id));
-      expect(byId.get(report.id)?.link).toBe(`${SITE_URL}field-reports/#${siteEditionAnchor(report.id)}`);
+      expect(byId.get(report.id)?.link).toBe(`${SITE_URL}field-reports/#${editionAnchor(report.id)}`);
     }
   });
 

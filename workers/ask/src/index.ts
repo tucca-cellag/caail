@@ -33,7 +33,10 @@ import {
   REQUEST_DEADLINE_MS,
   builtWithTheseSettings,
 } from './settings.ts';
-import { WORD_LIMIT, wordCount } from './words.ts';
+import { WORD_LIMIT, wordCount } from '../../../site/src/lib/word-count.ts';
+// The Workers' own rule, shared with workers/events: one key means one cap
+// (tucca-cellag/caail-planning#157).
+import { limitKey } from '../../shared/src/rate-limit.ts';
 import { bundledCorpusDate, bundledLookup } from './bundled-lookup.ts';
 import { retrieve, type AiBinding, type IndexBinding, type StoredVector } from './retrieval.ts';
 import { answerText, citedEntryIds, modelInput } from './model.ts';
@@ -52,36 +55,6 @@ export interface Env {
   ALLOWED_ORIGIN: string;
   /** The Workers AI model that answers. Configuration, set in wrangler.toml. */
   MODEL_ID: string;
-}
-
-/**
- * The first four groups of an IPv6 address: its /64, the unit a rate limit
- * should count. A copy of the events Worker's, for the same reasons, which its
- * comment there sets out; index.test.ts runs both Workers over one set of
- * addresses and fails when they key one differently.
- */
-function ipv6Prefix64(address: string): string {
-  const halves = address.split('::');
-  if (halves.length > 2) return address.toLowerCase(); // Malformed; key it whole.
-  const left = halves[0] ? halves[0].split(':') : [];
-  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-  const elided = halves.length === 2 ? Math.max(0, 8 - left.length - right.length) : 0;
-  const groups = [...left, ...Array<string>(elided).fill('0'), ...right];
-  return groups
-    .slice(0, 4)
-    .map((group) => (group.replace(/^0+/, '') || '0').toLowerCase())
-    .join(':');
-}
-
-/**
- * The bucket a request is counted against: the edge-set `CF-Connecting-IP`, by
- * whole IPv4 address or IPv6 /64. A request without it shares one bucket with
- * every other such request, the strict direction, as in the events Worker.
- */
-function limitKey(request: Request): string {
-  const address = request.headers.get('CF-Connecting-IP');
-  if (!address) return 'unknown';
-  return address.includes(':') ? ipv6Prefix64(address) : address;
 }
 
 /**

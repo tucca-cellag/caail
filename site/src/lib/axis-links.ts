@@ -12,18 +12,11 @@
  */
 
 import { SPECIES_PARAM } from './species-filter';
+// In its own module because the ask Worker needs it and `BASE` below makes this
+// one unloadable outside the site (gh-slug.ts says why).
+import { ghSlug } from './gh-slug';
 
 const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
-
-/**
- * GitHub's heading slug, which is also what Starlight generates for the rendered
- * Taxonomy.md page: lowercase, drop everything that isn't word/space/hyphen, then
- * spaces to hyphens. Dropping a character between two spaces collapses to a double
- * hyphen, which is why "AI Tooling / Methodology" becomes `ai-tooling--methodology`
- * and "Bioprocess & Scale-Up" becomes `bioprocess--scale-up`.
- */
-export const ghSlug = (s: string): string =>
-  s.toLowerCase().replace(/[^\w\s-]/g, '').replace(/ /g, '-');
 
 /** An AI/ML method row or research-area column → its Taxonomy.md definition. */
 export const taxonomyHref = (label: string): string => `${BASE}/taxonomy/#${ghSlug(label)}`;

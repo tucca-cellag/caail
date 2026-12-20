@@ -2,7 +2,8 @@
 import './catalog-browser.css';
 import './field-reports.css';
 import TopicChips from './TopicChips';
-import { reportGroups, editionAnchor } from '../lib/report-groups';
+import { reportGroups } from '../lib/report-groups';
+import { editionAnchor } from '../lib/edition-anchor';
 
 /**
  * FieldReports — the field-report card page (FieldReports.md → reports.json).

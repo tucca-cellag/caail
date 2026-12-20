@@ -12,7 +12,13 @@
  *
  * What each event discloses is documented for readers in
  * src/content/docs/privacy.mdx; keep the two in step.
+ *
+ * The two rules the events collector applies again on arrival are NOT here, so
+ * that there is one implementation of each rather than this module's and the
+ * Worker's: the search redaction is `search-query.ts` and the outbound-link
+ * lengths are `link-limits.ts`, both imported by both ends.
  */
+import { MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from './link-limits';
 
 /** Event payloads stay flat and primitive — GA4 drops nested objects. */
 export type EventProps = Record<string, string | number | boolean>;
@@ -46,12 +52,6 @@ export interface AnalyticsGlobals {
  * costs nothing.
  */
 export const NO_QUERY_ANALYTICS_ATTR = 'data-analytics-drop-params';
-
-/** Longest search query we will record. Long strings are pasted text, not queries. */
-const MAX_QUERY_LEN = 80;
-
-/** Digits in a letterless query before we treat it as an identifier and drop it. */
-const MIN_BARE_ID_DIGITS = 7;
 
 /** Outbound links we classify, so "DOI resolutions" can be counted apart from repo visits. */
 const DOMAIN_KINDS: Record<string, OutboundKind> = {
@@ -196,52 +196,13 @@ export function outboundEvent(
   return { url: url.toString(), domain, kind: DOMAIN_KINDS[domain] ?? 'external' };
 }
 
-/**
- * Longest URL and domain an outbound click is sent with; longer ones are cut
- * to these. The events collector refuses a body over its ceiling, which is
- * sized for an event at these two lengths, so cutting here is what lets a real
- * click on a long link (a prefilled issue link can run to kilobytes) be
- * recorded truncated rather than refused. They equal the collector's own
- * MAX_LINK_URL_CHARS and MAX_LINK_DOMAIN_CHARS, which are not imported, so the
- * site bundle takes nothing from a Worker; workers/events/src/index.test.ts
- * fails when the two pairs differ.
- */
-export const MAX_LINK_URL_CHARS = 2048;
-export const MAX_LINK_DOMAIN_CHARS = 253;
-
-/** The props an outbound click is sent with, its URL and domain cut to the lengths above. */
+/** The props an outbound click is sent with, its URL and domain cut to the shared lengths. */
 export function outboundClickProps(ev: OutboundEvent): EventProps {
   return {
     link_url: ev.url.slice(0, MAX_LINK_URL_CHARS),
     link_domain: ev.domain.slice(0, MAX_LINK_DOMAIN_CHARS),
     resource_kind: ev.kind,
   };
-}
-
-/**
- * Normalise a search query for recording, or null when it should not be
- * recorded at all.
- *
- * A search box is the one place a visitor types free text, so this is the only
- * user-authored data CAAIL would collect — it gets the tightest handling in the
- * codebase. We drop anything holding an `@` (pasted addresses), anything long
- * enough to be pasted prose rather than a query, and anything mostly digits (an
- * ID or phone number). Callers additionally record a term once, on settle,
- * rather than per keystroke.
- */
-export function normalizeQuery(raw: string): string | null {
-  const q = raw.trim().replace(/\s+/g, ' ').toLowerCase();
-  if (q.length < 2) return null;
-  if (q.length > MAX_QUERY_LEN) return null;
-  if (q.includes('@')) return null;
-  // Reject identifier-shaped input: digits with no letters anywhere, long
-  // enough to be a phone number or an SSN. An earlier "mostly digits" rule
-  // dropped `gse123456` and `10.1038/s41586` too, which are precisely the
-  // queries this corpus most needs to hear about. Accessions and DOIs carry
-  // letters; phone numbers do not.
-  const alnum = q.replace(/[^a-z0-9]/g, '');
-  if (!/[a-z]/.test(alnum) && (alnum.match(/\d/g) ?? []).length >= MIN_BARE_ID_DIGITS) return null;
-  return q;
 }
 
 /**

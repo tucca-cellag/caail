@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import eventsWorker from '../../events/src/index.ts';
 import { CORPUS_RECORD_ID, EMBEDDING_MODEL, INDEX_RECHECK_MS, MAX_BODY_BYTES, REQUEST_DEADLINE_MS } from './settings.ts';
-import { WORD_LIMIT } from './words.ts';
+import { WORD_LIMIT } from '../../../site/src/lib/word-count.ts';
 import { MAX_TOKENS, SYSTEM_PROMPT, TEMPERATURE } from './model.ts';
 import { vectorId } from './ids.ts';
 import { bundledCorpusDate, bundledLookup } from './bundled-lookup.ts';
@@ -955,10 +955,16 @@ describe('GET: the corpus the index was built from', () => {
 });
 
 /**
- * The rate limit key is a copy of the events Worker's. Both Workers' handlers
- * hand their key to the limiter, so this runs each over one set of addresses and
- * fails when the copies key one differently. The set is the events Worker's own
- * pinned address shapes.
+ * Both Workers key their limiter the same way, and since
+ * tucca-cellag/caail-planning#157 that is one implementation
+ * (workers/shared/src/rate-limit.ts) rather than a copy each. What is left to
+ * check is not whether the two agree, which they cannot now disagree about, but
+ * that each handler actually hands THAT key to its limiter: a handler could read
+ * the header itself, or key something else, and every test about what the key
+ * is would still pass. So this runs both handlers over one set of addresses,
+ * the events Worker's own pinned shapes, and compares what each limiter was
+ * given. The keys themselves are pinned, per address shape, in
+ * workers/events/src/index.test.ts.
  */
 describe('rate limit key parity with the events Worker', () => {
   const ADDRESSES = [
