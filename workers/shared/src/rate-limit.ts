@@ -32,12 +32,17 @@
  * restored *before* the first four are taken, and leading zeros and case are
  * normalised. `workers/events/src/index.test.ts` pins one key per spelling.
  *
+ * An embedded IPv4 tail is counted as ONE group rather than the two it stands
+ * for, which over-fills the elided zeros by one. That only ever pushes the tail
+ * further right, never into the first four groups, so every prefix this returns
+ * is still the address's true /64; {@link embeddedIpv4Tail} is what the one case
+ * it matters for goes through.
+ *
  * What this deliberately does not do, because none of it can arrive in
  * `CF-Connecting-IP` (the edge sets a bare address, and sets IPv4 as a dotted
  * quad): it does not expand an address that has no `::` and fewer than eight
- * groups, does not count an embedded IPv4 tail as the two groups it represents,
- * and does not strip brackets or a port. Each of those keys oddly rather than
- * dangerously. Malformed input with more than one `::` is keyed whole,
+ * groups, and does not strip brackets or a port. Each of those keys oddly rather
+ * than dangerously. Malformed input with more than one `::` is keyed whole,
  * which is the strict direction: it groups, never splits.
  */
 export function ipv6Prefix64(address: string): string {
@@ -53,6 +58,27 @@ export function ipv6Prefix64(address: string): string {
     .join(':');
 }
 
+/** The /64 of every address that writes an IPv4 host in IPv6 notation. */
+const ALL_ZERO_PREFIX = '0:0:0:0';
+
+/**
+ * A dotted quad in canonical form: four decimal octets, no leading zeros.
+ *
+ * A non-canonical spelling (`01.2.3.4`) fails this and falls back to the /64,
+ * which is the strict direction: it groups that caller with the zero prefix
+ * rather than minting a bucket of its own. Octet range is not checked, because
+ * `CF-Connecting-IP` is set by the edge and a caller cannot put `999.1.1.1` in
+ * it; the check that matters is that two spellings of one host cannot become two
+ * buckets.
+ */
+const CANONICAL_IPV4 = /^(?:(?:0|[1-9]\d{0,2})\.){3}(?:0|[1-9]\d{0,2})$/;
+
+/** The address's last colon-separated group, when that group is a dotted quad. */
+function embeddedIpv4Tail(address: string): string | null {
+  const tail = address.slice(address.lastIndexOf(':') + 1);
+  return CANONICAL_IPV4.test(tail) ? tail : null;
+}
+
 /**
  * The bucket a request is counted against.
  *
@@ -64,6 +90,22 @@ export function ipv6Prefix64(address: string): string {
  * cost, and grouping by /24 would put a small ISP's readers in one bucket for no
  * gain. IPv6 is counted by /64, for the opposite reason (see
  * {@link ipv6Prefix64}).
+ *
+ * **An IPv4 host written in IPv6 notation is counted as the IPv4 host it is**,
+ * which is what tucca-cellag/caail-planning#157 fixed. `::ffff:203.0.113.7` is
+ * one spelling of `203.0.113.7`, and its /64 is all zeros — as is the /64 of
+ * `::203.0.113.7`, `::ffff:0:203.0.113.7` and the uncompressed
+ * `0:0:0:0:0:ffff:203.0.113.7`. Keyed by /64 alone, every caller arriving in any
+ * of those forms shared ONE allowance, whoever they were, so one of them could
+ * spend the whole cap and silently delete the rest's events. The quad is used
+ * only when the /64 is all zeros, so a genuine IPv6 address carrying a quad
+ * (`64:ff9b::1.2.3.4`) still keys by its /64 and cannot be split off it.
+ *
+ * Whether `CF-Connecting-IP` ever arrives in one of those forms is unverified,
+ * and is not verifiable from outside Cloudflare's edge. It is fixed rather than
+ * left because the cost of being wrong is asymmetric: the limiter is what bounds
+ * event volume, and a shared bucket biases the aggregate downward invisibly,
+ * which is the failure the cap exists to prevent.
  *
  * Cloudflare's own guidance discourages IP as a rate limit key at all, because a
  * campus NAT or a privacy proxy puts many readers behind one address. That
@@ -79,5 +121,8 @@ export function ipv6Prefix64(address: string): string {
 export function limitKey(request: { headers: { get: (name: string) => string | null } }): string {
   const address = request.headers.get('CF-Connecting-IP');
   if (!address) return 'unknown';
-  return address.includes(':') ? ipv6Prefix64(address) : address;
+  if (!address.includes(':')) return address;
+  const prefix = ipv6Prefix64(address);
+  if (prefix !== ALL_ZERO_PREFIX) return prefix;
+  return embeddedIpv4Tail(address) ?? prefix;
 }

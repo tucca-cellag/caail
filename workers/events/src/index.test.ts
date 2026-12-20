@@ -162,15 +162,28 @@ describe('rate limiting', () => {
     expect(spy.limitKeys[0]).toBe(spy.limitKeys[1]);
   });
 
-  // The edge sends IPv4 as a dotted quad, so this form should never arrive. If
-  // it ever does, every such caller shares one bucket. Recorded because the
-  // fallback needs to be the strict direction by intent, not by accident.
-  it('collapses IPv4-mapped IPv6 into a single bucket', async () => {
+  // An IPv4 host written in IPv6 notation is counted as that host, which
+  // tucca-cellag/caail-planning#157 fixed: its /64 is all zeros, so keyed by /64
+  // alone every such caller shared ONE allowance and any one of them could spend
+  // the whole cap. The edge sends IPv4 as a dotted quad, so whether this form
+  // ever arrives is unverified and not verifiable from outside the edge; it is
+  // fixed rather than left because a shared bucket biases the aggregate
+  // downward invisibly, which is the failure the cap exists to prevent.
+  it('gives two IPv4-mapped callers two buckets', async () => {
     const spy = recorder();
     await worker.fetch(post(SEARCH, { 'CF-Connecting-IP': '::ffff:203.0.113.7' }), spy.env);
     await worker.fetch(post(SEARCH, { 'CF-Connecting-IP': '::ffff:198.51.100.4' }), spy.env);
 
-    expect(new Set(spy.limitKeys).size).toBe(1);
+    expect(new Set(spy.limitKeys).size).toBe(2);
+  });
+
+  it('counts an IPv4 host in the same bucket however its address is spelled', async () => {
+    const spy = recorder();
+    for (const address of ['203.0.113.7', '::ffff:203.0.113.7', '::203.0.113.7', '0:0:0:0:0:ffff:203.0.113.7']) {
+      await worker.fetch(post(SEARCH, { 'CF-Connecting-IP': address }), spy.env);
+    }
+
+    expect(spy.limitKeys).toEqual(Array(4).fill('203.0.113.7'));
   });
 
   // The exact key per address shape, so the doc comment on ipv6Prefix64 is
@@ -191,6 +204,20 @@ describe('rate limiting', () => {
     // A zone index rides in group 8 and is sliced off, so it cannot mint buckets.
     ['fe80::1%eth0', 'fe80:0:0:0'],
     ['fe80::1%eth1', 'fe80:0:0:0'],
+    // Every spelling of one IPv4 host, including the uncompressed one, keys as
+    // that host rather than sharing the all-zero /64 with the others.
+    ['::ffff:203.0.113.7', '203.0.113.7'],
+    ['::203.0.113.7', '203.0.113.7'],
+    ['::ffff:0:203.0.113.7', '203.0.113.7'],
+    ['0:0:0:0:0:ffff:203.0.113.7', '203.0.113.7'],
+    // A genuine IPv6 address carrying an embedded quad still keys by its /64.
+    // Keying it by the quad would SPLIT one /64 into a bucket per quad, which is
+    // the bypass this whole function exists to close, so these two must agree.
+    ['64:ff9b::203.0.113.7', '64:ff9b:0:0'],
+    ['64:ff9b::198.51.100.4', '64:ff9b:0:0'],
+    // A non-canonical quad falls back to the /64: grouped with the zero prefix
+    // rather than given a bucket of its own.
+    ['::ffff:01.2.3.4', '0:0:0:0'],
     // Unreachable from CF-Connecting-IP. Pinned so the comment saying they key
     // oddly rather than dangerously stays honest, and so a future change to the
     // parser has to look at them.
