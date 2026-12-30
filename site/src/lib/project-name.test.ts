@@ -43,13 +43,8 @@ import { fileURLToPath } from 'node:url';
  *      export come from one deposited record, so they cannot disagree with each
  *      other. It can only disagree with this repo.
  *
- *      READ THE REACH OF THIS ONE NARROWLY. `.zenodo.json` is in none of the
- *      paths `test.yml` runs its suites on, so a PR editing ONLY that file runs no
- *      suite and this check does not fire on it. What it does catch is the realistic
- *      retitle, which starts at `CITATION.cff` and therefore does run them. Closing the
- *      remaining case means adding the path, which buys a full build and browser
- *      install for one JSON read; that trade is tucca-cellag/caail-planning#266 and the decision is
- *      tucca-cellag/caail-planning#269.
+ *      A PR editing only `.zenodo.json` runs this check, since the file is in the
+ *      paths `test.yml` runs its suites on (tucca-cellag/caail-planning#269).
  *
  * Everything else is deliberately unpinned. The expansion appears in prose in
  * several other files and chasing each one would make this file the inventory it
