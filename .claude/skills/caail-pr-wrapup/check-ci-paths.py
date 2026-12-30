@@ -2496,7 +2496,14 @@ PREFLIGHT_CASES = [
     ),
     ("a deleted dataset page", "Datasets/Gone.md", "", set(), "yes"),
     ("an edited papers page", "Papers.md", "Papers.md", {"papers/explorer"}, "yes"),
-    ("a change with no page", ".zenodo.json", ".zenodo.json", set(), "no"),
+    ("the deposit metadata", ".zenodo.json", ".zenodo.json", set(), "yes"),
+    (
+        "a change with no page",
+        ".claude/rules/publishing.md",
+        ".claude/rules/publishing.md",
+        set(),
+        "no",
+    ),
 ]
 
 

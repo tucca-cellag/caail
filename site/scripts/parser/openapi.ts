@@ -24,6 +24,7 @@ import type { ValidateFunction } from 'ajv';
 import { z } from 'zod';
 
 import { REPO_RAW_BASE, SITE_BASE, SITE_ORIGIN } from '../../src/content/site-config.ts';
+import { SOFTWARE_LICENSING } from '../../src/content/software-scope.ts';
 import { TOPIC_CONTENT_TYPES, TOPIC_TYPES_PHRASE } from '../../src/lib/topic-types.ts';
 import { CORPUS_DATE_COVERS, CORPUS_DATE_EXCLUDES } from './corpus-date-format.js';
 import { ID_MAP_API_FILE, ID_MAP_DESCRIPTION, ID_MAP_RESPONSE, ID_MAP_SUMMARY } from './id-map-api.js';
@@ -205,7 +206,7 @@ export const API_ENDPOINTS: readonly ApiEndpointSpec[] = [
     schema: ApiCatalogSchema,
     summary: 'Software and databases, in full',
     description:
-      'Software tools (open-source and proprietary) and query/lookup resources, with ' +
+      `Software tools (${SOFTWARE_LICENSING}) and query/lookup resources, with ` +
       'topic, license tier and DOI. Large, for the same reason and with the same caveat ' +
       'as papers.json: enumerate with catalog-index.json and fetch this for the summaries ' +
       'you actually need. Every link in summaryHtml is an absolute URL, to a CAAIL site ' +

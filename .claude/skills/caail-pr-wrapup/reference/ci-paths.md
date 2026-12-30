@@ -67,7 +67,7 @@ changes the required check by hand.
 
 ## What runs when
 
-**The workflows are the source of truth; the table below is a snapshot** (taken 2026-12-14) kept only
+**The workflows are the source of truth; the table below is a snapshot** (taken 2026-12-30) kept only
 so step 4/6 expectations are legible without opening four YAML files. `preflight` computes its answer from the
 `TEST_PATHS` / `DOCS_PATHS` / `GUARDS_PATHS` lists in `ship-pr.sh`, which mirror the YAML rather than
 being read from it, and states outright that the two required checks run on every pull request. **Each
@@ -102,7 +102,7 @@ bug.
 | Workflow | Trigger | Paths (snapshot) |
 | --- | --- | --- |
 | `lint-papers.yml` (matrix ↔ ref lint + `db:check`/`db:verify` + sync guards; its one job is a required check in the table above) | **every pull_request** + every push to main | none: it starts on every change |
-| `test.yml` (a changes job, then Worker config + vitest + Playwright/axe, then the gate, a required check in the table above) | **every pull_request** (opened, synchronize, reopened, ready_for_review) + push to main | On a pull request the suites run only when the change touches one of these, and on a push to main they are its `paths:` filter: `site/**`, `workers/**`, root `*.md`, `LICENSE`, `ResearchAreas/**`, `Datasets/**`, `Primers/**`, `Methods/**`, `.claude/hooks/**`, `.claude/settings.json`, four `.claude/skills/matrix-classification-audit/` files (`README.md`, `docling_sections.py`, `docling_sections.test.py`, `extract_matrix_corpus.py`), `.claude/skills/caail-db-authoring/SKILL.md`, `.claude/skills/zotero-to-caail-sync/SKILL.md`, `.github/workflows/lint-papers.yml`, `.github/workflows/test.yml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/**`, `plugin-contribute/**`, `plugin/**`, `.claude-plugin/**`, `.gitignore`, `.worktreeinclude`, `.gitattributes`, `.env.example`. On a draft the suites skip and the gate fails until the draft is marked ready |
+| `test.yml` (a changes job, then Worker config + vitest + Playwright/axe, then the gate, a required check in the table above) | **every pull_request** (opened, synchronize, reopened, ready_for_review) + push to main | On a pull request the suites run only when the change touches one of these, and on a push to main they are its `paths:` filter: `site/**`, `workers/**`, root `*.md`, `LICENSE`, `ResearchAreas/**`, `Datasets/**`, `Primers/**`, `Methods/**`, `.claude/hooks/**`, `.claude/settings.json`, four `.claude/skills/matrix-classification-audit/` files (`README.md`, `docling_sections.py`, `docling_sections.test.py`, `extract_matrix_corpus.py`), `.claude/skills/caail-db-authoring/SKILL.md`, `.claude/skills/zotero-to-caail-sync/SKILL.md`, `.github/workflows/lint-papers.yml`, `.github/workflows/test.yml`, `CITATION.cff`, `.zenodo.json`, `.github/ISSUE_TEMPLATE/**`, `plugin-contribute/**`, `plugin/**`, `.claude-plugin/**`, `.gitignore`, `.worktreeinclude`, `.gitattributes`, `.env.example`. On a draft the suites skip and the gate fails until the draft is marked ready |
 | `guards.yml` (publish-provenance hook + CI-paths consistency) | **pull_request** + push to main | `.claude/hooks/**`, `.claude/scripts/lib/**`, `.claude/settings.json`, `.claude/skills/caail-pr-wrapup/**`, `.github/workflows/**`, `CLAUDE.md`, `site/CLAUDE.md` (the two `CLAUDE.md` files because `check-ci-paths.py` reads them for copies of the required checks' names, and it fails when a file it reads is missing from this list) |
 | `docs.yml` (build + Lighthouse + deploy) | **push to `main` only** | `site/**`, root `*.md`, `ResearchAreas/**`, `Methods/**`, `Datasets/**`, `Primers/**`, `.github/ISSUE_TEMPLATE/**` |
 
@@ -124,11 +124,12 @@ in `TEST_PATHS`, because vitest tests read them: `contribute-form.test.ts` reads
 (`SKILL.md` step 4 points at it rather than restating it, because the enumeration has already been wrong
 in both directions once each): `.claude/` rules and agents; under `.claude/skills/`, everything in
 `matrix-classification-audit`, `papers-dataset-audit`, `zotero-collection-scope` and
-`zotero-to-caail-sync` but the files named above; `skills/**`; and `.zenodo.json`. `LICENSE` is not on
-it: `tufts-statements.test.ts` reads its copyright holder, so it is in `test.yml`'s suite list. None of
-the three plugin manifests is on it: `plugin/**`, `plugin-contribute/**` and `.claude-plugin/**` are in
-that list whole, so everything under them runs the suites (`site-config.test.ts` reads all three
-manifests, and `plugin-counts.test.ts` reads `plugin/.claude-plugin/plugin.json`). **`.gitignore` is not
+`zotero-to-caail-sync` but the files named above; and `skills/**`. `.zenodo.json` is not on it:
+`project-name.test.ts` holds its title and organisation to `CITATION.cff`, so both files are in
+`test.yml`'s suite list. `LICENSE` is not on it: `tufts-statements.test.ts` reads its copyright
+holder, so it is in that suite list too. None of the three plugin manifests is on it: `plugin/**`,
+`plugin-contribute/**` and `.claude-plugin/**` are in the suite list whole, so everything under them runs
+the suites (`site-config.test.ts` reads all three manifests, and `plugin-counts.test.ts` reads `plugin/.claude-plugin/plugin.json`). **`.gitignore` is not
 on it either**, and was once listed as though it were. It and `.worktreeinclude` are both in `test.yml`'s
 suite list and in `ship-pr.sh`'s `TEST_PATHS`, so a `.gitignore`-only PR runs the full vitest and
 Playwright suites. They earn that: `site/scripts/private-paths.test.ts` and `canonical-files.test.ts` both
