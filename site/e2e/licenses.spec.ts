@@ -46,6 +46,23 @@ test('a tier view shows a cross-content list (?tier=restricted)', async ({ page 
   await expect(page.locator('.lh-item').first()).toBeVisible();
 });
 
+test('a tier card counts papers apart, and its view lists that many', async ({ page }) => {
+  await page.goto('./licenses/');
+  const card = page.locator('.lh-tier-card[data-tier="copyleft"]');
+  const papers = Number((await card.getByText(/^\d+ papers$/).innerText()).split(' ')[0]);
+  expect(papers).toBeGreaterThan(0);
+  await card.locator('.lh-tier-link').click();
+  const group = page.locator('.lh-group', { has: page.getByRole('heading', { name: /^Papers/ }) });
+  await expect(group.locator('.lh-item')).toHaveCount(papers);
+});
+
+test('a tier view with its papers has no axe violations', async ({ page }) => {
+  await page.goto('./licenses/?tier=unknown');
+  await expect(page.getByRole('heading', { name: /^Papers/ })).toBeVisible();
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+
 test('a card badge navigates to the hub filtered to its tier', async ({ page }) => {
   await page.goto('./software/');
   const badge = page.locator('.cb-card .lic-badge--permissive').first();

@@ -85,6 +85,14 @@ test('by-the-numbers renders the topic, license and citation panels', async ({ p
     await expect(lic.locator(`.md-fill.tier[data-tier="${t.tier}"]`)).toHaveCount(1);
   }
 
+  // Papers have a panel of their own: the free-to-read total, then one bar per group.
+  const access = sectionFor(/free to read is not free to reuse/i);
+  await expect(access.locator('.md-row')).toHaveCount(metrics.paperAccess.groups.length + 1);
+  await expect(access.locator('.md-row').first().locator('.md-val')).toHaveText(String(metrics.paperAccess.freeToRead));
+  for (const g of metrics.paperAccess.groups) {
+    await expect(access.locator(`[data-access="${g.access}"] .md-val`)).toHaveText(String(g.count));
+  }
+
   const cit = sectionFor(/Citation weight/i);
   await expect(cit.locator('.md-bars .md-row')).toHaveCount(metrics.citations.bands.length);
   for (const b of metrics.citations.bands) {

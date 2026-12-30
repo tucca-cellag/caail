@@ -8,6 +8,7 @@
  */
 import metrics from '../content/data/metrics.json';
 import { TIER_META } from '../lib/licenses';
+import { PAPER_ACCESS_META, type PaperAccess } from '../lib/paper-access';
 import {
   taxonomyHref,
   researchAreaHref,
@@ -21,7 +22,7 @@ import { TOPIC_TYPES_PHRASE } from '../lib/topic-types';
 import MetricsSubjectGrid from './MetricsSubjectGrid.astro';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const { library, matrix, species, datasets, topics, licenses, citations, momentum } = metrics;
+const { library, matrix, species, datasets, topics, licenses, paperAccess, citations, momentum } = metrics;
 
 const stats = [
   { n: library.papers, label: 'Papers', href: `${base}/papers/explorer/` },
@@ -53,6 +54,20 @@ const taggedPct = Math.round((topics.taggedItems / Math.max(1, topics.taggableIt
 const axisTypes = TOPIC_TYPES_PHRASE.charAt(0).toUpperCase() + TOPIC_TYPES_PHRASE.slice(1);
 const unknownTier = licenses.tiers.find((t) => t.tier === 'unknown');
 const knownLicenses = licenses.total - (unknownTier?.count ?? 0);
+
+// Papers by what you may do with the text. Each bar starts where the one above it ends, so
+// the free-to-read groups visibly add up to the total bar over them. A bar takes the tint
+// of the tier its papers are listed under on /licenses/.
+const ACCESS_TIER: Record<PaperAccess, string> = {
+  reusable: 'permissive', limited: 'restricted', unclear: 'unknown', closed: 'unknown', unrecorded: 'unknown',
+};
+const accessBars = paperAccess.groups.map((g, i) => {
+  const access = g.access as PaperAccess;
+  const start = paperAccess.groups.slice(0, i).reduce((n, p) => n + p.count, 0);
+  return { ...g, ...PAPER_ACCESS_META[access], tier: ACCESS_TIER[access], startPct: (start / paperAccess.total) * 100 };
+});
+const accessCount = (access: PaperAccess) => paperAccess.groups.find((g) => g.access === access)?.count ?? 0;
+const freeToReadPct = Math.round((paperAccess.freeToRead / paperAccess.total) * 1000) / 10;
 
 // Themes and matrix areas are related but not identical axes, and the page shows both.
 // Derive the exceptions rather than hardcoding them.
@@ -222,7 +237,7 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
     <h2 class="md-h caail-display">Licensing: what you can build on</h2>
     <p class="md-sub">
       Every tool, database and curated dataset entry carries a coarse license tier
-      ({licenses.total} in total; papers are excluded, they carry no license).{' '}
+      ({licenses.total} in total; papers are counted on their own, below).{' '}
       <strong>{knownLicenses} are classified</strong> and {unknownTier?.count} are not, so the
       largest bar below is the work still to do: an unknown tier means nobody has recorded the
       terms yet, not that the terms are restrictive. Recording one is a small, self-contained
@@ -254,6 +269,34 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
       subjectHref={topicHref}
       cellNoun="resources at this tier"
     />
+  </section>
+
+  <section class="md-sec" id="paper-access">
+    <h2 class="md-h caail-display">Papers: free to read is not free to reuse</h2>
+    <p class="md-sub">
+      OpenAlex has a record of {paperAccess.withRecord} of the {paperAccess.total} references.{' '}
+      <strong>{paperAccess.freeToRead} of them are free to read, but only {accessCount('reusable')} carry a
+      license that allows reuse</strong>, so check the license, not the access, before publishing a
+      paper's text in an index, a corpus or a training set. The {accessCount('unrecorded')} with no record are
+      unknown, not closed. Bars are shares of all {paperAccess.total}. Browse papers by tier on{' '}
+      <a href={`${base}/licenses/`}>Licenses</a>. A triage signal only; always confirm at the source.
+    </p>
+    <div class="md-bars share access">
+      <div class="md-row">
+        <span class="md-label total">Free to read</span>
+        <span class="md-track"><span class="md-fill navy" style={`width:${freeToReadPct}%`} /></span>
+        <span class="md-val">{paperAccess.freeToRead}</span>
+        <span class="md-pct">{freeToReadPct}%</span>
+      </div>
+      {accessBars.map((g) => (
+        <div class="md-row" data-access={g.access}>
+          <span class:list={['md-label', { total: !g.freeToRead }]} title={g.blurb}>{g.label}</span>
+          <span class="md-track"><span class="md-fill tier" data-tier={g.tier} style={`width:${g.pct}%;margin-left:${g.startPct}%`} /></span>
+          <span class="md-val">{g.count}</span>
+          <span class="md-pct">{g.pct}%</span>
+        </div>
+      ))}
+    </div>
   </section>
 
   <section class="md-sec">
@@ -365,6 +408,9 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
   .md-bars.share .md-row { grid-template-columns: 13rem 1fr 3.2rem 3rem; }
   @media (max-width: 38rem) { .md-bars.share .md-row { grid-template-columns: 8rem 1fr 2.6rem 2.6rem; } }
   .md-pct { font-size: .72rem; color: var(--caail-muted); font-family: var(--caail-font-mono); }
+  /* The paper bars: the three groups under Free to read are its parts, so they read lighter. */
+  .md-bars.access .md-label { color: var(--caail-muted); }
+  .md-bars.access .md-label.total { color: var(--caail-ink); font-weight: 700; }
   .md-row.stub .md-fill.species { background: repeating-linear-gradient(45deg, var(--caail-stub-hatch), var(--caail-stub-hatch) 6px, transparent 6px, transparent 12px); }
   .md-val { font-size: .72rem; font-weight: 700; color: var(--caail-muted); font-family: var(--caail-font-mono); }
   .md-row.stub .md-val { color: var(--caail-accent); font-family: var(--caail-font-ui); font-weight: 700; font-size: .64rem; text-transform: uppercase; letter-spacing: .04em; }

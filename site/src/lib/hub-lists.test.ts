@@ -23,6 +23,7 @@ import {
   bandList,
   citationItems,
   licenseItems,
+  licensePapers,
   NO_SECONDARY,
   tierCounts,
   tierList,
@@ -90,6 +91,47 @@ describe('/licenses/ tier counts', () => {
     expect(countMismatches(off, (tier) => tierList(items, tier, NO_SECONDARY))).toEqual([
       `copyleft: counted ${counts.get('copyleft')! - 1}, lists ${counts.get('copyleft')}`,
     ]);
+  });
+});
+
+describe('/licenses/ papers, counted apart from the resources', () => {
+  const items = licensePapers(papers, BASE);
+
+  it('lists every reference once', () => {
+    expect(items).toHaveLength(papers.references.length);
+  });
+
+  it.each(SECONDARIES)('each tier count equals its view, under %s', (_label, sec) => {
+    const counts = tierCounts(items, sec);
+    expect(countMismatches(counts, (tier) => tierList(items, tier, sec))).toEqual([]);
+  });
+
+  it('shows on the index what the dashboard counts', () => {
+    const tier = tierCounts(items, NO_SECONDARY);
+    const access = Object.fromEntries(metrics.paperAccess.groups.map((g) => [g.access, g.count]));
+    expect(tier.get('permissive')! + tier.get('copyleft')!).toBe(access.reusable);
+    expect(tier.get('restricted')).toBe(access.limited);
+    expect(tier.get('unknown')).toBe(access.unclear + access.closed + access.unrecorded);
+  });
+
+  it('says why a paper is at Unknown, and names the license of every other', () => {
+    const why = ['No clear license', 'Not free to read', 'No OpenAlex record'];
+    for (const it of items) {
+      if (it.tier === 'unknown') expect(why, it.label).toContain(it.license);
+      else expect(it.license, it.label).toMatch(/^cc-|^cc0|^public-domain|^mit$/);
+    }
+  });
+
+  it('lists the same papers for a tier and a topic whichever hub the link opens', () => {
+    const sec: Secondary = { ...NO_SECONDARY, t: busiestTheme.slug };
+    const topic = topicItems(papers, catalog, datasets, [], BASE);
+    for (const tier of LICENSE_TIERS) {
+      const onLicenses = tierList(items, tier, sec).map((it) => it.url);
+      const onTopics = topicList(topic, busiestTheme, { ...NO_SECONDARY, tier })
+        .filter((it) => it.kind === 'paper')
+        .map((it) => it.url);
+      expect(onTopics.sort(), tier).toEqual(onLicenses.sort());
+    }
   });
 });
 

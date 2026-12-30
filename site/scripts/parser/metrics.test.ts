@@ -22,6 +22,7 @@ import { computeCounts } from './counts.js';
 import { AREAS } from './areas.js';
 import { MetricsSchema } from './types.js';
 import { LICENSE_TIERS } from '../../src/lib/licenses.js';
+import { PAPER_ACCESS } from '../../src/lib/paper-access.js';
 import { CITATION_BANDS, citationBand } from '../../src/lib/citation-bands.js';
 import { speciesHref } from '../../src/lib/axis-links.js';
 import { showsSpecies, speciesFromSearch, speciesOptions } from '../../src/lib/species-filter.js';
@@ -206,11 +207,27 @@ describe('buildMetricsModel — real corpus', () => {
   });
 
   it('license universe excludes papers', () => {
-    // papers carry no license by design; a regression that folded them in would
+    // papers are counted apart, in paperAccess; a regression that folded them in would
     // push total past the catalog + dataset-entry population
     expect(metrics.licenses.total).toBeLessThan(
       metrics.library.papers + catalog.software.length + catalog.databases.length,
     );
+  });
+
+  it('paper access puts every reference in one group, and never reads a missing record as closed', () => {
+    const p = metrics.paperAccess;
+    const count = Object.fromEntries(p.groups.map((g) => [g.access, g.count]));
+    expect(p.groups.map((g) => g.access)).toEqual([...PAPER_ACCESS]);
+    expect(p.total).toBe(metrics.library.papers);
+    expect(p.groups.reduce((n, g) => n + g.count, 0)).toBe(p.total);
+    expect(p.groups.reduce((n, g) => n + g.pct, 0)).toBeCloseTo(100, 0);
+    // Free to read is its three groups, and counts only what OpenAlex says is open.
+    expect(p.freeToRead).toBe(count.reusable + count.limited + count.unclear);
+    expect(p.freeToRead).toBe(model.references.filter((r) => r.isOa === true).length);
+    expect(p.withRecord).toBe(p.freeToRead + count.closed);
+    expect(p.withRecord + count.unrecorded).toBe(p.total);
+    // The panel's point: the two rights differ. If they ever stop differing, its copy is wrong.
+    expect(count.reusable).toBeLessThan(p.freeToRead);
   });
 
   it('citation bands partition only the entries that have a count', () => {

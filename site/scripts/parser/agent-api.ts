@@ -886,8 +886,15 @@ export function buildNetwork(graph: Graph, corpusDate: string): unknown {
 /** The Licenses hub's one axis, from the tier list licenses.ts classifies into. */
 export const LICENSES_HUB_NOTE =
   `The Licenses hub (${SITE_URL}licenses/) is a filter on \`tier\`, over catalog.json's software and ` +
-  "databases (also in catalog-index.json's rows) and datasets.json's curated entries; papers are " +
-  `not in it. The tiers are ${LICENSE_TIERS.join(', ')}: a coarse triage signal, not verified terms.`;
+  "databases (also in catalog-index.json's rows) and datasets.json's curated entries. It lists papers " +
+  "apart; papers.json's note says how. " +
+  `The tiers are ${LICENSE_TIERS.join(', ')}: a coarse triage signal, not verified terms.`;
+
+/** How the Licenses hub tiers a paper, which is served its license and no tier of its own. */
+export const PAPER_LICENSE_NOTE =
+  '`license` is the one OpenAlex records for the best open copy, and `isOa` says only whether a paper is ' +
+  'free to read, which is not permission to reuse it. The Licenses hub reads `license` as a tier: cc-by is ' +
+  'permissive, cc-by-sa copyleft, one with nc or nd restricted, and none recorded unknown. ';
 
 /** The Citations hub's bands, written from citation-bands.ts so a changed band changes the text. */
 export const CITATIONS_HUB_NOTE =
@@ -1022,7 +1029,7 @@ export function buildManifest(
       { path: 'index.json', use: 'This manifest: corpus date, API and schema versions (`versionNote` says what each dates), counts by population, endpoint list.' },
       { path: 'matrix.json', use: 'All method×area cells, empties included. Use to ask what has and has not been indexed — then read `matrixNote` in papers-index.json before reading a silence as an absence.' },
       { path: 'papers-index.json', use: 'START HERE for papers. Every reference, one compact row: id, title, year, first author, section, methods, areas, DOI, code/data flags, and whether a post-publication notice is recorded (`hasNotice`). A sixth the size of papers.json, so it survives a fetch tool that truncates. Enumerate here, then fetch full records.' },
-      { path: 'papers.json', use: 'Full records for the references you selected. Large (~554 KB): if your fetch summarises rather than returning bytes, a "not found" from this file is not evidence of absence. ' + CITATIONS_HUB_NOTE },
+      { path: 'papers.json', use: 'Full records for the references you selected. Large (~554 KB): if your fetch summarises rather than returning bytes, a "not found" from this file is not evidence of absence. ' + PAPER_LICENSE_NOTE + CITATIONS_HUB_NOTE },
       {
         path: 'network.json',
         use:

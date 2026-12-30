@@ -466,7 +466,8 @@ non-catalog canonical files (`OtherResources.md`, `ReferenceWorks.md`, `AwesomeL
   dashed=manual; `LicenseBadge` + the dataset-cards remark), a **cross-content hub** at `/licenses/`
   (`/licenses/?tier=<tier>`), and a **tier filter facet** on the Software/Databases pages. `db:check`
   guards `license_source`. A coarse triage signal, not verified terms — confirm at the source.
-  **Papers carry a license too**, but *derive* it (like their DOI) rather than storing a column:
+  **Papers carry a license too**, counted apart on the hub and in a panel of their own on By the
+  Numbers (`src/lib/paper-access.ts`), but *derive* it (like their DOI) rather than storing a column:
   `fetch:citations` selects `open_access` + `best_oa_location`, `loadPaperLicenses` folds it in, and the
   same `licenses.ts` classifier assigns the tier. **`is_oa` is not a redistribution grant**: many works
   are free to read with no license at all (every bronze one, and some green), and others are `-nd`. So
