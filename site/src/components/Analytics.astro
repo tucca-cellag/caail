@@ -24,10 +24,12 @@
     resolveSink,
     outboundEvent,
     outboundClickProps,
-    normalizeQuery,
     parseResultCount,
     NO_QUERY_ANALYTICS_ATTR,
   } from '../lib/analytics';
+  // The same module the events collector applies on arrival, so the rule a
+  // visitor's search goes through is one implementation, not two.
+  import { normalizeQuery } from '../lib/search-query';
   import { onIdle } from '../lib/idle-timeout';
 
   /** Quiet period after the last search mutation before we judge a result set final. */

@@ -19,13 +19,15 @@
  * undisclosed collection.
  */
 
-import {
-  BODY_READ_DEADLINE_MS,
-  MAX_BODY_BYTES,
-  MAX_BODY_CHUNKS,
-  MAX_LINK_DOMAIN_CHARS,
-  MAX_LINK_URL_CHARS,
-} from './limits.ts';
+import { BODY_READ_DEADLINE_MS, MAX_BODY_BYTES, MAX_BODY_CHUNKS } from './limits.ts';
+// The site's own rules, imported rather than copied, so each has one
+// implementation across the trust boundary rather than two held equal by a test
+// (tucca-cellag/caail-planning#157). Each is a pure module with no imports of its
+// own, and `pnpm run typecheck` is what keeps it so: see each module's header.
+import { MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from '../../../site/src/lib/link-limits.ts';
+import { normalizeQuery } from '../../../site/src/lib/search-query.ts';
+// The Workers' own rule, shared with workers/ask: one key means one cap.
+import { limitKey } from '../../shared/src/rate-limit.ts';
 
 export interface Env {
   /** Workers Analytics Engine dataset binding. */
@@ -50,10 +52,6 @@ interface AnalyticsEnginePoint {
 
 /** The only event names we store. Anything else is dropped without comment. */
 const ALLOWED_EVENTS = new Set(['search', 'outbound_click']);
-
-/** Mirrors MAX_QUERY_LEN in site/src/lib/analytics.ts. */
-const MAX_QUERY_LEN = 80;
-const MIN_BARE_ID_DIGITS = 7;
 
 /** A body read to the end, or why it was not. */
 type BodyRead = { text: string } | { refused: 'too_large' | 'timed_out' };
@@ -135,93 +133,6 @@ async function readBodyCapped(request: Request): Promise<BodyRead> {
   } finally {
     clearTimeout(timer);
   }
-}
-
-/**
- * The first four groups of an IPv6 address: its /64, the unit a rate limit
- * should count.
- *
- * A /64 is the smallest block routinely delegated to one customer, so keying on
- * the whole address would not be a loose limit, it would be no limit: an
- * attacker on a single ordinary connection could put every request in a bucket
- * of its own. (Keying by /64 shrinks that supply rather than removing it. A
- * residential customer is often given a /56 or a /48, which is 256 or 65,536
- * distinct /64s. See wrangler.toml for what the cap does and does not buy.)
- *
- * One address has many spellings, and the naive `split(':').slice(0, 4)` files
- * them separately, handing back the bypass it looks like it closes:
- * `2001:db8::1` and `2001:db8::2` share a /64 but differ in their first four
- * colon-separated tokens. So a compressed address has its elided zero groups
- * restored *before* the first four are taken, and leading zeros and case are
- * normalised. `index.test.ts` pins one key per spelling.
- *
- * What this deliberately does not do, because none of it can arrive in
- * `CF-Connecting-IP` (the edge sets a bare address, and sets IPv4 as a dotted
- * quad): it does not expand an address that has no `::` and fewer than eight
- * groups, does not count an embedded IPv4 tail as the two groups it represents,
- * and does not strip brackets or a port. Each of those keys oddly rather than
- * dangerously. Malformed input with more than one `::` is keyed whole, which is
- * the strict direction: it groups, never splits.
- */
-function ipv6Prefix64(address: string): string {
-  const halves = address.split('::');
-  if (halves.length > 2) return address.toLowerCase(); // Malformed; key it whole.
-  const left = halves[0] ? halves[0].split(':') : [];
-  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
-  const elided = halves.length === 2 ? Math.max(0, 8 - left.length - right.length) : 0;
-  const groups = [...left, ...Array<string>(elided).fill('0'), ...right];
-  return groups
-    .slice(0, 4)
-    .map((group) => (group.replace(/^0+/, '') || '0').toLowerCase())
-    .join(':');
-}
-
-/**
- * The bucket a request is counted against.
- *
- * `CF-Connecting-IP` is set by the edge and cannot be spoofed by the caller. A
- * client-supplied header could be, which would hand every attacker an unlimited
- * supply of fresh buckets.
- *
- * IPv4 is counted whole: an address is scarce enough that holding many is a real
- * cost, and grouping by /24 would put a small ISP's readers in one bucket for no
- * gain. IPv6 is counted by /64, for the opposite reason (see
- * {@link ipv6Prefix64}).
- *
- * Cloudflare's own guidance discourages IP as a rate limit key at all, because a
- * campus NAT or a privacy proxy puts many readers behind one address. That
- * argument bites when the limit is tight enough for normal use to reach it,
- * which is why the configured limit sits far above what a reader generates (see
- * wrangler.toml) rather than near it.
- *
- * A request arriving without the header shares one bucket with every other such
- * request. That is deliberately the strictest treatment, not the loosest:
- * `?? crypto.randomUUID()` would read as a harmless fallback and would in fact
- * be a bypass anyone could take by stripping a header.
- */
-function limitKey(request: Request): string {
-  const address = request.headers.get('CF-Connecting-IP');
-  if (!address) return 'unknown';
-  return address.includes(':') ? ipv6Prefix64(address) : address;
-}
-
-/**
- * Re-apply the client's search redaction here.
- *
- * The client already drops addresses, pasted prose and bare identifiers, but the
- * client is not a trust boundary: anyone can post to this endpoint directly. The
- * rule that protects a visitor has to hold on the side they do not control.
- * Kept deliberately identical to the site's normalizeQuery, and exported so the
- * two are held to that by a differential test (src/index.test.ts) rather than by
- * this sentence.
- */
-export function normalizeQuery(raw: string): string | null {
-  const q = raw.trim().replace(/\s+/g, ' ').toLowerCase();
-  if (q.length < 2 || q.length > MAX_QUERY_LEN) return null;
-  if (q.includes('@')) return null;
-  const alnum = q.replace(/[^a-z0-9]/g, '');
-  if (!/[a-z]/.test(alnum) && (alnum.match(/\d/g) ?? []).length >= MIN_BARE_ID_DIGITS) return null;
-  return q;
 }
 
 const corsHeaders = (origin: string) => ({

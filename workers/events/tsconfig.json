@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../shared/tsconfig.base.json",
+  // What this Worker deploys. The modules it imports out of site/src/lib/ and
+  // workers/shared/src/ are checked too, because tsc checks what an included
+  // file imports, which is the whole reason the check is worth running here.
+  "include": ["src/**/*.ts"],
+  // Test-only files, which import vitest: that is the site's dependency, not
+  // this Worker's, and the suite runs inside site's vitest (site/vitest.config.ts).
+  // A new test-only file under src/ that is not matched here fails this check
+  // rather than slipping past it, which is the safe direction.
+  "exclude": ["src/**/*.test.ts"]
+}

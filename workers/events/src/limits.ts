@@ -8,20 +8,19 @@
  * type 'function or ExportedHandler'". The vitest suite runs the module in
  * Node, which has no such rule, so it would pass there and fail where the
  * Worker is loaded. index.test.ts holds the main module to the rule.
+ *
+ * What is NOT here: how much of a link an event carries. Both ends cut a click's
+ * URL and domain to one pair of lengths, so that pair is one module both import
+ * (site/src/lib/link-limits.ts) rather than a copy on each side.
  */
-
-/** Longest outbound-click URL stored; a longer one is truncated to this. */
-export const MAX_LINK_URL_CHARS = 2048;
-
-/** Longest outbound-click domain stored: the longest a DNS name can be written. */
-export const MAX_LINK_DOMAIN_CHARS = 253;
 
 /**
  * Largest request body read, in bytes: over three times the largest event
- * stored whole (an outbound click at both lengths above), which index.test.ts
- * checks against the client's own envelope. The site cuts a click's URL and
- * domain to those lengths before sending, so a real click always fits; only a
- * post built by hand can pass this, and it is refused with 413.
+ * stored whole (an outbound click at MAX_LINK_URL_CHARS and
+ * MAX_LINK_DOMAIN_CHARS), which index.test.ts checks against the client's own
+ * envelope. The site cuts a click's URL and domain to those lengths before
+ * sending, so a real click always fits; only a post built by hand can pass this,
+ * and it is refused with 413.
  */
 export const MAX_BODY_BYTES = 8 * 1024;
 

@@ -25,7 +25,10 @@ import { useEffect, useId, useState } from 'preact/hooks';
 import { createPortal } from 'preact/compat';
 import { renderMarkdown } from '../lib/markdown';
 import { CHAT_API, CHAT_ENABLED } from '../lib/chat-config';
-const WORD_LIMIT = 200;
+// The limit and the count the ask Worker enforces again on arrival, imported
+// rather than restated, so the widget and the Worker cannot disagree about what
+// a 200-word question is (word-count.ts says what held them together before).
+import { WORD_LIMIT, wordCount } from '../lib/word-count';
 /**
  * BASE_URL may or may not end in a slash (under a subpath base an island gets
  * "/docs", not "/docs/"), so it is normalised once here the same way `axis-links.ts` and `NetworkGraph.tsx` do.
@@ -35,11 +38,6 @@ const BASE = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '');
 const DISMISS_KEY = 'caail-chat-dismissed';
 const QUOTA_MESSAGE = "'Ask CAAIL' quota is exceeded, try again later.";
 const GENERIC_ERROR_MESSAGE = 'Something went wrong, please try again.';
-
-const wordCount = (text: string) => {
-  const trimmed = text.trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
-};
 
 type Status = 'idle' | 'loading' | 'error';
 

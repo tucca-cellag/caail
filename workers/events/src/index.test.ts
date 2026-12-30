@@ -5,8 +5,10 @@
  * than a second npm project of their own, because a second test runner and a
  * second CI job is how a suite ends up not running at all.
  *
- * The Worker is index.ts plus the constants in limits.ts, with no package
- * dependencies. What it uses of the platform, and so what this suite depends
+ * The Worker is index.ts, the constants in limits.ts, and three pure modules it
+ * imports rather than copies: the site's search redaction and link lengths, and
+ * the rate-limit key it shares with workers/ask. No package dependencies.
+ * What it uses of the platform, and so what this suite depends
  * on, is `Request`/`Response`, a body's `ReadableStream` reader and its
  * `cancel`, `TextDecoder` in streaming mode, `AbortController`, and timers, all
  * native in Node 22. The stream, cancel and deadline behaviour below is
@@ -18,23 +20,11 @@
 
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  MAX_LINK_DOMAIN_CHARS as CLIENT_MAX_LINK_DOMAIN_CHARS,
-  MAX_LINK_URL_CHARS as CLIENT_MAX_LINK_URL_CHARS,
-  outboundClickProps,
-  outboundEvent,
-  resolveSink,
-  normalizeQuery as siteNormalizeQuery,
-} from '../../../site/src/lib/analytics.ts';
+import { outboundClickProps, outboundEvent, resolveSink } from '../../../site/src/lib/analytics.ts';
+import { MAX_LINK_DOMAIN_CHARS, MAX_LINK_URL_CHARS } from '../../../site/src/lib/link-limits.ts';
 import * as mainModule from './index.ts';
-import worker, { type Env, normalizeQuery } from './index.ts';
-import {
-  BODY_READ_DEADLINE_MS,
-  MAX_BODY_BYTES,
-  MAX_BODY_CHUNKS,
-  MAX_LINK_DOMAIN_CHARS,
-  MAX_LINK_URL_CHARS,
-} from './limits.ts';
+import worker, { type Env } from './index.ts';
+import { BODY_READ_DEADLINE_MS, MAX_BODY_BYTES, MAX_BODY_CHUNKS } from './limits.ts';
 
 const ORIGIN = 'https://caail.tufts.edu';
 
@@ -172,15 +162,28 @@ describe('rate limiting', () => {
     expect(spy.limitKeys[0]).toBe(spy.limitKeys[1]);
   });
 
-  // The edge sends IPv4 as a dotted quad, so this form should never arrive. If
-  // it ever does, every such caller shares one bucket. Recorded because the
-  // fallback needs to be the strict direction by intent, not by accident.
-  it('collapses IPv4-mapped IPv6 into a single bucket', async () => {
+  // An IPv4 host written in IPv6 notation is counted as that host, which
+  // tucca-cellag/caail-planning#157 fixed: its /64 is all zeros, so keyed by /64
+  // alone every such caller shared ONE allowance and any one of them could spend
+  // the whole cap. The edge sends IPv4 as a dotted quad, so whether this form
+  // ever arrives is unverified and not verifiable from outside the edge; it is
+  // fixed rather than left because a shared bucket biases the aggregate
+  // downward invisibly, which is the failure the cap exists to prevent.
+  it('gives two IPv4-mapped callers two buckets', async () => {
     const spy = recorder();
     await worker.fetch(post(SEARCH, { 'CF-Connecting-IP': '::ffff:203.0.113.7' }), spy.env);
     await worker.fetch(post(SEARCH, { 'CF-Connecting-IP': '::ffff:198.51.100.4' }), spy.env);
 
-    expect(new Set(spy.limitKeys).size).toBe(1);
+    expect(new Set(spy.limitKeys).size).toBe(2);
+  });
+
+  it('counts an IPv4 host in the same bucket however its address is spelled', async () => {
+    const spy = recorder();
+    for (const address of ['203.0.113.7', '::ffff:203.0.113.7', '::203.0.113.7', '0:0:0:0:0:ffff:203.0.113.7']) {
+      await worker.fetch(post(SEARCH, { 'CF-Connecting-IP': address }), spy.env);
+    }
+
+    expect(spy.limitKeys).toEqual(Array(4).fill('203.0.113.7'));
   });
 
   // The exact key per address shape, so the doc comment on ipv6Prefix64 is
@@ -201,6 +204,26 @@ describe('rate limiting', () => {
     // A zone index rides in group 8 and is sliced off, so it cannot mint buckets.
     ['fe80::1%eth0', 'fe80:0:0:0'],
     ['fe80::1%eth1', 'fe80:0:0:0'],
+    // Every spelling of one IPv4 host, including the uncompressed one, keys as
+    // that host rather than sharing the all-zero /64 with the others.
+    ['::ffff:203.0.113.7', '203.0.113.7'],
+    ['::203.0.113.7', '203.0.113.7'],
+    ['::ffff:0:203.0.113.7', '203.0.113.7'],
+    ['0:0:0:0:0:ffff:203.0.113.7', '203.0.113.7'],
+    // A genuine IPv6 address carrying an embedded quad still keys by its /64.
+    // Keying it by the quad would SPLIT one /64 into a bucket per quad, which is
+    // the bypass this whole function exists to close, so these two must agree.
+    ['64:ff9b::203.0.113.7', '64:ff9b:0:0'],
+    ['64:ff9b::198.51.100.4', '64:ff9b:0:0'],
+    // A quad stands for TWO groups, so it has to be counted as two before the
+    // elided zeros are filled in. Counted as one, these two spellings of the
+    // same /64 keyed as 1:0:0:0 and 1:0:0:2, splitting it. Unreachable from
+    // CF-Connecting-IP; pinned because the comment claims the invariant.
+    ['1::2:3:4:5.6.7.8', '1:0:0:2'],
+    ['1:0:0:2::5.6.7.8', '1:0:0:2'],
+    // A non-canonical quad falls back to the /64: grouped with the zero prefix
+    // rather than given a bucket of its own.
+    ['::ffff:01.2.3.4', '0:0:0:0'],
     // Unreachable from CF-Connecting-IP. Pinned so the comment saying they key
     // oddly rather than dangerously stays honest, and so a future change to the
     // parser has to look at them.
@@ -594,20 +617,6 @@ describe('request body size', () => {
 });
 
 /**
- * The client cuts a click's URL and domain to its own pair of lengths, which
- * it cannot import from here without pulling Worker code into the site bundle.
- * The ceiling is sized for the Worker's pair, so the two pairs have to agree.
- */
-describe('link lengths parity with the client', () => {
-  it('cuts URLs and domains at the same lengths as the Worker stores them', () => {
-    expect({ url: CLIENT_MAX_LINK_URL_CHARS, domain: CLIENT_MAX_LINK_DOMAIN_CHARS }).toEqual({
-      url: MAX_LINK_URL_CHARS,
-      domain: MAX_LINK_DOMAIN_CHARS,
-    });
-  });
-});
-
-/**
  * The body read deadline. A caller can hold a request open by sending its body
  * slowly or never finishing it; the deadline bounds that.
  */
@@ -707,49 +716,6 @@ describe('request body deadline', () => {
     expect(run.settled(), 'a finished body was still waiting').toBe(true);
     expect((await run.pending).status).toBe(204);
     expect(spy.written).toHaveLength(1);
-  });
-});
-
-/**
- * The Worker re-applies the client's search redaction because the client is not
- * a trust boundary. That only holds while the two implementations agree, so this
- * is the check that fails when they stop agreeing. A comment on each copy asking
- * the reader to diff them by eye documents the risk without mitigating it.
- *
- * The corpus pins both duplicated constants at their boundary (80/81 characters,
- * 6/7 bare digits), since an off-by-one in either is the drift most likely to go
- * unnoticed.
- */
-describe('normalizeQuery parity with the client', () => {
-  const corpus = [
-    // Ordinary queries, kept.
-    'scaffolding',
-    'MEDIA optimization',
-    '  spaced   out  ',
-    'gse123456',
-    '10.1038/s41586',
-    'σ-factor',
-    // Redacted: too short, too long, an address, a bare identifier.
-    '',
-    'a',
-    'x'.repeat(81),
-    'x'.repeat(80),
-    'someone@example.com',
-    '5551234567',
-    '555-123-4567',
-    '123456',
-    '1234567',
-    '12 34 56 7',
-    // Boundary cases where the two rules could plausibly diverge.
-    '  ',
-    'ab',
-    '\t\nab\r ',
-    'A1',
-    '0000000a',
-  ];
-
-  it.each(corpus)('agrees on %j', (input) => {
-    expect(normalizeQuery(input)).toBe(siteNormalizeQuery(input));
   });
 });
 

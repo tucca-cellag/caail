@@ -26,7 +26,7 @@ import type { RetrievedEntry, StoredVector } from './retrieval.ts';
 import { LINK_CHARS, LINK_TRAILING, linkKey } from './links.ts';
 import { EMBEDDING_MODEL, EMBEDDING_PROMPTS, builtWithTheseSettings } from './settings.ts';
 import { trimTrailing } from './text.ts';
-import { WORD_LIMIT, wordCount } from './words.ts';
+import { WORD_LIMIT, wordCount } from '../../../site/src/lib/word-count.ts';
 
 /**
  * The models the set scores, cheapest first by the Workers AI price per token:

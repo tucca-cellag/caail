@@ -297,9 +297,9 @@ jobs:
   # disable it while the handler tests still passed. `wrangler deploy --dry-run`
   # validates each Worker's config, resolves its bindings and bundles its code,
   # without contacting Cloudflare; for workers/ask the bundle also takes in the
-  # committed site/public/api/ it reads names from. It does not type-check: the
-  # bundler strips types, and no job type-checks either Worker. Its own job so it
-  # does not queue behind the browser suite.
+  # committed site/public/api/ it reads names from. The bundler strips types
+  # without checking them, so the type-check is a step of its own below. Its own
+  # job so it does not queue behind the browser suite.
   worker:
     needs: changes
     if: needs.changes.outputs.suites == 'true'
@@ -327,6 +327,16 @@ jobs:
         run: pnpm --dir "$WORKER" install --frozen-lockfile
         env:
           WORKER: ${{ matrix.worker }}
+      # Each Worker imports pure modules out of the site tree (its tsconfig
+      # says which and why), and its tsconfig carries no Vite client types, so
+      # this is also what refuses an `import.meta.env` read or a DOM-only
+      # global added to one of them. workerd defines `import.meta` with `url`
+      # alone, so such a read bundles clean and throws on the first request.
+      - name: Type-check
+        run: pnpm --dir "$WORKER" run typecheck
+        env:
+          WORKER: ${{ matrix.worker }}
+
       - name: Validate bindings and bundle
         run: pnpm --dir "$WORKER" check
         env:

@@ -9,27 +9,20 @@
  * as cited, so they have to stay stable across index rebuilds.
  *
  * Pure: the Worker and the index build both import it.
+ *
+ * A taxonomy term's anchor is the site's own heading slug, imported rather than
+ * copied: it used to be a `taxonomySlug` here held to `ghSlug` by a parity test,
+ * until tucca-cellag/caail-planning#157 moved that rule to a module both can
+ * import (site/src/lib/gh-slug.ts).
  */
+import { ghSlug } from '../../../site/src/lib/gh-slug.ts';
 
 export function paperItemId(id: number): string {
   return `paper:${id}`;
 }
 
-/**
- * GitHub's heading slug, which Starlight also gives the rendered Taxonomy.md
- * headings. A copy of `ghSlug` in site/src/lib/axis-links.ts, which cannot be
- * imported here because it reads `import.meta.env` when loaded; corpus.test.ts
- * runs both over every taxonomy label.
- */
-export function taxonomySlug(label: string): string {
-  return label
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, '')
-    .replace(/ /g, '-');
-}
-
 export function termItemId(label: string): string {
-  return `term:${taxonomySlug(label)}`;
+  return `term:${ghSlug(label)}`;
 }
 
 /**

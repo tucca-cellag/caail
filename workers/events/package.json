@@ -8,9 +8,11 @@
     "check": "wrangler deploy --dry-run",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "tail": "wrangler tail"
+    "tail": "wrangler tail",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "typescript": "7.1.2",
     "wrangler": "^4.151.3"
   }
 }
