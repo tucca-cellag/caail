@@ -2,14 +2,16 @@
 import { Icon } from 'astro-icon/components';
 import c from '../content/data/counts.json';
 import agentIndex from '../../public/api/index.json';
+import { SOFTWARE_LICENSING } from '../content/software-scope';
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 /* Both figures come from the agent manifest. `papersAllSections` is every reference (primary
    research, reviews and reference works); only primary research (`papersMatrixEligible`) is
    placed on the matrix, so the card names that population separately. */
 const primary = agentIndex.counts.papersMatrixEligible;
+const licensing = SOFTWARE_LICENSING.charAt(0).toUpperCase() + SOFTWARE_LICENSING.slice(1);
 const sections = [
   { icon: 'lucide:file-text', count: agentIndex.counts.papersAllSections, title: 'References', desc: `${primary} primary papers placed on the AI-method × research-area matrix, with code and data links. Reviews and reference works are listed separately.`, cta: 'Open the explorer →', href: `${base}/papers/explorer/` },
-  { icon: 'lucide:code', count: c.software, title: 'Software', desc: 'Open-source and proprietary tools by application area, framed for cell-ag use.', cta: 'Browse tools →', href: `${base}/software/` },
+  { icon: 'lucide:code', count: c.software, title: 'Software', desc: `${licensing} tools by application area, framed for cell-ag use.`, cta: 'Browse tools →', href: `${base}/software/` },
   { icon: 'lucide:database', count: c.databases, title: 'Databases', desc: 'Repositories, ontologies, and lookup resources for query and reference.', cta: 'Browse databases →', href: `${base}/databases/` },
   { icon: 'lucide:dna', count: c.datasets, title: 'Datasets by species', desc: `Mammals, birds, fish, shellfish and more: atlases, GEMs, deposits, plus benchmarks, across ${c.species} pages.`, cta: 'Pick a page →', href: `${base}/datasets/readme/` },
   { icon: 'lucide:book-open', count: c.researchAreas, title: 'Research Areas', desc: 'Deep-dive pages: media, cell engineering, bioprocess, scaffolding, sensory…', cta: 'Read the deep dives →', href: `${base}/research-areas/mediaoptimization/` },

@@ -10,6 +10,7 @@ import { datasetCards, loadDatasetEntriesByPage } from './scripts/remark/dataset
 import { inventorySpecies, loadInventoryRecordsByPage } from './scripts/remark/inventory-species.ts';
 import { CAAIL_PAGES } from './src/content/caail-pages.ts';
 import { SITE_ORIGIN, SITE_BASE, SITE_URL, SEARCH_CONSOLE_TOKENS, REPO_URL } from './src/content/site-config.ts';
+import { SOFTWARE_LICENSING } from './src/content/software-scope.ts';
 
 // astro.config.mjs lives in site/ — one level up is the repo root (trailing slash)
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -164,7 +165,7 @@ export default defineConfig({
                 name: 'CAAIL: Cellular Agriculture AI Library',
                 url: SITE_URL,
                 description:
-                  'A curated, openly-licensed library at the intersection of cellular agriculture and artificial intelligence — papers and preprints, software tools, databases, and per-species datasets.',
+                  `A curated, openly-licensed library at the intersection of cellular agriculture and artificial intelligence — papers and preprints, ${SOFTWARE_LICENSING} software tools, databases, and per-species datasets.`,
                 inLanguage: 'en',
                 publisher: { '@id': `${SITE_URL}#org` },
               },
