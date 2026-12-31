@@ -11,7 +11,7 @@ This website is a navigation layer over canonical, human-readable Markdown in th
 ## Explore
 
 - [Papers Explorer](https://caail.tufts.edu/papers/explorer/): interactive matrix of AI/ML methods × research areas, with per-reference DOI, code, and data links.
-- [Citation Network](https://caail.tufts.edu/papers/network/): a shared-author co-authorship graph of the papers.
+- [Citation Network](https://caail.tufts.edu/papers/network/): the papers as a graph, linked where they have a shared author or where one cites another.
 - [Software](https://caail.tufts.edu/software/): software tools, open-source and proprietary, grouped by application area.
 - [Databases](https://caail.tufts.edu/databases/): query/lookup resources, repositories, atlases, ontologies, spectral libraries.
 - [Datasets](https://caail.tufts.edu/datasets/readme/): train-on data artifacts, one page per class of animal (mammals, birds, fish, crustaceans, molluscs, insects) with a species filter, plus cross-species reference data and AI/ML benchmarks.

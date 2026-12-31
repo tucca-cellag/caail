@@ -188,6 +188,14 @@ describe('index.json manifest', () => {
     for (const f of ticked(noteFor('catalog-index.json'))) expect(indexKeys, f).toContain(f);
   });
 
+  it('promises out-of-scope text for the research areas alone, and each one has it', () => {
+    const use = (manifest.endpoints as { path: string; use: string }[]).find((e) => e.path === 'taxonomy.json')!.use;
+    expect(use).toContain('Each research area also says what is out of scope');
+    const areas = Object.entries((taxonomy as any).axes.area as Record<string, string>);
+    expect(areas.length).toBeGreaterThan(5);
+    for (const [label, text] of areas) expect(text, label).toMatch(/Out of scope/);
+  });
+
   it('says which content types topics.json spans, every one of them, and not "all content types"', () => {
     // Talks, primers, reference works and funding are content and carry no topic tag, so
     // "all content types" overclaimed; and a type named nowhere is a type an agent will not
@@ -899,7 +907,7 @@ describe('site/public/api/datasets.json (the shipped file)', () => {
 describe('the compact indexes', () => {
   const built = buildAgentApi({ graph: fixtureGraph, papers, catalog, datasets, inventory, topics, taxonomy, reports, corpusDate: DATE });
   const body = (name: string) => built.find((f) => f.name === name)!.body as any;
-  const bytes = (name: string) => serializeApiFile(name, built.find((f) => f.name === name)!.body).length;
+  const bytes = (name: string) => Buffer.byteLength(serializeApiFile(name, built.find((f) => f.name === name)!.body));
 
   it('carries EVERY reference, including the ones no matrix cell reaches', () => {
     const rows = body('papers-index.json').references as { id: number; methods: string[] }[];
@@ -915,7 +923,7 @@ describe('the compact indexes', () => {
 
   it('gives index.json a figure for every index, or the check it prescribes is impossible', () => {
     // The skill tells a reader to compare the rows they parsed against index.json, because
-    // index.json is small enough to always arrive whole. That only works if index.json
+    // index.json is small enough to be the least likely to be cut. That only works if index.json
     // actually counts the thing. It counted papers and datasets and not the catalogue —
     // so the one endpoint measured reporting "0 databases" against 150 was also the one
     // whose real figure a truncated reader could not reach. Found by an agent, not by us.
@@ -952,6 +960,29 @@ describe('the compact indexes', () => {
     // small fraction of the file it lets an agent avoid fetching.
     expect(bytes('papers-index.json')).toBeLessThan(bytes('papers.json') / 4);
     expect(bytes('catalog-index.json')).toBeLessThan(bytes('catalog.json') / 6);
+  });
+
+  it('states the size each large file is served at, and no other size', () => {
+    const uses = (body('index.json').endpoints as { path: string; use: string }[]);
+    const stated = (path: string) =>
+      [...uses.find((e) => e.path === path)!.use.matchAll(/(\d+) KB/g)].map((m) => Number(m[1]));
+    const kb = (name: string) => Math.round(bytes(name) / 10_000) * 10;
+    expect(stated('papers.json')).toEqual([kb('papers.json')]);
+    expect(stated('papers-index.json')).toEqual([kb('papers-index.json'), kb('papers.json')]);
+    expect(stated('catalog.json')).toEqual([kb('catalog.json')]);
+    expect(stated('catalog-index.json')).toEqual([kb('catalog-index.json'), kb('catalog.json')]);
+    const sized = ['papers.json', 'papers-index.json', 'catalog.json', 'catalog-index.json'];
+    for (const e of uses) if (!sized.includes(e.path)) expect(e.use, e.path).not.toMatch(/\d ?KB/);
+  });
+
+  it('says more than half of catalog.json is its summaries, which is why the index drops them', () => {
+    const use = (body('index.json').endpoints as any[]).find((e) => e.path === 'catalog.json').use;
+    expect(use).toContain('more than half of it the same summary prose');
+    const { software, databases } = body('catalog.json');
+    const prose = [...software, ...databases]
+      .flatMap((e: any) => [e.summary, e.summaryHtml])
+      .reduce((n: number, t: string | null) => n + Buffer.byteLength(JSON.stringify(t ?? '')), 0);
+    expect(prose / bytes('catalog.json')).toBeGreaterThan(0.5);
   });
 
   it('omits the fields that made the parent large, rather than trimming a little', () => {
@@ -1058,7 +1089,7 @@ describe('network.json, the Citation Network page in the API (tucca-cellag/caail
     }
   });
 
-  it('counts both edge sets in index.json, which always arrives whole', () => {
+  it('counts both edge sets in index.json, the file least likely to be cut', () => {
     expect(manifest.counts.networkSharedAuthorEdges).toBe(graph.edges.length);
     expect(manifest.counts.networkCitationEdges).toBe(graph.citationEdges.length);
     expect(body.nodeCount).toBe(manifest.counts.papersAllSections);
