@@ -260,7 +260,8 @@ const datasetsDays = daysAgo(momentum?.datasetsLastModified ?? null);
       The same {licenses.total} entries split by subject and sub-topic, papers excluded. Read the
       unknown column first: it is the largest in most rows, so the rest of any row is a floor on
       what is reusable there, not a full picture. Rows overlap, since an item tagged with several
-      subjects appears under each. Any cell opens the resources behind it.
+      subjects appears under each. Any cell opens those entries on Licenses, which lists the papers
+      at the same tier and subject after them.
     </p>
     <MetricsSubjectGrid
       rows={licenses.bySubject}

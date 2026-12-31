@@ -1102,9 +1102,16 @@ describe('the hub filters and momentum figures, documented in index.json (tucca-
     expect(PAPER_LICENSE_NOTE).toContain('cc-by is permissive, cc-by-sa copyleft, one with nc or nd restricted');
     for (const [license, tier] of [
       ['cc-by', 'permissive'], ['cc-by-sa', 'copyleft'], ['cc-by-nc', 'restricted'],
-      ['cc-by-nd', 'restricted'], ['cc-by-nc-sa', 'restricted'], [null, 'unknown'],
+      ['cc-by-nd', 'restricted'], ['cc-by-nc-sa', 'restricted'], [null, 'unknown'], ['other-oa', 'unknown'],
     ] as const) {
       expect(licenseTier(license), String(license)).toBe(tier);
+    }
+    // Every license a paper is served has a rule: named in the note, or carrying nc or nd.
+    const served = new Set(papers.references.map((r) => r.license).filter((l) => l !== null));
+    expect(served.size).toBeGreaterThan(3);
+    for (const l of served) {
+      const covered = new RegExp(`(^|[ (])${escapeRegExp(l)}([ ,).]|$)`).test(PAPER_LICENSE_NOTE) || /(^|-)n[cd](-|$)/.test(l);
+      expect(covered, `papers.json's note gives no rule for ${l}`).toBe(true);
     }
   });
 

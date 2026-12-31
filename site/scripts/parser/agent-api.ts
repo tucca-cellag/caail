@@ -894,7 +894,8 @@ export const LICENSES_HUB_NOTE =
 export const PAPER_LICENSE_NOTE =
   '`license` is the one OpenAlex records for the best open copy, and `isOa` says only whether a paper is ' +
   'free to read, which is not permission to reuse it. The Licenses hub reads `license` as a tier: cc-by is ' +
-  'permissive, cc-by-sa copyleft, one with nc or nd restricted, and none recorded unknown. ';
+  'permissive, cc-by-sa copyleft, one with nc or nd restricted, and unknown where none is recorded or ' +
+  'the one recorded does not say what it allows (other-oa). ';
 
 /** The Citations hub's bands, written from citation-bands.ts so a changed band changes the text. */
 export const CITATIONS_HUB_NOTE =

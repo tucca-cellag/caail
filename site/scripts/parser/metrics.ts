@@ -207,8 +207,9 @@ function buildPaperAccess(papers: PapersData): Metrics['paperAccess'] {
  *   - Rows OVERLAP. An item tagged with several themes is counted under each, and a theme
  *     row also counts items tagged only at theme level, so tag rows never sum to their
  *     theme row.
- *   - The population must match what the corresponding filtered hub lists, because every
- *     cell links there. Callers pass exactly that population.
+ *   - The population must match what the corresponding filtered hub counts, because every
+ *     cell links there. Callers pass exactly that population. The licenses grid passes the
+ *     hub's resources, and the hub counts its papers apart from them.
  */
 interface SubjectItem {
   topics?: Array<{ slug: string; theme: string }>;

@@ -8,6 +8,7 @@
  * topics.json's), and the topic view's sub-tag counts against their views under each tier
  * and band filter.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import catalog from '../content/data/catalog.json';
 import datasets from '../content/data/datasets.json';
@@ -112,6 +113,23 @@ describe('/licenses/ papers, counted apart from the resources', () => {
     expect(tier.get('permissive')! + tier.get('copyleft')!).toBe(access.reusable);
     expect(tier.get('restricted')).toBe(access.limited);
     expect(tier.get('unknown')).toBe(access.unclear + access.closed + access.unrecorded);
+  });
+
+  it('are listed by the view a license grid cell opens, which the cell does not count and its text says', () => {
+    const resources = licenseItems(catalog, datasets, BASE);
+    let more = 0;
+    for (const row of metrics.licenses.bySubject) {
+      for (const cell of row.cells) {
+        const sec = { ...NO_SECONDARY, t: row.slug };
+        const tier = cell.key as (typeof LICENSE_TIERS)[number];
+        expect(tierList(resources, tier, sec).length, `${row.slug} ${tier}`).toBe(cell.count);
+        if (tierList(items, tier, sec).length > 0) more++;
+      }
+    }
+    expect(more).toBeGreaterThan(0);
+    const page = readFileSync(new URL('../components/MetricsDashboard.astro', import.meta.url), 'utf-8').replace(/\s+/g, ' ');
+    const text = page.slice(page.indexOf('Licensing by subject'), page.indexOf('rows={licenses.bySubject}'));
+    expect(text).toMatch(/Any cell opens[^.]*papers/);
   });
 
   it('says why a paper is at Unknown, and names the license of every other', () => {
