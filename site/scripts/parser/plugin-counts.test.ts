@@ -1,10 +1,11 @@
 /**
  * plugin-counts.test.ts: plugin.json's description, the always-loaded query skill and CLAUDE.md
  * type corpus counts by hand. Each is checked against the agent manifest here, so a catalogue
- * change that moves a count fails this test until the text is updated with it.
+ * change that moves a count fails this test until the text is updated with it. The file sizes
+ * the skills state are checked here too, against the served files.
  */
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -44,6 +45,53 @@ describe('plugin.json description counts', () => {
     const pages = new Set([...datasets.inventory, ...datasets.entries].map((r) => r.page));
     // The pages that hold a dataset, which the description says, not every dataset page (the site counts an empty one too).
     expect(count(/on the (\d+) dataset pages that hold any/), 'dataset pages').toBe(pages.size);
+  });
+});
+
+describe('file sizes typed into the shipped skills', () => {
+  // An installed skill is read long after the files it names have grown, so it states a floor
+  // ("over 500 KB") rather than a figure. Each floor is checked against every file its sentence names.
+  const SKILLS = [
+    'plugin/skills/caail/SKILL.md',
+    'plugin-contribute/skills/caail-contribute/SKILL.md',
+    'skills/caail-install/SKILL.md',
+  ];
+  const size = (name: string) => statSync(join(REPO_ROOT, 'site/public/api', name)).size;
+  const sentences = (rel: string) =>
+    readFileSync(join(REPO_ROOT, rel), 'utf-8').replace(/\s+/g, ' ').split(/(?<=[.:;]) /);
+
+  it.each(SKILLS)('%s states only floors, and each one holds', (rel) => {
+    for (const s of sentences(rel).filter((x) => /\d ?[KM]B\b/.test(x))) {
+      const floors = [...s.matchAll(/\bover (\d+) KB\b/g)];
+      expect(s.match(/\d ?[KM]B\b/g), `a size that is not a floor: ${s}`).toHaveLength(floors.length);
+      const files = [...s.matchAll(/`([a-z-]+\.json)`/g)].map((m) => m[1]);
+      expect(files.length, `a size naming no file: ${s}`).toBeGreaterThan(0);
+      for (const f of files) {
+        for (const [, kb] of floors) expect(size(f), `${f}: ${s}`).toBeGreaterThan(Number(kb) * 1000);
+      }
+    }
+  });
+
+  it('finds the floors both skills state, so the check above is reading something', () => {
+    for (const rel of SKILLS.slice(0, 2)) {
+      expect(sentences(rel).some((s) => /over 500 KB/.test(s)), rel).toBe(true);
+    }
+  });
+
+  it('sends a reader to index.json to check a fetch, which is a sliver of what it checks', () => {
+    expect(sentences(SKILLS[0]).some((s) => s.includes('`index.json` is a few percent of their size'))).toBe(true);
+    for (const big of ['papers.json', 'catalog.json']) {
+      expect(size('index.json') / size(big), big).toBeLessThan(0.05);
+    }
+  });
+});
+
+describe('llms.txt on the Citation Network', () => {
+  it('names both of its edge sets', () => {
+    const llms = readFileSync(join(REPO_ROOT, 'site/public/llms.txt'), 'utf-8');
+    const line = capture(llms, /^- \[Citation Network\]\([^)]*\): (.*)$/m, 'llms.txt');
+    expect(line).toMatch(/shared author/);
+    expect(line).toMatch(/cit(es|ation)/);
   });
 });
 

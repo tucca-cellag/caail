@@ -44,20 +44,20 @@ The papers endpoint carries DOI, code, data and model URLs, post-publication `no
 you can usually answer without fetching anything else.
 
 **Fetch the `-index` file first, and treat a "not found" from a big one with suspicion.** `papers.json`
-is ~554 KB and `catalog.json` ~576 KB. Both are complete and correct, and both are past what a fetch
+and `catalog.json` are over 500 KB each. Both are complete and correct, and both are past what a fetch
 tool that renders a page to text and summarises it will carry. That failure is silent: it does not
 error, it answers confidently from the fragment it kept. Measured, on this corpus: "No matches found"
-for terms that are in it, and "Total database entries: 0" against 150. The `-index` files are a sixth
-and a tenth the size and carry every item, so enumerate there and fetch a full record only once you
+for terms that are in it, and "Total database entries: 0" against 150. The `-index` files are a small
+fraction of the size and carry every item, so enumerate there and fetch a full record only once you
 know which one you want. If you only have a summarising fetch, an absence you saw in `papers.json` or
 `catalog.json` is not evidence of anything.
 
 **Then check that you got all of it, against `index.json` rather than against the file you just
-read.** `index.json` is ~4 KB and always arrives whole; it declares `papersAllSections`,
-`papersBySection` and the dataset counts. Count the rows you actually parsed and compare. Fewer means
-your fetch truncated the file and you are holding part of the corpus: say so, and do not report an
-absence from it. The per-section figures localise the loss, which is more useful than knowing only
-that something is missing.
+read.** `index.json` is a few percent of their size, so it is the file least likely to be cut; it
+declares `papersAllSections`, `papersBySection` and the dataset counts. Count the rows you actually
+parsed and compare. Fewer means your fetch truncated the file and you are holding part of the corpus:
+say so, and do not report an absence from it. The per-section figures localise the loss, which is more
+useful than knowing only that something is missing.
 
 The `-index` files also state their own `count` before their rows, which is the right check for a
 client that returns bytes. Do not rely on it alone if your fetch summarises: measured on this corpus,

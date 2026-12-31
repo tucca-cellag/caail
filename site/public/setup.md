@@ -167,6 +167,7 @@ ids means the skill did not load.
 - **Do not modify a config file you did not read first, and do not write to a tracked one
   without asking.** Several of these paths are shared with the user's own rules and are
   committed to their repository, so an unprompted edit lands in their next diff.
-- Endpoints are on `raw.githubusercontent.com`, not GitHub Pages. Code execution
-  commonly defaults to allowing package managers only, which covers GitHub but not
-  Pages, and on Team and Enterprise plans only an organisation owner can widen that.
+- The endpoint URLs in this guide are on `raw.githubusercontent.com`, not on the CAAIL
+  site, which serves the same files. Code execution commonly defaults to allowing package
+  managers only, which covers GitHub but not the site, and on Team and Enterprise plans
+  only an organisation owner can widen that.

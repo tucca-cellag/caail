@@ -59,7 +59,7 @@ checked and cannot say you have: tell the user CAAIL may already list it under a
 not query, and let them decide whether to look.
 
 **Datasets have no index endpoint, and that bounds what you may conclude from them.** There is no
-`datasets-index.json`; `datasets.json` is the full file at roughly 330 KB, so for datasets the
+`datasets-index.json`; `datasets.json` is the full file, at over 300 KB, so for datasets the
 hazard above is unavoidable rather than avoidable. If your fetch returns bytes you can read it
 normally. If it summarises, you cannot establish a dataset absence from it at all: say which
 accession you could not check, and do not offer a suggestion on that basis.
