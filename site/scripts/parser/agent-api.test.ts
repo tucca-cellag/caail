@@ -37,6 +37,7 @@ import {
   CITATIONS_HUB_NOTE,
   DATASETS_HUBS_NOTE,
   LICENSES_HUB_NOTE,
+  PAPER_LICENSE_NOTE,
   REPOSITORY_ACTIVITY,
 } from './agent-api.js';
 import { buildGraphModel } from './graph.js';
@@ -44,7 +45,7 @@ import { loadAuthorCache } from './authors.js';
 import { loadCitationCache } from './generate-data.js';
 import { ADDITION_VERBS, CONTENT_PATHS, MOMENTUM_PATHS, MOMENTUM_WINDOW_DAYS, SCOPE_TO_KIND } from './recent.js';
 import { BAND_META, CITATION_BANDS } from '../../src/lib/citation-bands.ts';
-import { LICENSE_TIERS } from '../../src/lib/licenses.ts';
+import { LICENSE_TIERS, licenseTier } from '../../src/lib/licenses.ts';
 import { TOPIC_CONTENT_TYPES } from '../../src/lib/topic-types.ts';
 import { escapeRegExp } from '../../src/lib/escape-regexp.ts';
 import { REPO_BLOB_BASE } from '../../src/content/site-config.ts';
@@ -1127,6 +1128,22 @@ describe('the hub filters and momentum figures, documented in index.json (tucca-
     expect(LICENSES_HUB_NOTE).toContain(`${SITE_URL}licenses/`);
     expect(CITATIONS_HUB_NOTE).toContain(`${SITE_URL}citations/`);
     for (const t of LICENSE_TIERS) expect(LICENSES_HUB_NOTE).toContain(t);
+    // papers.json's note spells out how a license maps to a tier, which no endpoint serves.
+    expect(use('papers.json')).toContain(PAPER_LICENSE_NOTE);
+    expect(PAPER_LICENSE_NOTE).toContain('cc-by is permissive, cc-by-sa copyleft, one with nc or nd restricted');
+    for (const [license, tier] of [
+      ['cc-by', 'permissive'], ['cc-by-sa', 'copyleft'], ['cc-by-nc', 'restricted'],
+      ['cc-by-nd', 'restricted'], ['cc-by-nc-sa', 'restricted'], [null, 'unknown'], ['other-oa', 'unknown'],
+    ] as const) {
+      expect(licenseTier(license), String(license)).toBe(tier);
+    }
+    // Every license a paper is served has a rule: named in the note, or carrying nc or nd.
+    const served = new Set(papers.references.map((r) => r.license).filter((l) => l !== null));
+    expect(served.size).toBeGreaterThan(3);
+    for (const l of served) {
+      const covered = new RegExp(`(^|[ (])${escapeRegExp(l)}([ ,).]|$)`).test(PAPER_LICENSE_NOTE) || /(^|-)n[cd](-|$)/.test(l);
+      expect(covered, `papers.json's note gives no rule for ${l}`).toBe(true);
+    }
   });
 
   it('names both hubs in datasets.json\'s own note, for its curated entries', () => {
@@ -1144,15 +1161,17 @@ describe('the hub filters and momentum figures, documented in index.json (tucca-
     // Each field, with the files it is named against: a name served by some other file fails.
     const cases: [string, Set<string>][] = [
       ['tier', catalogAndEntries],
+      ['license', keys(ReferenceSchema)],
+      ['isOa', keys(ReferenceSchema)],
       ['citedByOpenAlex', keys(ReferenceSchema)],
       ['citationCount', keys(CatalogEntrySchema, DatasetEntrySchema)],
       ['citationSources', keys(CatalogEntrySchema, DatasetEntrySchema)],
     ];
     const ticked = (text: string): string[] => [...text.matchAll(/`([A-Za-z]+)`/g)].map((m) => m[1]!);
-    const named = new Set([...ticked(LICENSES_HUB_NOTE), ...ticked(CITATIONS_HUB_NOTE), ...ticked(DATASETS_HUBS_NOTE)]);
+    const named = new Set([...ticked(LICENSES_HUB_NOTE), ...ticked(PAPER_LICENSE_NOTE), ...ticked(CITATIONS_HUB_NOTE), ...ticked(DATASETS_HUBS_NOTE)]);
     expect([...named].sort()).toEqual(cases.map(([f]) => f).sort());
     for (const [field, served] of cases) expect(served, field).toContain(field);
-    expect(keys(ReferenceSchema).has('tier'), 'papers carry no license tier').toBe(false);
+    expect(keys(ReferenceSchema).has('tier'), 'a paper is served its license, not a tier').toBe(false);
     // The datasets note names its entries alone, so the catalog schemas cannot stand in for it.
     for (const f of ticked(DATASETS_HUBS_NOTE)) expect(keys(DatasetEntrySchema), f).toContain(f);
   });

@@ -762,8 +762,8 @@ export const MetricsSubjectGridSchema = z.array(
 /**
  * License-tier triage over the catalog + curated dataset entries.
  *
- * NOTE the universe: software + databases + dataset entries. Papers carry no license
- * by design, so they are NOT in `total` — do not cross-assert this against a
+ * NOTE the universe: software + databases + dataset entries. Papers are counted apart, in
+ * `paperAccess`, so they are NOT in `total` — do not cross-assert this against a
  * paper-inclusive tally.
  */
 export const MetricsLicensesSchema = z.object({
@@ -778,6 +778,23 @@ export const MetricsLicensesSchema = z.object({
   ),
   /** tier × subject, over the same paper-free population as `total` */
   bySubject: MetricsSubjectGridSchema,
+});
+
+/** Every reference by whether its text is free to read and free to reuse (src/lib/paper-access.ts). */
+export const MetricsPaperAccessSchema = z.object({
+  /** every reference, all sections: the denominator for `pct` */
+  total: z.number().int().nonnegative(),
+  /** references OpenAlex has a record of; the rest are unknown, not closed */
+  withRecord: z.number().int().nonnegative(),
+  freeToRead: z.number().int().nonnegative(),
+  groups: z.array(
+    z.object({
+      access: z.enum(['reusable', 'limited', 'unclear', 'closed', 'unrecorded']),
+      count: z.number().int().nonnegative(),
+      /** share of `total`, one decimal */
+      pct: z.number(),
+    }),
+  ),
 });
 
 /**
@@ -829,6 +846,8 @@ export const MetricsSchema = z.object({
   topics: MetricsTopicsSchema,
   /** license-tier triage over catalog + dataset entries (no papers) */
   licenses: MetricsLicensesSchema,
+  /** every reference, by whether it is free to read and free to reuse */
+  paperAccess: MetricsPaperAccessSchema,
   /** OpenAlex citation bands over papers + catalog + dataset entries */
   citations: MetricsCitationsSchema,
   momentum: MetricsMomentumSchema,

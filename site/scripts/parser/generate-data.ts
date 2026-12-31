@@ -343,8 +343,8 @@ export function generateData(
   );
 
   // The three cross-cutting axes must agree with the hubs they summarize. Each is
-  // checked WITHIN its own universe — licenses cover catalog + dataset entries and
-  // exclude papers; citations include papers; and counts.datasets (inventory rows
+  // checked WITHIN its own universe — licenses cover catalog + dataset entries, and
+  // paperAccess the papers; citations include papers; and counts.datasets (inventory rows
   // included) is NOT datasets.entries.length (curated entries only). Cross-asserting
   // any of those would be wrong, not stricter.
   assertCountsMatch('metrics.topics.themes', metrics.topics.themes, topics.themes.length);
@@ -363,6 +363,12 @@ export function generateData(
     'license tier sum',
     metrics.licenses.tiers.reduce((n, t) => n + t.count, 0),
     metrics.licenses.total,
+  );
+  assertCountsMatch('metrics.paperAccess.total', metrics.paperAccess.total, metrics.library.papers);
+  assertCountsMatch(
+    'paper access sum',
+    metrics.paperAccess.groups.reduce((n, g) => n + g.count, 0),
+    metrics.paperAccess.total,
   );
   assertCountsMatch(
     'citation band sum',

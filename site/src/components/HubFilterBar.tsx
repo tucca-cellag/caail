@@ -30,9 +30,11 @@ interface Props {
   count: number;
   /** Population being narrowed, e.g. "resources at this tier". */
   noun: string;
+  /** Whether nothing survived, when `noun` names a second count that `count` leaves out. */
+  none?: boolean;
 }
 
-export default function HubFilterBar({ base, path, active, count, noun }: Props) {
+export default function HubFilterBar({ base, path, active, count, noun, none = count === 0 }: Props) {
   const chips: { key: 't' | 'tier' | 'band'; label: string }[] = [];
   if (active.t) chips.push({ key: 't', label: topicLabel(active.t) });
   if (active.tier) chips.push({ key: 'tier', label: tierLabel(active.tier) });
@@ -43,7 +45,7 @@ export default function HubFilterBar({ base, path, active, count, noun }: Props)
     <div class="hf-bar" role="status">
       <span class="hf-lead">
         {count} {noun}
-        {count === 0 ? ' match' : ''} also in
+        {none ? ' match' : ''} also in
       </span>
       {chips.map((c) => (
         <span class="hf-chip" key={c.key}>

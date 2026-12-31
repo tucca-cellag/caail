@@ -13,9 +13,9 @@
  * on another. Keeping the predicates here (rather than three times) is what stops the
  * hubs disagreeing about what "in this band" means.
  *
- * Caveat worth remembering when reading a filtered count: the license axis excludes
- * papers (they carry no license), and the citation axis excludes anything OpenAlex
- * doesn't index. Both narrow the population before any intersection is taken.
+ * Caveat worth remembering when reading a filtered count: a tier excludes field reports,
+ * which carry no license, and the citation axis excludes anything OpenAlex doesn't index.
+ * Both narrow the population before any intersection is taken.
  */
 
 import topicsData from '../content/data/topics.json';
@@ -51,7 +51,7 @@ export function readSecondary(search: string): Secondary {
 export const matchesTopic = (topics: TopicRef[] | undefined, slug: string | null): boolean =>
   slug === null || !!topics?.some((r) => r.slug === slug || r.theme === slug);
 
-/** Papers have no tier, so a tier filter excludes them (tier `null` never matches). */
+/** A field report has no tier, so a tier filter excludes it (tier `null` never matches). */
 export const matchesTier = (tier: string | null | undefined, want: LicenseTier | null): boolean =>
   want === null || tier === want;
 

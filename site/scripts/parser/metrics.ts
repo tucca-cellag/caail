@@ -10,12 +10,14 @@
  *               (via datasets.ts; total === counts.datasets)
  *   - topics:   the subject axis rolled up (themes/tags/assignments + per-theme items)
  *   - licenses: the 4-tier triage over catalog + curated dataset entries
+ *   - paperAccess: every reference, by whether it is free to read and free to reuse
  *   - citations: OpenAlex counts banded over papers + catalog + dataset entries
  *   - momentum: a git snapshot (last-modified + 30-day commit counts), guarded
  *               so a shallow clone degrades to null rather than failing the build.
  *
- * The last three deliberately span DIFFERENT universes and must not be cross-asserted:
- * licenses exclude papers (papers carry no license by design); citations include them.
+ * These deliberately span DIFFERENT universes and must not be cross-asserted: licenses
+ * leave papers to paperAccess, which counts them apart (hub-lists.ts says why), and
+ * citations include them.
  * The tier and band vocabularies are imported from src/lib rather than redefined, so a
  * dashboard panel and its hub (/licenses/, /citations/) cannot drift apart.
  *
@@ -32,6 +34,7 @@ import { computeDatasetBreakdown } from './datasets.js';
 import { speciesBars } from './species.js';
 import { topicAssignmentStats } from './topics.js';
 import { LICENSE_TIERS } from '../../src/lib/licenses.js';
+import { PAPER_ACCESS, PAPER_ACCESS_META, paperAccess } from '../../src/lib/paper-access.js';
 import { CITATION_BANDS, BAND_META, citationBand } from '../../src/lib/citation-bands.js';
 import {
   MetricsSchema,
@@ -168,8 +171,23 @@ function buildLicenses(
       const count = items.filter((i) => i.tier === tier).length;
       return { tier, count, pct: share(count, total) };
     }),
-    // Same population as /licenses/?tier=&t= (papers excluded, they carry no license).
+    // Same population as the resources /licenses/?tier=&t= lists; it counts papers apart.
     bySubject: buildSubjectGrid(topics, items, LICENSE_TIERS, (i) => i.tier ?? 'unknown'),
+  };
+}
+
+/** Every reference in one access group, and how many of them OpenAlex has a record of. */
+function buildPaperAccess(papers: PapersData): Metrics['paperAccess'] {
+  const refs = papers.references;
+  const groups = PAPER_ACCESS.map((access) => {
+    const count = refs.filter((r) => paperAccess(r) === access).length;
+    return { access, count, pct: share(count, refs.length) };
+  });
+  return {
+    total: refs.length,
+    withRecord: refs.filter((r) => r.isOa !== null).length,
+    freeToRead: groups.reduce((n, g) => n + (PAPER_ACCESS_META[g.access].freeToRead ? g.count : 0), 0),
+    groups,
   };
 }
 
@@ -189,8 +207,9 @@ function buildLicenses(
  *   - Rows OVERLAP. An item tagged with several themes is counted under each, and a theme
  *     row also counts items tagged only at theme level, so tag rows never sum to their
  *     theme row.
- *   - The population must match what the corresponding filtered hub lists, because every
- *     cell links there. Callers pass exactly that population.
+ *   - The population must match what the corresponding filtered hub counts, because every
+ *     cell links there. Callers pass exactly that population. The licenses grid passes the
+ *     hub's resources, and the hub counts its papers apart from them.
  */
 interface SubjectItem {
   topics?: Array<{ slug: string; theme: string }>;
@@ -349,6 +368,7 @@ export function buildMetricsModel(
     datasets: { total, speciesRows, curatedEntries, referenceEntries, benchmarkEntries },
     topics: buildTopics(topics),
     licenses: buildLicenses(catalog, datasets, topics),
+    paperAccess: buildPaperAccess(papers),
     citations: buildCitations(papers, catalog, datasets, topics),
     momentum: computeMomentum(repoRoot),
     generatedAt: now,

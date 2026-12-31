@@ -21,7 +21,8 @@ import { openAlexWorksUrl } from './citation-format';
 import { CITATION_BANDS, citationBand, type CitationBand } from './citation-bands';
 import { countOptions } from './filter-counts';
 import { hubUrl, matchesBand, matchesTier, matchesTopic, type Secondary, type TopicRef } from './hub-filters';
-import { LICENSE_TIERS, type LicenseTier } from './licenses';
+import { LICENSE_TIERS, licenseTier, type LicenseTier } from './licenses';
+import { PAPER_ACCESS_META, paperAccess } from './paper-access';
 import type { ReportHubItem } from './report-groups';
 import { TOPIC_CONTENT_TYPES, type TopicCounts, type TopicType } from './topic-types';
 
@@ -38,22 +39,31 @@ export const NO_SECONDARY: Secondary = { t: null, tier: null, band: null };
 const trim = (base: string) => base.replace(/\/$/, '');
 const datasetPageUrl = (base: string, e: any) => `${trim(base)}/datasets/${String(e.page).toLowerCase()}/#${e.anchor}`;
 const explorerUrl = (base: string) => `${trim(base)}/papers/explorer/`;
+/** A paper's own page: its DOI, or the explorer when it has none. */
+const paperUrl = (r: any, base: string): string => (r.doi ? `https://doi.org/${r.doi}` : explorerUrl(base));
+const paperLabel = (r: any): string => (r.title as string | null) ?? (r.authorsText as string);
 
 // ---------------------------------------------------------------------------------------
 // /licenses/
 // ---------------------------------------------------------------------------------------
 
 export type LicenseItem = {
-  kind: 'software' | 'database' | 'dataset';
+  kind: 'paper' | 'software' | 'database' | 'dataset';
   label: string;
   url: string;
   tier: LicenseTier;
+  /** The recorded license. For a paper at Unknown, what is known about reading it. */
   license: string | null;
   topics: TopicRef[];
   citationCount: number | null;
 };
 
-/** Every Software, Databases and Dataset entry. Papers carry no license and are excluded. */
+/**
+ * Every Software, Databases and Dataset entry: the hub's resources, and the population the
+ * dashboard's license bars count. Papers are listed by `licensePapers` and counted apart,
+ * because Unknown means different things. For a tool, nobody has recorded its license yet;
+ * for a paper, OpenAlex gives no clear license, or knows of no open copy.
+ */
 export function licenseItems(catalog: Data, datasets: Data, base: string): LicenseItem[] {
   return [
     ...(catalog.software as any[]).map((e) => ({ kind: 'software' as const, label: e.name, url: e.url, tier: e.tier as LicenseTier, license: e.license, topics: (e.topics ?? []) as TopicRef[], citationCount: e.citationCount ?? null })),
@@ -68,6 +78,22 @@ export function licenseItems(catalog: Data, datasets: Data, base: string): Licen
       citationCount: e.citationCount ?? null,
     })),
   ];
+}
+
+/** Every reference, at the tier of its license. One at Unknown says why in the license's place. */
+export function licensePapers(papers: Data, base: string): LicenseItem[] {
+  return (papers.references as any[]).map((r) => {
+    const tier = licenseTier(r.license);
+    return {
+      kind: 'paper' as const,
+      label: paperLabel(r),
+      url: paperUrl(r, base),
+      tier,
+      license: tier === 'unknown' ? PAPER_ACCESS_META[paperAccess(r)].label : r.license,
+      topics: (r.topics ?? []) as TopicRef[],
+      citationCount: (r.citedByOpenAlex as number | null) ?? null,
+    };
+  });
 }
 
 /** A tier's view: the items at that tier, narrowed by the active topic and band filters. */
@@ -89,7 +115,6 @@ export type CitationItem = {
   count: number;
   sources: number;
   topics: TopicRef[];
-  /** null for papers, which carry no license by design */
   tier: string | null;
 };
 
@@ -111,12 +136,12 @@ export function citationItems(papers: Data, catalog: Data, datasets: Data, base:
       .filter((r) => r.citedByOpenAlex != null)
       .map((r) => ({
         kind: 'paper' as const,
-        label: (r.title as string | null) ?? (r.authorsText as string),
-        url: r.doi ? `https://doi.org/${r.doi}` : explorerUrl(base),
+        label: paperLabel(r),
+        url: paperUrl(r, base),
         count: r.citedByOpenAlex as number,
         sources: 1,
         topics: (r.topics ?? []) as TopicRef[],
-        tier: null,
+        tier: licenseTier(r.license),
       })),
     ...(catalog.software as any[])
       .filter((e) => e.citationCount != null)
@@ -174,7 +199,7 @@ export type TopicItem = {
   label: string;
   url: string;
   topics: TopicRef[];
-  /** null for papers and field reports, which carry no license */
+  /** null for field reports, which carry no license */
   tier: string | null;
   citationCount: number | null;
   /** a superseded field-report edition: the current edition that replaces it */
@@ -201,9 +226,9 @@ export function topicItems(
   const listed: Record<TopicType, () => Listed[]> = {
     paper: () => (papers.references as any[]).filter((r) => r.topics?.length).map((r) => ({
       label: `${r.authorsText}${r.year != null ? ` (${r.year})` : ''}${r.title ? `. ${r.title}` : ''}`,
-      url: r.doi ? `https://doi.org/${r.doi}` : explorerUrl(base),
+      url: paperUrl(r, base),
       topics: r.topics as TopicRef[],
-      tier: null,
+      tier: licenseTier(r.license),
       citationCount: (r.citedByOpenAlex as number | null) ?? null,
     })),
     software: () => (catalog.software as any[]).map((e) => ({ label: e.name, url: e.url, topics: (e.topics ?? []) as TopicRef[], tier: (e.tier as string) ?? null, citationCount: e.citationCount ?? null })),
