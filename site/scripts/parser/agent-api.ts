@@ -954,6 +954,8 @@ export function buildManifest(
   catalog: { software: number; databases: number } = { software: 0, databases: 0 },
   reports: { count: number } = { count: 0 },
   network: { sharedAuthorEdges: number; citationEdges: number } = { sharedAuthorEdges: 0, citationEdges: 0 },
+  /** A file's served size, for its note. `buildAgentApi` measures it; a bare call states none. */
+  sizes: (name: string) => string = () => '~0 KB',
 ): unknown {
   const bySection: Record<string, number> = {};
   for (const r of papers.references) bySection[r.section] = (bySection[r.section] ?? 0) + 1;
@@ -1001,7 +1003,7 @@ export function buildManifest(
       // The catalogue, counted here for the same reason as everything above it, and added
       // after an agent pointed out it could not do the check this manifest tells it to do.
       // The skill sends a reader here to compare against the rows they actually parsed,
-      // because this file is small enough to always arrive whole — and papers and datasets
+      // because this file is small enough to be the least likely to be cut — and papers and datasets
       // were counted while software and databases were not, so the one endpoint that was
       // measured reporting "Total database entries: 0" against 150 was also the one whose
       // real figure appeared nowhere a truncated reader could reach.
@@ -1014,15 +1016,15 @@ export function buildManifest(
       // carries `current: true` to pick it (see the reports.json endpoint note).
       fieldReportEditions: reports.count,
       // network.json's two edge sets, counted here as well as in that file, for the same
-      // reason as the catalogue above: this file always arrives whole.
+      // reason as the catalogue above: this file is the least likely to be cut.
       networkSharedAuthorEdges: network.sharedAuthorEdges,
       networkCitationEdges: network.citationEdges,
     },
     endpoints: [
       { path: 'index.json', use: 'This manifest: corpus date, API and schema versions (`versionNote` says what each dates), counts by population, endpoint list.' },
       { path: 'matrix.json', use: 'All method×area cells, empties included. Use to ask what has and has not been indexed — then read `matrixNote` in papers-index.json before reading a silence as an absence.' },
-      { path: 'papers-index.json', use: 'START HERE for papers. Every reference, one compact row: id, title, year, first author, section, methods, areas, DOI, code/data flags, and whether a post-publication notice is recorded (`hasNotice`). A sixth the size of papers.json, so it survives a fetch tool that truncates. Enumerate here, then fetch full records.' },
-      { path: 'papers.json', use: 'Full records for the references you selected. Large (~554 KB): if your fetch summarises rather than returning bytes, a "not found" from this file is not evidence of absence. ' + CITATIONS_HUB_NOTE },
+      { path: 'papers-index.json', use: 'START HERE for papers. Every reference, one compact row: id, title, year, first author, section, methods, areas, DOI, code/data flags, and whether a post-publication notice is recorded (`hasNotice`). ' + `${sizes('papers-index.json')} to papers.json's ${sizes('papers.json')}, so a fetch tool that truncates is likelier to keep it whole. ` + 'Enumerate here, then fetch full records.' },
+      { path: 'papers.json', use: 'Full records for the references you selected. ' + `Large (${sizes('papers.json')}): ` + 'if your fetch summarises rather than returning bytes, a "not found" from this file is not evidence of absence. ' + CITATIONS_HUB_NOTE },
       {
         path: 'network.json',
         use:
@@ -1030,8 +1032,8 @@ export function buildManifest(
           'and citation (directed, A cites B), with per-mode counts and connectivity. Read `edgesNote` ' +
           'and `limitsNote` before treating an edge, or its absence, as a finding.',
       },
-      { path: 'catalog-index.json', use: 'START HERE for software and databases. One compact row each: slug, name, kind, group, URL, DOI, whether that DOI is the item\'s own or a paper or document about it (`doiRelation`), license tier. A tenth the size of catalog.json. ' + LICENSES_HUB_NOTE },
-      { path: 'catalog.json', use: 'Full records with summaries. Large (~576 KB), two thirds of it the same summary prose as Markdown and as HTML; same truncation caveat as papers.json.' },
+      { path: 'catalog-index.json', use: 'START HERE for software and databases. One compact row each: slug, name, kind, group, URL, DOI, whether that DOI is the item\'s own or a paper or document about it (`doiRelation`), license tier. ' + `${sizes('catalog-index.json')} to catalog.json's ${sizes('catalog.json')}. ` + LICENSES_HUB_NOTE },
+      { path: 'catalog.json', use: 'Full records with summaries. ' + `Large (${sizes('catalog.json')}), ` + 'more than half of it the same summary prose as Markdown and as HTML; same truncation caveat as papers.json.' },
       {
         path: 'datasets.json',
         use:
@@ -1081,7 +1083,7 @@ export function buildManifest(
       },
       { path: 'reports.json', use: 'Field reports: recurring institutional state-of-field surveys (GFI State of the Industry and the like), one record per edition. When recommending one, use the record with `current: true` for its series and treat any record with a `supersededBy` id as historical only; `seriesEditions` walks the history. The latest edition is derived, so it stays correct as new editions land.' },
       { path: 'topics.json', use: TOPICS_MANIFEST_USE },
-      { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL, with exclusion criteria. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat lookup of every area and method (no themes: look one up under `axes.theme`); a method with no cells has no row in matrix.json. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too), `fieldCore` for terms that name cellular agriculture itself, and `subAreas` and `whitespace`, the placement spec\'s own words for its sub-areas and whitespace records, each keyed by the spec\'s key with its `terms` and its `parent`, one of the spec\'s own area keys and not a label in `areas`, and `labelOnly`, the methods whose lists only label a passage; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
+      { path: 'taxonomy.json', use: 'What each method, area and subject theme means in CAAIL. Each research area also says what is out of scope. Read before trusting a placement. Definitions are split by vocabulary under `axes` (`area`, `method`, `theme`) because a label may appear in more than one — "Bioprocess & Scale-Up" is both a matrix column and a theme, with different text. `definitions` is the flat lookup of every area and method (no themes: look one up under `axes.theme`); a method with no cells has no row in matrix.json. `searchTerms` is the curated search vocabulary per area and method, plus `methodGeneric` for text that applies some AI method (a generic term also listed under a method labels that method too), `fieldCore` for terms that name cellular agriculture itself, and `subAreas` and `whitespace`, the placement spec\'s own words for its sub-areas and whitespace records, each keyed by the spec\'s key with its `terms` and its `parent`, one of the spec\'s own area keys and not a label in `areas`, and `labelOnly`, the methods whose lists only label a passage; follow its `contract` when matching, which also says how the lists compose. Record `searchTerms.sha256` with each collection run; its `contract` says when it changes.' },
       { path: ID_MAP_API_FILE, use: ID_MAP_USE },
       { path: OPENAPI_FILE, use: 'OpenAPI 3.1 description of every endpoint above, generated from the schemas that validate them. Read this instead of guessing a key.' },
     ],
@@ -1128,7 +1130,6 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
   };
 
   const files: ApiFile[] = [
-    { name: 'index.json', body: buildManifest(inputs.papers, matrix, corpusDate, schemaVersion, datasetCounts, catalogCounts, reportsCount, networkCounts) },
     { name: 'matrix.json', body: matrix },
     { name: 'papers-index.json', body: buildPapersIndex(inputs.papers, corpusDate) },
     { name: 'papers.json', body: { ...inputs.papers, scopeNote: SCOPE_NOTE, corpusDate } },
@@ -1162,6 +1163,17 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
     { name: ID_MAP_API_FILE, body: buildIdMapApi(inputs.idMap ?? readIdMap(), corpusDate) },
   ];
 
+  // The manifest goes first and is built last, since its notes state the other files' sizes.
+  const sizes = (name: string): string => {
+    const file = files.find((f) => f.name === name);
+    if (!file) throw new Error(`agent-api: the manifest states the size of ${name}, which is not built`);
+    return approxSize(Buffer.byteLength(serializeApiFile(name, file.body)));
+  };
+  files.unshift({
+    name: 'index.json',
+    body: buildManifest(inputs.papers, matrix, corpusDate, schemaVersion, datasetCounts, catalogCounts, reportsCount, networkCounts, sizes),
+  });
+
   // Every body is checked against its published schema BEFORE anything is written, so a
   // model that changed shape fails the build rather than shipping a payload the document
   // says is impossible. This is what makes the OpenAPI file a property of the output and
@@ -1175,6 +1187,9 @@ export function buildAgentApi(inputs: AgentApiInputs): ApiFile[] {
   files.push({ name: OPENAPI_FILE, body: buildOpenApiDocument(corpusDate, schemaVersion) });
   return files;
 }
+
+/** A served file's size as the notes state it, to the nearest 10 KB so a small edit leaves it alone. */
+export const approxSize = (bytes: number): string => `~${Math.round(bytes / 10_000) * 10} KB`;
 
 /**
  * The two index files are serialised ONE ROW PER LINE rather than fully pretty-printed.

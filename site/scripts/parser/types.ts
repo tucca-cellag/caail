@@ -1184,7 +1184,7 @@ export const ApiCatalogSchema = CatalogSchema.extend({
 /* ---------------------------------------------------------------------------
    The compact indexes.
 
-   `papers.json` is 554 KB served and `catalog.json` 576 KB. Both are correct and
+   `papers.json` and `catalog.json` are over 500 KB each as served. Both are correct and
    complete, and both are past what a fetch tool that converts a page to text and
    summarises it will carry — which is the common shape of an agent's only HTTP tool.
    The failure is not an error. Two agents given nothing but the published skill were
@@ -1194,10 +1194,11 @@ export const ApiCatalogSchema = CatalogSchema.extend({
 
    So each large endpoint gains a small sibling carrying one row per item: enough to
    answer "what is indexed, how is it filed, and which full record do I now want",
-   and nothing whose absence changes an answer. Measured against the live corpus,
-   84 KB and 49 KB against 554 KB and 576 KB.
+   and nothing whose absence changes an answer. `agent-api.test.ts` holds each to a small
+   fraction of its parent, and `index.json` states today's sizes.
 
-   What is deliberately NOT here, because each is what made the parent large:
+   What is deliberately NOT here, because each is what made the parent large (sizes as
+   measured when the indexes were added, 2026-08):
    `raw` (102 KB of formatted citations), `authors`/`authorsText` (72 KB — the index
    carries `firstAuthor`, which is what a citation label needs), `topics` (44 KB, and
    already inverted in topics.json, which is the endpoint for subject questions), and
